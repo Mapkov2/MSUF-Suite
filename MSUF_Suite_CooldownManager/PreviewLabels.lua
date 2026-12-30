@@ -6,8 +6,8 @@ local Preview, K, KIND, min = C.Preview, C.Const, C.Const.KIND, math.min
 
 -- A preview icon also reads the owner's visibility and identity. Reuse its
 -- combined choices until the bar content or a dropdown trial changes.
-local function SharedLook(item, own, look)
-    if item.fields and item.own == own and item.look == look then return item.fields end
+local function SharedLook(item, own, look, time)
+    if item.fields and item.own == own and item.look == look and item.time == time then return item.fields end
     local fields = {}
     for k, v in pairs(own or C.EMPTY) do
         if not NS.CDM.PLACE_STYLE_FIELDS[k] then fields[k] = v end
@@ -15,7 +15,8 @@ local function SharedLook(item, own, look)
     for k, v in pairs(look or C.EMPTY) do
         if NS.CDM.PLACE_STYLE_FIELDS[k] then fields[k] = v end
     end
-    item.own, item.look, item.fields = own, look, fields
+    if time == K.CHOICE.YES or time == K.CHOICE.NO then fields.timeText = time end
+    item.own, item.look, item.fields, item.time = own, look, fields, time
     return fields
 end
 
@@ -23,14 +24,21 @@ end
 -- buff's icon, name and fields together, including on a compact bar.
 function Preview.PlaceChoice(source, holder, key, choices, texture, name)
     local trial = holder.spellPreview
-    if source.partner and (trial and trial.key or holder.placeFocus) == source.partner then
+    local focus = trial and trial.key or holder.placeFocus
+    if source.partner and focus == source.partner then
         key = source.partner
         local entry = C.entries[key] or C.Resolve.Describe(key)
         if entry then texture, name = entry.texture, entry.name end
     end
     local ov = trial and trial.key == key and trial.fields or choices[key]
     if not source.partner then
-        ov = SharedLook(source, ov, trial and trial.key == source.key and trial.fields or choices[source.key])
+        local time
+        local member = holder.hosts[focus] == key and focus or key
+        if member == source.master then
+            local master = trial and trial.key == source.master and trial.fields or choices[source.master]
+            time = master and master.timeText
+        end
+        ov = SharedLook(source, ov, trial and trial.key == source.key and trial.fields or choices[source.key], time)
     end
     if type(ov) ~= "table" then ov = C.EMPTY end
     if source.partner then

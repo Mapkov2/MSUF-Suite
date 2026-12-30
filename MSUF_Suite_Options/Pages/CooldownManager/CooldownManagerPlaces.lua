@@ -140,11 +140,21 @@ end
 function Page.PlaceOwner(key)
     local owner = Page.SharedPlace(key)
     if not owner or places.away[owner] then return end
-    local style, partner = StyleKey(owner)
+    local style, partner, master = StyleKey(owner)
     if partner and key == partner then return owner, key, owner end
-    if owner ~= key then return owner, style end
+    local countdownSource = master == key and style or nil
+    if owner ~= key then return owner, style, nil, countdownSource end
     if partner then return nil, key, partner end
-    if style ~= owner then return nil, style end
+    if style ~= owner then return nil, style, nil, countdownSource end
+end
+-- With no explicit master choice, use the shared countdown before the bar default.
+function Page.PlaceCountdown(default)
+    local source = Page.popover.countdownSource
+    if source then
+        local choice = Page.SpellField(source, "timeText")
+        if choice == CDM.CHOICE.YES or choice == CDM.CHOICE.NO then return choice == CDM.CHOICE.YES end
+    end
+    return default
 end
 -- What an entry's own look dresses on the action bars, also on another one's
 -- place: its glow and its countdown there (ActionGlows.lua).
@@ -160,6 +170,8 @@ end
 function Page.SetByOwner(field, fields)
     local pop = Page.popover
     if not pop.placeStyle or field.key == "share" or field.kind == "placeChoice" or field.section.onPlace then return false end
+    -- The priority button has its own countdown even with a shared look.
+    if field.key == "timeText" and pop.countdownSource then return false end
     if Page.OnActionBars(field.key, fields) then return false end
     if CDM.PLACE_STYLE_FIELDS[field.key] then return pop.key ~= pop.placeStyle end
     return pop.placeOwner ~= nil

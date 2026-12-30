@@ -687,6 +687,7 @@ local function PriorityIs(high, low)
     for _, part in ipairs(active.parts) do
         if part.button == groups.first.button then
             assert((part.gOn == true) == options[high].auraGlow, "priority changed without its glow")
+            assert((part.durOn == true) == (options[high].timeText == 2), "master lost its countdown")
             return
         end
     end
@@ -734,6 +735,41 @@ assert(not SharedButton().gOn, "an unconfigured style source inherited the owner
 options.b31.shareStyle = ""
 Choose(options)
 assert(SharedButton().gOn and not SharedButton().durOn, "owner appearance not restored")
+-- The master can opt into a countdown on a bar and shared style that
+-- both hide it. All fallbacks still use the common style.
+local function SharedCountdown(master, explicit, common, source)
+    local choices = { b31 = { share = "b33 b34", shareMaster = master, shareStyle = source }, b33 = {}, b34 = {} }
+    local look = choices[source or "b31"]
+    look.timeText, look.auraGlow = common, true
+    choices[master].timeText = explicit
+    assert(Choose(choices) == "b31")
+    local active = C.AuraContainers.live.buf.aura.player
+    local place = active.places[active.pairKeys[C.Layout.Cell("buf", C.entries.b31.index)]]
+    local groups = place.frame.groups
+    local high, low
+    for _, part in ipairs(active.parts) do
+        if part.button == groups.first.button then high = part end
+        if part.button == groups.last.button then low = part end
+    end
+    assert(high and low and high.gOn and low.gOn, "countdown changed the shared glow")
+    assert((high.durOn == true) == ((explicit or common) == 2), "master ignored its own countdown")
+    assert((low.durOn == true) == (common == 2), "master changed the fallback countdown")
+    local stage = CreateFrame("Frame", nil, UIParent)
+    local canvas = C.Preview.Render(stage, "buf", 400, 200)
+    C.Preview.Hold(stage, "buff", master, 1)
+    assert(canvas.fakes[1].ov.timeText == (explicit or common) and canvas.fakes[1].ov.auraGlow,
+        "the master's preview lost its countdown or the shared glow")
+    C.Preview.Hold(stage, "buff", "b33", 2)
+    assert(canvas.fakes[1].ov.timeText == common, "master countdown leaked into the fallback preview")
+    C.Preview.Release(stage)
+end
+local oldTime = config.buf_cdText
+config.buf_cdText = false
+SharedCountdown("b31", 2, 3, "b33")
+SharedCountdown("b34", 3, 2, "b33")
+SharedCountdown("b34", nil, 2, "b33")
+SharedCountdown("b34", 2, 3)
+config.buf_cdText = oldTime
 -- The menu's canvas shows a situation of a follower on the place it takes.
 assert(Choose({ b33 = { share = "b34" } }) == "b31 b33")
 local stage = CreateFrame("Frame", nil, UIParent)

@@ -224,10 +224,10 @@ function Resolve.PlaceKeys(slot, out)
         if not hosts[key] or hosts[key] == key then
             n = n + 1
             keys[n] = key
-            local source, partner = CDM.PlaceStyleKey(key, choices[key], hosts, away)
-            if partner or source ~= key then
+            local source, partner, master = CDM.PlaceStyleKey(key, choices[key], hosts, away)
+            if partner or source ~= key or master then
                 styles = styles or {}
-                styles[key] = { key = source, partner = partner }
+                styles[key] = { key = source, partner = partner, master = master }
             end
         end
     end

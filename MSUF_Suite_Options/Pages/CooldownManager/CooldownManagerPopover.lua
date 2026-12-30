@@ -72,11 +72,10 @@ end
 local function BarValue(field)
     if field.global then return P.Get(ID, field.global) end
     if field.key == "showGCD" then return P.Get(ID, "showGCD") end
-    -- Countdown and charges say what the runtime shows (K.BarTime and
-    -- K.BarStacks in MSUF_Suite_CooldownManager/Const.lua): timer bars also
-    -- follow "Show time", cooldown icons also "Show charges".
+    -- Match K.BarTime and K.BarStacks. Timer bars also follow "Show time",
+    -- cooldown icons also "Show charges".
     if field.key == "timeText" then
-        return BarSetting("cdText") ~= false and (not pop.bars or BarSetting("barTime") ~= false)
+        return Page.PlaceCountdown(BarSetting("cdText") ~= false and (not pop.bars or BarSetting("barTime") ~= false))
     end
     if field.key == "stackText" then
         return BarSetting("stackText") ~= false and not (pop.family ~= FAMILY.AURA and BarSetting("charges") == false)
@@ -739,7 +738,8 @@ function Page.PaintPopover()
     local kind = CDM.EntryKind(pop.key)
     local barKind = Page.Kind(pop.slot)
     pop.bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
-    pop.item, pop.placeOwner, pop.placeStyle, pop.stylePartner = kind == "i" or kind == "e", Page.PlaceOwner(pop.key)
+    pop.item = kind == "i" or kind == "e"
+    pop.placeOwner, pop.placeStyle, pop.stylePartner, pop.countdownSource = Page.PlaceOwner(pop.key)
     pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
     SetIcon(pop.icon, pop.texture)
     SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)

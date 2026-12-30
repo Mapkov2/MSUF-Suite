@@ -191,9 +191,16 @@ local function Needs(entries, aura, view)
     need.looks, need.label = false, false
     for i = 1, #entries do
         local entry = entries[i]
-        local pair = entry.placeMaster and not entry.mates[2]
-        -- Two buffs each have their own native style. Larger groups share one.
-        if pair then NeedStyle(entry.mates[1].ov or EMPTY, view, aura, looks) end
+        local pair = entry.placeMaster
+        if pair then
+            if entry.mates[2] then
+                -- A master can request its own timer with a shared look.
+                if pair.ov and pair.ov.timeText == YES then need.text = true end
+                pair = nil
+            else
+                NeedStyle(entry.mates[1].ov or EMPTY, view, aura, looks)
+            end
+        end
         if aura and entry.timer and C.AuraTimers.Wants(entry, view) then need.timers = need.timers .. i .. ":" end
         local ov = entry.ov
         if ov and ov ~= EMPTY and entry.src ~= "p" then

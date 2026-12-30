@@ -213,7 +213,8 @@ function CDM.PlaceStyleKey(owner, fields, hosts, away)
     local partner
     for member, host in pairs(hosts) do
         if host == owner and member ~= owner and not away[member] then
-            if partner then return key end
+            -- Only a master borrowing another buff's look needs a separate countdown.
+            if partner then return key, nil, master ~= key and master or nil end
             partner = member
         end
     end

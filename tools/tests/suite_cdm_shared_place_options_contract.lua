@@ -266,6 +266,42 @@ do
     stale.onSelect("b11")
     assert(not Source(), "a stale dropdown restored a removed source")
 end
+-- The master can show its countdown even when another buff supplies the
+-- shared style. Changing the countdown must not change the glow or priority.
+local function MasterCountdown(members, masterKey)
+    local source = masterKey == "b11" and "b10" or "b11"
+    local choices = {
+        b10 = { share = members, shareMaster = masterKey, shareStyle = source, auraGlow = false },
+        b11 = { auraGlow = true },
+    }
+    choices[source].timeText = 3
+    config.spellsData = CDM.Codec.EncodeSpells({ e = choices })
+    Open(masterKey)
+    local timer = assert(pop.rows.timeText)
+    assert(On("timeText") and timer.parent == pop.pages.quick and timer.on:IsEnabled(),
+        "Show countdown is missing from the master's quick settings")
+    if members == "b11" then
+        local glow = masterKey == "b10" and "off" or "on"
+        assert(On("auraGlow") and pop.rows.auraGlow[glow].active, "the master lost its own glow")
+    else
+        assert(timer.off.active, "the master's reset value must reflect the shared countdown")
+    end
+    Fire(timer.on, "OnClick")
+    Open(masterKey)
+    local saved = CDM.EffectiveSpells(CDM.Codec.DecodeSpells(config.spellsData), spec)
+    assert(timer.on.active and saved[masterKey].timeText == 2 and saved[source].timeText == 3)
+    assert(saved.b10.auraGlow == false and saved.b11.auraGlow and saved.b10.shareMaster == masterKey)
+    Fire(timer.off, "OnClick")
+    assert(Page.SpellField(masterKey, "timeText") == 3 and timer.off.active)
+    Fire(timer.reset, "OnClick")
+    assert(not Page.SpellField(masterKey, "timeText") and Page.SpellField(source, "timeText") == 3)
+    if members ~= "b11" then assert(timer.off.active, "reset did not return to the shared look") end
+end
+MasterCountdown("b11", "b10")
+MasterCountdown("b11", "b11")
+MasterCountdown("b11 a1126", "b10")
+MasterCountdown("b11 a1126", "b11")
+MasterCountdown("b11 a1126", "a1126")
 -- An action-bar glow of its own keeps its style, color and stacks.
 config.spellsData = CDM.Codec.EncodeSpells({ e = { b10 = { share = "b11" }, b11 = { actionGlowSpell = 1459 } } })
 Open("b11")

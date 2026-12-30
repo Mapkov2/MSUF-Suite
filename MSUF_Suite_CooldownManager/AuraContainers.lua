@@ -318,12 +318,29 @@ local function BindMember(rec, place, pos, layout, style, ids)
     return true
 end
 
+-- When several fallbacks share a look, only the master's native button
+-- can override its countdown. Keep that choice out of the shared fields.
+local function MasterStyle(place, master, shared)
+    if master == shared then return shared end
+    local time = master.ov and master.ov.timeText
+    if time ~= K.CHOICE.YES and time ~= K.CHOICE.NO then return shared end
+    local fields = shared.ov or C.EMPTY
+    local style = place.timerStyle
+    if not style or style.source ~= fields then
+        style = { source = fields, ov = setmetatable({}, { __index = fields }) }
+        place.timerStyle = style
+    end
+    style.ov.timeText = time
+    return style
+end
+
 local function BindPair(rec, place)
     local entry = rec.entry[place.k]
     local mate = not entry.mates[2] and entry.mates[1]
     local master, fallback = entry.placeMaster, entry.placeStyle or entry
     if mate then fallback = master == entry and mate or entry end
-    return BindMember(rec, place, place.first, priorityLayout, mate and master or fallback, Ids(master))
+    local style = mate and master or MasterStyle(place, master, fallback)
+    return BindMember(rec, place, place.first, priorityLayout, style, Ids(master))
         and BindMember(rec, place, place.last, fallbackLayout, fallback, mate and Ids(fallback) or rec.ids[place.k])
 end
 
