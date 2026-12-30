@@ -49,6 +49,7 @@ local GROUP_TITLES = {
 local function LegacySections() return {
     addons = "drawer shown",
     behavior = "map mouseZoom",
+    meter = "map mouseZoom",
     dungeon = "queueStatus shown",
     elements = "minimap buttons",
     buttonRow_size = "minimap buttons",

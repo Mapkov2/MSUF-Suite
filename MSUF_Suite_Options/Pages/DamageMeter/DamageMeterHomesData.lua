@@ -65,9 +65,9 @@ P.DamageMeterHomesData = {
             ["Attach to another window"] = "*AnchorWindow *AnchorSide *AnchorGap",
         },
         windowShown = {
-            ["When it shows"] = "visibility *LoadVisibility *GroupCondition *RequireTarget",
+            ["When it shows"] = "visibility hideDuringBoss *LoadVisibility *GroupCondition *RequireTarget",
             ["Hide in"] = "*HideDungeon *HideDelve *HideRaid *HidePvP *HideWorld",
-            ["Animation"] = "windowEntrance",
+            ["Animation"] = "windowEntrance windowEntranceSpeed",
         },
         header = {
             ["Color"] = "headerColor headerAlpha titleColor",

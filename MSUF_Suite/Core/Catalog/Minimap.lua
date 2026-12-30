@@ -326,6 +326,16 @@ B.Section(id, "behavior", "Map behavior", {
     -- Same values as the middle click; the first keeps Blizzard's ping.
     Choice("rightClick", "Right-click action", 1, { "Blizzard ping", "Tracking menu", "Calendar", "World map", "Micro menu" }),
 })
+do
+    local windows = { "Off" }
+    -- This catalog loads before DamageMeter.lua and its five window slots.
+    for i = 1, 5 do windows[i + 1] = NS.Text("Window %d"):format(i) end
+    B.Section(id, "meter", "Damage meter", {
+        Choice("meterWindow", "Damage meter", 1, windows),
+        Choice("meterSide", "Position", 1, { "Left", "Below", "Right", "Above" }),
+        Number("meterGap", "Attach gap", 13, 0, 100),
+    })
+end
 B.Section(id, "visibility", "Map visibility", {
     Choice("visibility", "Show the minimap", 1, { "Always", "In combat", "Out of combat", "Mouseover", "Never" }),
     Number("mapOpacity", "Map opacity (%)", 100, 10, 100),
@@ -336,14 +346,13 @@ B.Section(id, "visibility", "Map visibility", {
 })
 -- Position labels are built here, so their format strings translate here.
 local HORIZONTAL, VERTICAL = NS.Text("%s horizontal position"), NS.Text("%s vertical position")
-for _, zoom in ipairs({ { "zoomIn", NS.Text("Zoom in") }, { "zoomOut", NS.Text("Zoom out") } }) do
-    local name, label = zoom[1], zoom[2]
-    B.Add(id, Number(name .. "X", HORIZONTAL:format(label), 0, -600, 600, .5), "behavior")
-    B.Add(id, Number(name .. "Y", VERTICAL:format(label), 0, -600, 600, .5), "behavior")
+local function AddZoomPosition(name, label, step)
+    B.Add(id, Number(name .. "X", HORIZONTAL:format(label), 0, -600, 600, step), "behavior")
+    B.Add(id, Number(name .. "Y", VERTICAL:format(label), 0, -600, 600, step), "behavior")
 end
-local zoomLabel = NS.Text("Zoom buttons")
-B.Add(id, Number("zoomGroupX", HORIZONTAL:format(zoomLabel), 0, -600, 600), "behavior")
-B.Add(id, Number("zoomGroupY", VERTICAL:format(zoomLabel), 0, -600, 600), "behavior")
+AddZoomPosition("zoomIn", NS.Text("Zoom in"), .5)
+AddZoomPosition("zoomOut", NS.Text("Zoom out"), .5)
+AddZoomPosition("zoomGroup", NS.Text("Zoom buttons"))
 B.Section(id, "elements", "Blizzard buttons", {
     Bool("showTracking", "Tracking button", true),
     Choice("trackingIcon", "Tracking icon", clean.trackingIcon, { "Blizzard", "Search", "Compass", "Location", "Target" }),
@@ -567,6 +576,8 @@ for _, rule in ipairs({
 end
 
 local rules = NS.SuiteCatalog.minimap.rules
+rules.meterSide.requiresChoice = { key = "meterWindow", values = { [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } }
+rules.meterGap.requiresChoice = rules.meterSide.requiresChoice
 -- Blizzard already blocks the minimap roleset in pet battles.
 rules.hidePetBattle.hidden = true
 rules.quickX.enableKey, rules.quickY.enableKey = "quickStrip", "quickStrip"

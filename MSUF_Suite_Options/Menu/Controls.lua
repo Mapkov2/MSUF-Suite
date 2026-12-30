@@ -146,8 +146,9 @@ local function GatedChoiceValues(base, gate)
     local values = {}
     return function()
         for i = 1, #base do
-            values[i] = values[i] or { value = base[i].value, text = base[i].text }
-            values[i].disabled = not gate(base[i].value)
+            values[i] = values[i] or { value = base[i].value }
+            local enabled, caption = gate(base[i].value)
+            values[i].disabled, values[i].text = not enabled, caption or base[i].text
         end
         return values
     end
@@ -231,19 +232,18 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         P.SoundPickerRow(row, id, Key)
     elseif rule.choices then
         row.kind, row.values, row.previewModule, row.previewKey = "dropdown", ChoiceValues(rule), id, Key
-        local gates = P.ChoiceGates[id]
-        local gate = gates and gates[rule.key]
-        if gate then row.values = GatedChoiceValues(row.values, gate) end
-        if type(rule.default) == "boolean" then
-            -- The two numbered choices map to false and true in the profile.
-            row.get = function() return P.Get(id, Key()) == true and 2 or 1 end
-            row.set = function(value)
-                local choice = tonumber(value)
+        local gate = P.ChoiceGates[id] and P.ChoiceGates[id][rule.key]
+        if gate then row.values, row.dynamicChoices = GatedChoiceValues(row.values, gate), true end
+        local boolean = type(rule.default) == "boolean"
+        row.get = function()
+            local value = P.Get(id, Key())
+            return boolean and (value == true and 2 or 1) or value
+        end
+        row.set = function(value)
+            local choice = tonumber(value) or rule.default
+            if boolean then
                 if choice == 1 or choice == 2 then P.Set(id, Key(), choice == 2) end
-            end
-        else
-            row.get = function() return P.Get(id, Key()) end
-            row.set = function(value) P.Set(id, Key(), tonumber(value) or rule.default) end
+            elseif not gate or gate(choice) then P.Set(id, Key(), choice) end
         end
     elseif type(rule.default) == "boolean" then
         row.kind = "toggle"

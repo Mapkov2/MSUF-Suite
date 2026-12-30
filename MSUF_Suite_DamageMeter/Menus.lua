@@ -494,6 +494,14 @@ function D.CloseWindow(win)
         list[index], win.index = win, index
         return false
     end
+    -- The minimap stores Off followed by the numbered slots. Keep it
+    -- attached to the same window when slots are compacted.
+    if M.editClosedWindow == win then M.editClosedWindow = nil end
+    local map = S.Config("minimap")
+    local selected = map and map.meterWindow
+    if selected and selected > index and selected <= count + 1 then
+        S.Set("minimap", "meterWindow", selected == index + 1 and 1 or selected - 1)
+    end
     ShiftEdited(index, count)
     if M.loginPicks then M.loginPicks[win] = nil end
     windowRemovals = windowRemovals + 1

@@ -14,6 +14,7 @@ local HOST_ELEMENT = "external:msuf.blizzard:minimap"
 local CATEGORIES = {
     { name = "geometry", sections = { "hover_size" }, extra = { "size", "shape", "uiShape" } },
     { name = "position", extra = { "point", "x", "y" } },
+    { name = "meter", sections = { "meter" } },
     { name = "opacity", extra = { "mapOpacity" } },
     -- The map's show conditions; Refresh applies visibility every time.
     { name = "visibility", sections = { "visibility" } },
@@ -149,6 +150,7 @@ MM.flushers.hoverSize = function()
         return
     end
     MM.ApplyHost()
+    if S.MinimapDock.meter and S.RefreshMinimapMeter then S.RefreshMinimapMeter() end
     MM.ResizeZoomExtent()
     if M.mapOwned then
         MM.ApplyMap(true)
@@ -196,6 +198,9 @@ function M:Refresh()
     MM.EnsureFrames()
     local dirty = Dirty(self)
     if dirty.geometry or dirty.position then MM.ApplyHost() end
+    if dirty.meter or dirty.geometry or dirty.position then
+        S.MinimapDock.SetMeter(self.config.meterWindow, self.config.meterSide, self.config.meterGap)
+    end
     if dirty.opacity then MM.clip:SetAlpha((self.config.mapOpacity or 100) / 100) end
     if dirty.geometry and self.mapOwned then
         MM.ApplyMap(true)

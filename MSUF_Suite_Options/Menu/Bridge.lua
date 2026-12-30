@@ -48,6 +48,7 @@ function P.W.SettingsRows(ctx, parent, spec)
     local grid = widgets.SettingsRows(ctx, parent, spec)
     for _, row in ipairs(grid and grid.controls and spec.rows or {}) do
         local widget = grid.controls[row.id]
+        if widget and row.dynamicChoices and widget.SetValues then widget:SetValues(row.values) end
         if widget and row.isEnabled then
             if setDisabledReason then setDisabledReason(widget, function() return select(2, row.isEnabled(true)) end) end
             M.TrackRefresh(ctx, function() widgets.SetControlEnabled(widget, row.isEnabled() == true) end)
@@ -63,8 +64,7 @@ end
 function P.Tr(text, plainSeparators)
     if type(text) ~= "string" then return text end
     local translated = M.Tr and M.Tr(text) or text
-    if plainSeparators == true then return Suite.PlainSeparators(translated) end
-    return translated
+    return plainSeparators == true and Suite.PlainSeparators(translated) or translated
 end
 local Tr = P.Tr
 

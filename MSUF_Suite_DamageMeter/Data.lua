@@ -38,7 +38,7 @@ local suffixes = { "Type", "Session", "Width", "Height", "X", "Y", "Locked", "Lo
     "HideDungeon", "HideDelve", "HideRaid",
     "HidePvP", "HideWorld", "HideHeaderTimer", "AutoCurrent", "SyncSession", "MythicSwap", "MythicType", "Scale", "ClickThrough",
     "RoleTank", "RoleHealer", "RoleDamager", "RaidRows", "AnchorWindow", "AnchorSide", "AnchorGap", "CombatType", "WipeType",
-    "OwnSpells" }
+    "OwnSpells", "MapX", "MapY" }
 for i = 1, D.MAX do
     local keys = {}
     for _, suffix in ipairs(suffixes) do keys[suffix] = "w" .. i .. suffix end

@@ -221,6 +221,131 @@ function M:BeforeSettingsWrite(config, values, restoring, bundle)
     end
 end
 
+-- The map owns the attachment. Never replace the window's saved screen
+-- offsets or its other-meter anchor when the map takes it over.
+local mapEdges = {
+    { "TOPRIGHT", "TOPLEFT", "LEFT", -1, 0, "RIGHT" },
+    { "TOPRIGHT", "BOTTOMRIGHT", "BOTTOM", 0, -1, "TOP" },
+    { "TOPLEFT", "TOPRIGHT", "RIGHT", 1, 0, "LEFT" },
+    { "BOTTOMRIGHT", "TOPRIGHT", "TOP", 0, 1, "BOTTOM" },
+}
+-- The tab stays on the map. Moving the meter parallel to the edge or
+-- farther out must not cover the tab, even on a scaled window.
+local function MapOffsets(side, x, y, bounds)
+    if bounds and bounds.mapMinX then
+        x = math.max(bounds.mapMinX, math.min(bounds.mapMaxX, x))
+        y = math.max(bounds.mapMinY, math.min(bounds.mapMaxY, y))
+    end
+    if side == 1 then x = math.min(0, x)
+    elseif side == 2 then y = math.min(0, y)
+    elseif side == 3 then x = math.max(0, x)
+    else y = math.max(0, y) end
+    return x, y
+end
+
+-- Capture the visible origin after a side flip or a screen clamp. Keep the
+-- stored pair untouched in the history snapshot, including on cancel.
+function D.CaptureMapPosition(win, keys, origin)
+    local dock, side = S.MinimapDock, M.mapSide
+    local map, scale = dock.Anchor(), win.cfgScale
+    local right, bottom = map:GetRight(), (side == 2 and dock.footer or map):GetBottom()
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    if S.Finite(right) and S.Finite(bottom) and S.Finite(sw) and S.Finite(sh) then
+        local width, height = win.frame:GetWidth() * scale, win.frame:GetHeight() * scale
+        local gap = side == 2 and dock.footer and math.max(13, dock.gap) or dock.gap
+        local left = right - width
+        local top = bottom + map:GetHeight()
+        if side == 1 then left = left - map:GetWidth() - gap
+        elseif side == 2 then top = bottom - gap
+        elseif side == 3 then left = right + gap
+        else top = top + gap + height end
+        origin.mapMinX, origin.mapMaxX = -left, sw - width - left
+        origin.mapMinY, origin.mapMaxY = height - top, sh - top
+    end
+    origin.mapSide = side
+    origin[keys.X], origin[keys.Y] = MapOffsets(side, win.mapPointX, win.mapPointY, origin)
+end
+
+local function AnchorToMap(win, scale, x, y)
+    local dock, side = S.MinimapDock, M.mapSide
+    local edge = mapEdges[side]
+    local target = side == 2 and dock.footer or dock.Anchor()
+    local gap = side == 2 and dock.footer and math.max(13, dock.gap) or dock.gap
+    win.frame:SetPoint(edge[1], target, edge[2], (edge[4] * gap + x) / scale, (edge[5] * gap + y) / scale)
+    win.mapPointX, win.mapPointY = x, y
+end
+
+-- The previous meter's free position can be exactly on the dock. Extend
+-- an untouched dock past occupied slots without editing any free window.
+local function FreeDockPoint(win, side, gap, left, bottom, width, height, sw, sh)
+    local x, y = left, bottom
+    for pass = 1, M.config.windowCount - 1 do
+        local moved = false
+        for i = 1, M.config.windowCount do
+            local other = D.windows[i]
+            if other and other ~= win and not D.AnchorParent(i) then
+                local r, b, w, h = WindowRect(other)
+                r, b = max(w, min(sw, sw + r)), max(0, min(sh - h, b))
+                if x < r and x + width > r - w and y < b + h and y + height > b then
+                    if side == 1 then x = r - w - gap - width
+                    elseif side == 2 then y = b - gap - height
+                    elseif side == 3 then x = r + gap
+                    else y = b + h + gap end
+                    moved = true
+                end
+            end
+        end
+        if not moved then break end
+    end
+    if x < 0 or y < 0 or x + width > sw or y + height > sh then return 0, 0 end
+    return x - left, y - bottom
+end
+
+local function PlaceOnMap(win, width, height, scale)
+    local dock = S.MinimapDock
+    local map, side, gap = dock.Anchor(), dock.side, dock.gap
+    local tail = dock.footer or map
+    -- Reserve the whole tab between a clickable data bar and the meter.
+    local below = tail ~= map and math.max(13, gap) or gap
+    -- At a screen edge clamping alone would cover the map. Prefer the
+    -- opposite edge if the requested side has no room for this window.
+    local right, bottom = map:GetRight(), map:GetBottom()
+    local keys = D.KEYS[win.index]
+    local x, y = M.config[keys.MapX], M.config[keys.MapY]
+    local w, h = map:GetWidth(), map:GetHeight()
+    local sw, sh = UIParent:GetWidth(), UIParent:GetHeight()
+    if S.Finite(right) and S.Finite(bottom) and S.Finite(w) and S.Finite(h) and S.Finite(sw) and S.Finite(sh) then
+        local left, top = right - w, sh - bottom - h
+        if tail ~= map then
+            local edge = tail:GetBottom()
+            if S.Finite(edge) then bottom = edge end
+        end
+        if side == 1 and left < width + gap and sw - right >= width + gap then side = 3
+        elseif side == 3 and sw - right < width + gap and left >= width + gap then side = 1
+        elseif side == 2 and bottom < height + below and top >= height + gap then side = 4
+        elseif side == 4 and top < height + gap and bottom >= height + below then side = 2 end
+        if x == 0 and y == 0 and M.config.windowCount > 1 then
+            local l, b = right - width, sh - top - height
+            if side == 1 then l = left - gap - width
+            elseif side == 2 then b = bottom - below - height
+            elseif side == 3 then l = right + gap
+            else b = sh - top + gap end
+            x, y = FreeDockPoint(win, side, gap, l, b, width, height, sw, sh)
+        end
+    end
+    local edge = mapEdges[side]
+    local target = side == 2 and tail or map
+    if side == 2 then gap = below end
+    M.mapBelow, M.mapWindow, M.mapSide = side == 2, win, side
+    AnchorToMap(win, scale, MapOffsets(side, x, y))
+    local tab = M.mapTab
+    tab:SetFrameLevel(map:GetFrameLevel() + 16)
+    tab:ClearAllPoints()
+    tab:SetSize(edge[4] == 0 and 34 or 13, edge[5] == 0 and 34 or 13)
+    local distance = math.min(gap - 13, 0)
+    tab:SetPoint(edge[6], target, edge[3], edge[4] * distance, edge[5] * distance)
+end
+
 function D.PlaceWindow(win, journal)
     local c, keys, frame = M.config, D.KEYS[win.index], win.frame
     if win.placedConfig ~= c then
@@ -241,7 +366,9 @@ function D.PlaceWindow(win, journal)
     local right, bottom = Snap(x, pixel), Snap(y, pixel)
     frame:SetSize((right - Snap(x - width, pixel)) / scale, (Snap(y + height, pixel) - bottom) / scale)
     frame:ClearAllPoints()
-    if parent then
+    if win.index == M.mapIndex then
+        PlaceOnMap(win, width, height, scale)
+    elseif parent then
         local dx, dy = anchor[3] * gap * scale, anchor[4] * gap * scale
         local edgeX, edgeY = dx > 0 and x - width or x, dy < 0 and y + height or y
         frame:SetPoint(anchor[1], parent.frame, anchor[2],
@@ -253,7 +380,7 @@ function D.PlaceWindow(win, journal)
     end
     -- Keep the actual snapped point separately from the exact profile pair.
     -- A parent-relative drag already captures its own screen origin.
-    if not parent and win.zoomOffsetScale and win.zoomOffsetScale ~= scale then
+    if not parent and win.index ~= M.mapIndex and win.zoomOffsetScale and win.zoomOffsetScale ~= scale then
         win.zoomPointX, win.zoomPointY = right, bottom
     elseif win.zoomPointX then
         win.zoomPointX, win.zoomPointY = nil, nil
@@ -275,6 +402,28 @@ function D.StoredWindowPosition(win, keys, x, y)
 end
 
 function D.MoveWindow(win, keys, x, y, request)
+    local origin = request.state.origin
+    local side = win.index == M.mapIndex and M.mapSide or nil
+    if (origin and origin.mapSide) ~= side then return false end
+    if side then
+        -- Edit Mode deltas are in UIParent units. Apply the window scale
+        -- exactly once, at the anchor, and never write during a preview.
+        local px, py = origin[keys.X] + (request.deltaX or 0), origin[keys.Y] + (request.deltaY or 0)
+        local dx, dy = MapOffsets(side, px, py, origin)
+        local blocked = math.abs(px - dx) > .5 or math.abs(py - dy) > .5
+        if request.phase == "commit" then
+            -- A grouped follower receives the leader's full delta even if
+            -- the last preview was blocked. Keep its last accepted point.
+            if blocked and request.centerX then dx, dy = win.mapPointX, win.mapPointY end
+            return S.CommitEditPosition(M.id, { [keys.MapX] = dx, [keys.MapY] = dy })
+        end
+        -- The host draws its selection at the requested center. Decline
+        -- blocked steps so the outline cannot outrun the real frame.
+        if blocked then return false end
+        win.frame:ClearAllPoints()
+        AnchorToMap(win, win.cfgScale, dx, dy)
+        return true
+    end
     if (request.deltaX or 0) == 0 and (request.deltaY or 0) == 0 and D.AnchorParent(win.index) then
         D.PlaceWindow(win)
         return true
@@ -365,6 +514,11 @@ function D.BuildDecorationStyle(style, c)
 end
 
 function D.PaintSurface(texture, path, color, alpha)
+    if not alpha or alpha <= 0 then
+        texture:Hide()
+        return
+    end
+    texture:Show()
     local r, g, b = S.RGB(color)
     if path then
         texture:SetTexture(path)
@@ -372,6 +526,23 @@ function D.PaintSurface(texture, path, color, alpha)
     else
         texture:SetVertexColor(1, 1, 1, 1)
         texture:SetColorTexture(r, g, b, alpha / 100)
+    end
+end
+
+function D.SetHeaderButtonVisualsShown(button, shown)
+    if button.iconScale then button.icon:SetShown(shown) end
+    if button.label then button.label:SetShown(shown) end
+    if button.bars then
+        for i = 1, #button.bars do button.bars[i]:SetShown(shown) end
+    end
+end
+
+function D.SyncFadedHeaderChrome(win, c, faded)
+    win.headerBg:SetShown(not faded and (c.headerAlpha or 0) > 0)
+    win.title:SetShown(not faded and c.showTitle ~= false)
+    win.timer:SetShown(not faded)
+    if win.header.separator then
+        win.header.separator:SetShown(not faded and c.headerSeparator == true and c.headerVisible ~= false)
     end
 end
 

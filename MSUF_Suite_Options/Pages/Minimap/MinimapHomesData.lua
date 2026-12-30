@@ -5,7 +5,7 @@ local _, P = ...
 P.MinimapHomesData = {
     homes = {
         { key = "map", label = "Map", sub = "Shape, zoom, rotation, clicks", parts = { "minimap", "map", "anchor" },
-            sections = { "+Shape", "Rotation and zoom", "Clicks", "Size on mouseover", "Screen anchor",
+            sections = { "+Shape", "Rotation and zoom", "Clicks", "Damage meter", "Size on mouseover", "Screen anchor",
                 "Buttons around the map", "Style preset", "Whole minimap" } },
         { key = "visibility", label = "When shown", value = "visibility", sub = "Combat, pet battle, vehicle", parts = { "visibility" },
             sections = { "+When shown" } },
@@ -42,6 +42,7 @@ P.MinimapHomesData = {
             ["Shape"] = "shape uiShape mapOpacity",
             ["Rotation and zoom"] = "rotate showNorth scrollZoom zoomResetSeconds",
             ["Clicks"] = "middleClick rightClick",
+            ["Damage meter"] = "meterWindow meterSide meterGap",
             ["Size on mouseover"] = "hoverResize",
         },
         anchor = { ["Screen anchor"] = "point" },

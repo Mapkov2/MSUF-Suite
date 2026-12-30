@@ -230,13 +230,18 @@ end
 
 local function ApplyHeaderControls(win, layoutChanged)
     local c = win.menuConfig or M.config
-    local shown = not c.headerMouseover or win.hover or M.forced or win.menuPreview
+    local shown = not win.faded and (not c.headerMouseover or win.hover or M.forced or win.menuPreview)
     local alpha = shown and 1 or 0
-    if alpha ~= win.buttonAlpha then
+    local changed = alpha ~= win.buttonAlpha
+    if changed or layoutChanged then
         win.buttonAlpha = alpha
-        -- A hidden glyph still anchors an open settings or fight menu.
-        for _, button in pairs(win.buttons) do button:SetAlpha(alpha) end
-        layoutChanged = true
+        -- Keep button frames shown so open settings/fight menus stay anchored,
+        -- while truly hiding every draw region (icon, label, bars) at alpha 0.
+        for _, button in pairs(win.buttons) do
+            if changed then button:SetAlpha(alpha) end
+            D.SetHeaderButtonVisualsShown(button, shown)
+        end
+        if changed then layoutChanged = true end
     end
     if layoutChanged then PositionHeaderText(win, shown) end
 end
@@ -354,6 +359,10 @@ function D.StyleWindowLayout(win)
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
     D.StyleHeader(win)
     D.StyleHeaderSeparator(win)
+    if win.faded then
+        win.bg:Hide()
+        D.SyncFadedHeaderChrome(win, c, true)
+    end
     D.StyleBorder(win)
     D.FontStyle(win.status, style.leftSize, nil, style)
     win.status:SetTextColor(.8, .8, .8)
@@ -609,15 +618,17 @@ function D.HoverLeave(region)
 end
 
 function D.ApplyHover(win, deferred, opening)
-    local fade = M.uiHidden
-        or (D.WindowVisibility(win.index) == D.VISIBILITY.MOUSEOVER and not M.forced and not win.hover and not win.previewed)
+    local fade = M.uiHidden or D.HUDHidden(win)
+        or (D.WindowVisibility(win.index) == D.VISIBILITY.MOUSEOVER and not M.forced and not win.hover and not win.mapHover and not win.previewed)
     D.ApplyOpacity(win, fade)
     if not fade and (opening or win.faded) then D.PlayEntrance(win) end
     if fade ~= win.faded then
+        local c = win.menuConfig or M.config
         win.faded, win.dirty = fade, true
         win.body:SetShown(not fade)
         win.border:SetShown(not fade)
-        win.bg:SetShown(not fade)
+        win.bg:SetShown(not fade and (c.bgAlpha or 0) > 0)
+        D.SyncFadedHeaderChrome(win, c, fade)
         if not fade then
             win.filteredCache, win.targetCache = nil, nil
             D.InvalidateTargets()
@@ -719,7 +730,7 @@ function D.SaveGeometry(win, sized)
             if rows then y = y + height - own else values[keys.Height] = Round(height) end
         end
     end
-    if not D.AnchorParent(win.index) then
+    if win.index ~= M.mapIndex and not D.AnchorParent(win.index) then
         values[keys.X], values[keys.Y] = D.StoredWindowPosition(win, keys, x, y)
     end
     if not next(values) or not S.SetMany(M.id, values) then D.RestoreWindow(win) end
@@ -727,7 +738,7 @@ end
 
 function D.DragStart(header)
     local win = header.win
-    if D.AnchorParent(win.index) or not D.CanMove(win) then return end
+    if win.index == M.mapIndex or D.AnchorParent(win.index) or not D.CanMove(win) then return end
     win.moving = true
     D.HideTip()
     win.frame:StartMoving()

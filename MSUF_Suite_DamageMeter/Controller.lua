@@ -388,10 +388,15 @@ local function Encounter(self, event, _, _, _, _, success)
     if event == "ENCOUNTER_START" then
         M.inEncounter = true
         D.ClearPins()
+        if M.load.boss then D.EvaluateVisibility() end
     elseif event == "ENCOUNTER_END" then
         M.inEncounter, M.nextPaint = false, nil
         if M.overlays then D.EncounterEnded(success) end
-        if not M.anyShown then D.UpdateEvents() end
+        if M.load.boss then
+            D.EvaluateVisibility()
+        elseif not M.anyShown then
+            D.UpdateEvents()
+        end
         if not M.inCombat and D.lateJob then D.RequestLateRepaint() end
     end
     D.MarkAll()
@@ -533,10 +538,11 @@ function D.UpdateEvents()
             if not any or data then break end
         end
     end
-    local party = (prepare or (shown and not M.load.group)) and D.WantsGroupDetails()
+    local bossHidden = D.BossHidden()
+    local party = (prepare or bossHidden or (shown and not M.load.group)) and D.WantsGroupDetails()
     M.dataVisible, M.meterShown, M.prepareParty = data, shown, prepare and party
     local remoteSpecs = D.TrackRemoteSpecs(M.available and c.iconStyle == D.ICON.SPEC and M.preview ~= true
-        and (shown or (M.load.combat and not M.sessionHidden)))
+        and (shown or bossHidden or (M.load.combat and not M.sessionHidden)))
     WantThreat(threat)
     local track = D.Overlays(possible) or clock or M.compareOpen
     M.expireOnly = not track and D.HasExpiringSelection()
@@ -569,8 +575,8 @@ function D.UpdateEvents()
     Want("DAMAGE_METER_COMBAT_SESSION_UPDATED", data, SessionUpdated)
     Want("DAMAGE_METER_CURRENT_SESSION_UPDATED", shown, CurrentUpdated)
     Want("DAMAGE_METER_RESET", true, Reset) -- A hidden window still holds its picked fight.
-    Want("ENCOUNTER_START", shown, Encounter)
-    Want("ENCOUNTER_END", shown or M.inEncounter or M.overlays, Encounter)
+    Want("ENCOUNTER_START", shown or M.load.boss, Encounter)
+    Want("ENCOUNTER_END", shown or M.inEncounter or M.overlays or M.load.boss, Encounter)
     Want("ADDON_RESTRICTION_STATE_CHANGED", shown or M.prepareParty or (held and not M.inCombat), Restriction)
 end
 
@@ -585,6 +591,10 @@ function D.EvaluateVisibility(refreshParty, targetChanged)
         local win, show, prepareCombat = D.windows[i], false, false
         local previewed = i <= c.windowCount and (M.preview == true or M.preview == i)
         if previewed then show = true elseif i <= c.windowCount then show, prepareCombat = D.WindowLoadState(i) end
+        if i == M.mapIndex then
+            M.mapTab:SetShown(show and not M.forced and not previewed)
+            if M.mapClosed and not M.forced and not previewed then show, prepareCombat = false, false end
+        end
         if show and not win then
             win = D.EnsureWindow(i)
             journal = D.SyncWindow(win, journal)
@@ -602,11 +612,15 @@ function D.EvaluateVisibility(refreshParty, targetChanged)
         any = any or show
     end
     local wasShown = M.anyShown
+    if M.mapIndex then
+        local win = D.windows[M.mapIndex]
+        S.MinimapDock.SetMeterFooter(M.mapBelow and win and win.shown and win.frame or nil)
+    end
     M.anyShown, M.pullWindows = any, pulls
-    if any and not wasShown and not M.inEncounter then M.inEncounter = D.EncounterActive() end
+    if any and not wasShown and not M.inEncounter and not M.load.boss then M.inEncounter = D.EncounterActive() end
     D.UpdateEvents()
     local opened, refresh = M.dataVisible and not hadData, refreshParty and not M.partySeeded
-    if not M.prepareParty and (not any or refresh and not M.meterShown and not M.inCombat) then D.ClearIdentities()
+    if not M.prepareParty and (not any and not D.BossHidden() or refresh and not M.meterShown and not M.inCombat) then D.ClearIdentities()
     elseif refresh then D.RefreshSessionIdentities()
     elseif (opened or any and not wasShown) and not M.partySeeded then D.SeedIdentities(true)
     elseif M.prepareParty and not (wasPreparing or M.partySeeded) then D.SeedIdentities(targetChanged and M.load.hasTarget) end
@@ -665,6 +679,7 @@ function M:Refresh()
     M.styleGen = M.styleGen + 1
     D.BuildStyle()
     M.available, M.reason = S.DamageMeterAvailability()
+    D.SyncMapDock()
     local journal
     for i = 1, c.windowCount do
         local win = D.EnsureWindow(i)
@@ -688,6 +703,7 @@ end
 
 -- Frames are kept and reused by the next Enable.
 function M:Disable()
+    D.ClearMapDock()
     D.ClearDeaths()
     SyncHistoryAnchor(nil)
     CloseAnalyses()
@@ -725,6 +741,11 @@ function M:Disable()
 end
 
 local movers
+local function MoverNumber(key, id, label, min, max, step)
+    return { id = id, label = label, kind = "number", min = min, max = max, step = step,
+        get = function() return S.Config("damageMeter")[key] end,
+        set = function(value) return S.Set("damageMeter", key, value) end }
+end
 local function Movers()
     if movers then return movers end
     movers = {}
@@ -735,15 +756,13 @@ local function Movers()
             openSettings = function() return NS.Menu.OpenMeterWindow(index) end,
             anchorTarget = true, elementID = "window" .. i, label = format("%s %d", label, i), point = "BOTTOMRIGHT", order = 900 + i,
             xKey = keys.X, yKey = keys.Y,
-            getFrame = function()
-                local win = D.windows[index]
-                return win and win.frame
-            end,
+            getFrame = function() local win = D.windows[index] return win and win.frame end,
             isEnabled = function() return index <= M.config.windowCount end,
-            -- On release the moved window anchors to the screen. Begin at its
-            -- visible corner and keep its old anchor in the undo state.
+            offsetKeys = function() if index == M.mapIndex then return keys.MapX, keys.MapY end end,
+            -- Only a meter-to-meter anchor detaches on release.
             capture = function(origin)
                 local win = D.windows[index]
+                if index == M.mapIndex then return D.CaptureMapPosition(win, keys, origin) end
                 if not win or not D.AnchorParent(index) then return end
                 local x, y = D.ScreenOffsets(win.frame)
                 if x then origin[keys.X], origin[keys.Y] = x, y end
@@ -752,19 +771,12 @@ local function Movers()
                 local win = D.windows[index]
                 if win then return D.MoveWindow(win, keys, x, y, request) end
             end,
-            moveValues = { [keys.AnchorWindow] = 1 },
-            resetKeys = { keys.AnchorWindow },
-            historyKeys = { keys.Width, keys.Height, keys.Scale, keys.AnchorWindow },
+            moveValues = { [keys.AnchorWindow] = 1 }, resetKeys = { keys.AnchorWindow },
+            historyKeys = { keys.Width, keys.Height, keys.Scale, keys.AnchorWindow, keys.MapX, keys.MapY },
             extraControls = {
-                { id = "width", label = "Width", kind = "number", min = 150, max = 900, step = 1,
-                    get = function() return S.Config("damageMeter")[keys.Width] end,
-                    set = function(value) return S.Set("damageMeter", keys.Width, value) end },
-                { id = "height", label = "Height", kind = "number", min = 50, max = 900, step = 1,
-                    get = function() return S.Config("damageMeter")[keys.Height] end,
-                    set = function(value) return S.Set("damageMeter", keys.Height, value) end },
-                { id = "scale", label = "Scale %", kind = "number", min = 50, max = 200, step = 5,
-                    get = function() return S.Config("damageMeter")[keys.Scale] end,
-                    set = function(value) return S.Set("damageMeter", keys.Scale, value) end },
+                MoverNumber(keys.Width, "width", "Width", 150, 900, 1),
+                MoverNumber(keys.Height, "height", "Height", 50, 900, 1),
+                MoverNumber(keys.Scale, "scale", "Scale %", 50, 200, 5),
             },
         }
     end
@@ -774,11 +786,7 @@ local function Movers()
         getFrame = function() return M.timerFrame end,
         isEnabled = function() return M.config.combatTime and M.config.timer == true and M.config.timerAnchor == 1 end,
         historyKeys = { "timerSize" },
-        extraControls = {
-            { id = "size", label = "Text size", kind = "number", min = 10, max = 40, step = 1,
-                get = function() return S.Config("damageMeter").timerSize end,
-                set = function(value) return S.Set("damageMeter", "timerSize", value) end },
-        },
+        extraControls = { MoverNumber("timerSize", "size", "Text size", 10, 40, 1) },
     }
     return movers
 end

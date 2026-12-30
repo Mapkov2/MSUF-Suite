@@ -108,7 +108,9 @@ B.Section(id, "general", "Windows and data", {
     Number("refreshRate", "Update interval in combat (seconds)", 1.5, 0.2, 2, 0.1),
     Choice("visibility", "When to show", VISIBILITY.ALWAYS,
         { "Always", "In combat", "In a group", "Mouseover", "Never", "Out of combat" }),
-    Choice("windowEntrance", "Window animations", 1, { "None", "Fade in", "Slide up", "Slide down" }),
+    Bool("hideDuringBoss", "Hide during boss fights", false),
+    Choice("windowEntrance", "Window animations", 1, { "None", "Fade in", "Slide up", "Slide down", "Slide left", "Slide right" }),
+    Number("windowEntranceSpeed", "Animation speed (%)", 100, 25, 300, 5),
     Bool("autoCurrent", "Back to the current fight when combat starts", true),
     Bool("mythicReset", "Reset data when a Mythic+ keystone starts", true),
     B.Tooltip(Bool("instanceReset", "Reset data when you enter another instance", false),
@@ -383,6 +385,10 @@ do
     winXProto.previewOnly, winXProto.category = true, "advanced"
     local winYProto = Number("", "Vertical position", 0, -3000, 3000)
     winYProto.previewOnly, winYProto.category = true, "advanced"
+    -- Edit Mode owns these offsets. A detached window keeps its screen position.
+    local mapX = Number("", "Horizontal position", 0, -4000, 4000)
+    local mapY = Number("", "Vertical position", 0, -3000, 3000)
+    mapX.hidden, mapY.hidden = true, true
     local mythicSwapProto = Bool("", "Switch to Overall when a Mythic+ run ends", false)
     local mythicTypeProto = Choice("", "Meter at Mythic+ start", 1, meterOrKeep)
     if NS.Client.isForever then
@@ -447,6 +453,8 @@ do
             Derive(WIN_PROTOS.Layer, p .. "Layer"),
             Derive(WIN_PROTOS.X, p .. "X"),
             Derive(WIN_PROTOS.Y, p .. "Y", (NS.Client.isForever and 60 or 20) + (i - 1) * 190),
+            Derive(mapX, p .. "MapX"),
+            Derive(mapY, p .. "MapY"),
             Derive(WIN_PROTOS.Locked, p .. "Locked"),
             Derive(WIN_PROTOS.ClickThrough, p .. "ClickThrough"),
             Derive(WIN_PROTOS.HideHeaderTimer, p .. "HideHeaderTimer"),
@@ -478,6 +486,8 @@ end
 -- disabledBy needs it off, requiresChoice needs one of the listed choices.
 local rules = NS.SuiteCatalog.damageMeter.rules
 rules.visibility.loadCondition = true
+rules.windowEntranceSpeed.requiresChoice = { key = "windowEntrance",
+    values = { [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } }
 -- Positions are edited through the preview. Keep their profile rules and
 -- ranges so existing layouts, imports and Edit Mode use the same values.
 for _, rule in pairs(rules) do

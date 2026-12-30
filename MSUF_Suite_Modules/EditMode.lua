@@ -117,6 +117,10 @@ local function PositionValues(id, spec)
 end
 
 local function SetPositionValue(id, spec, key, value)
+    if spec.offsetKeys then
+        local x, y = spec.offsetKeys()
+        if x then return S.Set(id, key == spec.xKey and x or y, value) end
+    end
     if not spec.moveValues then return S.Set(id, key, value) end
     local values = PositionValues(id, spec)
     values[key] = value
@@ -183,6 +187,10 @@ end
 
 local function ResetPosition(id, spec)
     local rules = S.catalog[id].rules
+    if spec.offsetKeys then
+        local x, y = spec.offsetKeys()
+        if x then return S.SetMany(id, { [x] = rules[x].default, [y] = rules[y].default }) end
+    end
     local values = { [spec.xKey] = rules[spec.xKey].default, [spec.yKey] = rules[spec.yKey].default }
     if spec.pointKey then values[spec.pointKey] = rules[spec.pointKey].default end
     if spec.anchorKey then values[spec.anchorKey] = "" end
@@ -361,6 +369,7 @@ end
 -- onPreviewMove() updates dependent surfaces after standard placement,
 -- move(x, y, request) handles a compound move or returns nil for the normal path,
 -- capture(origin) (live drag start x/y; undo keeps the saved values),
+-- offsetKeys() (optional attached axes for the numeric controls and reset),
 -- openSettings routes to a page, or false for a mover without one.
 -- Native owners supply nativePosition = { capture, restore, move } instead
 -- of profile keys and can provide their own extraControls.

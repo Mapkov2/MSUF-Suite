@@ -396,6 +396,10 @@ function S.DamageMeterDrawMenuPreview(parent, index, details, kind, draft, key)
         HoldTip(win, parent)
         win.status:Hide()
         win.frame:Show()
+        -- Demonstrate changes on the sample only, including dropdown drafts.
+        if kind ~= "looks" and D.PrepareEntrance(win, c) then
+            win.entrance.group:Play()
+        end
     end
     return win
 end

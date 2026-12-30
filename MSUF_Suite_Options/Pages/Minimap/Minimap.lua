@@ -20,6 +20,18 @@ local STATE_COLORS = { infoFPSColor = "infoStatusColors", infoLatencyColor = "in
 -- Client capabilities come from the runtime once it is loaded; before that
 -- every control stays editable and the runtime ignores what it cannot do.
 P.Gates[ID] = function(rule, key)
+    if key == "meterWindow" or key == "meterSide" or key == "meterGap" then
+        local meter = S.Config("damageMeter")
+        local selected = P.Get(ID, "meterWindow")
+        if not meter or not meter.enabled or not S.states.damageMeter.active then
+            if key == "meterWindow" and selected > 1 then return true end -- allow switching off
+            if meter and meter.enabled then return false, Suite.StatusText(S.Status("damageMeter"), Tr) end
+            return false, Tr("Turn on \"%s\" to change this."):format(Tr("Damage Meter"))
+        end
+        if key ~= "meterWindow" and selected > meter.windowCount + 1 then
+            return false, Tr("Choose %s for \"%s\"."):format(Tr("Window %d"):format(1), Tr("Damage meter")), "meterWindow", "choice"
+        end
+    end
     if key == "infoWeatherIconStyle" or key == "infoWeatherIconSize" then
         if P.Get(ID, "infoWeatherDisplay") == WEATHER.TEXT then
             return false, Tr("Choose %s for \"%s\"."):format(
@@ -72,7 +84,18 @@ local function TooltipChoice(index)
     if index ~= TOOLTIP.LOCKOUTS and index ~= TOOLTIP.VAULT then return true end
     return not S.CanShowMinimapTooltip or S.CanShowMinimapTooltip(index) and true or false
 end
-P.ChoiceGates[ID] = { infoClockTooltip = TooltipChoice, infoFPSTooltip = TooltipChoice, infoLatencyTooltip = TooltipChoice }
+-- Keep the saved slot numbers stable. Resolve names when the menu opens,
+-- including after a profile change or a change to the number of windows.
+local function MeterWindowChoice(value)
+    if value == 1 then return true end
+    local slot = value - 1
+    local config = S.Config("damageMeter")
+    if not config or not config.enabled or not S.states.damageMeter.active or slot < 1 or slot > config.windowCount then return false end
+    local kind = Suite.DamageMeterTypeLabels[config["w" .. slot .. "Type"]]
+    return true, kind and (Tr("Window %d"):format(slot) .. " · " .. Tr(kind))
+end
+P.ChoiceGates[ID] = { infoClockTooltip = TooltipChoice, infoFPSTooltip = TooltipChoice, infoLatencyTooltip = TooltipChoice,
+    meterWindow = MeterWindowChoice }
 
 ------------------------------------------------------------------ page
 -- Compass and arrows already opens navigation settings.

@@ -207,6 +207,328 @@ do
     Settings({ visibility = 1, w1LoadVisibility = 1, w2LoadVisibility = 1, w2ClickThrough = 1 })
 end
 
+------------------------------------------------------------------ window entrance on both clients
+do
+    local speed = assert(rules.windowEntranceSpeed, "missing window entrance speed")
+    assert(speed.default == 100 and speed.min == 25 and speed.max == 300)
+    assert(speed.requiresChoice.key == "windowEntrance" and not speed.requiresChoice.values[1])
+    local first, second = D.windows[1], D.windows[2]
+    assert(not first.entrance and not second.entrance, "disabled entrance allocated an animation")
+    -- Record only the native animation calls on the existing meter fixture.
+    local function Group()
+        local group = { plays = 0 }
+        function group:CreateAnimation(kind)
+            local a = { kind = kind }
+            function a:SetOrder(v) self.order = v end
+            function a:SetDuration(v) self.duration = v end
+            function a:SetSmoothing(v) self.smoothing = v end
+            function a:SetOffset(x, y) self.x, self.y = x, y end
+            function a:SetFromAlpha(v) self.from = v end
+            function a:SetToAlpha(v) self.to = v end
+            self[#self + 1] = a
+            return a
+        end
+        function group:Play() self.playing, self.plays = true, self.plays + 1 end
+        function group:IsPlaying() return self.playing end
+        function group:Stop() self.playing = false end
+        function group:SetScript(key, fn) self[key] = fn end
+        return group
+    end
+    local make1, make2 = first.frame.CreateAnimationGroup, second.frame.CreateAnimationGroup
+    first.frame.CreateAnimationGroup, second.frame.CreateAnimationGroup = Group, Group
+    Settings({ windowEntrance = 2 })
+    local group = first.entrance.group
+    local start, motion, fade = group[1], group[2], group[3]
+    assert(group ~= second.entrance.group and motion.duration == .18 and fade.duration == .18)
+    assert(start.duration == 0 and start.order < motion.order and motion.order == fade.order)
+    assert(fade.from == 0 and fade.to == 1 and fade.kind == "Alpha")
+    for mode, delta in ipairs({ {0, 0}, {0, 9}, {0, -9}, {-9, 0}, {9, 0} }) do
+        Settings({ windowEntrance = mode + 1 })
+        assert(speed.requiresChoice.values[mode + 1] and rules.windowEntrance.choices[mode + 1])
+        assert(first.entrance.group == group and motion.x == delta[1] and motion.y == delta[2])
+        assert(start.x == -motion.x and start.y == -motion.y, "entrance moved the final anchor")
+    end
+    for _, percent in ipairs({ 25, 300, 100 }) do
+        Settings({ windowEntranceSpeed = percent })
+        assert(first.entrance.group == group and math.abs(motion.duration - 18 / percent) < .000001)
+        assert(fade.duration == motion.duration and second.entrance.group[3].duration == motion.duration)
+    end
+    Settings({ visibility = 5 })
+    assert(not first.shown and not group.playing)
+    Settings({ visibility = 1 })
+    assert(first.shown and group.playing, "re-enabling the window skipped its entrance")
+    local plays = group.plays
+    D.EvaluateVisibility()
+    assert(group.plays == plays, "visibility refresh replayed the entrance")
+    M:Refresh()
+    assert(group.playing and group.plays == plays, "unchanged refresh cut off the entrance")
+    if not forever then
+        local f = assert(MSUF_DM_FIXTURE)
+        Settings({ hideDuringBoss = true, windowEntrance = 5, windowEntranceSpeed = 60 })
+        f.Event("ENCOUNTER_START", 2902, "Boss", 16, 20)
+        assert(not first.shown and not group.playing)
+        M.preview = true
+        D.EvaluateVisibility()
+        assert(first.shown and not group.playing and group.plays == plays, "preview played a live entrance")
+        M.preview = false
+        D.EvaluateVisibility()
+        assert(not first.shown)
+        f.Event("ENCOUNTER_END", 2902, "Boss", 16, 20, 1)
+        plays = plays + 1
+        assert(first.shown and group.playing and group.plays == plays and motion.x == -9 and motion.duration == .3,
+            "restoring the meter after a boss must play one configured entrance")
+        Settings({ hideDuringBoss = false, windowEntranceSpeed = 100 })
+    end
+    Settings({ windowEntrance = 1 })
+    assert(not group.playing)
+    D.SetShown(first, false)
+    D.SetShown(first, true)
+    assert(group.plays == plays, "disabled entrance replayed")
+    Settings({ windowEntranceSpeed = 25 })
+    Settings({ windowEntrance = 5 })
+    assert(first.entrance.group == group and group.plays == plays and motion.duration == .72)
+    D.SetShown(first, false)
+    D.SetShown(first, true)
+    assert(group.playing and group.plays == plays + 1 and motion.x == -9 and motion.y == 0)
+    Settings({ windowEntrance = 1, windowEntranceSpeed = 100 })
+    local host = CreateFrame("Frame", nil, UIParent)
+    local sample = S.DamageMeterDrawMenuPreview(host, 1)
+    sample.frame.CreateAnimationGroup = Group
+    local draft = setmetatable({ windowEntrance = 5, windowEntranceSpeed = 60 }, { __index = M.config })
+    local function Draw() S.DamageMeterDrawMenuPreview(host, 1, false, nil, draft, "windowEntrance") end
+    Draw()
+    local demo = assert(sample.entrance, "menu did not demonstrate the selected entrance")
+    assert(demo.group.plays == 1 and demo.motion.x == -9 and demo.motion.duration == .3)
+    Draw()
+    assert(demo.group.playing and demo.group.plays == 1, "menu repaint restarted the entrance")
+    draft.windowEntranceSpeed = 25
+    Draw()
+    assert(demo.group.plays == 2 and demo.motion.duration == .72)
+    draft.windowEntrance = 1
+    Draw()
+    assert(not demo.group.playing and not group.playing and group.plays == plays + 1)
+    draft.windowEntrance = 5
+    Draw()
+    assert(demo.group.plays == 3, "menu did not restore the last entrance")
+    host:Hide()
+    if not forever then
+        local dock, registry = S.MinimapDock, EventRegistry
+        local map, footer = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
+        map:SetSize(226, 226)
+        map:SetFrameLevel(10)
+        map.right, map.bottom, footer.bottom = 1000, 430, 397
+        local x, y = M.config.w1X, M.config.w1Y
+        local notifications = 0
+        EventRegistry = { TriggerEvent = function() notifications = notifications + 1 end }
+        dock.SetMap(map)
+        dock.SetMeter(2, 1, 13)
+        local tab = assert(M.mapTab, "missing minimap toggle")
+        local click = tab:GetScript("OnClick")
+        local function Check(point, relative, other, dx, dy)
+            local p = first.frame.points[1]
+            assert(p[1] == point and p[2] == relative and p[3] == other and p[4] == dx and p[5] == dy,
+                "unexpected minimap anchor " .. tostring(p[1]) .. " " .. tostring(p[3]) .. " " .. tostring(p[4]) .. " " .. tostring(p[5]))
+        end
+        Check("TOPRIGHT", map, "TOPLEFT", -13, 0)
+        assert(tab:IsShown() and tab:GetFrameLevel() > map:GetFrameLevel() + 3)
+        local mover = MSUF_DM_FIXTURE.elements.window1
+        assert(mover.isEnabled() and not (mover.isPositionLocked and mover.isPositionLocked()),
+            "docked window cannot be moved in Edit Mode")
+        local state = mover.captureState()
+        local move = { state = state, deltaX = -40, deltaY = -23, phase = "preview" }
+        assert(mover.movePosition(move))
+        Check("TOPRIGHT", map, "TOPLEFT", -53, -23)
+        assert(M.config.w1MapX == 0 and M.config.w1MapY == 0, "preview changed the profile")
+        assert(mover.restoreState(state))
+        Check("TOPRIGHT", map, "TOPLEFT", -13, 0)
+        move.phase = "commit"
+        assert(mover.movePosition(move))
+        assert(M.config.w1MapX == -40 and M.config.w1MapY == -23 and M.config.w1X == x and M.config.w1Y == y)
+        local shifted = mover.captureState()
+        M:Refresh()
+        Check("TOPRIGHT", map, "TOPLEFT", -53, -23)
+        assert(mover.resetPosition())
+        Check("TOPRIGHT", map, "TOPLEFT", -13, 0)
+        assert(mover.restoreState(shifted))
+        dock.SetMeter(2, 3, 13)
+        local right = mover.captureState()
+        assert(right.origin.w1X == 0 and right.values.w1MapX == -40)
+        assert(mover.movePosition({ state = right, deltaX = 5, deltaY = -7, phase = "preview" }))
+        local follower = { state = right, deltaX = -10, deltaY = -35, centerX = 1100, phase = "preview" }
+        assert(not mover.movePosition(follower))
+        follower.phase = "commit"
+        assert(mover.movePosition(follower))
+        Check("TOPLEFT", map, "TOPRIGHT", 18, -30)
+        assert(mover.movePosition({ state = right, deltaX = 10, phase = "commit" }))
+        Check("TOPLEFT", map, "TOPRIGHT", 23, -23)
+        assert(mover.restoreState(shifted))
+        dock.SetMeter(2, 1, 13)
+        assert(mover.extraControls[1].set(-3000))
+        local edge = mover.captureState()
+        assert(edge.origin.w1X > -1000 and edge.values.w1MapX == -3000)
+        assert(mover.movePosition({ state = edge, deltaX = 10, phase = "commit" }))
+        assert(M.config.w1MapX == edge.origin.w1X + 10)
+        assert(mover.restoreState(shifted))
+        dock.SetMeter(3, 1, 13)
+        assert(M.mapWindow == second and M.config.w2MapX == 0 and M.config.w2MapY == 0)
+        assert(not mover.movePosition(move) and M.config.w1X == x, "stale drag changed the free window")
+        dock.SetMeter(2, 1, 13)
+        Check("TOPRIGHT", map, "TOPLEFT", -53, -23)
+        assert(mover.extraControls[1].set(-18))
+        Check("TOPRIGHT", map, "TOPLEFT", -31, -23)
+        assert(mover.restoreState(state))
+        Check("TOPRIGHT", map, "TOPLEFT", -13, 0)
+        dock.SetFooter(footer)
+        dock.SetMeter(2, 2, 0)
+        Check("TOPRIGHT", footer, "BOTTOMRIGHT", 0, -13)
+        dock.SetMeter(2, 2, 13)
+        Check("TOPRIGHT", footer, "BOTTOMRIGHT", 0, -13)
+        assert(dock.Anchor(true) == first.frame)
+        click()
+        assert(not first.shown and tab:IsShown() and dock.Anchor(true) == footer)
+        S.editMode = true
+        M:OnEditModeChanged()
+        assert(first.shown and not tab:IsShown())
+        dock.SetMap(nil)
+        dock.SetMap(map)
+        dock.SetFooter(footer)
+        S.editMode = false
+        M:OnEditModeChanged()
+        assert(M.mapClosed and not first.shown and tab:IsShown(), "edit history opened a closed meter")
+        click()
+        assert(first.shown and dock.Anchor(true) == first.frame)
+        dock.SetMeter(2, 3, 0)
+        Check("TOPLEFT", map, "TOPRIGHT", 0, 0)
+        dock.SetMeter(2, 4, 13)
+        Check("BOTTOMRIGHT", map, "TOPRIGHT", 0, 13)
+        map.right, map.bottom = 1895, 829
+        dock.SetMeter(2, 4, 13)
+        Check("TOPRIGHT", footer, "BOTTOMRIGHT", 0, -13)
+        dock.SetMeter(2, 3, 13)
+        Check("TOPRIGHT", map, "TOPLEFT", -13, 0)
+        Settings({ windowEntrance = 5, windowEntranceSpeed = 60, hideDuringBoss = true })
+        local otherShown = second.shown
+        click()
+        local exit = first.exitGroup
+        assert(first.shown and first.closing and exit.playing and exit[1].duration == .3 and exit[2].x == 9)
+        click()
+        exit:OnFinished()
+        assert(first.shown and not first.closing and not exit.playing, "cancelled exit hid the window")
+        click()
+        exit:OnFinished()
+        assert(not first.shown and second.shown == otherShown and tab:IsShown())
+        click()
+        assert(first.shown and group.playing)
+        click()
+        MSUF_DM_FIXTURE.Event("ENCOUNTER_START", 2902, "Boss", 16, 20)
+        assert(not first.shown and not tab:IsShown() and not first.closing)
+        exit:OnFinished()
+        MSUF_DM_FIXTURE.Event("ENCOUNTER_END", 2902, "Boss", 16, 20, 1)
+        assert(first.shown and tab:IsShown() and not M.mapClosed)
+        Settings({ visibility = D.VISIBILITY.MOUSEOVER })
+        tab:GetScript("OnEnter")()
+        assert(not first.faded)
+        click()
+        tab:GetScript("OnLeave")()
+        D.HoverEnter(first.header)
+        D.HoverLeave(first.header)
+        assert(first.closing, "leaving the tab cancelled the pending close")
+        exit:OnFinished()
+        tab:GetScript("OnEnter")()
+        click()
+        assert(first.shown and not first.faded and group.playing)
+        tab:GetScript("OnLeave")()
+        assert(first.faded)
+        Settings({ visibility = 1, windowEntrance = 1, windowEntranceSpeed = 100, hideDuringBoss = false })
+        click()
+        dock.SetMeter(3, 1, 13)
+        assert(M.mapIndex == 2 and first.shown and not M.mapClosed)
+        -- The free first meter occupies the default dock in Daylight.
+        local scale = M.config.w1Scale
+        Settings({ w1X = -264, w1Y = 808, w1Scale = 100 })
+        assert(second.mapPointX < -first.frame:GetWidth() and M.config.w2MapX == 0,
+            "selecting another window covered the free first window")
+        local secondState = MSUF_DM_FIXTURE.elements.window2.captureState()
+        assert(secondState.origin.w2X == second.mapPointX)
+        Settings({ w1X = x, w1Y = y, w1Scale = scale })
+        -- Exercise the active map's settings refresh during slot compaction.
+        local config, state = S.Config("minimap"), S.states.minimap
+        local previous, active, enabled, selected = S.instances.minimap, state.active, config.enabled, config.meterWindow
+        S.instances.minimap = { Refresh = function(self)
+            dock.SetMeter(self.config.meterWindow, self.config.meterSide, self.config.meterGap)
+        end }
+        state.active, config.enabled = true, true
+        Settings({ windowCount = 3, w3MapX = -37, w3MapY = -19 })
+        assert(S.Set("minimap", "meterWindow", 4))
+        local third = D.windows[3]
+        assert(M.mapWindow == third and third.shown)
+        click()
+        assert(M.mapClosed and not third.shown)
+        assert(S.DamageMeterPrepareCloseWindow(2)())
+        assert(config.meterWindow == 3 and M.mapWindow == third and M.mapIndex == 2)
+        assert(M.config.w2MapX == -37 and M.config.w2MapY == -19)
+        assert(M.mapClosed and not third.shown and tab:IsShown(), "removing the previous window opened the collapsed meter")
+        click()
+        assert(third.shown and not M.mapClosed)
+        assert(S.Set("minimap", "meterWindow", 1))
+        S.instances.minimap, state.active, config.enabled, config.meterWindow = previous, active, enabled, selected
+        dock.SetMap(nil)
+        assert(not M.mapIndex and not tab:IsShown() and notifications > 0)
+        assert(M.config.w1X == x and M.config.w1Y == y)
+        dock.SetMeter(1, 1, 13)
+        EventRegistry = registry
+    end
+    first.frame.CreateAnimationGroup, second.frame.CreateAnimationGroup = make1, make2
+    first.entrance, second.entrance = nil, nil
+end
+
+------------------------------------------------------------------ hideDuringBoss (Retail fixture)
+if not forever then
+    local f = assert(MSUF_DM_FIXTURE)
+    local prevEncounter = IsEncounterInProgress
+    local encounterAPI = false
+    IsEncounterInProgress = function() return encounterAPI end
+    f.SetCombat(false)
+    f.SetZone("party")
+    f.SetGroup(true)
+    f.SetRoster({
+        { name = "Tank-Realm", class = "WARRIOR", guid = "Player-Tank", total = 1500000, pps = 15000, death = 17 },
+        { name = "Me", class = "MAGE", guid = "Player-1", total = 900000, pps = 9000, death = 34, isLocal = true },
+    })
+    Settings({ visibility = 1, w1LoadVisibility = 1, w2LoadVisibility = 1, combatDetails = true, hideDuringBoss = true })
+    D.SeedIdentities(true)
+    local win = assert(D.windows[1])
+    assert(M.load.boss == true and win.shown and M.events.ENCOUNTER_START and M.events.ENCOUNTER_END,
+        "hideDuringBoss must track encounters and keep window visible outside boss fights")
+    assert(D.HasIdentities(), "identities should be seeded before boss pull")
+    -- ENCOUNTER_START truly hides windows, unregisters combat session updates, and preserves identities.
+    encounterAPI = true
+    f.Event("ENCOUNTER_START", 2902, "Boss", 16, 20)
+    assert(M.inEncounter == true and D.BossHidden() == true and not win.shown,
+        "ENCOUNTER_START with hideDuringBoss must hide meter windows")
+    assert(not M.events.DAMAGE_METER_COMBAT_SESSION_UPDATED,
+        "boss sleep must stop DAMAGE_METER_COMBAT_SESSION_UPDATED")
+    assert(D.HasIdentities(), "boss sleep must preserve cached group identities")
+    -- Preview overrides boss hide, then returns to hidden.
+    M.preview = true
+    D.EvaluateVisibility()
+    assert(win.shown and not D.BossHidden(), "preview must override hideDuringBoss")
+    M.preview = false
+    D.EvaluateVisibility()
+    assert(not win.shown and D.BossHidden(), "closing preview during boss must re-hide windows")
+    -- ENCOUNTER_END wakes cleanly even when IsEncounterInProgress() is still transiently true.
+    f.Event("ENCOUNTER_END", 2902, "Boss", 16, 20, 1)
+    assert(M.inEncounter == false and not D.BossHidden() and win.shown,
+        "ENCOUNTER_END must wake windows even if IsEncounterInProgress() is stale")
+    assert(M.events.DAMAGE_METER_COMBAT_SESSION_UPDATED,
+        "waking from boss sleep must restore DAMAGE_METER_COMBAT_SESSION_UPDATED")
+    encounterAPI = false
+    IsEncounterInProgress = prevEncounter
+    f.SetGroup(false)
+    f.SetZone("none")
+    Settings({ hideDuringBoss = false })
+end
+
 ------------------------------------------------------------------ chat report (Retail fixture)
 -- Chat refuses a lone "|": a Bar value format or a "|" separator prints one.
 -- A send that raises must not leave the report in flight.

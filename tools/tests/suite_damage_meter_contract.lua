@@ -959,8 +959,18 @@ do
     assert(frame.alpha==1)
     win.hover=false;D.ApplyHover(win)
     assert(frame.alpha==.6 and api.fetch==before, "dimming fetched a session")
+    Suite.HUDVisibility.Changed({damageMeter=true}, 0, true)
+    assert(frame.alpha==0 and win.faded and not win.body.shown and not win.border.shown and not win.bg.shown
+        and not Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"),
+        "HUD 0% did not hide meter visuals and pause session updates")
+    local hudFetches = api.fetch
+    win.hover=true;D.ApplyHover(win)
+    assert(frame.alpha==1 and not win.faded and win.body.shown and api.fetch==hudFetches+1,
+        "hovering a HUD-0% meter did not reveal and repaint")
+    win.hover=false;D.ApplyHover(win)
+    assert(frame.alpha==0 and win.faded and not win.body.shown, "leaving a HUD-0% meter did not re-hide")
     Suite.HUDVisibility.Changed({}, 1, false)
-    assert(frame.alpha==1)
+    assert(frame.alpha==1 and not win.faded and win.body.shown)
 end
 c.visibility=4;S.Apply("damageMeter")
 assert(frame.alpha==0 and win.faded,"mouseover window should fade out")
@@ -1879,11 +1889,23 @@ do
         "a hidden window's meter is still watched: "..Watched())
     assert(S.Set("damageMeter","windowCount",2) and win2.shown and Watched()=="0:0,5:0",
         "a shown window's meter is not watched: "..Watched())
+    local map = S.Config("minimap")
+    local mapEnabled = map and map.enabled
     do
         assert(S.Set("damageMeter", "windowCount", 3))
         local state = S.ModuleState("damageMeter")
         state.edited = { w2HideDungeon = true, w3RaidRows = true }
+        if map and map.meterWindow then
+            map.enabled = false -- the meter-only harness does not load the minimap runtime
+            assert(S.Set("minimap", "meterWindow", 4))
+            assert(S.Set("damageMeter", "w3MapY", -33))
+            D.M.editClosedWindow = D.windows[3]
+        end
         assert(D.CloseWindow(D.windows[2]))
+        if map and map.meterWindow then
+            assert(map.meterWindow == 3 and c.w2MapY == -33, "minimap lost the shifted window")
+            assert(D.M.editClosedWindow == D.windows[2], "collapsed state lost its window")
+        end
         assert(state.edited.w2RaidRows and not state.edited.w2HideDungeon and not state.edited.w3RaidRows,
             "edited marks did not follow removed window")
         win2 = D.windows[2]
@@ -1893,6 +1915,9 @@ do
     -- Done, Current) and stops watching it.
     assert(D.CloseWindow(win2) and c.windowCount==1 and not win2.shown and Watched()=="0:0",
         "a closed window's meter is still watched: "..Watched())
+    assert(not map or not map.meterWindow or map.meterWindow == 1, "deleted minimap window remained selected")
+    assert(not D.M.editClosedWindow, "a recycled slot inherited the closed state")
+    if map then map.enabled = mapEnabled end
     assert(S.Set("damageMeter","windowCount",2) and win2.shown and Watched()=="0:0,2:0",
         "a reopened default window is not watched: "..Watched())
     print(("damage meter watched meters: 3 unwatched updates cost %d instructions, 0 window walks"):format(count))
@@ -1986,8 +2011,62 @@ do
     win.sessionID = sessionID
     C_DamageMeter.GetCombatSessionSourceFromType, C_DamageMeter.GetCombatSessionSourceFromID = fetchType, fetchID
 end
+-- Header mouseover & faded chrome zero-render: truly Hide() all header button draw regions
+-- (settings, reset, session, type bars, target, sessionToggle) while keeping button anchor frames
+-- shown so open dropdown menus never auto-close; also hide 0%-alpha surfaces and faded header chrome.
+do
+    local prevMo, prevBgA, prevHdrA, prevSep, prevVis = c.headerMouseover, c.bgAlpha, c.headerAlpha, c.headerSeparator, c.visibility
+    c.headerMouseover = true
+    c.headerSeparator = true
+    D.StyleWindow(win)
+    assert(not win.hover and win.buttonAlpha == 0, "headerMouseover off-hover must set buttonAlpha 0")
+    for kind, btn in pairs(win.buttons) do
+        if btn.configuredShown then
+            assert(btn.shown, "header button anchor frame must stay shown for dropdown anchoring: " .. kind)
+        end
+        if btn.iconScale then assert(not btn.icon.shown, kind .. " icon must be truly hidden off-hover") end
+        if btn.label then assert(not btn.label.shown, kind .. " label must be truly hidden off-hover") end
+        if btn.bars then
+            for i = 1, #btn.bars do assert(not btn.bars[i].shown, "type bar " .. i .. " must be truly hidden off-hover") end
+        end
+    end
+    -- Hover reveals every configured button's draw regions; leaving hides them again.
+    D.HoverEnter(win.header)
+    assert(win.hover and win.buttonAlpha == 1, "HoverEnter must reveal header controls")
+    for kind, btn in pairs(win.buttons) do
+        if btn.iconScale then assert(btn.icon.shown, kind .. " icon did not re-show on hover") end
+        if btn.label then assert(btn.label.shown, kind .. " label did not re-show on hover") end
+        if btn.bars then
+            for i = 1, #btn.bars do assert(btn.bars[i].shown, "type bar " .. i .. " did not re-show on hover") end
+        end
+    end
+    D.HoverLeave(win.header)
+    assert(not win.hover and not win.buttons.settings.icon.shown and not win.buttons.session.label.shown
+        and not win.buttons.type.bars[1].shown, "HoverLeave did not re-hide header button draw regions")
+    -- 0%-alpha surfaces truly hide and re-show on non-zero.
+    c.bgAlpha, c.headerAlpha = 0, 0
+    D.StyleWindow(win)
+    assert(not win.bg.shown and not win.headerBg.shown, "0% bgAlpha/headerAlpha must truly Hide() surface textures")
+    c.bgAlpha, c.headerAlpha = prevBgA, prevHdrA
+    D.StyleWindow(win)
+    assert(win.bg.shown and win.headerBg.shown, "restoring non-zero bgAlpha/headerAlpha did not re-show surfaces")
+    -- Faded window hides header chrome (headerBg, title, timer, separator, button visuals) and stays hidden across StyleWindow.
+    c.headerMouseover = false
+    c.visibility = D.VISIBILITY.MOUSEOVER
+    D.StyleWindow(win)
+    assert(win.faded and not win.headerBg.shown and not win.title.shown and not win.timer.shown
+        and not win.header.separator.shown and not win.buttons.settings.icon.shown,
+        "faded DamageMeter window must truly Hide() all header chrome and button visuals")
+    D.StyleWindow(win)
+    assert(not win.bg.shown and not win.headerBg.shown and not win.title.shown,
+        "StyleWindow while faded must not re-show bg or header chrome")
+    c.headerMouseover, c.bgAlpha, c.headerAlpha, c.headerSeparator, c.visibility = prevMo, prevBgA, prevHdrA, prevSep, prevVis
+    D.StyleWindow(win)
+    assert(not win.faded and win.bg.shown and win.headerBg.shown and win.title.shown and win.buttons.settings.icon.shown,
+        "restoring visible window did not restore header chrome and button visuals")
+end
 if MSUF_DM_FEATURE_TESTS then
-    MSUF_DM_FIXTURE={D=D,S=S,NS=Suite,M=M,api=api,Event=Event,RunPaint=RunPaint,RunAfters=RunAfters,
+    MSUF_DM_FIXTURE={D=D,S=S,NS=Suite,M=M,api=api,Event=Event,RunPaint=RunPaint,RunAfters=RunAfters,elements=elements,
         Registered=Registered,Secret=Secret,Row=Row,Region=Region,Pick=Pick,
         SetCombat=function(value) combat=value end,
         SetZone=function(kind) inside=kind~="none";instanceType=kind end,

@@ -222,6 +222,7 @@ local function SetHovered(value)
     MM.NotifyHover()
 end
 local function Inside()
+    if S.MinimapDock.tabHovered then return true end
     local over = catcher and catcher:IsVisible() and catcher:IsMouseOver()
     if S.Public(over) and over then return true end
     local panel = MM.panel
@@ -271,6 +272,10 @@ function MM.HoverLeave(frame)
     if not MM.hovered then return end
     leaveJob = leaveJob or M.context:Coalesce(HOVER_GRACE, LeaveCheck)
     leaveJob:Request()
+end
+
+function S.MinimapDock.tabHover(tab, entered)
+    if entered then MM.HoverEnter(tab) elseif M.active then MM.HoverLeave(tab) end
 end
 
 -- Native buttons stay above the passive hover area. Observe their own motion
