@@ -29,8 +29,9 @@ function Registry.InvalidateMaterials(_, domain, key)
     -- ink or background subscription. Unknown domains stay conservative.
     local token = domain == "color" and key ~= "background" and key ~= "ink" and key
     if domain == "appearance" and (key == "hoverStyle" or key == "hoverIntensity") then token = "hover" end
+    if domain == "appearance" and (key == "dropdownStyle" or key == "dropdownTexture") then token = "dropdown" end
     for tokens in pairs(sharedTokenSets) do
-        if not token or tokens.customFill then
+        if not token or tokens.customFill and token ~= "dropdown" then
             tokens.paint = generation
         else
             for i = 1, #tokens do

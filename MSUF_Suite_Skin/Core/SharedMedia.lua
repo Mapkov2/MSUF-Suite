@@ -55,6 +55,22 @@ function SharedMedia.SolidTexture(selected)
     return solidPath
 end
 
+-- A separate slot keeps alternating window/menu paints from evicting each other.
+local dropdownKey, dropdownPath
+function SharedMedia.DropdownTexture()
+    local key = NS.DB.theme.dropdownTexture
+    if not key or key == "" then return end
+    if key ~= dropdownKey then
+        dropdownKey, dropdownPath = key, SharedMedia.SolidTexture(key)
+    end
+    return dropdownPath
+end
+
+local function RefreshDropdownTexture()
+    NS.Registry.QueueRefresh("dropdown")
+    NS.Registry.NotifyListeners("appearance", "dropdownTexture")
+end
+
 local function RefreshSolidTexture()
     if not NS.DB or not NS.DB.theme then return end
     NS.Registry.QueueRefresh()
@@ -68,6 +84,13 @@ function SharedMedia:OnRegistered(_, mediaType, key)
     local theme = NS.DB and NS.DB.theme
     if theme and (mediaType == "background" or mediaType == "statusbar") and type(key) == "string" then
         local selected = mediaType .. ":" .. key
+        if theme.dropdownTexture == selected or dropdownKey == selected then
+            dropdownKey, dropdownPath = nil, nil
+            if solidKey == selected then solidKey, solidPath = nil, nil end
+            if theme.dropdownTexture == selected then
+                NS.CombatGate.RunOrDefer("skin:dropdown-texture", RefreshDropdownTexture)
+            end
+        end
         local shared, window = theme.solidTexture == selected, false
         for _, art in pairs(theme.windowArt or {}) do
             if art.texture == selected then window = true break end

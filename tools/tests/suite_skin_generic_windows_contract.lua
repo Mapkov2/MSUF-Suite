@@ -4505,6 +4505,7 @@ Section("legacy menu first opening", function()
     for _, name in ipairs(entry.frames) do
         local spec = _G[name].surfaceSpec
         Expect(spec and spec.role == "popup" and spec.radius == 6, "first opening changed the radius of " .. name)
+        Expect(spec.appearanceToken == "dropdown", "first opening did not use the dropdown material on " .. name)
         _G[name] = saved[name]
     end
     GenericWindows.Disable("contract:legacy-menu")

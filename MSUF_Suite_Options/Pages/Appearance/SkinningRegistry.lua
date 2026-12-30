@@ -166,6 +166,8 @@ local function Labels1() return {
     ["skin:theme.windowFocusDimming"] = "Dim inactive windows",
     ["skin:theme.solidSurfaces"] = "Solid backgrounds",
     ["skin:theme.solidTexture"] = "Background texture",
+    ["skin:theme.dropdownStyle"] = "Dropdown style",
+    ["skin:theme.dropdownTexture"] = "Background texture",
     ["skin:theme.artWindow"] = "Window artwork",
     ["skin:theme.artTexture"] = "Window image",
     ["skin:theme.artOpacity"] = "Image opacity",

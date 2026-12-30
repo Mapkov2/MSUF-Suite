@@ -393,7 +393,7 @@ Editors.ActionRows = {
     skin = { style = "skin:theme.reduceMotion", windows = "skin:windowControls.enabled" },
     window = { style = "skin:geometry.windowRadius" },
     titleButtons = { style = "skin:icons.windowActions.opacity" },
-    menus = { style = "skin:theme.dropdownDimming" },
+    menus = { style = "skin:theme.dropdownStyle" },
 }
 
 function Editors.Links(mod, ui, panel, part, scope, y, width)

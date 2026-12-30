@@ -49,7 +49,7 @@ local data = { homes = {
         parts = { "grip" }, sections = {
             "+Style",
         } },
-    { key = "menus", label = "Menus and dropdowns", sub = "Opening, dimming",
+    { key = "menus", label = "Menus and dropdowns", sub = "Style, texture, color",
         parts = { "menus" }, sections = {
             "+Menus",
         } },
@@ -161,7 +161,7 @@ local data = { homes = {
         ["Style"] = "skin:windowControls.gripStyle",
     },
     menus = {
-        ["Menus"] = "skin:theme.menuAnimations skin:theme.dropdownDimming",
+        ["Menus"] = "skin:theme.dropdownStyle skin:theme.dropdownTexture skin:theme.menuAnimations skin:theme.dropdownDimming",
         ["colors/Menus"] = "skin:color.popup",
     },
     lists = {

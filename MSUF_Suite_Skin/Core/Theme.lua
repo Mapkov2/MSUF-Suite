@@ -523,7 +523,7 @@ function Theme.SetGradient(enabled)
 end
 
 local appearanceChoices = { gradientDirection = "GradientDirections", hoverStyle = "HoverStyles",
-    iconBorderStyle = "IconBorderStyles" }
+    iconBorderStyle = "IconBorderStyles", dropdownStyle = "DropdownStyles" }
 
 local appearanceRanges = {}
 for index = 1, #NS.AppearanceRanges do
@@ -534,7 +534,7 @@ end
 local requiredLookAppearance = {
     "gradient", "gradientStrength", "materialDepth", "gradientDirection",
     "shellOpacity", "panelOpacity", "controlOpacity", "borderOpacity",
-    "hoverStyle", "hoverIntensity", "flatBlizzardButtons", "iconBorderStyle",
+    "hoverStyle", "hoverIntensity", "flatBlizzardButtons", "iconBorderStyle", "dropdownStyle",
     "iconBorderThickness", "iconBorderPadding", "iconBorderOpacity",
 }
 local requiredLookGeometry = { "family", "radius", "border", "controlShape" }
@@ -660,25 +660,25 @@ end
 function Theme.SetAppearance(key, value)
     if NS.IsCombatLocked() then return false end
     if key == "gradient" then return Theme.SetGradient(value) end
-    if key == "nativeSystemChatColor" then
-        if not NS.Safety.Public(value) or type(value) ~= "boolean" then return false end
-        if NS.DB.theme[key] == value then return true end
-        NS.DB.theme[key] = value
-        return NS.Registry.NotifyListeners("chatColor", key)
-    end
-    if key == "itemTooltipStyle" then
-        if not NS.Safety.Public(value) or (value ~= "compact" and value ~= "card") then return false end
-        if NS.DB.theme[key] == value then return true end
-        NS.DB.theme[key] = value
-        return NS.Registry.NotifyListeners("tooltipStyle", key)
-    end
-    if key == "solidSurfaces" or key == "flatBlizzardButtons" or key == "solidTexture" then
+    local dropdown = key == "dropdownStyle" or key == "dropdownTexture"
+    if dropdown or key == "solidSurfaces" or key == "flatBlizzardButtons" or key == "solidTexture"
+        or key == "nativeSystemChatColor" or key == "itemTooltipStyle" then
         if not NS.Safety.Public(value) then return false end
-        if key == "solidTexture" then
+        if key == "dropdownStyle" then
+            if not IsListed(NS.DropdownStyles, value) then return false end
+        elseif key == "itemTooltipStyle" then
+            if value ~= "compact" and value ~= "card" then return false end
+        elseif key == "solidTexture" or key == "dropdownTexture" then
             if not NS.IsSolidTextureKey(value) then return false end
         elseif type(value) ~= "boolean" then return false end
         if NS.DB.theme[key] == value then return true end
         NS.DB.theme[key] = value
+        if key == "nativeSystemChatColor" then return NS.Registry.NotifyListeners("chatColor", key) end
+        if key == "itemTooltipStyle" then return NS.Registry.NotifyListeners("tooltipStyle", key) end
+        if dropdown then
+            NS.Registry.QueueRefresh("dropdown")
+            return NS.Registry.NotifyListeners("appearance", key)
+        end
         return RefreshAndNotify("appearance", key)
     end
     if key == "windowOutlineMatchTooltip" then

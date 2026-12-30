@@ -576,6 +576,56 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             "reenabling focus missed an already-open unskinned submenu")
     end
     for _, released in ipairs(description.released) do released(popup); released(submenu) end
+    do
+        local backing, paints, oldEnsure, edge = {}, 0, NS.Surface.Ensure, _G.combatEdge
+        _G.combatEdge = false
+        NS.Surface.Ensure = function(target, spec)
+            Check(spec.appearanceToken == "dropdown" and spec.resolveFill == NS.DropdownFill, "wrong menu material")
+            paints = paints + 1
+            backing[paints] = target
+            return true
+        end
+        local function Style(frame, atlas)
+            local art, fill = Frame(nil, frame, "Texture"), Frame(nil, frame, "Texture")
+            art.alpha, fill.alpha = .925, .8
+            function art:GetAtlas() return atlas end
+            function fill:GetPoint() return "TOPLEFT", art end
+            function frame:GetRegions() return fill, art end
+            local function Refuse() error("attached to a compositor") end
+            frame.AttachFrame, frame.AttachTemplate, frame.AttachTexture, frame.AttachFontString = Refuse, Refuse, Refuse, Refuse
+            frame.frameLevel, frame.scale = 520, .85
+            return art, fill
+        end
+        local classic = flavor == "Forever"
+        local art, fill = Style(popup, classic and "common-dropdown-classic-b-bg" or "common-dropdown-c-bg")
+        local child = Style(submenu, classic and "common-dropdown-classic-bg" or "common-dropdown-bg")
+        manager:OpenContextMenu(a, description)
+        Check(art.alpha == 0 and fill.alpha == (classic and 0 or .8) and paints == 1, "native menu art or duplicate paint")
+        Check(backing[1]:GetParent() ~= UIParent and backing[1]:GetParent() ~= popup and backing[1].scale == .85
+            and backing[1].frameLevel == 519, "backing lost its independent fullscreen parent, scale or layer")
+        submenu.shown = false
+        for _, acquired in ipairs(description.acquired) do acquired(submenu) end
+        submenu:Show()
+        Tick() -- focus geometry may finish before the deferred menu paint
+        H.nextFrame()
+        Check(child.alpha == 0 and paints == 2, "pooled submenu without an OnShow slot missed its material")
+        for _, released in ipairs(description.released) do released(popup); released(submenu) end
+        Check(art.alpha == .925 and fill.alpha == .8 and child.alpha == .925 and not backing[1].shown
+            and not backing[2].shown and not backing[1].point, "release left art hidden or orphaned the backing")
+        manager:OpenMenu(a, description)
+        Check(backing[3] == backing[1], "reopen allocated a second backing")
+        NS.DB.blizzardWindowsEnabled = false
+        listeners[NS.WindowFocusPopups](nil, "adapter", "blizzardWindowsEnabled")
+        Check(art.alpha == .925 and not backing[1].shown, "disabled skin left a menu covered")
+        NS.DB.blizzardWindowsEnabled = true
+        for _, released in ipairs(description.released) do released(popup) end
+        _G.combat = true
+        manager:OpenMenu(a, description)
+        _G.combat = false
+        Check(art.alpha == .925 and paints == 3, "new combat menu did not retain native art")
+        for _, released in ipairs(description.released) do released(popup) end
+        NS.Surface.Ensure, _G.combatEdge = oldEnsure, edge
+    end
     manager.root = nil
     Tick()
     local bag = Native("ContainerFrameCombinedBags", 1500, 10, 350, 400)

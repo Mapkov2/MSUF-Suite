@@ -325,7 +325,7 @@ NS.Defaults = {
         materialDepth = 0.14,
         gradientDirection = "VERTICAL",
         solidSurfaces = false,
-        solidTexture = "",
+        solidTexture = "", dropdownTexture = "",
         windowArt = {},
         artWindow = "GameMenuFrame",
         solidSurfaceScopes = { windows = true, options = true, mapQuests = true, popups = true, addons = true },
@@ -596,6 +596,7 @@ NS.GeometryBorders = { 0, 1, 2 }
 NS.ControlShapes = { "pill", "round", "continuous", "squircle", "square" }
 NS.GradientDirections = { "VERTICAL", "HORIZONTAL" }
 NS.HoverStyles = { "outline", "softFill", "solidFill", "off" }
+NS.DropdownStyles = { "glass", "square", "theme" }
 NS.WindowAnimationModes = { "off", "subtle", "extended" }
 NS.IconBorderStyles = { "quality", "theme", "off" }
 NS.WindowActionStyles = { "bare", "soft", "outline", "native" }

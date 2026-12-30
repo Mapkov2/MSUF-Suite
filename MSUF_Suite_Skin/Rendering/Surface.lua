@@ -480,7 +480,7 @@ local function RefreshState(state, checked, keepButtonPaint)
     if state.hoverOverlay then RefreshInteractiveHover(state, geometry) end
     ShowLayers(state, edgeAsset, hideIdleListFill or suppressNestedGlassFill or hideSquareChrome)
     local windowArt = Geometry.WindowArtwork(state)
-    if windowArt or state.pattern or (NS.DB.theme.solidSurfaces and NS.DB.theme.solidTexture and NS.DB.theme.solidTexture ~= "") then
+    if windowArt or state.pattern or spec.appearanceToken == "dropdown" or (NS.DB.theme.solidSurfaces and NS.DB.theme.solidTexture ~= "") then
         Geometry.PaintPattern(state, material, IsStructural(state), windowArt)
     end
     state.filledGlassAncestor = filledGlassAncestor -- nil is independent, false must notice a later parent.

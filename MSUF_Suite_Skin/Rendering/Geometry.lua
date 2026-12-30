@@ -220,6 +220,11 @@ function Geometry.Resolve(spec)
     local family, controlRadius = ShapeFor(spec, geometry)
     local shape, windowRadius = family
     if spec.role == "shell" or spec.role == "popup" or spec.windowCorners then
+        if spec.appearanceToken == "dropdown" then
+            local style = db.theme.dropdownStyle
+            if style == "glass" then return Build("round", 8, 1, true, true, false) end
+            if style == "square" then return Build("square", 0, 1, true, false, false) end
+        end
         shape, windowRadius = WindowCorner(spec, geometry, family)
     end
     local cap = capShapes[shape]
@@ -244,6 +249,20 @@ function Geometry.Resolve(spec)
     local wantOutside = (shaped and windowRadius ~= nil or spec.outside == true) and spec.radius ~= 0 and extent ~= 0
         and not cap and slice
     return Build(shape, extent, border, slice, shaped, wantOutside)
+end
+
+-- Dropdowns keep their own material even under a square, solid window
+-- preset. Returning no channels delegates the Theme option to Surface.
+function NS.DropdownFill()
+    local style = NS.DB.theme.dropdownStyle
+    if style == "glass" then
+        local r, g, b, a = NS.Theme.GetColor("popup")
+        return r * 0.72, g * 0.72, b * 0.72, a * 0.98,
+            r * 0.94 + 0.045, g * 0.94 + 0.045, b * 0.94 + 0.045, a * 0.87, true, "VERTICAL"
+    elseif style == "square" then
+        local r, g, b = NS.Theme.GetColor("popup")
+        return r, g, b, 1, r, g, b, 1, false, "VERTICAL"
+    end
 end
 
 -- The same shape with another rim (window outlines draw the 1 or 2 px edge).
@@ -472,8 +491,11 @@ local function ObserveWindowArt(state)
 end
 
 function Geometry.PaintPattern(state, material, structural, art)
+    local dropdown = state.spec.appearanceToken == "dropdown"
     local asset = art and NS.SharedMedia.SolidTexture(art.texture)
-    if not asset then
+    if dropdown then
+        asset = NS.DB.theme.dropdownTexture ~= "" and NS.SharedMedia.DropdownTexture()
+    elseif not asset then
         art = nil
         asset = NS.Theme.IsSolidScope(state.solidScope) and IsBackground(state, structural) and NS.SharedMedia.SolidTexture()
     end
@@ -495,7 +517,11 @@ function Geometry.PaintPattern(state, material, structural, art)
         PatternDepth(state, false)
         return
     end
-    if art then
+    if dropdown then
+        -- Use vertex alpha so the opening animation can still own region alpha.
+        local color = NS.Theme.GetColorTable("popup")
+        pattern:SetVertexColor(color[1] * 0.79 + 0.21, color[2] * 0.79 + 0.21, color[3] * 0.79 + 0.21, 0.36 * color[4])
+    elseif art then
         WindowCrop(state, art)
         local brightness = 1 - art.shade
         state.artTint = NS.Theme.ReuseColor(state.artTint, brightness, brightness, brightness, 1)

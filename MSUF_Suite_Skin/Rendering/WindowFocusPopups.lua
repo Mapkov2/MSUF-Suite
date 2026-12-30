@@ -17,6 +17,69 @@ local EnsureMenuHooks
 local names = { "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4",
     "StackSplitFrame", "DropDownList1", "DropDownList2", "DropDownList3" }
 
+-- MenuTemplateBase discards all attachments on release. Keep a single
+-- non-interactive sibling per proxy, never a Surface on the compositor.
+local menuSpec = { role = "popup", radius = 6, appearanceToken = "dropdown", resolveFill = NS.DropdownFill,
+    motion = false, ownedArt = true, solidScope = "popups" }
+local function MenuArt(...)
+    for index = 1, select("#", ...) do
+        local art = select(index, ...)
+        if Safety.Public(art) then
+            local atlas = Safety.Read(art, "GetAtlas")
+            if atlas == "common-dropdown-bg" or atlas == "common-dropdown-c-bg" then return art end
+            if atlas == "common-dropdown-classic-bg" or atlas == "common-dropdown-classic-b-bg" then
+                -- Both Classic variants anchor a separate black fill to their frame art.
+                for other = 1, select("#", ...) do
+                    local fill = select(other, ...)
+                    if Safety.Public(fill) and fill ~= art and Safety.Read(fill, "GetObjectType") == "Texture" then
+                        local _, anchor = Safety.Call(fill, "GetPoint", 1)
+                        if Safety.Public(anchor) and anchor == art then return art, fill end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function HideBacking(record)
+    if not record.art then return end
+    record.backing:Hide()
+    record.backing:ClearAllPoints()
+    if Safety.Read(record.art, "GetAlpha") == 0 then Safety.Invoke(record.art, "SetAlpha", record.alpha) end
+    if record.fill and Safety.Read(record.fill, "GetAlpha") == 0 then Safety.Invoke(record.fill, "SetAlpha", record.fillAlpha) end
+    record.art, record.fill = nil, nil
+end
+
+local function ShowBacking(menu, record)
+    local db = NS.DB
+    if record.art or not db or not db.enabled or db.blizzardWindowsEnabled == false or db.skins.blizzardWindows == false
+        or NS.IsCombatLocked() or not Safety.CanDecorate(menu) or not Safety.IsCompositorManaged(menu) then return end
+    local art, fill = MenuArt(Safety.Call(menu, "GetRegions"))
+    if not art then return end -- Preserve custom menu mixins.
+    local alpha, fillAlpha = Safety.Read(art, "GetAlpha"), fill and Safety.Read(fill, "GetAlpha")
+    local strata, level = Safety.Read(menu, "GetFrameStrata"), Safety.Read(menu, "GetFrameLevel")
+    local scale = Safety.Read(menu, "GetScale")
+    if not alpha or alpha == 0 or fill and not fillAlpha or not strata or not level or level < 1 or not scale or scale <= 0 then return end
+    local backing = record.backing
+    if not backing then
+        -- Mirror Blizzard_Menu's parentless proxy: UIParent hides in fullscreen UIs.
+        backing = CreateFrame("Frame")
+        backing:Hide()
+        record.backing = backing
+    end
+    if record.strata ~= strata then backing:SetFrameStrata(strata) end
+    if record.level ~= level or record.strata ~= strata then backing:SetFrameLevel(level - 1) end
+    if record.scale ~= scale then backing:SetScale(scale) end
+    record.strata, record.level, record.scale = strata, level, scale
+    backing:SetPoint("TOPLEFT", menu, "TOPLEFT")
+    backing:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT")
+    if not NS.Surface.Ensure(backing, menuSpec) then backing:ClearAllPoints() return end
+    record.art, record.alpha, record.fill, record.fillAlpha = art, alpha, fill, fillAlpha
+    Safety.Invoke(art, "SetAlpha", 0)
+    if fill then Safety.Invoke(fill, "SetAlpha", 0) end
+    backing:Show()
+end
+
 local function ReadBounds(frame, record)
     local valid = Geometry.Read(frame, record)
     visible[frame] = valid and record or nil
@@ -27,7 +90,9 @@ end
 
 local function Shown(frame)
     local record = records[frame]
-    if active and record and Safety.Read(frame, "IsVisible") == true then
+    if not record or Safety.Read(frame, "IsVisible") ~= true then return end
+    if openMenus[frame] then ShowBacking(frame, record) end
+    if active then
         shown[frame] = record
         ReadBounds(frame, record)
         Changed()
@@ -35,11 +100,19 @@ local function Shown(frame)
 end
 
 local function Hidden(frame)
+    if openMenus[frame] then HideBacking(openMenus[frame]) end
     openMenus[frame] = nil
     if records[frame] then records[frame].observing, records[frame].pending = nil, nil end
     if shown[frame] then
         shown[frame], visible[frame] = nil, nil
         Changed()
+    end
+end
+
+local function RefreshMenus(reset)
+    for menu, record in pairs(openMenus) do
+        if reset then HideBacking(record) end
+        if not record.art and Safety.Read(menu, "IsVisible") == true then ShowBacking(menu, record) end
     end
 end
 
@@ -62,6 +135,8 @@ local function Acquired(menu)
             Safety.HookScript(menu, "OnShow", Shown)
         else
             record.pending = true
+            -- The focus pass may clear pending before the proxy is painted.
+            if not NS.IsCombatLocked() and Safety.Read(menu, "IsShown") ~= true then NS.Registry.QueueJob(RefreshMenus) end
             if active then Changed() end
         end
         if Safety.Read(menu, "GetScript", "OnHide") then Safety.HookScript(menu, "OnHide", Hidden) end
@@ -187,4 +262,8 @@ function Popups.Initialize(changed)
     EnsureMenuHooks()
     if Safety.HasMethod(_G, "StaticPopup_Show") then hooksecurefunc("StaticPopup_Show", Popups.Discover) end
     NS.FocusVeil.SetWindowFocusProvider(MenuOpened, MenuClosed)
+    NS.Registry.AddListener(Popups, function(_, domain, key)
+        if domain == "profile" or domain == "adapter" and (key == "master" or key == "blizzardWindowsEnabled"
+            or key == "blizzardWindows") then RefreshMenus(true) end
+    end)
 end

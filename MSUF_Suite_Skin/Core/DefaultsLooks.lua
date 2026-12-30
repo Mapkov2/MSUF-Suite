@@ -629,6 +629,8 @@ end
 
 for name, look in pairs(NS.LookPresets) do
     if name ~= "custom" then
+        look.appearance.dropdownStyle = (name == "cleanModern" or name == "modernUI2010"
+            or name == "glass" or name == "foreverGlass" or name == "modern") and "glass" or "theme"
         local classic = name == "foreverGlass" or name == "gridClassic"
             or name == "midnight"
         look.microStyle = classic and name ~= "midnight" and "forever"

@@ -81,15 +81,14 @@ local function VisibleRefresh(preview, frame, state)
     preview.surfaces[#preview.surfaces + 1] = frame
 end
 
-local function Box(preview, skin, parent, x, y, w, h, role)
+local function Box(preview, skin, parent, x, y, w, h, role, menu)
     local frame = K.Button(parent, x, y, w, h)
     local button = role == "buttonPrimary" or role == "button"
     -- The sample window is replayed explicitly (preview.ReplayWindow / ReplayMenu).
     local spec = { role = role, ownedArt = true, motion = role ~= "shell", useControlShape = button }
-    local state
-    if button then
-        state = skin.Surface.SkinOwnedButton(frame, spec, false)
-    else state = skin.Surface.Attach(frame, spec) end
+    if menu then spec.appearanceToken, spec.radius, spec.resolveFill = "dropdown", 6, skin.DropdownFill end
+    local attach = button and skin.Surface.SkinOwnedButton or skin.Surface.Attach
+    local state = attach(frame, spec, false)
     VisibleRefresh(preview, frame, state)
     return frame
 end
@@ -305,7 +304,7 @@ local function RefreshInteraction(preview, skin)
 end
 
 local function Element(preview, skin, parent, role, id, section, key, action, actionOnLeft)
-    local frame = Box(preview, skin, parent, 0, 0, 1, 1, role)
+    local frame = Box(preview, skin, parent, 0, 0, 1, 1, role, id == "menu")
     Handle(preview, frame, id, section, key, action, actionOnLeft)
     return frame
 end
@@ -316,7 +315,7 @@ local function BuildDropdown(preview, skin)
     local level = panel:GetFrameLevel() + 5
     preview.dropdownVeil = FillVeil(shell, level + 1)
     preview.focusVeil = FillVeil(panel, level)
-    preview.menu = Element(preview, skin, shell, "popup", "menu", "shape", "theme.dropdownDimming", function()
+    preview.menu = Element(preview, skin, shell, "popup", "menu", "shape", "theme.dropdownStyle", function()
         preview.menuOpen = false
         RefreshInteraction(preview, skin)
     end)
@@ -671,6 +670,7 @@ local function OnThemeChanged(owner, skin, domain, key)
     elseif domain == "appearance" or domain == "geometry" or domain == "theme" or domain == "color"
         or domain == "typography" or domain == "profile" then
         RevealSample(owner, key == "controlShape" and "controls" or "content")
+        if key == "dropdownStyle" or key == "dropdownTexture" or key == "popup" then owner.menuOpen, owner.demo = true, "dropdown" end
         owner.hoverLocked = nil
         owner.hoverSample:UnlockHighlight()
     elseif domain == "motion" and key == "windowAnimations" then

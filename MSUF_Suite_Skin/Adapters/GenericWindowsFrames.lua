@@ -348,6 +348,7 @@ local function RootSpec(mode, allowImplicitProtected)
             listItem = ModeValue(mode, "listItem", false) == true,
             allowImplicitProtected = allowImplicitProtected,
         }
+        if ModeValue(mode, "menuPopup", false) then spec.appearanceToken, spec.resolveFill = "dropdown", NS.DropdownFill end
         rootSpecs[key] = spec
     end
     return spec

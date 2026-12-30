@@ -41,6 +41,11 @@ local function Texture()
     function texture:ClearAllPoints() end
     function texture:SetPoint() end
     function texture:SetDrawLayer() end
+    texture.SetAllPoints, texture.AddMaskTexture = Noop, Noop
+    function texture:GetAlpha() return self.alpha or 1 end
+    function texture:SetAlpha(a) self.alpha = a end
+    function texture:IsShown() return self.shown end
+    function texture:SetShown(shown) self.shown = shown end
     return texture
 end
 local function Target(objectType)
@@ -105,6 +110,41 @@ end
 CheckShapeReuse()
 
 local Surface = NS.Surface
+
+do
+    local oldDB, media = NS.DB, NS.SharedMedia
+    NS.DB = NS.CopyValue(oldDB)
+    local theme = NS.DB.theme
+    theme.solidSurfaces = true
+    NS.SharedMedia = { DropdownTexture = function() return "Linen.blp" end }
+    local menu, window = Target(), Target()
+    menu.CreateMaskTexture = menu.CreateTexture
+    local spec = { role = "popup", appearanceToken = "dropdown", resolveFill = NS.DropdownFill }
+    local normal = Surface.Ensure(window, { role = "popup" })
+    local generation = normal.tokens.paint
+    local state = Surface.Ensure(menu, spec)
+    Check(state.geometry.shape == "round" and state.geometry.radius == 8 and state.gradientFrom.a < 1 and state.gradientTo.a < 1
+        and not state.pattern and not normal.gradientFrom, "factory glass inherited opaque panels or changed a regular popup")
+    Check(NS.Theme.SetAppearance("dropdownTexture", "background:Linen") and NS.Theme.SetAppearance("dropdownStyle", "square"),
+        "dropdown material setter refused valid choices")
+    NS.Registry.FlushStartupLayout()
+    Check(state.geometry.shape == "square" and state.patternActive and state.patternShape == state.geometry
+        and normal.tokens.paint == generation and not normal.pattern, "dropdown change affected other surfaces or missed its texture")
+    local pattern, mask = state.pattern, state.patternMask
+    Check(NS.Theme.StyleProfile(NS.DB, "modernUI2010") and theme.dropdownStyle == "glass", "ModernUI2010 did not select glass")
+    NS.Registry.RefreshToken("dropdown")
+    Check(state.geometry.shape == "round" and state.pattern == pattern and state.patternMask == mask and state.pattern.vertexAlpha < 1
+        and state.patternShape == state.geometry and state.gradientTo.a < 1, "ModernUI2010 lost glass or reallocated the texture")
+    local before = paints
+    for i = 1, 100 do Surface.Ensure(menu, spec) end
+    Check(paints == before, "unchanged pooled dropdown repainted on reopen")
+    Check(not NS.Theme.SetAppearance("dropdownStyle", "invented") and not NS.Theme.SetAppearance("dropdownTexture", "bogus"),
+        "invalid menu material accepted")
+    NS.Theme.SetAppearance("dropdownTexture", "")
+    NS.Registry.FlushStartupLayout()
+    Check(not state.patternActive and not pattern.shown, "texture remained after selecting None")
+    NS.DB, NS.SharedMedia = oldDB, media
+end
 
 -- New rows in the same menu use the exact same material colors. Count only
 -- colors: the per-row paint still writes the gradient on every texture.

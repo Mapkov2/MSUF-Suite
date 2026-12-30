@@ -693,6 +693,23 @@ do
     skin.Theme.IsAllSolidSurfaces = ScrollTheme.IsAllSolidSurfaces
     skin.Theme.SetSolidSurfaceScope = ScrollTheme.SetSolidSurfaceScope
     BuildSkinPage()
+    do
+        local styleKey, textureKey = "skin:theme.dropdownStyle", "skin:theme.dropdownTexture"
+        local style, texture = Control(Skinning, styleKey), Control(Skinning, textureKey)
+        Check(style and texture and Skinning.nav.SelectPart("menus"), "missing dropdown appearance controls")
+        Repaint()
+        Check(style.enabled and style.get() == "glass" and texture.enabled and texture.get() == "", "dropdown factory choices")
+        local choices = optionsNS.SkinningStore.Row(textureKey).values()
+        Check(choices[1].value == "" and choices[2].value == "background:Linen" and choices[3].texture == "statusbar.blp",
+            "dropdown texture list missing backgrounds or bars")
+        style.set("square")
+        texture.set(choices[2].value)
+        Repaint()
+        Check(style.get() == "square" and texture.get() == "background:Linen" and skin.DB.theme.solidTexture == ""
+            and not skin.DB.theme.solidSurfaces, "dropdown choices changed the window material")
+        ClickReset(Skinning.nav.ui.inspector.statusReset)
+        Check(style.get() == "glass" and texture.get() == "", "menus reset kept the previous dropdown material")
+    end
     local key = "skin:theme.solidTexture"
     local texture = Control(Skinning, key)
     local solid = Control(Skinning, "skin:theme.solidSurfaces")

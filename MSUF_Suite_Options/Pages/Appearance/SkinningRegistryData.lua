@@ -188,6 +188,8 @@ Data[#Data + 1] = function(B)
         },
         { "menus", "Menus and dropdowns", "controls", S, handles = "search menu" },
         { "look",
+            { "skin:theme.dropdownStyle", S, "shape", basics = true, searchWords = "glass glas dropdown context menu kontextmenü popup" },
+            { "skin:theme.dropdownTexture", S, "shape", basics = true, searchWords = "dropdown popup sharedmedia lsm hintergrundtextur" },
             { "skin:theme.menuAnimations", S, "shape", basics = true, requires = "skin:theme.reduceMotion=false" },
             { "skin:theme.dropdownDimming", S, "shape", basics = true },
         },
