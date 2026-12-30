@@ -1,6 +1,7 @@
 """Read the Suite's actual offline catalog and manifests. No addon or SavedVariables writes."""
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from graphlib import CycleError, TopologicalSorter
 import json
@@ -259,6 +260,9 @@ def plan(group):
                 "suite_quality_ratchet_tool_contract.py"}, False, []
     if group == "integration":
         return integration, True, []
+    if group == "core8":
+        # Every Suite contract mapped onto the Core 8.0 host (deduplicated, excluding 7.x/6.22-only fixtures).
+        return contracts(), True, []
     modules = {key: spec for c in CLIENTS for key, spec in catalog(c).items()}
     if group == "changed":
         import run_suite_tests as runner
@@ -316,7 +320,7 @@ def jobs(runner, names, integration, excluded):
                 yield name, tuple(map(str, cmd))
 
 
-def run_group(runner, group, verbose=False):
+def run_group(runner, group, verbose=False, workers=None):
     try:
         excluded = set()
         names, integration, shared = plan(group)
@@ -329,11 +333,28 @@ def run_group(runner, group, verbose=False):
         print("Shared changes need the full release checks. First paths:", *shared[:5])
     for reason in sorted(excluded):
         print("Outside development scope:", reason)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1",
+               MSUF_LUA51=runner.LUA, MSUF_SUITE_TEST_HOST=str(runner.MSUF_80))
+    serial_names = getattr(runner, "SERIAL_TIMING_SENSITIVE", set())
+    max_workers = runner.default_jobs() if workers is None and hasattr(runner, "default_jobs") else (workers or 1)
+    parallel_cases = [(name, cmd) for name, cmd in cases if name not in serial_names]
+    serial_cases = [(name, cmd) for name, cmd in cases if name in serial_names]
+
+    def run_one(item):
+        return subprocess.run(item[1], cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace", env=env)
+
     failed = 0
-    for name, command in cases:
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, encoding="utf-8", errors="replace",
-                                env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1",
-                                         MSUF_LUA51=runner.LUA, MSUF_SUITE_TEST_HOST=str(runner.MSUF_80)))
+    ordered_results = []
+    if max_workers > 1 and len(parallel_cases) > 1:
+        with ThreadPoolExecutor(max_workers=min(max_workers, len(parallel_cases))) as pool:
+            ordered_results.extend(zip(parallel_cases, pool.map(run_one, parallel_cases)))
+    else:
+        for item in parallel_cases:
+            ordered_results.append((item, run_one(item)))
+    for item in serial_cases:
+        ordered_results.append((item, run_one(item)))
+
+    for (name, command), result in ordered_results:
         runner.report_case(name, command, result, verbose or group == "integration")
         if result.returncode:
             failed += 1
