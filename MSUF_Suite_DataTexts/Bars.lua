@@ -133,8 +133,8 @@ local TELEMETRY = Standard.TELEMETRY
 local function SetHover(bar, hovered, defer)
     if bar.hover == hovered then return end
     bar.hover = hovered
-    P.DataTextBarVisibility.PaintAlpha(M.config, bar)
-    if not defer and M.config[bar.visibilityKey] == VISIBILITY.MOUSEOVER then M:Rebind() end
+    local changed = P.DataTextBarVisibility.PaintAlpha(M.config, bar)
+    if not defer and (changed or M.config[bar.visibilityKey] == VISIBILITY.MOUSEOVER) then M:Rebind() end
 end
 
 -- Read latency before the tooltip shows its value. FPS follows the bar's timer.
@@ -162,12 +162,16 @@ local function SlotHidden(button)
     if hovered or NS.Safety.IsTooltipOwned(button) then HideTooltip(button) end
 end
 
+function Bars.DetachPointer(bar)
+    SlotHidden(bar.badge)
+    for i = 1, #bar.slots do SlotHidden(bar.slots[i]) end
+end
+
 -- A faded bar stays shown, so no OnHide takes the secure overlay and tooltip from a pointer at rest.
 function Bars.ReleasePointer(bar)
     -- The health pass rebinds once after all its bars have released the pointer.
     SetHover(bar, false, true)
-    SlotHidden(bar.badge)
-    for i = 1, #bar.slots do SlotHidden(bar.slots[i]) end
+    Bars.DetachPointer(bar)
 end
 
 local function BarEnter(frame)

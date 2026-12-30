@@ -157,15 +157,29 @@ function Visibility.AppearsInCombat(bar)
     return driver ~= BLOCKED and not driver:find("[combat] hide", 1, true)
 end
 
+local function CanHideVisual(bar)
+    local visual = bar.visual
+    if not visual then return false end
+    local protected = visual.IsProtected and visual:IsProtected()
+    if not S.Public(protected) or protected == true then return false end
+    return true
+end
+
 function Visibility.PaintAlpha(config, bar)
     local shown = S.editMode or config[bar.visibilityKey] ~= VISIBILITY.MOUSEOVER or bar.hover
     local alpha = shown and 1 or 0
     if HUD and shown and not S.editMode then alpha = HUD.Factor("dataTexts", bar.hover) end
-    bar.frame:SetAlpha(alpha)
-    if not bar.hasFPS then return false end
     local visible = alpha > 0
-    local changed = bar.fpsAlphaVisible ~= visible
-    bar.fpsAlphaVisible = visible
+    if CanHideVisual(bar) then
+        bar.visual:SetShown(visible)
+        bar.frame:SetAlpha(visible and alpha or 1)
+        if not visible and bar.publicVisible ~= false then P.DataTextBars.DetachPointer(bar) end
+    else
+        if bar.visual and not bar.visual:IsShown() and not NS.IsCombatLocked() then bar.visual:Show() end
+        bar.frame:SetAlpha(alpha)
+    end
+    local changed = bar.publicVisible ~= visible
+    bar.publicVisible = visible
     return changed
 end
 

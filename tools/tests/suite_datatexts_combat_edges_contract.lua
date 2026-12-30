@@ -26,6 +26,12 @@ local function World(flavor, reads)
         }
         G.GetLootSpecialization = function() return 0 end
         G.C_Spell = { GetSpellCooldownDuration = function() return nil end }
+        G.Enum = G.Enum or {}
+        G.Enum.LuaCurveType = G.Enum.LuaCurveType or { Step = 1 }
+        G.C_CurveUtil = G.C_CurveUtil or { CreateCurve = function()
+            return { SetType = function() end, AddPoint = function() end }
+        end }
+        G.UnitHealthPercent = G.UnitHealthPercent or function() return 1 end
     end })
     -- Frame:RegisterUnitEvent: the client delivers the event only when its
     -- first payload is one of the registered units; RegisterEvent drops the filter.
@@ -104,5 +110,40 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         place.mouseOver, M.bars[1].frame.mouseOver = false, false
         W.Fire(overlay, "OnLeave")
     end
+
+    -- Combat-hidden health bar must not register UNIT_HEALTH/UNIT_MAXHEALTH in combat,
+    -- and broker updates during combat must pause until combat ends.
+    assert(S.SetMany("dataTexts", { bar1Visibility = NS.DataTextVisibility.OUT_OF_COMBAT,
+        bar1LoadCondShowWhenInjured = true, bar1Slot1 = Choice(NS, "gold"), bar1Slot2 = 1 }))
+    assert(M.events.UNIT_HEALTH ~= nil, "OOC injured bar should register UNIT_HEALTH out of combat: " .. flavor)
+    W.SetCombat(true)
+    assert(M.events.UNIT_HEALTH == nil and M.events.UNIT_MAXHEALTH == nil,
+        "combat-hidden injured bar must not register UNIT_HEALTH/UNIT_MAXHEALTH in combat: " .. flavor)
+    local Sources = W.private.DataTextSources
+    local brokerUpdates = 0
+    local origUpdate = M.UpdateSource
+    M.UpdateSource = function(self, key, ...)
+        if key == "brokerTest" then brokerUpdates = brokerUpdates + 1 end
+        return origUpdate(self, key, ...)
+    end
+    local slot1 = M.bars[1].slots[1]
+    local savedExtra, savedSource = slot1.extra, slot1.source
+    local brokerBinding = { kind = "broker", broker = "TestBroker", button = slot1, icons = {} }
+    Sources.bindings.brokerTest = brokerBinding
+    slot1.extra, slot1.source = brokerBinding, "brokerTest"
+    M.activeSources = M.activeSources or {}
+    M.activeSources.brokerTest = true
+    Sources.ExtensionChanged("TestBroker")
+    W.Step()
+    assert(brokerUpdates == 0, "broker updates must not repaint while DataTexts is paused in combat: " .. flavor)
+    W.SetCombat(false)
+    brokerUpdates = 0
+    M.activeSources.brokerTest = true
+    W.Step()
+    assert(brokerUpdates == 1, "deferred broker update did not flush via FlushBrokers after combat ended: " .. flavor)
+    slot1.extra, slot1.source = savedExtra, savedSource
+    Sources.bindings.brokerTest = nil
+    M.activeSources.brokerTest = nil
+    M.UpdateSource = origUpdate
     print("Suite DataTexts combat edges and unit events passed: " .. flavor)
 end

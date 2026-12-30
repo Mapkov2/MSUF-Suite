@@ -63,6 +63,7 @@ end
 local function Visible(bar)
     if not bar.frame:IsVisible() then return false end
     if S.editMode then return true end
+    if bar.publicVisible == false then return false end
     if M.config[bar.visibilityKey] == VISIBILITY.MOUSEOVER then return bar.hover == true end
     return bar.frame:GetAlpha() > 0
 end
@@ -237,10 +238,14 @@ local function OnBarHealth(self, _, unit)
 end
 
 local function SyncCombatHealth(self)
-    if #healthBars == 0 then return end
-    self.context:Event("UNIT_HEALTH", OnBarHealth, IN_COMBAT, "player")
-    self.context:Event("UNIT_MAXHEALTH", OnBarHealth, IN_COMBAT, "player")
-    self.events.UNIT_HEALTH, self.events.UNIT_MAXHEALTH = OnBarHealth, OnBarHealth
+    for i = 1, #healthBars do
+        if Visibility.AppearsInCombat(healthBars[i]) then
+            self.context:Event("UNIT_HEALTH", OnBarHealth, IN_COMBAT, "player")
+            self.context:Event("UNIT_MAXHEALTH", OnBarHealth, IN_COMBAT, "player")
+            self.events.UNIT_HEALTH, self.events.UNIT_MAXHEALTH = OnBarHealth, OnBarHealth
+            return
+        end
+    end
 end
 
 local function OnEvent(self, event, unit, ...)
@@ -347,7 +352,7 @@ local function BindBar(self, active, bar)
     if not Visible(bar) then return end
     local fpsVisible
     if bar.hasFPS and bar.mouseEnabled ~= false then
-        local alpha = bar.frame:GetEffectiveAlpha()
+        local alpha = (not bar.visual or bar.visual:IsVisible()) and bar.frame:GetEffectiveAlpha() or 0
         fpsVisible = Finite(alpha) and alpha > 0
     end
     if not self.paused then
@@ -393,9 +398,13 @@ function M:Rebind(resample)
         invalidationMark = invalidationMark + 1
         for key in pairs(active) do Invalidate(key) end
     end
-    local now, sampledChanged = GetTime(), false
+    local now, sampledChanged, marked = GetTime(), false, resample
     for key in pairs(active) do
         local wasActive = previous and previous[key]
+        if not wasActive and not resample and not self.paused then
+            if not marked then invalidationMark, marked = invalidationMark + 1, true end
+            Invalidate(key)
+        end
         local refresh
         if FPS[key] then
             if wasActive then refresh = key == "fpsLatency" and resample and not self.paused and "latency" or "cached"
@@ -562,12 +571,12 @@ local function PrimePlace(self, bar, button)
 end
 
 -- A driver or the pointer can show a hidden bar after sampling pauses: it
--- takes its values as combat starts. A combat reload fills every enabled bar.
+-- takes its values as combat starts. A combat reload primes only bars that can show in combat.
 local function PrimeCombatBars(self, initialSnapshot)
     local c = self.config
     invalidationMark = invalidationMark + 1
     for _, bar in pairs(self.bars) do
-        if c[bar.enabledKey] and (initialSnapshot or not Visible(bar) and Visibility.AppearsInCombat(bar)) then
+        if c[bar.enabledKey] and Visibility.AppearsInCombat(bar) and (initialSnapshot or not Visible(bar)) then
             if bar.badge:IsShown() then PrimePlace(self, bar, bar.badge) end
             local relayout
             for _, button in ipairs(bar.slots) do
@@ -683,7 +692,6 @@ local function BindSurfaceEvents(self)
     self.context:Event("UI_SCALE_CHANGED", ScaleChanged)
     self.context:Event("DISPLAY_SIZE_CHANGED", ScaleChanged)
 end
-
 local function Pause(self)
     if NS.CombatGate then NS.CombatGate.Cancel("dataTexts:resume") end
     self.paused = true
@@ -693,14 +701,11 @@ local function Pause(self)
     PrimeCombatBars(self)
     P.DataTextCombatMenu.Sync(self)
     self.context:CancelTimers()
-    for event in pairs(self.events) do
-        self.context:RemoveEvent(event)
-        self.events[event] = nil
-    end
+    for event in pairs(self.events) do self.context:RemoveEvent(event) self.events[event] = nil end
     SyncCombatHealth(self)
     self.context:RemoveEvent("UI_SCALE_CHANGED")
     self.context:RemoveEvent("DISPLAY_SIZE_CHANGED")
-    Extra.Disable()
+    Extra.Disable(true)
     CompassSlots.Bind()
     for _, bar in pairs(self.bars) do Bars.SetVisibilityCallbacks(bar, bar.hasFPS) end
     self:Rebind()
@@ -730,6 +735,7 @@ Resume = function(self)
         Extra.HearthsMayHaveChanged()
         P.DataTextCombatMenu.Sync(self)
     end
+    Extra.ResumeBrokers(self)
     Actions.Resume()
 end
 

@@ -396,9 +396,9 @@ local function BrokerChanged(_, name)
 end
 
 -- SDK publishers share a single repaint job per frame while data bars run.
-local changedBrokers, refreshBrokers = {}, false
+local changedBrokers, brokerJob = {}, nil
 local function FlushBrokers()
-    refreshBrokers = false
+    if not owner or not owner.active or owner.paused then return end
     for name in pairs(changedBrokers) do
         changedBrokers[name] = nil
         BrokerChanged(nil, name)
@@ -408,9 +408,16 @@ end
 function Sources.ExtensionChanged(name)
     if not owner or not owner.active then return end
     changedBrokers[name] = true
-    if refreshBrokers then return end
-    refreshBrokers = true
-    C_Timer.After(0, FlushBrokers)
+    if owner.paused then return end
+    if not brokerJob then brokerJob = owner.context:Coalesce(0, FlushBrokers) end
+    brokerJob:Request()
+end
+
+function Sources.ResumeBrokers(module)
+    if module then owner = owner or module end
+    if not owner or not owner.active or owner.paused or not next(changedBrokers) then return end
+    if not brokerJob then brokerJob = owner.context:Coalesce(0, FlushBrokers) end
+    brokerJob:Request()
 end
 
 -- A provider with a delay folds a burst of its events (a login's friend
@@ -732,7 +739,11 @@ function Sources.Paint(button, relayout)
     button.iconCount, button.iconPadding = count, padding
 end
 
-function Sources.Disable()
+function Sources.Disable(pausing)
+    if brokerJob then brokerJob:Cancel() brokerJob = nil end
+    if not pausing then
+        for name in pairs(changedBrokers) do changedBrokers[name] = nil end
+    end
     for _, provider in pairs(providers) do
         provider.sampled = nil
         provider.Disable()
@@ -740,5 +751,5 @@ function Sources.Disable()
     if broker and Sources.brokerRegistered then broker.UnregisterAllCallbacks(Sources) end
     Sources.brokerRegistered = nil
     StopHearthLoads(owner, true)
-    owner = nil
+    if not pausing then owner = nil end
 end

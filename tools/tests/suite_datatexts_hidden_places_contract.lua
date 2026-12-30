@@ -341,3 +341,51 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     assert(#errors == 0, errors[1])
     print("Suite DataTexts Hearthstone after a reload in combat passed: " .. flavor)
 end
+
+-- Unprotected Mouseover and HUD-0% DataText bars hide bar.visual instead of rendering at alpha 0,
+-- while dropping non-FPS source work until hovered or restored; state-driven bars keep bar.visual shown.
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local money = 150000
+    local W, M, reads, errors, Text = CombatWorld(flavor, false,
+        { { MOUSEOVER, "gold" }, { 1, "gold" }, { IN_COMBAT, "gold" } },
+        function(G, Read) G.GetMoney = function() return Read("gold", money) end end)
+    local moBar, alwaysBar, driverBar = M.bars[1], M.bars[2], M.bars[3]
+    assert(moBar.frame:IsVisible() and not moBar.visual:IsShown() and moBar.frame:GetAlpha() == 1,
+        "mouseover bar did not hide bar.visual while keeping frame hitbox: " .. flavor)
+    assert(alwaysBar.visual:IsShown() and M.activeSources.gold, "always bar should be visible and active: " .. flavor)
+    Hover(W, moBar, moBar.slots[1], true)
+    assert(moBar.visual:IsShown() and Text(1, 1) == "Gold: 15g", "hovered mouseover bar did not reveal visual: " .. flavor)
+    Hover(W, moBar, moBar.slots[1], false)
+    assert(not moBar.visual:IsShown(), "leaving mouseover bar did not re-hide visual: " .. flavor)
+    W.Suite.HUDVisibility.Changed({ dataTexts = true }, 0, true)
+    assert(not alwaysBar.visual:IsShown() and not M.activeSources.gold,
+        "HUD 0% did not hide unprotected DataTexts visual and stop non-FPS sources: " .. flavor)
+    assert(not driverBar.visual:IsShown() and driverBar.frame:GetAlpha() == 1,
+        "unprotected state-driven bar must hide bar.visual instead of rendering at alpha 0: " .. flavor)
+    -- A protected visual still falls back safely to frame alpha.
+    local prevProtected = driverBar.visual.IsProtected
+    driverBar.visual.IsProtected = function() return true end
+    W.Suite.HUDVisibility.Changed({}, 1, false)
+    W.Suite.HUDVisibility.Changed({ dataTexts = true }, 0, true)
+    assert(driverBar.visual:IsShown() and driverBar.frame:GetAlpha() == 0,
+        "protected bar.visual must keep visual shown and fall back to frame alpha: " .. flavor)
+    driverBar.visual.IsProtected = prevProtected
+    W.Suite.HUDVisibility.Changed({}, 1, false)
+    W.Suite.HUDVisibility.Changed({ dataTexts = true }, 0, true)
+    assert(not driverBar.visual:IsShown() and driverBar.frame:GetAlpha() == 1,
+        "unprotected bar.visual did not return to visual hide: " .. flavor)
+    local before = reads.gold
+    money = 250000
+    W.Event("PLAYER_MONEY")
+    assert(reads.gold == before, "HUD-hidden DataTexts bar still read money events: " .. flavor)
+    Hover(W, alwaysBar, alwaysBar.slots[1], true)
+    assert(alwaysBar.visual:IsShown() and M.activeSources.gold and Text(2, 1) == "Gold: 25g",
+        "hovering a HUD-0% bar with hoverReveal did not wake visual and repaint: " .. flavor)
+    Hover(W, alwaysBar, alwaysBar.slots[1], false)
+    assert(not alwaysBar.visual:IsShown() and not M.activeSources.gold,
+        "leaving HUD-0% bar did not re-hide visual: " .. flavor)
+    W.Suite.HUDVisibility.Changed({}, 1, false)
+    assert(alwaysBar.visual:IsShown() and M.activeSources.gold, "restoring HUD opacity did not show visual: " .. flavor)
+    assert(#errors == 0, errors[1])
+    print("Suite DataTexts visual hide and HUD-0% dormancy passed: " .. flavor)
+end
