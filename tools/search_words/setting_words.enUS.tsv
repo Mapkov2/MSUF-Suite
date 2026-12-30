@@ -566,7 +566,9 @@ msufsuite.damageMeter.borderRight	side border edge line outer meter outline rim 
 msufsuite.damageMeter.borderColor	outline color edge frame window meter border tint hue paint line tone damage dps box
 msufsuite.damageMeter.borderAlpha	frame see through transparency solid percent translucent density outline edge faded dense milky fade clear window around damage dps
 msufsuite.damageMeter.visibility	meter shows only conditions rules zones situations triggers outdoors timing criteria logic requirements gating filter damage window dps
+msufsuite.damageMeter.hideDuringBoss	boss fight encounter raid hide meter performance fps pause sleep combat visibility damage window dps
 msufsuite.damageMeter.windowEntrance	meter animation window movement animate motion glide smooth effect transitions effects slide pop transition zoom damage
+msufsuite.damageMeter.windowEntranceSpeed	damage meter animation speed entrance duration time slide fade window faster slower dps
 msufsuite.damageMeter.headerHeight	top taller shorter bar thick thin slim tall short thinner flat thicker window damage meter header dps
 msufsuite.damageMeter.headerOutside	over list top outside all perched outer frame perch sits float detached raised lift out window damage header title dps above meter
 msufsuite.damageMeter.headerTextured	top picture pattern wallpaper graphic skin image off tile motif window damage meter header dps
@@ -4698,3 +4700,13 @@ msufsuite.objectives.hideTrackerInCombat	hide quest tracker objectives during co
 msufsuite.cooldownManager.ess_usableColor	ready icon tint usable spell available color colour castable resource cooldown
 msufsuite.nameplates.enemyHealthChange,msufsuite.nameplates.neutralHealthChange,msufsuite.nameplates.friendlyHealthChange,msufsuite.nameplates.friendlyNpcHealthChange	health change smooth transition trail delayed damage healing bar interpolation health loss instant
 msufsuite.playerAuras.anchorToScreen	buffs debuffs detach minimap independent location move corner pin fixed layout
+msufsuite.nameplates.enemyHealthColorOrder	enemy plate precedence threat first reorder hostile aggro override sequence
+msufsuite.nameplates.enemyHealthColorPriority	hostile nameplate override colors threat wins aggro enable hierarchy precedence enemy tint hp
+msufsuite.nameplates.neutralHealthColorOrder	yellow mobs neutral plate precedence reorder threat first npc sequence aggro
+msufsuite.nameplates.neutralHealthColorPriority	yellow mobs override colors neutral nameplate enable hierarchy precedence threat wins tint hp
+msufsuite.tooltipDetails.plainAnchor	hover hints mouse cursor reposition ui help follow button description non item text box
+msufsuite.minimap.meterWindow	dock dps window attach damage meter link minimap anchor detach choose pin disconnect
+msufsuite.minimap.meterSide	dps meter side dock left right above minimap below move damage window anchor direction switch sides
+msufsuite.minimap.meterGap	damage meter spacing minimap distance dps window offset move closer further apart remove space touching edges overlap
+msufsuite.skin.theme.dropdownStyle	pulldown appearance glass menu square corners match theme selection list combo box popup design selector look
+msufsuite.skin.theme.dropdownTexture	pulldown backdrop menu fill list background shared media lsm solid color popup pattern selector surface

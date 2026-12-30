@@ -44,6 +44,36 @@ local function ReachedElsewhere(id)
 end
 
 local rows = P.SearchRows()
+-- Exercise the host's actual header results as well as the provider inventory.
+-- Opt in to the full pass so ordinary integration runs stay small.
+if arg[5] == "--questions" then
+    local records, checked, first, missed = S.Ready(), 0, 0, 0
+    for _, row in ipairs(records) do
+        local provider, target = row.providerRow, row.exactTarget
+        if provider and target and (target.settingKey or target.controlId)
+            and (row.key:match("^suite_") or row.key == "gameplay" and provider.suiteModuleId) then
+            local place = row.hint
+            if row.group and place:sub(1, #row.group + 3) == row.group .. " > " then place = place:sub(#row.group + 4) end
+            local question = "How do I change " .. place:gsub(" > ", " ") .. " " .. row.label .. "?"
+            if #question > 120 then question = place .. " > " .. row.label end
+            local rank
+            for i, hit in ipairs(S.api.SearchPages(question)) do
+                local found = hit.exactTarget
+                if hit == row or found and hit.key == row.key and target.controlId and found.controlId == target.controlId
+                    and found.settingKey == target.settingKey and found.prepareKind == target.prepareKind
+                    and found.prepareValue == target.prepareValue then rank = i break end
+            end
+            checked = checked + 1
+            if rank == 1 then first = first + 1 end
+            if not rank or rank > 6 then
+                missed = missed + 1
+                if missed <= 10 then print("MISS", question, target.settingKey or target.controlId, rank) end
+            end
+        end
+    end
+    print(flavor, "English qualified queries", checked, "first", first, "outside first six", missed)
+    Check(checked > 6000 and missed == 0, "qualified Suite question coverage")
+end
 local bySetting, byPlace = {}, {}
 for _, row in ipairs(rows) do
     if row.settingKey then bySetting[row.settingKey] = true end

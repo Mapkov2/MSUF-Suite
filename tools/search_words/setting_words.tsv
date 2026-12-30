@@ -1341,8 +1341,10 @@ msufsuite.damageMeter.borderRight	east, right edge, right side, right line, righ
 msufsuite.damageMeter.borderColor	tint, colour, outline colour, line colour, edge colour, frame colour, paint
 msufsuite.damageMeter.borderAlpha	transparency, see-through, fade, faint, alpha, strength, solid
 msufsuite.damageMeter.visibility	conditions, hide when, always, combat only, out of combat, fade out, auto hide, appear when
+msufsuite.damageMeter.hideDuringBoss	boss fight, encounter, raid boss, hide in boss, performance, fps, sleep, pause meter, combat visibility
 msufsuite.damageMeter.w1LoadVisibility	conditions, hide when, always, combat only, out of combat, fade out, auto hide, appear when
 msufsuite.damageMeter.windowEntrance	motion, transitions, fade, slide, effects, smooth, easing
+msufsuite.damageMeter.windowEntranceSpeed	motion, slide speed, entrance duration, fade speed, timing
 msufsuite.damageMeter.headerHeight	taller, shorter, thickness, tall, short, bar depth, title bar depth
 msufsuite.damageMeter.headerOutside	outside, over, top, detached, separate, sit on top, out of window
 msufsuite.damageMeter.headerTextured	image, picture, pattern, skin, tile, wallpaper, title image
@@ -7584,3 +7586,8 @@ msufsuite.durabilityAlert.textOnly	transparent, transparency, no background, no 
 msufsuite.durabilityAlert.valueOnly	percent only, percentage only, hide title, hide label, number only
 msufsuite.durabilityAlert.backgroundOpacity	transparent, transparency, see-through, alpha, fill, clear
 msufsuite.durabilityAlert.borderOpacity	transparent, transparency, alpha, frame, outline, hide border
+msufsuite.minimap.meterWindow	dock dps window, attach damage meter, link to minimap, anchor meter, detach meter, choose window, pin damage window, disconnect dps
+msufsuite.minimap.meterSide	dps meter side, dock left, dock right, above minimap, below minimap, move damage window, anchor direction, switch sides
+msufsuite.minimap.meterGap	damage meter spacing, minimap distance, dps window offset, move closer, further apart, remove space, touching edges, overlap
+msufsuite.skin.theme.dropdownStyle	pulldown appearance, glass menu, square corners, match theme, selection list, combo box, popup design, selector look
+msufsuite.skin.theme.dropdownTexture	pulldown backdrop, menu fill, list background, shared media, lsm, solid color, popup pattern, selector surface

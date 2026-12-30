@@ -566,7 +566,9 @@ msufsuite.damageMeter.borderRight	rechter rand rechte kante umrandung seite seit
 msufsuite.damageMeter.borderColor	rahmenfarbe umrandungsfarbe rahmen farbe meter umrandung aussenlinie kantenfarbe kontur fensterrahmen schadensrahmen rahmenlinie linienfarbe rahmenton kantenton umrandungston kante faerben toenen kanten linienton schadensfenster rand
 msufsuite.damageMeter.borderAlpha	rahmen durchsichtig transparenz dicht prozent fest durchscheinend undurchsichtig umrandung rand blass solide milchig fade klar schadensfenster stark fenster dps
 msufsuite.damageMeter.visibility	messer zeigen bedingung zaehler situationen regeln zonen kriterien zustand filter regelwerk logik ausloeser erscheint anzeige dps schadensanzeige
+msufsuite.damageMeter.hideDuringBoss	boss bosskampf begegnung raid ausblenden verstecken schadensmesser messer leistung fps pausieren sichtbar kampf dps
 msufsuite.damageMeter.windowEntrance	messer animation fenster zaehler bewegung gleiten sanft uebergang effekte blenden aufpoppen einfahren weichzeichnen ueberblenden dps
+msufsuite.damageMeter.windowEntranceSpeed	schadensmeter animationsgeschwindigkeit einblenden einblendzeit geschwindigkeit tempo fenster gleiten schneller langsamer dauer prozent dps
 msufsuite.damageMeter.headerHeight	leiste hoehe oben hoch niedrig dick duenn schmal dicke flach hoeher tiefer obere schadensfenster schaden
 msufsuite.damageMeter.headerOutside	liste oben drueber rahmen aussen vor allem obendrauf obenauf draussen ausserhalb abheben frei abgetrennt fenster schadensleiste leiste
 msufsuite.damageMeter.headerTextured	kopf bild muster tapete grafik an oben skin motiv kachel leiste schaden
@@ -4698,3 +4700,13 @@ msufsuite.objectives.hideTrackerInCombat	quests aufgaben ziele tracker verfolgun
 msufsuite.cooldownManager.ess_usableColor	bereit verfügbar nutzbar einsetzbar zauber symbol farbe färben ressourcen abklingzeit
 msufsuite.nameplates.enemyHealthChange,msufsuite.nameplates.neutralHealthChange,msufsuite.nameplates.friendlyHealthChange,msufsuite.nameplates.friendlyNpcHealthChange	gesundheitsänderung gesundheit leben lebensleiste spur verzögert sanft übergang schaden heilung flüssig sofort
 msufsuite.playerAuras.anchorToScreen	stärkungszauber schwächungszauber buffs debuffs lösen minimap unabhängig bildschirmrand rechts oben verschieben
+msufsuite.nameplates.enemyHealthColorOrder	gegner farbreihenfolge vorrang bedrohung zuerst sortierung umordnen gegnerbalken rangfolge aggro
+msufsuite.nameplates.enemyHealthColorPriority	gegnerfarbe vorrang aktivieren farben ueberschreiben aggro bedrohung feindlich priorisieren namensplakette
+msufsuite.nameplates.neutralHealthColorOrder	gelbe namen vorrang bedrohung zuerst sortierung umordnen neutrale balken rangfolge aggro
+msufsuite.nameplates.neutralHealthColorPriority	gelbe namen vorrang aktivieren farben ueberschreiben aggro bedrohung neutral priorisieren namensplakette
+msufsuite.tooltipDetails.plainAnchor	mauszeiger hinweisfenster verschieben schaltflaechen infotext mausposition ankern hilfetext
+msufsuite.minimap.meterWindow	schadensmeter andocken dps fenster minikarte verbinden waehlen meter anheften verankerung loesen schadensanzeige koppeln abkoppeln
+msufsuite.minimap.meterSide	meter seite links andocken rechts minikarte unter dps fenster verschieben wechseln schadensmeter ausrichten
+msufsuite.minimap.meterGap	abstand schadensmeter luecke minikarte dps fenster versatz naeher zusammen weiter auseinander zwischenraum entfernen buendig ueberlappung
+msufsuite.skin.theme.dropdownStyle	ausklappmenue auswahlliste glasoptik eckige menues design uebernehmen aufklappmenue auswahlfeld erscheinungsbild
+msufsuite.skin.theme.dropdownTexture	auswahlliste hintergrund aufklappmenue textur menuefuellung sharedmedia lsm einfarbig muster auswahlfeld flaeche

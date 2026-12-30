@@ -59,11 +59,13 @@ local subjects = {
     },
     ["msufsuite.chat.messageTimeVisible"] = {
         "chat fade delay", "chat messages disappear too soon", "chat messages disappear soon", "chat fade later",
+        "my chat messages disappear too quickly",
         "chat messages stay longer", "keep chat messages longer", "chat messages visible longer", "chat visibility time",
         "chat später ausblenden", "chat länger sichtbar", "chat nachrichten länger anzeigen", "chat nachrichten verschwinden schnell",
     },
     ["msufsuite.chat.messageFadeDuration"] = {
         "chat fade slower", "chat fade faster", "chat fade speed", "chat fade duration", "chat message fade duration",
+        "why do chat messages fade away so fast",
         "chat messages fade slower", "chat langsamer ausblenden", "chat schneller ausblenden", "chat ausblenddauer",
     },
     ["msufsuite.minimap.mapOpacity"] = {

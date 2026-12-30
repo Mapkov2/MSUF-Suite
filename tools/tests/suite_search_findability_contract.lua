@@ -227,7 +227,9 @@ if arg[5] == "conversation" then
             { "Why does the cooldown text turn red?", "cooldownManager.thresholdSeconds" },
             { "Why do my cooldown numbers turn red?", "cooldownManager.thresholdSeconds" },
             { "is there a way to make chat fade slower?", "chat.messageFadeDuration" },
+            { "why do chat messages fade away so fast", "chat.messageFadeDuration" },
             { "can my chat messages stay longer?", "chat.messageTimeVisible" },
+            { "my chat messages disappear too quickly", "chat.messageTimeVisible" },
             { "Chat später ausblenden", "chat.messageTimeVisible" },
             { "chat ausblenddauer", "chat.messageFadeDuration" },
             { "where can I change how transparent the map is?", "minimap.mapOpacity" },
@@ -267,6 +269,50 @@ if arg[5] == "conversation" then
         end
     end
     assert(choices > 30, flavor .. ": large dropdown unavailable")
+    local nativeBags = {
+        deDE = "Wo sind meine Taschen?", esES = "¿Dónde están las bolsas?", esMX = "¿Dónde encuentro las bolsas?",
+        frFR = "Où sont les sacs ?", itIT = "Dove sono le borse?", ptBR = "Onde ficam as bolsas?",
+        ruRU = "Где находятся сумки?", koKR = "가방 설정은 어디에 있나요?",
+        zhCN = "背包在哪里？", zhTW = "背包在哪裡？",
+    }
+    if nativeBags[locale] then
+        local question, seen = nativeBags[locale], {}
+        local results = api.SearchPages(question)
+        for i = 1, math.min(PALETTE, #results) do
+            local target = results[i].exactTarget
+            if target and target.settingKey then seen[target.settingKey] = true end
+        end
+        assert(seen["msufsuite.bags.inventoryView"] and seen["msufsuite.bags.sortMode"]
+            and seen["msufsuite.bags.showFreeSlots"], question .. " missing bag settings")
+    end
+    if locale == "enUS" or locale == "enGB" then
+        -- Broad questions offer different controls. Specific requests retain
+        -- the exact destination checked above, even after a topic search.
+        local scale, pages, count = api.SearchPages("Where is the scale?"), {}, 0
+        for i = 1, math.min(PALETTE, #scale) do
+            local row = scale[i]
+            assert(row.kind ~= "button", "a spell or action displaced a scale setting")
+            if row.exactTarget and row.labelNorm:find("scale", 1, true) and not pages[row.key] then
+                pages[row.key], count = true, count + 1
+            end
+        end
+        assert(count >= 3, "scale results should cover different menu pages")
+        for question, wanted in pairs({
+            ["Where is HP?"] = { "player.showHP", "player.healthBarColor", "msufsuite.nameplates.enemyHealthTextVisible" },
+            ["Where are my bags?"] = { "msufsuite.bags.inventoryView", "msufsuite.bags.sortMode", "msufsuite.bags.showFreeSlots" },
+            ["Where is the minimap?"] = { "msufsuite.minimap.size", "msufsuite.minimap.shape", "msufsuite.minimap.drawerButtonSize" },
+            ["Where can I find CDM?"] = { "msufsuite.cooldownManager.ess_size", "msufsuite.cooldownManager.ess_readyGlow" },
+        }) do
+            local found, results = {}, api.SearchPages(question)
+            for i = 1, math.min(PALETTE, #results) do
+                local row = results[i]
+                local key = row.exactTarget and row.exactTarget.settingKey
+                assert(key and not found[key] and not row.noOpen, question .. " needs distinct destinations")
+                found[key] = true
+            end
+            for _, key in ipairs(wanted) do assert(found[key], question .. " missing " .. key) end
+        end
+    end
     -- Guided answers copy both static controls and provider rows. All navigation
     -- and ranking fields must survive even when inherited from a page descriptor.
     if locale == "deDE" then

@@ -503,6 +503,7 @@ end
 -- Any other switch: the page's own row for the rule (P.RuleRow and its page decorators), made on first use.
 -- A "Hide ..." rule named by the line it hides is On while its value is false (EditorSearchHost.OnValue).
 local function RuleSwitch(row, value)
+    if P.Combat() then return end
     local id, data, on = row.suiteSwitchModule, row.suiteSwitchRow, not row.suiteSwitchInverted
     local rule = P.catalog[id].rules[row.suiteSwitchKey]
     if not ModuleAvailable(id) or not P.RuleEnabled(id, rule) then return end
@@ -541,8 +542,49 @@ local function AddPlayerWords(row)
     else row.keywords = list and { list, words } or { words } end
 end
 
+-- The inspector supplies context outside the control itself. Keep that context
+-- in the global list too, where several controls otherwise have the same name.
+local zoomLabels = { zoomInScale = "Zoom in", zoomOutScale = "Zoom out",
+    drawerScale = "Addon button drawer", buttonCompartmentScale = "Addon compartment button" }
+local headerLabels = { settings = "Window settings", reset = "Clear combat data", session = "Fight",
+    type = "Meter", target = "Filter damage by target" }
+local function NameSearchSetting(row)
+    local id, key = row.suiteModuleId, row.suiteRuleKey
+    if not key then return end
+    local context
+    if id == "characterPanel" then
+        local slot = key:match("^characterBindingSlot(%d+)$")
+        if slot then
+            local binding = P.Suite.CharacterBindings.Slots[tonumber(slot)]
+            if binding then row.label = binding.label end
+        elseif key:match("BindingTab$") then
+            for _, binding in ipairs(P.Suite.CharacterBindings.Native) do
+                if binding.key == key then row.label = binding.label .. " - " .. row.label break end
+            end
+        end
+    elseif id == "minimap" then
+        context = zoomLabels[key]
+    elseif id == "damageMeter" then
+        local button = key:match("^(%l+)Offset[XY]$") or key:match("^(%l+)Size$")
+        context = headerLabels[button]
+    elseif id == "soundProfiles" or id == "battleRes" or id == "lootWindow" then
+        local rule = P.catalog[id].rules[key]
+        if rule and rule.sectionTitle and not (row.section or ""):find(Tr(rule.sectionTitle), 1, true) then
+            context = rule.sectionTitle
+        end
+    elseif id == "actionbars" and key:match("UseGlobalVisibility$")
+        or id == "nameplates" and (key:match("FadeOutOfCombat$") or key:match("FadeNotInPull$")) then
+        row.label = Tr(P.catalog[id].rules[key].label)
+    elseif id == "questProgress" and (key == "questTitleColor" or key == "questTitleSize")
+        or id == "announcements" and key == "achievementColor" then
+        context = P.catalog[id].title
+    end
+    if context then row.label = Tr(context) .. " - " .. row.label end
+end
+
 -- Last step of every kept result: its switch action and its players' words.
 function P.FinishSearchRow(row)
+    NameSearchSetting(row)
     AddRuleSwitch(row)
     AddPlayerWords(row)
 end

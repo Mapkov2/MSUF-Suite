@@ -206,7 +206,7 @@ local function TemplateKey(rule)
 end
 
 local function VisibilityTarget(pageKey, module, key)
-    if module == "damageMeter" and (key == "visibility" or key == "windowEntrance") then
+    if module == "damageMeter" and (key == "visibility" or key == "windowEntrance" or key == "windowEntranceSpeed") then
         return pageKey .. "_globalVisibility", "Shared visibility rules"
     end
 end
@@ -433,8 +433,7 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
             local featurePage, visibleCategory = FeatureOwner(feature, page, category)
             local sectionId = "suite_qualityOfLife_" .. feature.id .. "_" .. feature.sections[1]
             local keywords, queries, concepts = FeatureKeywords(feature, category, spec, particles)
-            -- Color settings live in the feature's shortcut rather than as
-            -- standalone widgets. Index their names on the exact feature row.
+            -- Index colors on the feature row because its shortcut opens their pickers.
             local ruleRows, seen = {}, {}
             for _, sectionKey in ipairs(feature.sections) do
                 for _, rule in ipairs(P.SectionRules(feature.id, sectionKey, nil, checkpoint)) do
@@ -455,7 +454,8 @@ local function QualityOfLifeRows(rows, page, modules, pageRow, checkpoint)
                 qolFeatureId = feature.id, queryPhrases = queries or feature.exactAliases and feature.aliases, queryConcepts = concepts,
                 searchSwitch = P.SearchFeatureSwitch, suiteQoLFeature = feature,
                 -- "Sammelobjekte" is also a German HUD heading. Its exact match can otherwise hide the Glimmer switch.
-                queryAliases = feature.id == "glimmer" and { "gathering", "quest glow", "questhelper", "sammelobjekte", Tr("Sparkles") } or nil,
+                queryAliases = feature.id == "glimmer"
+                    and { "gathering", "quest glow", "questhelp", "quest help", "questhelper", "sammelobjekte", Tr("Sparkles") } or nil,
                 section = Tr(visibleCategory.title), keywords = keywords,
                 settingKey = "msufsuite." .. feature.id .. "." .. feature.switch,
                 sectionId = sectionId,
