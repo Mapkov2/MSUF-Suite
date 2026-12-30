@@ -116,7 +116,7 @@ function S.BuffRemindersWatchScale(owner, callback)
 end
 
 local function ApplyDisplayScale(self)
-    if NS.IsCombatLocked() then
+    if self.listen.suspended or NS.IsCombatLocked() then
         S.Queue("buffReminders")
         return
     end

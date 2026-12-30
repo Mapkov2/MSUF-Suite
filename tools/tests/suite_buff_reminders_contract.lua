@@ -2851,6 +2851,23 @@ do
     NS.Client.isForever, NS.Client.modernEquipment = false, true
     Start({ foreverWeaponItems = true, foreverMagicalAwareness = true, foreverGatherTracking = true, foreverIntellect = true })
     assert(#module.list.entries == 0 and not eventFrame.events.MINIMAP_UPDATE_TRACKING, "Forever presets leaked into Retail")
+    -- Refresh while suspended in combat defers without compiling or re-registering display events,
+    -- then runs one direct full Update("all") on regen without a stale Update("visual") first.
+    local compiled, modes = 0, {}
+    local origCompile, origUpdate = module.Compile, module.Update
+    module.Compile = function(self, ...) compiled = compiled + 1; return origCompile(self, ...) end
+    module.Update = function(self, mode, ...) modes[#modes + 1] = mode; return origUpdate(self, mode, ...) end
+    Fire("PLAYER_REGEN_DISABLED")
+    assert(module.listen.suspended == true and not eventFrame.events.UNIT_AURA)
+    module:Refresh()
+    assert(compiled == 0 and #modes == 0 and module.listen.refreshOwed == true and not eventFrame.events.UNIT_AURA,
+        "Refresh while suspended must defer until combat ends")
+    Fire("PLAYER_REGEN_ENABLED")
+    assert(compiled >= 1 and not module.listen.suspended and not module.listen.refreshOwed,
+        "deferred Refresh did not run when combat ended")
+    assert(#modes == 1 and modes[1] == "all",
+        "deferred Refresh must run one direct Update('all') without a premature Update('visual'), got " .. tostring(modes[1]))
+    module.Compile, module.Update = origCompile, origUpdate
     module:Disable()
 end
 

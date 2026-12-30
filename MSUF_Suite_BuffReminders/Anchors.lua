@@ -73,7 +73,7 @@ end
 -- moves and resizes without bringing a CDM bar into its protected anchor family.
 function R.PlaceAnchor(self, x, y)
     local host, c = self.view.host, self.config
-    if not host or NS.IsCombatLocked() then return false end
+    if not host or self.listen.suspended or NS.IsCombatLocked() then return false end
     local state = self.anchor
     if not state then state = {} self.anchor = state end
     if state.placing then return false end

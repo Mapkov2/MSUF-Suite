@@ -635,6 +635,13 @@ end
 
 local function CompleteRegen(self, resumed)
     if resumed then
+        if self.listen.refreshOwed then
+            self.listen.refreshOwed, self.listen.suspended, self.listen.dead = nil, false, nil
+            R.ResumeTargetedAura(self)
+            self.list.countsDirty, self.food.known = true, nil
+            if self.view.buffKeyEnabled and not self.view.selfBuffButton then R.EnsureBuffKey(self) end
+            return self:Refresh("all")
+        end
         Resume(self)
     else
         if self.view.buffKeyEnabled and not self.view.selfBuffButton then R.EnsureBuffKey(self) end
@@ -736,7 +743,8 @@ function M:Enable()
     self:Refresh()
 end
 
-function M:Refresh()
+function M:Refresh(mode)
+    if self.listen.suspended then self.listen.refreshOwed = true return end
     R.RefreshBorderScale(self)
     R.WatchAnchor(self, true)
     NS.HostBridge.WatchIconSkins("buffReminders", self.config.iconSkin ~= "CUSTOM")
@@ -748,7 +756,7 @@ function M:Refresh()
     R.RefreshSpecialControls(self)
     self:Compile()
     self.view.mask = nil
-    self:Update("visual")
+    self:Update(mode or "visual")
 end
 
 function M:Disable()
