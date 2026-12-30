@@ -170,6 +170,12 @@ local function Run(forever)
     hooksecurefunc = function() end
     ObjectiveTrackerFrame = { GetChildren = function() end }
     UIWidgetObjectiveTracker = {}
+    local scenarioEvents = { UNIT_AURA = true, SPELL_UPDATE_COOLDOWN = true, SCENARIO_UPDATE = true }
+    ScenarioObjectiveTracker = {
+        IsEventRegistered = function(_, ev) return scenarioEvents[ev] == true end,
+        UnregisterEvent = function(_, ev) scenarioEvents[ev] = nil end,
+        RegisterEvent = function(_, ev) scenarioEvents[ev] = true end,
+    }
 
     -- The parts of the tracker this contract does not draw.
     local host = fixture.Frame()
@@ -251,6 +257,8 @@ local function Run(forever)
     module.config = { groupQuestsByZone = true, showWorldQuests = true, showBonus = true }
     module.active, module.context = true, context
     module:Enable()
+    assert(not scenarioEvents.UNIT_AURA and not scenarioEvents.SPELL_UPDATE_COOLDOWN and scenarioEvents.SCENARIO_UPDATE,
+        flavor .. ": SuppressNative must mute ScenarioObjectiveTracker UNIT_AURA & SPELL_UPDATE_COOLDOWN only")
     assert(Scans() == 1 and renders == 1, flavor .. ": enabling did not collect the quests once")
     CheckGroups("enabled")
     local ancestryReads = Count("GetMapInfo")
@@ -382,6 +390,8 @@ local function Run(forever)
     module.active = true
     Reset()
     module:Enable()
+    assert(not scenarioEvents.UNIT_AURA and not scenarioEvents.SPELL_UPDATE_COOLDOWN and scenarioEvents.SCENARIO_UPDATE,
+        flavor .. ": SuppressNative must mute ScenarioObjectiveTracker UNIT_AURA & SPELL_UPDATE_COOLDOWN only")
     assert(Scans() == 1, flavor .. ": enabling again did not collect the quests")
     CheckGroups("enabled again")
     Reset()
@@ -503,6 +513,8 @@ local function Run(forever)
         O.CollectDirty(module)
         assert(Scans() == 1 and quests.count == QUESTS, flavor .. ": a zone check kept the emptied quest list")
         module:Enable()
+    assert(not scenarioEvents.UNIT_AURA and not scenarioEvents.SPELL_UPDATE_COOLDOWN and scenarioEvents.SCENARIO_UPDATE,
+        flavor .. ": SuppressNative must mute ScenarioObjectiveTracker UNIT_AURA & SPELL_UPDATE_COOLDOWN only")
         CheckGroups("enabled after recovery")
     end
     module.dirty.questZones = nil
@@ -533,6 +545,9 @@ local function Run(forever)
     Budget(Scans() == 0, flavor .. ": the budget run collected the watched quests")
     Budget(total / 100 <= 52, flavor .. ": a subzone change inside one zone made " .. total / 100 .. " quest and map calls")
     Budget(instructions <= 397800 * 1.02, flavor .. ": subzone changes inside one zone exceed their Lua budget: " .. instructions)
+    module:Disable()
+    assert(scenarioEvents.UNIT_AURA and scenarioEvents.SPELL_UPDATE_COOLDOWN and scenarioEvents.SCENARIO_UPDATE,
+        flavor .. ": Disable did not restore muted ScenarioObjectiveTracker events")
 end
 Run(true)
 Run(false)

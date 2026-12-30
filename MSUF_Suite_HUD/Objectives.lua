@@ -307,26 +307,39 @@ local function Event(self, event, ...)
 end
 
 ------------------------------------------------------------------ lifecycle
--- Blizzard's tracker is a right-managed Edit Mode frame. A SetParent or Hide
--- from here would run its OnHide (ManagedFrameMixin.OnHide, then
--- RemoveManagedFrame and the right container's Layout, which also places the
--- protected boss and arena frames) inside this addon's call and taint that
--- layout (Blizzard_ManagedFrameSystem/Shared/ManagedFrameSystem.lua). Its
--- SetScale is Blizzard code as well: EditModeSystemMixin replaces it with
--- SetScaleOverride, which re-anchors the tracker with its offsets times the
--- old scale over the new one and runs ManageFramePositions, and an Edit Mode
--- save (BreakFrameSnap) stores offsets divided by the scale
--- (Blizzard_EditMode/Shared/EditModeSystemTemplates.lua). So the tracker
--- itself only loses its alpha and its mouse. Its children (the header, the
--- modules and the Edit Mode selection) take the mouse themselves; each gets
--- a scale so small that it keeps no hit area. They are plain frames, so
--- their SetScale runs no Blizzard code, and the tracker keeps its own place
--- as the last frame of the right column (layoutIndex 50). The modules join
--- the tracker at login (ObjectiveTrackerManager:Init) through AddModule,
--- which a hook follows. The container sets the alpha back to 1 when the UI
--- is shown again; the scales stay. The context restores all of them on
--- disable.
+-- Blizzard's tracker is a right-managed Edit Mode frame: Hide/SetParent/SetScale
+-- from addon code would run ManagedFrameMixin/EditModeSystemMixin and taint
+-- boss/arena layout. Keep it in place with alpha 0 and mouse off, and shrink
+-- its plain children to 0.001 so they hold no hit area; AddModule follows late
+-- modules and context restores everything on disable.
 local NATIVE_HIDDEN_SCALE = .001
+local SCENARIO_NOISE_EVENTS = { "UNIT_AURA", "SPELL_UPDATE_COOLDOWN" }
+
+local function MuteScenarioEvents(self, mute)
+    local scenario = ScenarioObjectiveTracker
+    if not (Public(scenario) and scenario and not NS.Safety.IsForbidden(scenario)) then return end
+    if mute then
+        if not scenario.UnregisterEvent then return end
+        local muted = self.scenarioMutedEvents
+        for i = 1, #SCENARIO_NOISE_EVENTS do
+            local ev = SCENARIO_NOISE_EVENTS[i]
+            if not scenario.IsEventRegistered or scenario:IsEventRegistered(ev) then
+                scenario:UnregisterEvent(ev)
+                muted = muted or {}
+                muted[ev] = true
+            end
+        end
+        self.scenarioMutedEvents = muted
+    elseif self.scenarioMutedEvents then
+        if scenario.RegisterEvent then
+            for i = 1, #SCENARIO_NOISE_EVENTS do
+                local ev = SCENARIO_NOISE_EVENTS[i]
+                if self.scenarioMutedEvents[ev] then scenario:RegisterEvent(ev) end
+            end
+        end
+        self.scenarioMutedEvents = nil
+    end
+end
 
 local function SuppressNativeChildren(context, ...)
     for i = 1, select("#", ...) do
@@ -339,37 +352,21 @@ local function NativeModuleAdded()
     if M.active then M:SuppressNative() end
 end
 
--- WoW Forever's gamepad Quests shortcut gives the gamepad's focus to
--- Blizzard's tracker while it is shown (GamepadShortcutsActionBarMixin:
--- SetUpDpadTop, Blizzard_GamepadActionBars/TargetActionBars/
--- ShortcutsActionBar.lua: FrameControlsManager:FrameShown), and here it stays
--- shown, only transparent (above). While the frame controls manager focuses
--- it (ObjectiveTrackerFrameMixin:FocusGamepad and :UnfocusGamepad, which
--- FrameControlsManager.lua's FocusFrame and UnfocusFocusedFrame call; only
--- Forever's tracker has them), its alpha, mouse and children's scales come
--- back, so the player sees what the pad selects and opens. Restoring works
--- in combat; the suppression returns once the focus leaves (after combat,
--- where its writes wait). Leaving the Gamepad UI drops the focus without
--- UnfocusGamepad (GamepadFrameControlsManagerMixin:UninitializeGamepad,
--- FrameControlsManager.lua, never calls it), so the reveal also ends when
--- the Gamepad UI is off: on INPUT_DEVICE_INTERFACE_TRANSITION and at every
--- suppression.
 local function RestoreNative(native)
     M.nativeSuppressed = nil
+    MuteScenarioEvents(M, false)
     local context = M.context
     context:HideControl(native, false)
     for _, child in ipairs({ native:GetChildren() }) do
         if Public(child) then context:RestoreProperty(child, "SetScale") end
     end
 end
-
 local function NativeFocused(native)
     if not M.active or M.nativeRevealed or M.usingNative then return end
     M.nativeRevealed = true
     if M.raidActive then M.host:Hide() end
     RestoreNative(native)
 end
-
 local function NativeUnfocused()
     if not M.nativeRevealed then return end
     M.nativeRevealed = nil
@@ -420,6 +417,7 @@ function M:SuppressNative()
     self.nativeSuppressed = true
     self.context:HideControl(native, true)
     SuppressNativeChildren(self.context, native:GetChildren())
+    MuteScenarioEvents(self, true)
     if resumeRaid then self.host:Show() end
 end
 
@@ -736,6 +734,7 @@ function M:Disable()
     if MythicPlus then MythicPlus.Stop(self) end
     if Raid then Raid.Stop(self) end
     CancelPending(self)
+    MuteScenarioEvents(self, false)
     self.pausedForRaidCombat, self.nativeRevealed = false, nil
     self.usingNative, self.nativeSuppressed = nil, nil
     if self.host then self.host:Hide() end
