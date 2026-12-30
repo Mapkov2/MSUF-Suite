@@ -263,7 +263,7 @@ def modules():
         headerClock=True, headerClock24Hour=False, headerClockLocalTime=False,
         allTimestamps=False, hideNativeTimestamps=True, copyMessages=False)
     apply_travel_presets(suite, classic=True)
-    put(entries[b"damageMeter"], enabled=True, windowCount=2, classColors=True, look=4,
+    put(entries[b"damageMeter"], enabled=True, windowCount=2, classColors=True, look=4, refreshRate=1.5,
         w1X=-32, w1Y=54, w1Width=340, w1Height=172,
         w2X=-32, w2Y=244, w2Width=340, w2Height=112,
         barTexture=HEALTH_FILL, borderColor="807865", titleColor="ffd54a",

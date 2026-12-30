@@ -208,7 +208,7 @@ def apply_wayfarer_modules(profile):
     })
     # The installer fits complete rows to the available right column.
     modules[b"damageMeter"].update({
-        b"enabled": True, b"look": 4, b"windowCount": 2, b"w1Type": 3, b"w2Type": 1,
+        b"enabled": True, b"look": 4, b"refreshRate": 1.5, b"windowCount": 2, b"w1Type": 3, b"w2Type": 1,
         b"w1Width": 290, b"w2Width": 290, b"w1Height": 132, b"w2Height": 132,
         b"w1X": -28, b"w2X": -28, b"w1Y": 8, b"w2Y": 144,
         b"w2AnchorWindow": 2, b"w2AnchorSide": 2, b"w2AnchorGap": 4,

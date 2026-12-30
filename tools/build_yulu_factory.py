@@ -274,7 +274,7 @@ def actions(a):
         values = dict(Visibility=4 if i in (6, 7) else 1, Point=4 if vertical else 8, X=x, Y=y,
                       Size=size, Spacing=gap, Buttons=count, Rows=count if vertical else 1, Vertical=vertical,
                       Alpha=100, ShowEmpty=not vertical, Keybind=vertical, Macro=False, CountSize=11,
-                      KeybindSize=9, CooldownSize=14, FadeDuration=.15 if i in (6, 7) else 0,
+                      KeybindSize=9, CooldownSize=14, FadeDuration=0,
                       Background=True, BackgroundShape={1: 3, 2: 4, 5: 5}.get(i, 2),
                       BackgroundBorder=0, BackgroundColor="000000",
                       BackgroundAlpha=100 if i == 5 else 60, BackgroundPaddingX=pad_x, BackgroundPaddingY=pad_y)

@@ -250,6 +250,8 @@ def check_setups(root):
                 layout = name.removesuffix("ModuleCompact")
                 setups[layout[0].lower() + layout[1:]] = data
                 profile = data[b"profile"]
+                meter = profile[b"suite"][b"modules"].get(b"damageMeter", {})
+                assert abs(meter.get(b"refreshRate", 1.5) - 1.5) < 1e-5, (name, "refreshRate", meter.get(b"refreshRate"))
                 tracker = profile[b"suite"][b"modules"][b"objectives"]
                 assert tracker[b"enabled"] and tracker[b"showRaid"], (name, "missing raid view")
                 assert not tracker.get(b"hideInRaid") and not tracker.get(b"hideDuringBoss"), name

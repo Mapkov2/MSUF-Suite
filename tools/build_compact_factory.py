@@ -113,7 +113,7 @@ def buttons(config, deck):
                 x, y = (230 if index == 4 else -230), -420
             elif special:
                 x, y = (-112 if index == 11 else 112), -452
-        values = dict(Visibility=visibility, Point=point, X=x, Y=y, FadeDuration=.2,
+        values = dict(Visibility=visibility, Point=point, X=x, Y=y, FadeDuration=0,
                       Buttons=10 if special else 12, Size=20 if special else 26 if deck else 24,
                       Spacing=1, Rows=2 if index in (4, 5) and not deck else 1,
                       HeightPercent=100, Vertical=False, KeybindSize=9, CountSize=10, CooldownSize=12,
