@@ -1,5 +1,26 @@
 # MSUF Suite Changelog
 
+## 0.96 Beta - 2026-12-30
+
+Changes since 0.95 Beta for Retail and WoW Forever. Use with MSUF 8.0.0 Beta 11.
+
+### Nameplates and cooldowns
+
+- Choose mouseover borders, glow, brightness and textures independently of target arrows and focus markers.
+- Set which health bar colors take priority when threat, casts and other effects overlap.
+- Buffs sharing one slot can keep their own styles and use the master buff for the countdown.
+
+### Layout and appearance
+
+- Dock damage meters to the minimap and keep collapsed windows in place when layouts change.
+- Choose dropdown styles and textures for Blizzard menus. Imported profiles fall back to an available font when needed.
+- Action bars support conditional paging and visibility. Saved layouts can follow your loadout.
+
+### Fixes
+
+- The chat input background stays hidden when you are not typing. Restored chat messages keep their timestamp format.
+- Minimap buttons follow changes in size and UI scale. Hidden bars, reminders and nameplate effects do less work.
+
 ## 0.95 Beta - 2026-12-28
 
 Changes since 0.944 Beta for Retail and WoW Forever. Requires MSUF 7.0 or later.
