@@ -257,8 +257,11 @@ function Frame:UnregisterAllEvents() self.events={};self.strippedEvents=true end
 function Frame:EnableMouse(value) Guard(self,"EnableMouse");self.mouse=value and true or false end
 function Frame:IsMouseEnabled() return self.mouse end
 function Frame:EnableMouseMotion(value) Guard(self,"EnableMouseMotion");self.motion=value end
+function Frame:SetMouseClickEnabled(value) Guard(self,"SetMouseClickEnabled");self.mouseClick=value and true or false end
+function Frame:SetMouseMotionEnabled(value) Guard(self,"SetMouseMotionEnabled");self.motion=value and true or false end
 function Frame:IsMouseOver() return self.mouseOver==true end
 function Frame:SetFrameStrata(value) self.strata=value end
+function Frame:GetFrameStrata() return self.strata or "MEDIUM" end
 function Frame:StopAnimating() self.animationStops=(self.animationStops or 0)+1 end
 function Frame:SetFrameLevel(value) self.level=value end
 function Frame:GetFrameLevel() return self.level end
@@ -370,6 +373,9 @@ function Handle:GetFrameRef(label) return Usable(self).attrs["frameref-"..label]
 function Handle:Show(skip) local frame=Usable(self);frame:Show();if not skip then frame:SetAttribute("statehidden",nil) end end
 function Handle:Hide(skip) local frame=Usable(self);frame:Hide();if not skip then frame:SetAttribute("statehidden",true) end end
 function Handle:IsShown() return Usable(self):IsShown() end
+function Handle:IsUnderMouse() return Usable(self).mouseOver==true end
+function Handle:RegisterAutoHide(delay) local frame=Usable(self);frame.autoHideDelay=delay;frame.autoHideState="new" end
+function Handle:UnregisterAutoHide() local frame=Usable(self);frame.autoHideDelay=nil;frame.autoHideState=nil end
 function Handle:GetParent() return H(Usable(self).parent) end
 function Handle:SetParent(parent) assert(parent.frame.explicit,"SetParent needs an explicitly protected parent");Usable(self):SetParent(parent.frame) end
 function Handle:SetAlpha(value) Usable(self):SetAlpha(value) end
@@ -393,6 +399,25 @@ local clicks,flyoutUpdates={},0
 TEMPLATES.SecureFrameTemplate=function(frame) frame.explicit=true end
 TEMPLATES.SecureHandlerBaseTemplate=function(frame) frame.explicit=true end
 TEMPLATES.SecureHandlerStateTemplate=function(frame) frame.explicit=true;frame.scripts.OnAttributeChanged=StateHandler end
+TEMPLATES.SecureHandlerEnterLeaveTemplate=function(frame)
+    frame.explicit=true
+    -- Mirrors Blizzard's SecureHandlerTemplates.xml: motion gates the call,
+    -- _entered tracks active hover, and SecureHandler_OnSimpleEvent passes only self.
+    frame.scripts.OnEnter=function(self,motion)
+        if motion then
+            self.attrs._entered=true
+            local body=self.attrs._onenter
+            if body then RunSnippet(self,body,{},self) end
+        end
+    end
+    frame.scripts.OnLeave=function(self,motion)
+        if motion and self.attrs._entered then
+            self.attrs._entered=nil
+            local body=self.attrs._onleave
+            if body then RunSnippet(self,body,{},self) end
+        end
+    end
+end
 TEMPLATES.SecureActionButtonTemplate=function(frame)
     frame.explicit=true
     frame.scripts.OnClick=function(self,button,down) clicks[#clicks+1]={frame=self,button=button,down=down,keydown=self.attrs.useOnKeyDown,unit=self.attrs.unit} end
@@ -1027,8 +1052,8 @@ C_SpecializationInfo={
     GetActiveSpecGroup=function() return specGroup end,
 }
 local RUNTIME={"Bootstrap","Bars","Decorations","Blizzard","Paging","VirtualActions","SnapshotNative","Snapshots","Visibility",
-    "Bindings","KeyAudit","Style","Masque","RangeText","MediaBorder","ExtraButtons","VirtualPaint","Paint","NativeButtons","Flush","Events",
-    "FlyoutSources","FlyoutFrames","Flyouts","FlyoutAPI","FlyoutEdit","Controller"}
+    "HoverHide","Bindings","KeyAudit","Style","Masque","RangeText","MediaBorder","ExtraButtons","VirtualPaint","Paint","NativeButtons",
+    "Flush","Events","FlyoutSources","FlyoutFrames","Flyouts","FlyoutAPI","FlyoutEdit","Controller"}
 for _,file in ipairs(RUNTIME) do
     assert(loadfile((file=="Paint" and os.getenv("MSUF_ACTIONBARS_PAINT_SOURCE"))
         or root.."/MSUF_Suite_ActionBars/"..file..".lua"))("MSUF_Suite_ActionBars",private)
@@ -1051,7 +1076,7 @@ end
 assert(created==before,"loading the runtime created frames")
 -- Globals both clients always have (Blizzard's Retail and Forever UI source)
 -- are called, never probed; the harness above stubs them.
-for _,file in ipairs({"Bars","Blizzard","Visibility","Bindings","Style","Paint","NativeButtons","Flush","Events",
+for _,file in ipairs({"Bars","Blizzard","Visibility","HoverHide","Bindings","Style","Paint","NativeButtons","Flush","Events",
     "Controller"}) do
     local handle=assert(io.open((file=="Paint" and os.getenv("MSUF_ACTIONBARS_PAINT_SOURCE"))
         or root.."/MSUF_Suite_ActionBars/"..file..".lua","rb"))
@@ -2148,6 +2173,7 @@ assert(pickupModifier == "ALT" and pickupWrites == 1,
 -- while the header keeps its nonzero Forever hover hit target. Hover still
 -- reveals the bar in combat and count repaints must not undo the fade.
 Suite.Client.isForever=true
+AB.ApplyVisibility()
 for _,index in ipairs({1,2,9}) do
     local bar,button=Bar(index),Button(index,1).button
     assert(bar.header.alpha==.01 and EffectiveAlpha(button.Count)==0,
@@ -2161,15 +2187,28 @@ for _,index in ipairs({1,2,9}) do
     combat=false
 end
 Suite.Client.isForever=false
--- 0% and 1% share the header alpha, but only 0% hides the text overlay.
+AB.ApplyVisibility()
+-- 0% and 1% share the header alpha on alpha-faded bars; eligible Retail native
+-- bars at 0% hide their header outright through HoverHide.
 assert(S.Set("actionbars","bar2FadeAlpha",1))
 assert(Bar(2).header.alpha==.01 and EffectiveAlpha(Button(2,1).button.Count)==.01,
     "nonzero fade did not restore stack text at the configured opacity")
 assert(S.Set("actionbars","bar2FadeAlpha",0))
-assert(EffectiveAlpha(Button(2,1).button.Count)==0,"zero fade retained the text overlay")
+if Bar(2).native then
+    assert(Bar(2).hideHoverActive and not Bar(2).header:IsShown() and Bar(2).hoverSensor:IsShown(),
+        "eligible Retail native bar did not engage HoverHide at 0% fade")
+else
+    assert(EffectiveAlpha(Button(2,1).button.Count)==0,"zero fade retained the text overlay")
+end
 assert(S.Set("actionbars","bar2ClickThrough",true))
-assert(EffectiveAlpha(Button(2,1).button.Count)==0 and not Bar(2).header.mouse and Bar(2).header.motion,
-    "click-through changed zero fade or disabled hover motion")
+if Bar(2).native then
+    assert(Bar(2).hideHoverActive and not Bar(2).header:IsShown() and Bar(2).hoverSensor:IsShown()
+        and not Bar(2).header.mouse and Bar(2).header.motion,
+        "click-through broke HoverHide or disabled hover motion on native bar")
+else
+    assert(EffectiveAlpha(Button(2,1).button.Count)==0 and not Bar(2).header.mouse and Bar(2).header.motion,
+        "click-through changed zero fade or disabled hover motion")
+end
 assert(S.Set("actionbars","bar2ClickThrough",false))
 
 -- One native animation per configured button, no extra callbacks on input.
@@ -2181,7 +2220,7 @@ do
     function Region:CreateAnimationGroup()
         assert(not combat,"press animation allocated in combat")
         made=made+1
-        local group={plays=0}
+        local group={plays=0,scripts={}}
         function group:CreateAnimation(kind)
             local step={}
             self[kind]=step
@@ -2195,32 +2234,56 @@ do
             function step:SetDuration(v) self.duration=v end
             return step
         end
-        function group:Stop() self.playing=false end
+        function group:SetScript(name,fn) self.scripts[name]=fn end
+        function group:Stop()
+            self.playing=false
+            if self.scripts.OnStop then self.scripts.OnStop(self) end
+        end
         function group:Play() self.playing=true;self.plays=self.plays+1 end
+        function group:Finish()
+            self.playing=false
+            if self.scripts.OnFinished then self.scripts.OnFinished(self) end
+        end
         return group
     end
     local count=c.bar1Buttons
     assert(S.SetMany("actionbars",{pressRipple=true,bar1Buttons=1,bar1RoundButtons=true}))
     local group=assert(rec.pressRipple)
     assert(not Button(1,2).pressRipple and not Button(1,2).rippleArt)
-    assert(rec.rippleArt.texture:match("PressCircle.tga$") and rec.rippleArt.alpha==0)
+    assert(rec.rippleArt.texture:match("PressCircle.tga$") and rec.rippleArt.alpha==0 and not rec.rippleArt.shown,
+        "idle ripple texture must start hidden")
     assert(group.Scale.last>1 and group.Scale.first<1 and group.Alpha.last==0)
     assert(group.Scale.duration==group.Alpha.duration and group.Scale.duration<.3)
     local before=made
     combat=true
     AB.SetPushed(rec,true)
+    assert(rec.rippleArt.shown,"ripple texture did not show when playing")
     AB.SetPushed(rec,true)
     AB.SetPushed(rec,false)
+    group:Finish()
+    assert(not rec.rippleArt.shown,"ripple texture did not hide on OnFinished")
     assert(group.plays==1,"repeat press or key-up restarted the animation")
     Fire(rec.button,"OnMouseDown","LeftButton")
+    assert(rec.rippleArt.shown,"mouse press did not show ripple texture")
     Fire(rec.button,"OnMouseUp","LeftButton")
     assert(group.plays==2 and made==before,"click didn't reuse the native effect")
     combat=false
     assert(S.SetMany("actionbars",{bar1Buttons=count,bar1RoundButtons=false}))
-    assert(group==rec.pressRipple and not group.playing and rec.rippleArt.texture:match("PressSquare.tga$"))
+    assert(group==rec.pressRipple and not group.playing and not rec.rippleArt.shown
+        and rec.rippleArt.texture:match("PressSquare.tga$"))
+    -- Hidden template art and macro Name text truly Hide() instead of sitting at alpha 0.
+    local slotArt,slotBg=rec.button.SlotArt,rec.button.SlotBackground
+    assert((not slotArt or not slotArt.shown) and (not slotBg or not slotBg.shown),
+        "SlotArt/SlotBackground must truly Hide()")
+    local prevMacro=c.bar1Macro
+    assert(S.Set("actionbars","bar1Macro",false))
+    assert(rec.button.Name and not rec.button.Name.shown,"hidden macro Name must truly Hide()")
+    assert(S.Set("actionbars","bar1Macro",true))
+    assert(rec.button.Name and rec.button.Name.shown,"enabled macro Name did not re-show")
+    assert(S.Set("actionbars","bar1Macro",prevMacro))
     if count>1 then assert(Button(1,2).pressRipple) end
     assert(S.Set("actionbars","pressRipple",false))
-    assert(not rec.pressRipple and not group.playing)
+    assert(not rec.pressRipple and not group.playing and not rec.rippleArt.shown)
     AB.SetPushed(rec,true)
     AB.SetPushed(rec,false)
     assert(group.plays==2,"disabled animation played")
@@ -2520,6 +2583,8 @@ if nativeReuse then
     -- GSE runs a sequence from an empty slot: type "click" on Blizzard's button. Nothing that sorts out empty slots
     -- hides it, not even in combat; its neighbour stays hidden, and so does the button once GSE gives it back.
     do
+        local prevVis=c.bar2Visibility
+        c.bar2Visibility=1;M:Refresh()
         local used,free=Button(2,2).button,Button(2,3).button
         local function Check(shown,after)
             assert(used.shown==shown and (not used.attrs.statehidden)==shown and not free.shown and free.attrs.statehidden,
@@ -2537,6 +2602,7 @@ if nativeReuse then
         combat,MultiBarBottomLeft.numButtonsShowable=false,12
         RunTimers()
         used:SetAttribute("type","action");HideEmpty();Check(false,"GSE gave it back")
+        c.bar2Visibility=prevVis;M:Refresh()
     end
     c.bar2Visibility=6;M:Refresh()
     assert(not Bar(2).header:IsShown(),"suite visibility did not hide the native bar")
@@ -4933,6 +4999,273 @@ do
     assert(dispatch.calls==before,"an action bar storm event ran "..(dispatch.calls-before).." Dispatch calls")
     RunTimers()
 end
+-- Secure HoverHide for eligible Retail native bars 2-8: real header:Hide() in
+-- OOC and combat, grid repair before reveal, single refresh, fast brush-through
+-- settle and dynamic flyout/setting invalidations.
+if Bar(2).native and not Suite.Client.isForever then
+    local saved = {
+        bar2Visibility = c.bar2Visibility, bar2FadeAlpha = c.bar2FadeAlpha, bar2FadeDuration = c.bar2FadeDuration,
+        bar2Buttons = c.bar2Buttons, bar2ClickThrough = c.bar2ClickThrough, mouseoverShowAll = c.mouseoverShowAll,
+    }
+    local savedSlot61, savedSlot66 = actions[61], actions[66]
+    assert(S.SetMany("actionbars", {
+        bar2Visibility = 4, bar2FadeAlpha = 0, bar2FadeDuration = 0, bar2Buttons = 5,
+        bar2ClickThrough = false, mouseoverShowAll = false,
+    }))
+    RunTimers()
+    local bar = Bar(2)
+    local sensor, header, btn1 = bar.hoverSensor, bar.header, Button(2, 1).button
+    assert(bar.hideHoverActive and sensor and sensor:IsShown() and not header:IsShown() and bar.paintDormant,
+        "HoverHide did not hide idle mouseover native bar header")
+    assert(sensor.mouseClick == false and sensor.motion == true, "HoverHide sensor mouse flags wrong")
+
+    -- Silent Blizzard hide under hidden header is repaired via ChildUpdate("grid") before reveal,
+    -- and reveal runs RefreshNativeBar exactly once.
+    btn1.shown = false
+    local refreshes, oldRefresh = 0, AB.RefreshNativeBar
+    AB.RefreshNativeBar = function(target)
+        if target == bar then refreshes = refreshes + 1 end
+        return oldRefresh(target)
+    end
+    header.mouseOver, sensor.mouseOver = true, true
+    Fire(sensor, "OnEnter", true)
+    assert(header:IsShown() and btn1:IsShown() and header.autoHideDelay == 0.05 and not bar.paintDormant,
+        "sensor reveal did not repair button grid, show header and arm AutoHide")
+    assert(header.alpha == c.bar2Alpha / 100 and EffectiveAlpha(btn1.Count) == header.alpha,
+        "HoverHide reveal left stale fade alpha on header or count")
+    assert(refreshes == 1, "HoverHide reveal refreshed native bar " .. refreshes .. " times instead of 1")
+    AB.RefreshNativeBar = oldRefresh
+
+    -- Fast brush-through with sensor OnLeave immediately hides and cancels AutoHide.
+    header.mouseOver, sensor.mouseOver = false, false
+    Fire(sensor, "OnLeave", true)
+    assert(not header:IsShown() and not header.autoHideDelay and bar.paintDormant,
+        "sensor OnLeave did not hide header on brush-through")
+
+    -- Brush-through without sensor OnLeave (button appeared with motion=false and mouse left
+    -- before AutoHide's first tick): one-shot next-frame OOC settle closes it.
+    header.mouseOver, sensor.mouseOver = true, true
+    Fire(sensor, "OnEnter", true)
+    assert(header:IsShown())
+    header.mouseOver, sensor.mouseOver = false, false
+    RunTimers()
+    assert(not header:IsShown() and bar.paintDormant, "next-frame OOC settle did not close orphaned bar")
+
+    -- Combat starting before next-frame OOC settle must not run protected Execute in combat.
+    header.mouseOver, sensor.mouseOver = true, true
+    Fire(sensor, "OnEnter", true)
+    header.mouseOver, sensor.mouseOver = false, false
+    combat = true; conditions.combat = true; Drivers()
+    RunTimers()
+    assert(header:IsShown(), "OOC settle ran during combat lockdown")
+    Fire(sensor, "OnLeave", true)
+    assert(not header:IsShown() and bar.paintDormant, "combat mouseover bar did not hide on leave")
+    -- Combat reveal on hover stays functional.
+    header.mouseOver, sensor.mouseOver = true, true
+    Fire(sensor, "OnEnter", true)
+    assert(header:IsShown() and btn1:IsVisible())
+    header.mouseOver, sensor.mouseOver = false, false
+    Fire(sensor, "OnLeave", true)
+    assert(not header:IsShown())
+    combat = false; conditions.combat = nil; Event("PLAYER_REGEN_ENABLED"); Drivers(); RunTimers()
+
+    -- MOUSEOVER_OR_COMBAT: OOC hidden, combat cancels AutoHide and shows, HUD dimming stays respected until hovered.
+    assert(S.Set("actionbars", "bar2Visibility", 5)); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown() and sensor:IsShown())
+    header.mouseOver, sensor.mouseOver = true, true
+    Fire(sensor, "OnEnter", true)
+    assert(header.autoHideDelay == 0.05)
+    header.mouseOver, sensor.mouseOver = false, false
+    Fire(sensor, "OnLeave", true)
+    Suite.HUDVisibility.Changed({ actionBars = true }, 0.6, true)
+    combat = true; conditions.combat = true; Drivers()
+    assert(header:IsShown() and not header.autoHideDelay and not sensor:IsShown(),
+        "combat start did not cancel AutoHide and hide sensor in MOUSEOVER_OR_COMBAT")
+    assert(math.abs(header.alpha - (c.bar2Alpha / 100) * 0.6) < 0.001,
+        "combat-shown MOUSEOVER_OR_COMBAT bar bypassed HUDVisibility dimming: " .. tostring(header.alpha))
+    Suite.HUDVisibility.Changed({}, 1, false)
+    header.mouseOver, sensor.mouseOver = true, true
+    combat = false; conditions.combat = nil; Event("PLAYER_REGEN_ENABLED"); Drivers()
+    assert(header:IsShown() and header.autoHideDelay == 0.05 and sensor:IsShown(),
+        "combat exit with mouse over bar did not keep bar open with AutoHide")
+    header.mouseOver, sensor.mouseOver = false, false
+    RunTimers()
+    assert(not header:IsShown())
+
+    -- Exiting HoverHide (0% -> 1%) repairs silently hidden native buttons and runs RefreshNativeBar once;
+    -- 0% -> ClickThrough runs zero refreshes.
+    assert(S.Set("actionbars", "bar2Visibility", 4)); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown())
+    btn1.shown = false
+    local exitRefreshes, prevRefresh = 0, AB.RefreshNativeBar
+    AB.RefreshNativeBar = function(target)
+        if target == bar then exitRefreshes = exitRefreshes + 1 end
+        return prevRefresh(target)
+    end
+    assert(S.Set("actionbars", "bar2FadeAlpha", 1)); RunTimers()
+    assert(not bar.hideHoverActive and header:IsShown() and btn1:IsShown() and exitRefreshes == 1,
+        "exiting HoverHide to 1% fade did not repair hidden button or ran " .. exitRefreshes .. " native refreshes")
+    assert(S.Set("actionbars", "bar2FadeAlpha", 0)); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown())
+    exitRefreshes = 0
+    assert(S.Set("actionbars", "bar2ClickThrough", true)); RunTimers()
+    assert(not bar.hideHoverActive and header:IsShown() and bar.paintDormant and exitRefreshes == 0,
+        "exiting HoverHide to dormant ClickThrough ran " .. exitRefreshes .. " redundant refreshes")
+    AB.RefreshNativeBar = prevRefresh
+    assert(S.Set("actionbars", "bar2ClickThrough", false)); RunTimers()
+
+    -- Custom paging gained when another bar releases a claimed page disqualifies HoverHide immediately.
+    local prevPaging, prevBar9 = c.bar2Paging, c.bar9Visibility
+    assert(S.SetMany("actionbars", { bar2Paging = "[mod:shift] 2", bar9Visibility = 1 })); RunTimers()
+    assert(not bar.customPage and bar.hideHoverActive and not header:IsShown())
+    assert(S.Set("actionbars", "bar9Visibility", 6)); RunTimers()
+    assert(bar.customPage and not bar.hideHoverActive and header:IsShown(),
+        "bar2 gaining customPage when bar9 disabled did not disqualify HoverHide")
+    assert(S.SetMany("actionbars", { bar2Paging = prevPaging, bar9Visibility = prevBar9 })); RunTimers()
+    assert(not bar.customPage and bar.hideHoverActive and not header:IsShown())
+
+    -- Normal spell/item macros stay eligible (id is spellID/itemID, not a macro index); flyout macros disqualify.
+    actions[61] = { kind = "macro", id = 19750, sub = "spell", texture = 11 }
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown(), "normal spell macro wrongly disqualified HoverHide")
+    local oldGetMacroInfo = GetMacroInfo
+    GetMacroInfo = function(idx)
+        if idx == 3 then return "MyFlyout", 134400, AB.Flyouts.MARKER .. "1" end
+        return oldGetMacroInfo(idx)
+    end
+    actions[61] = { kind = "macro", id = 3, sub = "macro", texture = 11 }
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(not bar.hideHoverActive and header:IsShown(), "Suite flyout macro did not disqualify HoverHide")
+    GetMacroInfo = oldGetMacroInfo
+    actions[61] = savedSlot61
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown(), "clearing flyout macro did not re-enable HoverHide")
+
+    -- Dynamic invalidations: item->flyout (GridChanged==false), O(1) neighbor skip, slot 0, button count, mouseoverShowAll, QuickKeybind.
+    actions[61] = { kind = "item", id = 1234, texture = 11 }
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown())
+    actions[61] = { kind = "flyout", id = 99, texture = 11 }
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(not bar.hideHoverActive and header:IsShown() and header.alpha == .01 and not sensor:IsShown(),
+        "item-to-flyout slot change did not disqualify HoverHide")
+    -- Unrelated neighbor slot while blocked by slot 61 must NOT re-scan the whole bar.
+    local rescans, origEligible = 0, AB.IsHoverHideEligible
+    AB.IsHoverHideEligible = function(...) rescans = rescans + 1; return origEligible(...) end
+    Event("ACTIONBAR_SLOT_CHANGED", 62); RunTimers()
+    AB.IsHoverHideEligible = origEligible
+    assert(rescans == 0, "unrelated slot event rescanned blocked bar " .. rescans .. " times")
+    actions[61] = savedSlot61
+    Event("ACTIONBAR_SLOT_CHANGED", 0); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown(), "slot 0 change did not re-enable HoverHide")
+
+    actions[66] = { kind = "flyout", id = 99, texture = 11 }
+    assert(S.Set("actionbars", "bar2Buttons", 6)); RunTimers()
+    assert(not bar.hideHoverActive and header:IsShown(), "exposing a flyout slot via Buttons did not disqualify HoverHide")
+    actions[66] = savedSlot66
+    assert(S.Set("actionbars", "bar2Buttons", 5)); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown())
+
+    -- HoverHide V2: ClickThrough stays eligible because the hover sensor already
+    -- disables clicks and keeps motion enabled.
+    assert(S.Set("actionbars", "bar2ClickThrough", true)); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown() and sensor:IsShown(),
+        "ClickThrough disqualified HoverHide V2")
+    TriggerSensorEnter(sensor)
+    assert(header:IsShown(), "ClickThrough HoverHide sensor did not reveal header")
+    header.underMouse = false
+    TriggerSensorLeave(sensor)
+    assert(not header:IsShown(), "ClickThrough HoverHide sensor leave did not hide header")
+    assert(S.Set("actionbars", "bar2ClickThrough", false)); RunTimers()
+
+    assert(S.Set("actionbars", "mouseoverShowAll", true)); RunTimers()
+    assert(not bar.hideHoverActive and header:IsShown(), "mouseoverShowAll did not disqualify HoverHide")
+    assert(S.Set("actionbars", "mouseoverShowAll", false)); RunTimers()
+    assert(bar.hideHoverActive and not header:IsShown())
+
+    assert(S.OpenQuickKeybind())
+    assert(header:IsShown() and not sensor:IsShown(), "QuickKeybind did not reveal HoverHide bar")
+    quick:Hide()
+    assert(not header:IsShown() and sensor:IsShown(), "closing QuickKeybind did not restore HoverHide")
+
+    actions[61], actions[66] = savedSlot61, savedSlot66
+    assert(S.SetMany("actionbars", saved)); RunTimers()
+end
+
+-- Bar 1 HoverHide at 0% FadeAlpha: real header:Hide() across pages, inactive
+-- form/manual page flyout detection, disableFormPaging and custom bar1Paging.
+if Bar(1).native and not Suite.Client.isForever then
+    local saved1 = {
+        bar1Visibility = c.bar1Visibility, bar1FadeAlpha = c.bar1FadeAlpha, bar1FadeDuration = c.bar1FadeDuration,
+        bar1Buttons = c.bar1Buttons, bar1Paging = c.bar1Paging, disableFormPaging = c.disableFormPaging,
+        mouseoverShowAll = c.mouseoverShowAll,
+    }
+    local savedSlot1, savedSlot73 = actions[1], actions[73]
+    assert(S.SetMany("actionbars", {
+        bar1Visibility = 4, bar1FadeAlpha = 0, bar1FadeDuration = 0, bar1Buttons = 5,
+        bar1Paging = "", disableFormPaging = false, mouseoverShowAll = false,
+    }))
+    RunTimers()
+    local bar1 = Bar(1)
+    local sensor1, header1, btn1 = bar1.hoverSensor, bar1.header, Button(1, 1).button
+    assert(bar1.hideHoverActive and sensor1 and sensor1:IsShown() and not header1:IsShown() and bar1.paintDormant,
+        "Bar 1 did not engage HoverHide at 0% fade")
+    -- Paging to form page 7 while hidden updates button action attributes without revealing header.
+    conditions["bonusbar:1"] = true; Drivers()
+    assert(header1.attrs.actionpage == 7 and btn1.attrs.action == 73 and not header1:IsShown(),
+        "Bar 1 paging while hidden did not update action attributes or wrongly revealed header")
+    -- Hovering reveals bar 1 on page 7 cleanly.
+    header1.mouseOver, sensor1.mouseOver = true, true
+    Fire(sensor1, "OnEnter", true)
+    assert(header1:IsShown() and btn1.attrs.action == 73 and not bar1.paintDormant)
+    header1.mouseOver, sensor1.mouseOver = false, false
+    Fire(sensor1, "OnLeave", true)
+    assert(not header1:IsShown())
+    conditions["bonusbar:1"] = nil; Drivers()
+    assert(header1.attrs.actionpage == 1 and btn1.attrs.action == 1 and not header1:IsShown())
+
+    -- Flyout on inactive form page 7 (slot 73, absent from slotMap) disqualifies Bar 1 HoverHide immediately.
+    actions[73] = { kind = "flyout", id = 99, texture = 11 }
+    Event("ACTIONBAR_SLOT_CHANGED", 73); RunTimers()
+    assert(not bar1.hideHoverActive and header1:IsShown() and not sensor1:IsShown(),
+        "flyout on inactive Bar 1 form page did not disqualify HoverHide")
+    -- Disabling form paging makes page 7 unreachable -> Bar 1 re-engages HoverHide.
+    assert(S.Set("actionbars", "disableFormPaging", true)); RunTimers()
+    assert(bar1.hideHoverActive and not header1:IsShown(),
+        "disabling form paging did not re-enable Bar 1 HoverHide")
+    -- Custom bar1Paging targeting page 7 makes page 7 reachable again -> disqualifies HoverHide.
+    assert(S.Set("actionbars", "bar1Paging", "[mod:shift] 7")); RunTimers()
+    assert(not bar1.hideHoverActive and header1:IsShown(),
+        "custom bar1Paging to page 7 with flyout did not disqualify Bar 1 HoverHide")
+    assert(S.Set("actionbars", "bar1Paging", "")); RunTimers()
+    assert(bar1.hideHoverActive and not header1:IsShown())
+    assert(S.Set("actionbars", "disableFormPaging", false)); RunTimers()
+    assert(not bar1.hideHoverActive and header1:IsShown())
+    -- Clearing flyout on inactive slot 73 re-enables Bar 1 HoverHide in O(1).
+    actions[73] = savedSlot73
+    Event("ACTIONBAR_SLOT_CHANGED", 73); RunTimers()
+    assert(bar1.hideHoverActive and not header1:IsShown(),
+        "clearing flyout on inactive Bar 1 form page did not re-enable HoverHide")
+
+    -- Bar 2 set to Never frees page 6 for Bar 1 while slot 61 stays mapped on Bar 2:
+    -- a flyout on slot 61 must still disqualify Bar 1 HoverHide and clearing must re-enable it.
+    local savedBar2Vis, savedSlot61b = c.bar2Visibility, actions[61]
+    assert(S.Set("actionbars", "bar2Visibility", 6)); RunTimers()
+    assert(bar1.hideHoverActive and not header1:IsShown())
+    actions[61] = { kind = "flyout", id = 99, texture = 11 }
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(not bar1.hideHoverActive and header1:IsShown() and not sensor1:IsShown(),
+        "flyout on unreserved page 6 (slot 61 mapped to disabled bar 2) did not disqualify Bar 1 HoverHide")
+    actions[61] = savedSlot61b
+    Event("ACTIONBAR_SLOT_CHANGED", 61); RunTimers()
+    assert(bar1.hideHoverActive and not header1:IsShown(),
+        "clearing flyout on unreserved page 6 did not re-enable Bar 1 HoverHide")
+    assert(S.Set("actionbars", "bar2Visibility", savedBar2Vis)); RunTimers()
+
+    actions[1], actions[73] = savedSlot1, savedSlot73
+    assert(S.SetMany("actionbars", saved1)); RunTimers()
+end
+
 local clears=overrideClears
 local enabledEvents=triggered[BINDINGS_EVENT] or 0
 -- Every release step runs isolated: the first one raising is reported, and

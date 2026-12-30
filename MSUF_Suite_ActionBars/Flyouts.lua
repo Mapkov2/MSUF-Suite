@@ -340,6 +340,7 @@ function Flyouts.MacrosChanged()
     MapMacros()
     RefreshMacroEntries(list)
     UpdateMarkers(MarkersEnabled())
+    AB.InvalidateHoverHide()
 end
 
 function Flyouts.Resume()
@@ -481,6 +482,7 @@ local function WriteMacro(flyout)
     end
     ScanMacros()
     index = macroOf[flyout.id]
+    AB.InvalidateHoverHide()
     if not index then return nil, S.Text("The flyout macro could not be created.") end
     return index
 end

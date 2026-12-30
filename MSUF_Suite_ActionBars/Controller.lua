@@ -161,7 +161,7 @@ Global({ "desaturateCooldown", "cooldownAlpha" }, { curves = true, cooldown = tr
 Global({ "rangeColoring" }, { events = true, repaint = true, native = true })
 Global({ "rangeIndicator" }, { style = true, tint = true, native = true })
 Global({ "procGlow" }, { style = true, events = true, repaint = true, native = true })
-Global({ "mouseoverShowAll" }, { alpha = true })
+Global({ "mouseoverShowAll" }, { visible = true, alpha = true })
 for _, suffix in ipairs(NS.ActionBarVisibilitySuffixes) do
     Global({ "global" .. suffix }, { visible = true })
 end
@@ -179,7 +179,7 @@ Global({ "disableFormPaging", "disableMoonkinPaging", "disableSkyridingPaging", 
 -- neither needs work of its own.
 local BAR_WORK = {
     Layer = { layout = true },
-    Buttons = { layout = true, paint = true },
+    Buttons = { layout = true, paint = true, visible = true },
     Size = { layout = true, style = true },
     HeightPercent = { layout = true, style = true },
     RoundButtons = { layout = true, style = true },
@@ -200,7 +200,7 @@ local BAR_WORK = {
     CondInstance = { visible = true },
     CondHousing = { visible = true },
     -- Custom paging text: every bar's page claims can move (Paging.lua).
-    Paging = { pageText = true },
+    Paging = { pageText = true, visible = true },
     HideGamepad = { visible = true, events = true },
     GroupOnly = { visible = true },
     ResumeVisibility = {},
@@ -393,6 +393,7 @@ local function ApplyLayout()
         if bar and (work.allGeometry or barWork[index].layout) then
             if index >= BAR.STANCE then AB.Adopt(index) end
             AB.LayoutBar(bar)
+            AB.SyncHoverSensorLayer(bar)
             fit = true
             if index == BAR.STANCE then bar.forms, bar.formCount = AB.HasForms() end
         end

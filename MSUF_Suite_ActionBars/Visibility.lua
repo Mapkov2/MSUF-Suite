@@ -115,19 +115,6 @@ local function AnyHover()
     return false
 end
 
--- Recompute only on a visibility edge, never in the shared cooldown hook.
--- With every reused bar asleep, the hook needs no native secret tests at all.
-local function UpdateFeedbackVisibility()
-    for index = 1, 8 do
-        local bar = AB.bars[index]
-        if bar and bar.native and not bar.paintDormant then
-            AB.nativeFeedbackVisible = true
-            return
-        end
-    end
-    AB.nativeFeedbackVisible = false
-end
-
 local hud = NS.HUDVisibility
 if hud then
     hud.Register("actionBars", function()
@@ -163,6 +150,7 @@ local function StopFade(bar)
         fade.group:Stop()
     end
 end
+AB.StopBarFade = StopFade
 
 -- Out of combat: the header's animation group exists while the bar has a fade
 -- time, and its length follows the setting.
@@ -197,7 +185,8 @@ end
 -- mouseover bar is neither hovered nor revealed. With a fade time, the move
 -- between those two takes that long. Custom bars can also fade back to
 -- idle when their show conditions end. Entering combat stays immediate.
-function AB.UpdateAlpha(bar, instant, sharedHover)
+function AB.UpdateAlpha(bar, instant, sharedHover, skipWakePaint)
+    if bar.hideHoverActive then return AB.UpdateHoverHideAlpha(bar, skipWakePaint) end
     local config, keys = M.config, bar.key
     local alpha = config[keys.Alpha] / 100
     local textAlpha = 1
@@ -240,12 +229,7 @@ function AB.UpdateAlpha(bar, instant, sharedHover)
     local deferText = textAlpha == 0 and (fading or (bar.fade and bar.fade.startedAt and bar.alpha == alpha and not instant))
     if instant then StopFade(bar) end
     if deferText then dormant = wasDormant == true end
-    bar.paintDormant = dormant
-    if wasDormant ~= dormant then
-        UpdateFeedbackVisibility()
-        if AB.nativeCooldownHooked then AB.SyncNativeCooldownGate() end
-    end
-    if wasDormant and not dormant and M.active then
+    if AB.SetBarDormant(bar, dormant) and not skipWakePaint and M.active then
         S.Dispatch(bar.native and AB.RefreshNativeBar or AB.Painter.PaintBar, bar)
     end
     bar.inFade, bar.faded = inFade, faded
@@ -418,6 +402,7 @@ function AB.ApplyDrag()
         local bar = AB.bars[index]
         if bar then
             ApplyVisibilityDriver(bar, M.config, forms, gamepad)
+            AB.SyncHoverHide(bar, M.config)
             AB.UpdateAlpha(bar)
         end
     end
@@ -465,6 +450,7 @@ local function ApplyBarVisibility(bar, config, forms, gamepad, instant)
     for i = 1, #bar.buttons do AB.HookHover(bar.buttons[i].button) end
     if not fade then bar.hover = nil end
     PrepareFade(bar, config[keys.FadeDuration])
+    AB.SyncHoverHide(bar, config, mode)
     AB.UpdateAlpha(bar, instant)
 end
 
@@ -498,6 +484,7 @@ function AB.StopVisibility()
                 bar.visDriver = nil
             end
             SetForced(bar, "forceshow", nil)
+            AB.StopHoverHide(bar)
             bar.header:SetAttribute("state-vis", "hide")
             AB.Execute(bar.header, AB.SNIPPET.VIS)
             StopFade(bar)

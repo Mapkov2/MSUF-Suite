@@ -176,6 +176,10 @@ local function Hide(region)
     if region then region:SetAlpha(0) end
 end
 
+local function HideRegion(region)
+    if region then region:Hide() end
+end
+
 -- Blizzard's proc alert on a suite button, played exactly as
 -- ActionButtonSpellAlertManager plays a default alert on a button without
 -- a bar or action field (template, 1.4x size, start animation, then loop).
@@ -286,8 +290,8 @@ local function StyleIcon(rec, border)
         NS.PlaceActionBarIcon(icon, button, size, bar.height or size, style.zoom, border, framed)
     end
     Hide(button:GetNormalTexture())
-    Hide(button.SlotArt)
-    Hide(button.SlotBackground)
+    HideRegion(button.SlotArt)
+    HideRegion(button.SlotBackground)
     if rec.owned then
         Hide(button.Flash)
         Hide(button.NewActionTexture)
@@ -385,7 +389,9 @@ local function StyleTexts(rec, size, border, fontScale)
         name:SetWidth(max(1, size - 2))
         name:SetHeight(config[keys.MacroSize] + 2)
         name:SetWordWrap(false)
-        Text(name, config[keys.MacroSize], style.mr, style.mg, style.mb, rec.owned and config[keys.Macro], "macro")
+        local showMacro = rec.owned and config[keys.Macro] == true
+        Text(name, config[keys.MacroSize], style.mr, style.mg, style.mb, showMacro, "macro")
+        name:SetShown(showMacro)
     end
 end
 
@@ -482,12 +488,19 @@ local RIPPLES = {
     ROUNDED_S4 = ROUND_RIPPLE, ROUNDED_S5 = ROUND_RIPPLE,
     CIRCLE = "Interface\\AddOns\\MSUF_Suite\\Media\\PressCircle.tga",
 }
+local function HideRipple(group)
+    local art = group.art
+    if art then art:Hide() end
+end
+
 local function NewRipple(rec)
     local rim = S.CreateTexture(AB.DecorationHost(rec), nil, "OVERLAY", nil, 7)
     rim:SetAllPoints(rec.button)
     rim:SetBlendMode("ADD")
     rim:SetAlpha(0)
+    rim:Hide()
     local group = rim:CreateAnimationGroup()
+    group.art = rim
     local grow = group:CreateAnimation("Scale")
     grow:SetOrder(1)
     grow:SetScaleFrom(.88, .88)
@@ -501,6 +514,8 @@ local function NewRipple(rec)
     light:SetToAlpha(0)
     light:SetSmoothing("IN_OUT")
     light:SetDuration(.26)
+    group:SetScript("OnFinished", HideRipple)
+    group:SetScript("OnStop", HideRipple)
     rec.rippleArt, rec.rippleGroup = rim, group
 end
 
@@ -544,8 +559,8 @@ local function NativeArt(button)
     local rec = M.active and AB.records[button]
     if not rec or rec.masqued then return end
     Hide(button:GetNormalTexture())
-    Hide(button.SlotArt)
-    Hide(button.SlotBackground)
+    HideRegion(button.SlotArt)
+    HideRegion(button.SlotBackground)
     StyleInteraction(rec, "pushed", button:GetPushedTexture(), AB.style.pushed, .35)
 end
 
@@ -640,6 +655,7 @@ local function NotifyPress(rec)
     local group = rec.pressRipple
     if group and not rec.decorPushed then
         group:Stop()
+        if rec.rippleArt then rec.rippleArt:Show() end
         group:Play()
     end
     local pressed = S.CooldownManagerActionPressed

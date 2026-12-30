@@ -207,13 +207,15 @@ local function ApplyMainPaging(config)
     local state = header:GetAttribute("state-page")
     local driver = AB.PageDriver(config)
     local restarting = not bar.pageDriver
-    if bar.pageDriver ~= driver then
+    local driverChanged = bar.pageDriver ~= driver
+    if driverChanged then
         bar.pageDriver = driver
         RegisterStateDriver(header, "page", driver)
     end
     if (restarting or mirrorChanged or reservedChanged) and state == header:GetAttribute("state-page") then
         AB.Execute(header, AB.SNIPPET.PAGE_STATE)
     end
+    if driverChanged or reservedChanged then AB.InvalidateHoverHide(bar) end
 end
 
 ------------------------------------------------------------------ bars 2 to 9
@@ -284,7 +286,11 @@ function AB.ApplyPaging()
     ApplyMainPaging(config)
     for index = AB.ENUM.BAR.FIRST_NATIVE, #NS.ActionBarHomePages do
         local bar = AB.bars[index]
-        if bar and bar.owned then ApplyBarPaging(bar, config) end
+        if bar and bar.owned then
+            local before = bar.customPage
+            ApplyBarPaging(bar, config)
+            if bar.customPage ~= before then AB.InvalidateHoverHide(bar) end
+        end
     end
 end
 

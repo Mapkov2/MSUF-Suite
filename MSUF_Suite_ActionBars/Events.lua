@@ -57,6 +57,7 @@ end
 local function SlotChanged(_, _, slot)
     if AB.snapshotChanged then AB.snapshotChanged(slot) end
     if not Public(slot) or type(slot) ~= "number" or slot == 0 then
+        AB.InvalidateHoverHide()
         AB.MarkAll()
         return
     end
@@ -67,6 +68,7 @@ local function SlotChanged(_, _, slot)
     -- A slot's list outlives its buttons (Remap empties it), so an empty list
     -- is a slot no button shows.
     if not list or #list == 0 then
+        AB.SlotChangedMainBarHoverHide(slot)
         gridFill[slot], gridHold[slot] = nil, nil
         WakeRetry()
         return
@@ -76,13 +78,16 @@ local function SlotChanged(_, _, slot)
     local flyout = Public(kind) and kind == "flyout"
     local nativeEffects = AB.nativeSlotEffects
     local changed = GridChanged(slot, kind, id)
+    local sawMain = false
     for i = 1, #list do
         local rec = list[i]
+        if rec.bar.index == MAIN_BAR then sawMain = true end
         if changed then
             gridBars[rec.bar] = true
             AB.InvalidateProc(rec)
         end
         if rec.native then
+            AB.SlotChangedHoverHide(rec.bar, slot, kind, id, subtype)
             if nativeEffects and not rec.bar.paintDormant then dirtySlots[slot] = true end
         else
             dirtySlots[slot] = true
@@ -93,6 +98,7 @@ local function SlotChanged(_, _, slot)
             end
         end
     end
+    if not sawMain then AB.SlotChangedMainBarHoverHide(slot, kind, id, subtype, true) end
     if changed or dirtySlots[slot] then
         Schedule()
     else
@@ -313,6 +319,7 @@ local function FinishRegen()
     end
     if AB.specialPending then AB.SyncSpecialButtons() end
     if AB.dragPending or AB.dragging then AB.ApplyDrag() end
+    AB.FlushHoverHide()
     if protected.grid or protected.routing or next(gridBars) then Schedule() end
 end
 
@@ -499,12 +506,24 @@ end
 -- releases its range checks and is skipped by every walk.
 local function Shown(header)
     local bar = M.active and AB.headers[header]
-    if not bar then return end
+    if not bar or bar.hoverHideExiting then return end
+    if bar.hideHoverActive then
+        if header:GetAttribute("state-vis") == "fade" then bar.hover = true end
+        AB.UpdateAlpha(bar, true, nil, true)
+        AB.ScheduleHoverSettle(bar)
+        AB.RefreshNativeBar(bar)
+        return
+    end
     if bar.native then AB.RefreshNativeBar(bar) else AB.MarkBar(bar) end
 end
 local function Hidden(header)
     local bar = AB.headers[header]
     if not bar or not bar.owned then return end
+    if bar.hideHoverActive then
+        bar.hover = nil
+        AB.CancelHoverSettle(bar)
+        AB.SetBarDormant(bar, true)
+    end
     for i = 1, #bar.buttons do ReleaseRange(bar.buttons[i]) end
 end
 

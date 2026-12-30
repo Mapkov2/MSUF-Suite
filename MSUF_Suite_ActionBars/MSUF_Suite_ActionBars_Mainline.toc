@@ -19,6 +19,7 @@ VirtualActions.lua
 SnapshotNative.lua
 Snapshots.lua
 Visibility.lua
+HoverHide.lua
 Bindings.lua
 KeyAudit.lua
 Style.lua
