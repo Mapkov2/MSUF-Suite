@@ -7591,3 +7591,43 @@ msufsuite.minimap.meterSide	dps meter side, dock left, dock right, above minimap
 msufsuite.minimap.meterGap	damage meter spacing, minimap distance, dps window offset, move closer, further apart, remove space, touching edges, overlap
 msufsuite.skin.theme.dropdownStyle	pulldown appearance, glass menu, square corners, match theme, selection list, combo box, popup design, selector look
 msufsuite.skin.theme.dropdownTexture	pulldown backdrop, menu fill, list background, shared media, lsm, solid color, popup pattern, selector surface
+msufsuite.nameplates.enemyMouseoverBorderSize	hover border, outline width, rim thickness, thicker, thinner, shared size, mouse over
+msufsuite.nameplates.neutralMouseoverBorderSize	hover border, outline width, rim thickness, thicker, thinner, shared size, mouse over
+msufsuite.nameplates.friendlyMouseoverBorderSize	hover border, outline width, rim thickness, thicker, thinner, shared size, mouse over
+msufsuite.nameplates.friendlyNpcMouseoverBorderSize	hover border, outline width, rim thickness, thicker, thinner, shared size, mouse over
+msufsuite.nameplates.enemyMouseoverBorderHideTarget	mouse over, hide outline, exclude target, selected enemy, no hover border
+msufsuite.nameplates.neutralMouseoverBorderHideTarget	mouse over, hide outline, exclude target, selected enemy, no hover border
+msufsuite.nameplates.friendlyMouseoverBorderHideTarget	mouse over, hide outline, exclude target, selected enemy, no hover border
+msufsuite.nameplates.friendlyNpcMouseoverBorderHideTarget	mouse over, hide outline, exclude target, selected enemy, no hover border
+msufsuite.nameplates.enemyMouseoverHighlightAlpha	mouse over, highlight strength, brightness, lighten, hover intensity, wash
+msufsuite.nameplates.neutralMouseoverHighlightAlpha	mouse over, highlight strength, brightness, lighten, hover intensity, wash
+msufsuite.nameplates.friendlyMouseoverHighlightAlpha	mouse over, highlight strength, brightness, lighten, hover intensity, wash
+msufsuite.nameplates.friendlyNpcMouseoverHighlightAlpha	mouse over, highlight strength, brightness, lighten, hover intensity, wash
+msufsuite.nameplates.enemyMouseoverTexture	mouse over, hover texture, health bar overlay, shared media, lsm, fill, skin
+msufsuite.nameplates.neutralMouseoverTexture	mouse over, hover texture, health bar overlay, shared media, lsm, fill, skin
+msufsuite.nameplates.friendlyMouseoverTexture	mouse over, hover texture, health bar overlay, shared media, lsm, fill, skin
+msufsuite.nameplates.friendlyNpcMouseoverTexture	mouse over, hover texture, health bar overlay, shared media, lsm, fill, skin
+msufsuite.nameplates.enemyMouseoverTextureColor	hover tint, mouse over texture, colour, dye, hue, overlay color
+msufsuite.nameplates.neutralMouseoverTextureColor	hover tint, mouse over texture, colour, dye, hue, overlay color
+msufsuite.nameplates.friendlyMouseoverTextureColor	hover tint, mouse over texture, colour, dye, hue, overlay color
+msufsuite.nameplates.friendlyNpcMouseoverTextureColor	hover tint, mouse over texture, colour, dye, hue, overlay color
+msufsuite.nameplates.enemyMouseoverTextureAlpha	hover opacity, mouse over texture, transparency, alpha, overlay strength
+msufsuite.nameplates.neutralMouseoverTextureAlpha	hover opacity, mouse over texture, transparency, alpha, overlay strength
+msufsuite.nameplates.friendlyMouseoverTextureAlpha	hover opacity, mouse over texture, transparency, alpha, overlay strength
+msufsuite.nameplates.friendlyNpcMouseoverTextureAlpha	hover opacity, mouse over texture, transparency, alpha, overlay strength
+msufsuite.nameplates.enemyMouseoverGlow	mouse over, pointer glow, hover, halo, light effect, shine, highlight
+msufsuite.nameplates.neutralMouseoverGlow	mouse over, pointer glow, hover, halo, light effect, shine, highlight
+msufsuite.nameplates.friendlyMouseoverGlow	mouse over, pointer glow, hover, halo, light effect, shine, highlight
+msufsuite.nameplates.friendlyNpcMouseoverGlow	mouse over, pointer glow, hover, halo, light effect, shine, highlight
+msufsuite.nameplates.enemyMouseoverGlowColor	mouse over, glow tint, hue, halo colour, hover light color
+msufsuite.nameplates.neutralMouseoverGlowColor	mouse over, glow tint, hue, halo colour, hover light color
+msufsuite.nameplates.friendlyMouseoverGlowColor	mouse over, glow tint, hue, halo colour, hover light color
+msufsuite.nameplates.friendlyNpcMouseoverGlowColor	mouse over, glow tint, hue, halo colour, hover light color
+msufsuite.nameplates.enemyMouseoverGlowAlpha	mouse over, glow intensity, hover, halo opacity, strength, alpha, transparency
+msufsuite.nameplates.neutralMouseoverGlowAlpha	mouse over, glow intensity, hover, halo opacity, strength, alpha, transparency
+msufsuite.nameplates.friendlyMouseoverGlowAlpha	mouse over, glow intensity, hover, halo opacity, strength, alpha, transparency
+msufsuite.nameplates.friendlyNpcMouseoverGlowAlpha	mouse over, glow intensity, hover, halo opacity, strength, alpha, transparency
+msufsuite.nameplates.enemyMouseoverGlowSize	mouse over, glow width, hover, halo size, spread, radius, thickness
+msufsuite.nameplates.neutralMouseoverGlowSize	mouse over, glow width, hover, halo size, spread, radius, thickness
+msufsuite.nameplates.friendlyMouseoverGlowSize	mouse over, glow width, hover, halo size, spread, radius, thickness
+msufsuite.nameplates.friendlyNpcMouseoverGlowSize	mouse over, glow width, hover, halo size, spread, radius, thickness

@@ -731,6 +731,17 @@ do
     events.ZONE_CHANGED_NEW_AREA(module, "ZONE_CHANGED_NEW_AREA")
     assert(scans == 1, "role refresh scanned all plates")
 end
+local function StationaryPointer()
+    local lookup, timers, time = C_NamePlate.GetNamePlateForUnit, C_Timer, GetTime
+    support.Clock(0)
+    C_NamePlate.GetNamePlateForUnit = function(unit)
+        if unit == "mouseover" then return plate end
+        return lookup(unit)
+    end
+    return function()
+        C_NamePlate.GetNamePlateForUnit, C_Timer, GetTime = lookup, timers, time
+    end
+end
 do
     -- Settings reach live plates through Refresh; UNIT_FLAGS only re-reads
     -- the flag-dependent color role and leaves the skin layers alone. These
@@ -779,6 +790,28 @@ do
     module:Refresh()
     assert(bar.barTexture.mask == mask and mask.texture:find("mask_left_down", 1, true)
         and visual.slantRim.texture:find("edge_left_down", 1, true), "the live plate kept the previous cut direction")
+    -- The first hover may need to attach a mask in combat, even with no extra texture or glow.
+    local oldHighlight, create = module.config.enemyMouseoverHighlight, NS.NameplateStyle.CreateHighlight
+    module.config.enemyMouseoverHighlight = true
+    module:Refresh()
+    local highlight
+    NS.NameplateStyle.CreateHighlight = function(owner)
+        highlight = create(owner)
+        highlight.CanBeAccessedInContext = function() return not combat end
+        return highlight
+    end
+    local restorePointer = StationaryPointer()
+    combat = true
+    events.UPDATE_MOUSEOVER_UNIT(module, "UPDATE_MOUSEOVER_UNIT")
+    assert(highlight and not highlight.mask and not highlight:IsShown(), "a blocked highlight was shown without its mask")
+    combat = false
+    private.Textures.Apply(uf, true) -- the texture listener can run before the skin's combat exit
+    assert(highlight.mask and not highlight:IsShown(), "expected a restored mask still awaiting its first paint")
+    events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+    assert(highlight.mask and highlight:IsShown() and not private.Mouseover.retry,
+        "the masked highlight did not recover after combat under a stationary pointer")
+    module.config.enemyMouseoverHighlight, NS.NameplateStyle.CreateHighlight = oldHighlight, create
+    restorePointer()
     module.config.enemySlantedHealth, module.config.enemySlantedDirection = false, 1
     module:Refresh()
     assert(not bar.barTexture.mask and not visual.fill.mask and not visual.slantRim:IsShown() and visual.edges[1]:IsShown(),
@@ -945,6 +978,12 @@ do
     assert(threat <= THREAT_BUDGET, "a threat update cost " .. threat .. " instructions (budget " .. THREAT_BUDGET .. ")")
     assert(threatKB < 1, "100 threat updates allocated " .. threatKB .. " KB")
 end
+local function HoverTextureVisible()
+    for _, texture in ipairs(bar.textures) do
+        if texture.texture == "hover-test" and texture:IsShown() then return true end
+    end
+    return false
+end
 -- A friendly player in Blizzard's names-only mode (uf.showOnlyName) shows its name only (FriendlyNames.PaintPlain):
 -- no level, bar, status or highlight work, and its unit events end at once. Names only hides the realm unless
 -- the realm is set to Show. 2026-12-18: re-add 988 instructions, UNIT_FACTION 137 (the full paint: about 2160 and 1110).
@@ -995,14 +1034,21 @@ do
     -- The bar's return lays out the whole plate, also when no native UpdateAnchors comes first.
     local debuffs = Region()
     aura.DebuffListFrame = debuffs
+    local restorePointer = StationaryPointer()
+    local oldLook, oldTexture = module.config.friendlyLook, module.config.friendlyMouseoverTexture
+    module.config.friendlyLook, module.config.friendlyMouseoverTexture = 3, "hover-test"
     module.config.friendlyNameOffsetY, module.config.friendlyAurasOffsetX, module.config.friendlyCastOffsetY = 3, 6, -4
     module:Refresh()
     Readd()
     local nameY = name.offsetY
     assert(plain[uf] and nameY and nameY ~= 0 and #debuffs.points == 1 and cast.offsetY ~= -4,
         "a names-only plate laid out the auras or castbar Blizzard hides, or lost its name offset")
+    assert(not HoverTextureVisible(), "a name-only friendly player kept the mouseover texture")
     uf.showOnlyName = false
     fontHook(uf)
+    assert(HoverTextureVisible(), "a friendly player regained its bar without its mouseover texture")
+    restorePointer()
+    module.config.friendlyLook, module.config.friendlyMouseoverTexture = oldLook, oldTexture
     assert(not plain[uf] and name.offsetY == nameY and debuffs.points[2] and debuffs.points[2][2] == uf.HealthBarsContainer
         and cast.offsetY == -4, "a friendly player shown with its bar again kept the names-only layout")
     module.config.friendlyNameOffsetY, module.config.friendlyAurasOffsetX, module.config.friendlyCastOffsetY = nil, nil, nil
@@ -4258,6 +4304,45 @@ do
     config.neutralHealthWidthDelta, config.neutralAuraClickthrough = oldNeutralWidth, oldNeutralClick
     UnitReaction, UnitAffectingCombat = oldReaction, oldCombat
     module:Refresh()
+end
+
+-- No UPDATE_MOUSEOVER_UNIT arrives when the same plate gains its bar under a stationary pointer.
+do
+    local config, oldFocus, restorePointer = module.config, focusUnit, StationaryPointer()
+    local oldReaction, oldCombat, oldExists = UnitReaction, UnitAffectingCombat, UnitExists
+    local oldJustify = uf.name.GetJustifyH
+    uf.name.GetJustifyH = function(self) return self.justify or "CENTER" end
+    local saved, fighting = {}, false
+    for key, value in pairs({ neutralSkinEnabled = true, enemySkinEnabled = true, neutralPlateNameOnly = true,
+        neutralNameOnlyMode = 3, neutralLook = 3, neutralMouseoverTexture = "hover-test" }) do
+        saved[key], config[key] = { config[key] }, value
+    end
+    UnitReaction, UnitAffectingCombat = function() return 4 end, function() return fighting end
+    UnitExists = function(unit) return unit == "nameplate1" or oldExists(unit) end
+    focusUnit = nil
+    module:Refresh()
+    assert(private.FriendlyNames.IsNameOnly(uf) and not HoverTextureVisible(), "expected a name-only neutral under the pointer")
+    fighting, focusUnit = true, "nameplate1"
+    events.PLAYER_FOCUS_CHANGED(module, "PLAYER_FOCUS_CHANGED")
+    assert(HoverTextureVisible(), "focus revealed the bar without its mouseover texture")
+    events.UNIT_FLAGS(module, "UNIT_FLAGS", "nameplate1")
+    assert(not private.FriendlyNames.IsNameOnly(uf) and HoverTextureVisible(), "late flags lost the neutral bar or texture")
+    fighting, focusUnit = false, nil
+    events.PLAYER_FOCUS_CHANGED(module, "PLAYER_FOCUS_CHANGED")
+    assert(not HoverTextureVisible(), "losing focus kept the texture on a name-only plate")
+    config.neutralPlateNameOnly, config.neutralSkinEnabled = false, false
+    module:Refresh()
+    assert(private.IsSkinSuppressed(uf) and not HoverTextureVisible(), "expected the neutral plate to be suppressed")
+    fighting = true
+    events.UNIT_FLAGS(module, "UNIT_FLAGS", "nameplate1")
+    assert(not private.IsSkinSuppressed(uf), "engaged neutral did not recover its bar")
+    assert(HoverTextureVisible(), "a previously suppressed plate lost its mouseover texture")
+    for key, original in pairs(saved) do config[key] = original[1] end
+    UnitReaction, UnitAffectingCombat, UnitExists = oldReaction, oldCombat, oldExists
+    focusUnit = oldFocus
+    restorePointer()
+    module:Refresh()
+    uf.name.GetJustifyH = oldJustify
 end
 
 -- A plate whose type is switched off can lose its fight during lockdown (it was shown as an enemy until then). The

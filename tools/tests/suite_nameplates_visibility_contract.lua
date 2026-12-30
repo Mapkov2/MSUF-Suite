@@ -252,6 +252,7 @@ function NamePlateHealthBarMixin.UpdateSelectionBorder(self)
     local color = self.isTarget == true and NAMEPLATE_BORDER_TARGET_COLOR or NAMEPLATE_BORDER_FOCUS_TARGET_COLOR
     self.selectedBorder:SetVertexColor(color.r, color.g, color.b)
 end
+local originalUpdateSelectionBorder = NamePlateHealthBarMixin.UpdateSelectionBorder
 hooksecurefunc = function(owner, method, callback)
     assert(method == "UpdateSelectionBorder", "the selection module hooked " .. method)
     hooks[#hooks + 1] = owner
@@ -367,6 +368,24 @@ do
     assert(target.hideBorder and target.bossTargetStyle == "BORDER_ARROW", "the target arrow must retain its shape")
 end
 
+-- Target changes can happen without any mouse movement or other selection feature.
+do
+    local bar = Health()
+    -- A plate which existed before the first selection hook.
+    bar.UpdateSelectionBorder = originalUpdateSelectionBorder
+    local unit = { HealthBarsContainer = { healthBar = bar } }
+    private.Mouseover = { IsHovered = function() return true end }
+    local outline = NS.NameplateStyle.CreateBorder(bar)
+    Selection.Configure(Views(Config({ highlightMouseover = true, mouseoverBorderHideTarget = true })))
+    Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
+    assert(outline.borderShown)
+    bar.isTarget = true
+    bar:UpdateSelectionBorder()
+    assert(not outline.borderShown, "a stationary pointer kept the mouseover border when the plate became the target")
+    bar.isTarget = false
+    bar:UpdateSelectionBorder()
+    assert(outline.borderShown, "clearing the target did not reveal the mouseover border")
+end
 -- The target switch suppresses the native border even with the mouse over the target. Focus remains independent.
 do
     local bar = Health()
@@ -374,11 +393,20 @@ do
     private.Mouseover = { IsHovered = function() return true end }
     local outline = NS.NameplateStyle.CreateBorder(bar)
     local c = Config({ enemyOutlineMode = 3, highlightTarget = false, hideTargetBorder = true,
-        highlightMouseover = true, highlightMouseoverColor = "00ff00" })
+        highlightMouseover = true, highlightMouseoverColor = "00ff00", mouseoverBorderSize = 5 })
     bar.isTarget = true
     Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     assert(bar.selectedBorder.alpha == 0 and outline.borderColor == "00ff00", "native target border returned while hovering")
+    assert(outline.borderSize == 5, "mouseover ignored its own border thickness")
+    c.mouseoverBorderHideTarget = true
+    Selection.Configure(Views(c))
+    Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
+    assert(not outline.borderShown, "mouseover border still shown on an excluded target")
+    c.mouseoverBorderHideTarget, c.mouseoverBorderSize, c.highlightBorderSize = false, 0, 3
+    Selection.Configure(Views(c))
+    Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
+    assert(outline.borderSize == 3, "zero should inherit the shared width")
     Selection.HighlightMouseover(unit, false)
     assert(bar.selectedBorder.alpha == 0 and not outline.borderShown, "target border returned after leaving the plate")
     c.highlightMouseover = false

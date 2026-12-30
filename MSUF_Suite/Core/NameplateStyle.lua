@@ -553,7 +553,6 @@ end
 
 -- The mouseover highlight: an additive wash over the whole health bar, above
 -- the role tint and below the native text.
-local HIGHLIGHT_ALPHA = 0.25
 function Style.CreateHighlight(owner)
     local texture = owner:CreateTexture(nil, "ARTWORK", nil, 7)
     texture:SetAllPoints(owner)
@@ -562,9 +561,9 @@ function Style.CreateHighlight(owner)
     return texture
 end
 
-function Style.PaintHighlight(texture, hex)
+function Style.PaintHighlight(texture, hex, brightness)
     local r, g, b = NS.RGB(hex)
-    texture:SetColorTexture(r, g, b, HIGHLIGHT_ALPHA)
+    texture:SetColorTexture(r, g, b, (brightness or 25) / 100)
 end
 
 function Style.CreateBorder(owner)
@@ -701,26 +700,27 @@ function Style.CompileHighlights(config, sample)
     local hideTarget = config.hideTargetBorder and not target and config.selectionBorder ~= 3
     if target or focus or aggro or mouseover or hideTarget then
         return { target = target, focus = focus, aggro = aggro, mouseover = mouseover, hideTarget = hideTarget,
-            size = config.highlightBorderSize or 2,
-            order = config.highlightPriority and Style.HighlightOrder(config.highlightOrder) or nil }
+            size = config.highlightBorderSize or 2, mouseoverSize = (config.mouseoverBorderSize or 0) > 0 and config.mouseoverBorderSize or nil,
+            mouseoverHideTarget = config.mouseoverBorderHideTarget, order = config.highlightPriority and Style.HighlightOrder(config.highlightOrder) }
     end
 end
 
 function Style.HighlightColor(plan, target, focus, aggro, mouseover)
+    if target and plan.mouseoverHideTarget then mouseover = false end
     if plan.order then
         for _, key in ipairs(plan.order) do
             local color = plan[key]
             if color and (key == "target" and target or key == "focus" and focus
                 or key == "aggro" and aggro or key == "mouseover" and mouseover) then
-                return color, not not (target and plan.target or focus and plan.focus)
+                return color, not not (target and plan.target or focus and plan.focus), key == "mouseover" and plan.mouseoverSize or plan.size
             end
         end
         return
     end
-    if target and plan.target then return plan.target, true end
-    if focus and plan.focus then return plan.focus, true end
-    if aggro and plan.aggro then return plan.aggro end
-    if mouseover then return plan.mouseover end
+    if target and plan.target then return plan.target, true, plan.size end
+    if focus and plan.focus then return plan.focus, true, plan.size end
+    if aggro and plan.aggro then return plan.aggro, nil, plan.size end
+    if mouseover then return plan.mouseover, nil, plan.mouseoverSize or plan.size end
 end
 
 function Style.PlaceMarker(region, owner, kind, x, y, anchor)

@@ -146,6 +146,7 @@ end
 
 function A.Outline(part, kind)
     local scope = kind or "enemy"
+    if part.key == "mouseoverBorder" then return scope .. "MouseoverBorderSize" end
     if HIGHLIGHT_PARTS[part.key] then return scope .. "HighlightBorderSize" end
     local field = OUTLINE[part.key]
     return field and scope .. field or nil

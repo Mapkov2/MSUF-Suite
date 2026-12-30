@@ -108,6 +108,14 @@ X.Patterns = {
     { kind = "hover", field = "HoverPattern", label = "Mouseover" },
 }
 
+-- A pointer passing over an already selected plate should still change its pattern.
+-- An explicit highlight order applies to both patterns and borders.
+local DEFAULT_PATTERN_ORDER = { "mouseover", "target", "focus" }
+function X.PatternOrder(view)
+    if view.highlightPriority then return NS.NameplateStyle.HighlightOrder(view.highlightOrder) end
+    return DEFAULT_PATTERN_ORDER
+end
+
 function X.PatternSettings(config, scope, pattern)
     local key = scope .. pattern.field
     return config[key .. "Texture"], config[key .. "Alpha"] or 35

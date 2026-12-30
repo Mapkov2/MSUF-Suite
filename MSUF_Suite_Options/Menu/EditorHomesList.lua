@@ -306,7 +306,7 @@ local SECTIONS = {
         { title = "Bars", keys = "health power classResource cast" },
         { title = "Text", keys = "name healthText powerText forces questProgress" },
         { title = "Auras", keys = "auras buffs" },
-        { title = "Indicators", keys = "threat targetFocus icons" },
+        { title = "Indicators", keys = "threat targetArrows focusMarker mouseover targetFocus icons" },
     },
     actionbars = {
         { title = "Layout", keys = "rows shown buttons background sideArt" },

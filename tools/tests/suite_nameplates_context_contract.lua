@@ -158,7 +158,7 @@ Component("CastTime", "Bind Paint Restore Refresh")
 Component("CVars", "Apply InstanceChanged")
 Component("Auras", "Bind Configure Apply Restore")
 Component("KickReady", "Bind Paint Restore Configure Disable OnCast")
-Component("Mouseover", "Bind Configure Restore Disable")
+Component("Mouseover", "Bind Configure Restore Disable TargetChanged SyncUnit")
 Component("Selection", "Bind Apply Restore Configure RestoreAll ThreatChanged").highlights = {}
 Component("Decor", "Configure Paint Restore Disable TargetChanged")
 Component("AuraColors", "Bind Configure Apply Restore SetEditMode")
@@ -489,6 +489,22 @@ for _, forever in ipairs({ false, true }) do
     Event("PLAYER_TARGET_CHANGED")
     assert(frame.name.textR == .9 and frame.name.textG == .86,
         "clearing the target left the previous neutral name white")
+    -- Selection can observe combat before UNIT_FLAGS. The pointer never left this neutral NPC.
+    local exists, mode = UnitExists, module.config.neutralNameOnlyMode
+    UnitExists = function(unit) return unit == "nameplate1" or exists(unit) end
+    module.config.neutralNameOnlyMode = 3
+    module:Refresh()
+    private.Mouseover.listening, units.target = true, mob
+    for _, fighting in ipairs({ true, false }) do
+        mob.fighting = fighting
+        Event("PLAYER_TARGET_CHANGED")
+        assert(private.FriendlyNames.IsNameOnly(frame) == not fighting, "wrong neutral display after early selection")
+        assert(counts["Mouseover.SyncUnit"] == 1, "selection changed the bar without refreshing the stationary pointer")
+        Event("UNIT_FLAGS", "nameplate1")
+        assert(not counts["Mouseover.SyncUnit"], "late flags refreshed the same hover twice")
+    end
+    private.Mouseover.listening, units.target, mob.fighting = false, nil, nil
+    UnitExists, module.config.neutralNameOnlyMode = exists, mode
     local oldNPCs, oldTint = module.config.friendlyNPCs, module.config.friendlyNpcPlateNameTypeColor
     module.config.friendlyNPCs, module.config.friendlyNpcPlateNameTypeColor = 5, true
     local oldPalette = NS.HostBridge.NPCNameColor

@@ -247,10 +247,10 @@ local function PaintOutline(health, state)
     local plan = state.look.plan
     local target, focus = health.isTarget, health.isFocus
     local publicTarget = not IsSecret(target)
-    local color, selected = Style.HighlightColor(plan, publicTarget and target == true,
+    local color, selected, width = Style.HighlightColor(plan, publicTarget and target == true,
         not IsSecret(focus) and focus == true, state.aggro, state.mouseover)
     local visual = state.outline
-    local size = color and plan.size or state.outlineSize
+    local size = color and width or state.outlineSize
     local hex = color or state.outlineColor
     if visual.borderSize ~= size or size > 0 and visual.borderColor ~= hex then
         Style.PaintBorder(visual, health, size, hex)
@@ -295,7 +295,9 @@ end
 
 function Selection.HighlightMouseover(uf, current)
     if not mouseoverUsed or not Safe(uf) then return end
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+    local container = uf.HealthBarsContainer
+    if IsSecret(container) or not container then return end
+    local health = container.healthBar
     if IsSecret(health) then return end
     local state = health and plates[health]
     if not state or not state.highlight or state.mouseover == current or not Safe(health) then return end
@@ -439,7 +441,8 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
             Style.PaintBorder(outline, health, off and 0 or size, color)
         end
         state.highlight = highlight
-        if state.mode == CUSTOM or look.dimAlpha == 0 or state.highlight and (plan.target or plan.focus or plan.hideTarget) then Hook(health) end
+        if state.mode == CUSTOM or look.dimAlpha == 0 or state.highlight and
+            (plan.target or plan.focus or plan.hideTarget or plan.mouseover and plan.mouseoverHideTarget) then Hook(health) end
         if state.highlight then
             state.mouseover = plan.mouseover and uf and private.Mouseover.IsHovered(uf)
             state.aggro = look.aggro and uf and ReadAggro(uf.unit)

@@ -42,7 +42,9 @@ end
 EnabledBy({ "enemyHealthTextSize" }, "enemyTextEnabled")
 EnabledBy({ "enemyLevelColor" }, "enemyLevelEnabled")
 if NS.Client.isForever then Requires({ "enemyLevelColor" }, "levelAppearance", { [1] = true }) end
-EnabledBy({ "mouseoverHighlightColor" }, "mouseoverHighlight")
+EnabledBy({ "mouseoverHighlightColor", "mouseoverHighlightAlpha" }, "mouseoverHighlight")
+EnabledBy({ "mouseoverGlowColor", "mouseoverGlowSize", "mouseoverGlowAlpha" }, "mouseoverGlow")
+EnabledBy({ "mouseoverBorderSize", "mouseoverBorderHideTarget" }, "highlightMouseover")
 for _, key in ipairs({ "enemyCastImportantMarker", "enemyCastOnYouMarker" }) do
     Requires({ key .. "Color", key .. "Size", key .. "Position" }, key, { [2] = true, [3] = true, [4] = true })
 end

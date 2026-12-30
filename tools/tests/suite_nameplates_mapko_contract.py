@@ -176,6 +176,16 @@ for _, forever in ipairs({ false, true }) do
     newer.enemyFocusMarkerStyle, newer.enemyFocusMarkerDirection = 1, 1
     newer.mouseoverMarkerStyle, newer.mouseoverMarkerPosition, newer.mouseoverMarkerSize = 1, 1, 14
     newer.mouseoverMarkerColor, newer.mouseoverExcludeTarget = "ffffff", false
+    -- Older profiles keep their shared border width, original wash and no extra texture or glow.
+    for suffix, default in pairs({ BorderSize = 0, BorderHideTarget = false, HighlightAlpha = 25,
+        Texture = "", TextureColor = "ffffff", TextureAlpha = 35, Glow = false, GlowColor = "ffffff", GlowAlpha = 25, GlowSize = 4 }) do
+        newer["mouseover" .. suffix] = default
+        for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
+            local key = scope .. "Mouseover" .. suffix
+            assert(migrated[key] == default and full.SuiteCatalog.nameplates.rules[key].default == default,
+                flavor .. " changed mouseover default: " .. key)
+        end
+    end
     newer.enemyCastImportantMarker, newer.enemyCastImportantMarkerColor = 1, "ffbc32"
     newer.enemyCastImportantMarkerSize, newer.enemyCastImportantMarkerPosition = 14, 1
     newer.enemyCastOnYouMarker, newer.enemyCastOnYouMarkerColor = 1, "ff4738"

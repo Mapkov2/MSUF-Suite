@@ -184,7 +184,7 @@ local function Shown(scope)
 end
 local ENEMY = { "Whole nameplate", "Border and shadow", "Health bar", "Power bar", "Class resource", "Castbar", "Name",
     "Health text", "Power text", "Mythic+ enemy forces", "Quest objective progress", "Debuffs", "Buffs", "Threat",
-    "Target and focus", "Icons and texts" }
+    "Target arrows", "Focus marker", "Mouseover", "Target and focus", "Icons and texts" }
 local function CheckCaptions(list)
     local seen, bottom = {}, 0
     for _, row in ipairs(list) do
@@ -754,6 +754,35 @@ do
     assert(M.Undo())
     mw:RunTimers(1000)
     assert(toggle.on and sample.highlightColor and not view.hideTargetBorder, "undo failed to restore target selection")
+end
+-- The separate Mouseover page draws texture and glow even if the border and additive wash are off.
+do
+    local sample = ui.samplesByPrefix.enemy
+    local key = "enemyMouseoverTexture"
+    local path = "Interface\\Buttons\\WHITE8X8"
+    assert(P.SetMany(ID, { [key] = path, enemyMouseoverTextureAlpha = 65, enemyMouseoverHighlight = false,
+        enemyHighlightMouseover = false, enemyMouseoverGlow = true, enemyMouseoverGlowSize = 7, enemyMouseoverGlowColor = "12abcd" }))
+    assert(Nav.Reveal(key, { kind = "enemy", quiet = true }))
+    mw:RunTimers(1000)
+    ui:Paint()
+    local texture, glow = sample.mouseTexture, sample.mouseGlow
+    assert(texture and texture:IsShown() and texture:GetAlpha() == .65 * .35 and texture._npPath == Suite.ResolveTexture(path),
+        "the texture picker did not paint the whole-bar mouseover texture")
+    assert(glow and glow.glow.host:IsShown() and glow.glow.size == 7 and glow.glow.color == "12abcd", "wrong preview glow")
+    local toggle = Current().groups["Mouseover glow"].header.homeSwitch
+    toggle:Click("LeftButton")
+    mw:RunTimers(1000)
+    assert(not glow.glow.host:IsShown() and texture:IsShown(), "glow toggle changed the texture")
+    assert(P.Set(ID, key, ""))
+    mw:RunTimers(1000)
+    assert(not texture:IsShown(), "clearing the mouseover texture left it on screen")
+    local width = "enemyMouseoverBorderSize"
+    local saved = P.Get(ID, "enemySlantedHealth")
+    assert(P.Set(ID, "enemySlantedHealth", true))
+    mw:RunTimers(1000)
+    local allowed, why = P.Gates[ID](mod.rows.Rule(width), width)
+    assert(not allowed and why == "Rounded and slanted bars have a fixed border thickness.", "fixed rim offered variable width")
+    P.Set(ID, "enemySlantedHealth", saved)
 end
 -- Cast visibility belongs to the single, global switch on the left. A search result still reaches it.
 do

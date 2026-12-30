@@ -126,7 +126,7 @@ local function LoadPlate(W, flavor, state)
     local hooks, New, textures, moves = {}, Regions()
     env.hooksecurefunc = function(_, name, callback) if callback then hooks[name] = callback end end
     local NS = setmetatable({ IsSecret = function(value) return rawequal(value, state.secret) end,
-        Public = function(value) return not rawequal(value, state.secret) end, InCombat = function() return false end,
+        Public = function(value) return not rawequal(value, state.secret) end, InCombat = function() return state.combat end,
         ResolveTexture = function(path) if path and path ~= "" then return path end end,
         Client = { isForever = flavor == "Forever", AuraBuildBlocked = function() return false end,
             RealAurasOnly = function() return true end },
@@ -134,7 +134,9 @@ local function LoadPlate(W, flavor, state)
     local overlays, enabled = {}, function() return true end
     local health, cast, uf = New({ shown = true, isHealth = true, height = 32 }), New(), New()
     local plate = New({ shown = true, UnitFrame = uf })
-    env.C_NamePlate = { GetNamePlateForUnit = function() return plate end }
+    env.C_NamePlate = { GetNamePlateForUnit = function(unit)
+        if unit ~= "mouseover" or not state.away then return plate end
+    end }
     local private = { NS = NS, Suite = Suite.Suite, Mode = { LOOK_BLIZZARD = 2 }, UnitKinds = {}, RoleKey = {},
         CanAccess = function(region) return region ~= nil end, CanAccessContext = function(region) return region ~= nil end,
         PlateConfig = function() return Kinds.Views[state.scope] end, PlateScope = function() return state.scope end,
@@ -143,7 +145,7 @@ local function LoadPlate(W, flavor, state)
             overlays[key] = overlays[key] or create(bar)
             return overlays[key]
         end },
-        Geometry = { Writable = enabled, CombatWritable = enabled }, Textures = { HealthFill = idle },
+        Geometry = { Writable = enabled, CombatWritable = function() return not state.blocked end }, Textures = { HealthFill = idle },
         Selection = { ReadAggro = function() return false end },
         TargetResource = { Configure = idle, Attach = idle, Selection = idle } }
     for _, file in ipairs({ "Threat", "Mouseover", "EasyFeatures", "AuraColors" }) do
@@ -168,19 +170,36 @@ local function LoadPlate(W, flavor, state)
     end
 
     local Plate = { overlays = overlays, textures = textures, moves = moves, role = role, private = private, health = health }
+    local draw = Suite.NameplateStyle.Decor
+    local glow = draw.MouseGlow
+    draw.MouseGlow = function(...)
+        Plate.glow = glow(...)
+        Plate.glowPaints = (Plate.glowPaints or 0) + 1
+        return Plate.glow
+    end
+    function Plate.Hover(on)
+        state.away = not on
+        hooks.mouseover()
+    end
+    function Plate.NameOnly(on)
+        private.FriendlyNames.IsNameOnly = function() return on end
+        private.Mouseover.SyncUnit(uf)
+    end
     -- Skin.lua: what a changed setting recompiles, and the paint sequence of a plate.
-    function Plate.Configure()
+    function Plate.Configure(restoringBar)
+        if restoringBar then private.FriendlyNames = { plain = { [uf] = true }, IsNameOnly = idle } end
         private.Threat.Refresh()
         private.EasyFeatures.Configure(owner)
-        private.Mouseover.Configure(false)
+        local sync = private.Mouseover.Configure(private.EasyFeatures.hoverPatterns)
         private.AuraColors.Configure(config)
         private.UnitKinds[uf] = state.scope == "enemy" and "enemyNpc" or "neutralNpc"
+        if restoringBar then private.FriendlyNames.plain[uf] = nil end
         private.Threat.Apply(uf, Kinds.Views[state.scope], UNIT, health, false)
         env.CreateFrame = Build
         private.AuraColors.Apply(uf, UNIT, true, state.scope)
         env.CreateFrame = create
         private.EasyFeatures.Paint(uf, health, cast, "enemy", UNIT, true)
-        hooks.mouseover()
+        if sync then sync() else hooks.mouseover() end
     end
     -- What happens in a fight: threat, cast and aura changes, without another paint of the plate.
     function Plate.Fight()
@@ -340,6 +359,62 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             assert(P.Set(ID, Key("enemyHealthColorPriority"), false))
             Try(kind, "own order switched off again", DEFAULT)
         end
+        config[Key("mouseoverHighlight")] = false
+        config[Key("enemyBaseFillEnabled")], config[Key("enemyAggroFillEnabled")], config[Key("auraColorsEnabled")] = false, false, false
+        config[kind .. "HoverPatternTexture"] = "hover-stripes"
+        config[Key("mouseoverTexture")], config[Key("mouseoverTextureAlpha")] = "smooth", 60
+        config[Key("mouseoverGlow")], config[Key("mouseoverGlowSize")], config[Key("mouseoverGlowAlpha")] = true, 6, 40
+        Kinds.Resolve(config)
+        Plate.Configure()
+        local pattern, texture = Plate.overlays.pattern, Plate.overlays.mouseTexture
+        local glow = Plate.glow
+        assert(glow and glow.glow.host:IsShown() and glow.glowSoft.host:IsShown(), "missing mouseover glow")
+        check(glow.glow.size == 6 and glow.glow.alpha == .4, kind .. " ignored glow style")
+        check(pattern and pattern.shown and pattern.texture == "hover-stripes", kind .. " target swallowed the hover pattern")
+        check(texture and texture.shown and texture.texture == "smooth" and texture.alpha == .6, kind .. " missing independent hover texture")
+        Plate.Hover(false)
+        check(not glow.glow.host:IsShown() and not glow.glowSoft.host:IsShown(), kind .. " glow stayed up on leave")
+        check(pattern and pattern.shown and pattern.texture == "stripes", kind .. " failed to restore target pattern")
+        check(not texture or not texture.shown, kind .. " retained a mouseover texture on leave")
+        local count = #Plate.textures
+        Plate.Hover(true)
+        local paints = Plate.glowPaints
+        Plate.Hover(true)
+        check(Plate.glowPaints == paints and Plate.glow == glow, kind .. " repeated a stable glow paint")
+        check(#Plate.textures == count, kind .. " allocated a second hover texture")
+        Plate.Configure(true)
+        check(glow.glow.host:IsShown() and texture.shown, kind .. " switching from name-only lost a stationary pointer")
+        Plate.NameOnly(true)
+        check(not glow.glow.host:IsShown() and not texture.shown, kind .. " name-only kept the hover effects")
+        Plate.Hover(false)
+        Plate.Hover(true)
+        Plate.NameOnly(false)
+        check(glow.glow.host:IsShown() and texture.shown, kind .. " a bar revealed in combat lost a stationary pointer")
+        Plate.Hover(false)
+        state.combat, state.blocked = true, true
+        Plate.Hover(true)
+        check(not glow.glow.host:IsShown() and not texture.shown and Plate.private.Mouseover.retry, kind .. " protected hover was painted")
+        Plate.private.Mouseover.Restore({})
+        state.combat, state.blocked = false, false
+        Plate.private.Mouseover.RetryEffects()
+        check(glow.glow.host:IsShown() and texture.shown, kind .. " did not replay the current hover")
+        state.combat, state.blocked = true, true
+        Plate.Hover(false)
+        Plate.Hover(true)
+        Plate.Hover(false)
+        state.combat, state.blocked = false, false
+        Plate.private.Mouseover.RetryEffects()
+        check(not glow.glow.host:IsShown() and not texture.shown, kind .. " repainted a stale hover")
+        Plate.Hover(true)
+        config[Key("highlightPriority")], config[Key("highlightOrder")] = true, "1234"
+        config[Key("mouseoverTexture")], config[Key("mouseoverGlow")] = "", false
+        Kinds.Resolve(config)
+        Plate.Configure()
+        check(pattern and pattern.texture == "stripes" and (not texture or not texture.shown), kind .. " ignored custom priority or clear")
+        check(not glow.glow.host:IsShown(), kind .. " disabling glow failed")
+        Plate.Hover(false)
+        config[kind .. "HoverPatternTexture"], config[Key("highlightPriority")] = "", false
+        state.away = false
     end
 end
 

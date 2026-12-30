@@ -22,6 +22,8 @@ NS.NameplateKindData = {
         "enemyTargetPrimaryOffsetY enemyTargetMirrorOffsetX enemyTargetMirrorOffsetY enemyTargetStyle enemyTargetLayout " ..
         "enemyTargetLockRatio enemyTargetHeight enemyTargetGap enemyTargetOutline enemyTargetOutlineColor enemyTargetOpacity " ..
         "mouseoverMarkerStyle mouseoverMarkerPosition mouseoverMarkerSize mouseoverMarkerColor mouseoverExcludeTarget " ..
+        "mouseoverHighlightAlpha mouseoverTexture mouseoverTextureColor mouseoverTextureAlpha mouseoverBorderSize mouseoverBorderHideTarget " ..
+        "mouseoverGlow mouseoverGlowColor mouseoverGlowSize mouseoverGlowAlpha " ..
         "enemyTargetDirection enemyTargetColor targetClassResource targetClassResourceWidth targetClassResourceHeight " ..
         "targetClassResourceY highlightBorderSize selectionBorder highlightPriority highlightOrder selectionTargetColor " ..
         "highlightTarget hideTargetBorder selectionFocusColor highlightFocus mouseoverHighlight mouseoverHighlightColor highlightMouseoverColor " ..

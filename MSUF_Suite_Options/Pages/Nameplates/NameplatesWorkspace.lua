@@ -348,6 +348,13 @@ local function OwnReason(key, rule, scope, side)
         return Tr("Choose %s for \"%s\"."):format(Tr("Custom"), Tr("Frame outline")), outlineKey, "choice"
     end
     local base = key:sub(#scope + 1)
+    if base == "MouseoverBorderSize" then
+        local view = P.NameplatesPreviewState.View(scope)
+        local enabled, material = Style.NameplateShapeSettings(Style.BarSettings(view, not view.barsOverride and Style.SharedBars()))
+        if enabled and (side == "enemy" or type(material) == "table") then
+            return Tr("Rounded and slanted bars have a fixed border thickness.")
+        end
+    end
     local border = base == "SelectionTargetColor" and not P.Get(ID, Stored(scope, "enemyHighlightTarget")) and "Target border"
         or base == "SelectionFocusColor" and not P.Get(ID, Stored(scope, "enemyHighlightFocus")) and "Focus border"
     if border and P.Get(ID, Stored(scope, "enemySelectionBorder")) ~= 2 then

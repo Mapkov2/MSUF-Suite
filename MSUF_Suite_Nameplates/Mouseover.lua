@@ -12,8 +12,9 @@ private.Mouseover = Hover
 local M
 local IN_COMBAT = { inCombat = true }
 local highlights = setmetatable({}, { __mode = "k" })
+local textures, glows = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 -- The unit frame highlighted now, and the highlight settings of its plate type.
-local hovered, hoveredLook, hoveredPlate
+local hovered, hoveredLook, hoveredPlate, hoveredNameOnly
 local markers = setmetatable({}, { __mode = "k" })
 Hover.listening = false
 -- By plate type: the text visibility plans, and the highlight and outline switches with the highlight color.
@@ -34,46 +35,69 @@ function Hover.Bind(module) M = module end
 function Hover.IsHovered(uf) return hovered == uf end
 
 local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
+    return not IsSecret(frame) and frame and not NS.Safety.IsForbidden(frame)
 end
 
 local function HealthBar(uf)
-    local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
+    local container = uf.HealthBarsContainer
+    local health = not IsSecret(container) and container and container.healthBar
     if Safe(health) then return health end
 end
 
 local function Hide(uf)
+    if Hover.retry == uf then Hover.retry = nil end
     local health = HealthBar(uf)
     local texture = health and highlights[health]
     if texture then texture:Hide() end
     local marker = health and markers[health]
     if marker then marker:Hide() end
+    if health and textures[health] then textures[health]:Hide() end
+    if health and glows[health] then Style.Decor.MouseGlow(glows[health], health) end
+end
+
+local function Acquire(uf, health, cache, key, create)
+    local texture = cache[health]
+    if texture then return texture end
+    local slanted = private.SlantedHealth
+    if slanted then texture = slanted.AcquireOverlay(uf, health, key, create) else texture = create(health) end
+    -- A blocked mask defers both the overlay and its first visible paint.
+    if texture then cache[health] = texture else Hover.retry = uf end
+    return texture
+end
+
+local function NameOnly(uf, look)
+    if not look or not (look.effects or look.marker) then return end
+    local names = private.FriendlyNames
+    return names and (names.plain[uf] or names.IsNameOnly(uf)) or nil
 end
 
 local function Show(uf, look)
     local health = HealthBar(uf)
     if not health then return end
-    local texture = highlights[health]
-    if not texture then
-        local slanted = private.SlantedHealth
-        if slanted then
-            texture = slanted.AcquireOverlay(uf, health, "mouseHighlight", Style.CreateHighlight)
-            if not texture then return end
-        else
-            texture = Style.CreateHighlight(health)
+    if look.texture or look.glow then
+        if NS.InCombat() and (not private.Geometry.CombatWritable(uf) or not private.Geometry.CombatWritable(health)) then
+            Hover.retry = uf
+            return
         end
-        highlights[health] = texture
+        if look.texture then
+            local overlay = Acquire(uf, health, textures, "mouseTexture", Style.Decor.CreateMouseTexture)
+            if overlay then Style.Decor.PaintMouseTexture(overlay, look.texture, look.tint, look.opacity) end
+        end
+        if look.glow then glows[health] = Style.Decor.MouseGlow(glows[health], health, look.glow) end
     end
+    if not look.highlight then return end
+    local texture = Acquire(uf, health, highlights, "mouseHighlight", Style.CreateHighlight)
+    if not texture then return end
     local color = look.color
     if texture._npAlpha ~= look.alpha then
         texture:SetAlpha(look.alpha)
         texture._npAlpha = look.alpha
     end
-    if texture._npColor ~= color then
-        Style.PaintHighlight(texture, color)
-        texture._npColor = color
+    if texture._npColor ~= color or texture._npBrightness ~= look.brightness then
+        Style.PaintHighlight(texture, color, look.brightness)
+        texture._npColor, texture._npBrightness = color, look.brightness
     end
-    X.SetHealthLayer(texture, "hover", hoveredLook.layer)
+    X.SetHealthLayer(texture, "hover", look.layer)
     texture:Show()
 end
 
@@ -415,7 +439,7 @@ local function PaintMarker(target)
 end
 
 function Hover.TargetChanged(target)
-    if hoveredLook and hoveredLook.marker and hoveredLook.marker.mouseoverExcludeTarget then PaintMarker(target) end
+    if hoveredLook and not hoveredNameOnly and hoveredLook.marker and hoveredLook.marker.mouseoverExcludeTarget then PaintMarker(target) end
 end
 
 UpdateHover = function(plate)
@@ -425,27 +449,29 @@ UpdateHover = function(plate)
     -- A native unit takes priority over a name-only label underneath it.
     -- Otherwise a type without hover effects must not claim the pointer.
     if currentLook and not currentLook.watch and not next(pointerNames) then current, currentLook = nil, nil end
-    if current == hovered and currentLook == hoveredLook then
+    -- Neutral plates can reveal or hide their bar in combat without changing unit or look.
+    local nameOnly = NameOnly(current, currentLook)
+    if current == hovered and currentLook == hoveredLook and nameOnly == hoveredNameOnly then
         hoveredPlate = current and plate
         return
     end
     if hovered then
-        if hoveredLook.highlight or hoveredLook.marker then Hide(hovered) end
+        if hoveredLook.effects or hoveredLook.marker then Hide(hovered) end
         local look = looks[PlateScope(hovered)]
         if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
     local previous = hovered
     hovered, hoveredPlate = current, current and plate
-    hoveredLook = currentLook
+    hoveredLook, hoveredNameOnly = currentLook, nameOnly
     SyncPointerTicker()
-    if previous then private.EasyFeatures.Hover(previous) end
+    if previous and previous ~= current then private.EasyFeatures.Hover(previous) end
     if current then private.EasyFeatures.Hover(current) end
-    if current then
+    if current and not nameOnly then
         if hoveredLook.marker then
             local target = hoveredLook.marker.mouseoverExcludeTarget and C_NamePlate.GetNamePlateForUnit("target")
             PaintMarker(Safe(target) and target.UnitFrame)
         end
-        if hoveredLook.highlight then Show(current, hoveredLook) end
+        if hoveredLook.effects then Show(current, hoveredLook) end
         if hoveredLook.outline then private.Selection.HighlightMouseover(current, true) end
     end
     SetTextHovered(current)
@@ -459,13 +485,19 @@ function Hover.SyncUnit(uf)
     if Hover.listening and (not hovered or hovered == uf) then OnMouseover() end
 end
 
+function Hover.RetryEffects()
+    local uf = Hover.retry
+    Hover.retry = nil
+    if uf and hovered == uf and Safe(uf) and MousePlate() == hoveredPlate and not NameOnly(uf, hoveredLook) then Show(uf, hoveredLook) end
+end
+
 local function Clear()
     if hovered then
         Hide(hovered)
         local look = looks[PlateScope(hovered)]
         if hoveredLook.outline or look and look.outline then private.Selection.HighlightMouseover(hovered, false) end
     end
-    hovered, hoveredLook, hoveredPlate = nil, nil, nil
+    hovered, hoveredLook, hoveredPlate, hoveredNameOnly = nil, nil, nil, nil
     SyncPointerTicker()
 end
 
@@ -496,6 +528,11 @@ local function Mouse(plan)
     return plan and (plan.name and plan.name.mouse or plan.hp and plan.hp.mouse or plan.power and plan.power.mouse)
 end
 
+local function SyncAfterRefresh()
+    if Hover.listening then OnMouseover() end
+    if not hovered and textHovered and not pointerNames[textHovered] then SetTextHovered(nil) end
+end
+
 -- Settings changed (Skin.lua Refresh): the event follows the setting, and
 -- the plate under the mouse takes the new color or loses its highlight.
 function Hover.Configure(hasPatterns)
@@ -507,17 +544,25 @@ function Hover.Configure(hasPatterns)
         local look = looks[scope] or {}
         looks[scope] = look
         look.layer = X.HealthLayers(Kinds.Side[scope] == "enemy" and view).hover
-        look.highlight = view.mouseoverHighlight == true and view.look ~= LOOK_BLIZZARD
-        look.outline = view.highlightMouseover == true and view.look ~= LOOK_BLIZZARD
+        local styled = view.look ~= LOOK_BLIZZARD
+        local bars = M.barSettings and M.barSettings[scope] or view
+        look.highlight = styled and view.mouseoverHighlight == true
+        look.outline = styled and bars.highlightMouseover == true
         look.color = view.mouseoverHighlightColor or "ffffff"
-        look.alpha = look.highlight and (view[scope .. "FadeHealth"] or 100) / 100
+        look.alpha = (view[scope .. "FadeHealth"] or 100) / 100
+        look.brightness = view.mouseoverHighlightAlpha
+        look.texture = styled and view.mouseoverTexture and view.mouseoverTexture ~= "" and NS.ResolveTexture(view.mouseoverTexture)
+        look.tint = view.mouseoverTextureColor or "ffffff"
+        look.opacity = (view.mouseoverTextureAlpha or 35) / 100 * look.alpha
+        look.glow = styled and view.mouseoverGlow and not bars.hideHealthBarBorders and view
+        look.effects = look.highlight or look.glow or look.texture
         look.marker = nil
         if view.look ~= LOOK_BLIZZARD and (view.mouseoverMarkerStyle or 1) > 1 then
             look.marker = { mouseoverMarkerStyle = view.mouseoverMarkerStyle, mouseoverMarkerSize = view.mouseoverMarkerSize,
                 mouseoverMarkerPosition = view.mouseoverMarkerPosition, mouseoverMarkerColor = view.mouseoverMarkerColor,
                 mouseoverExcludeTarget = view.mouseoverExcludeTarget }
         end
-        look.watch = hasPatterns or look.highlight or look.outline or look.marker or Mouse(plans[scope])
+        look.watch = hasPatterns or look.effects or look.outline or look.marker or Mouse(plans[scope])
         on = on or look.watch
     end
     if on and not Hover.listening then
@@ -528,8 +573,8 @@ function Hover.Configure(hasPatterns)
         Hover.listening = false
     end
     Clear()
-    if on then OnMouseover() end
-    if not hovered and textHovered and not pointerNames[textHovered] then SetTextHovered(nil) end
+    -- A refresh can turn a name-only plate back into a bar. Read its final state after the plate pass.
+    if on or textHovered then return SyncAfterRefresh end
 end
 
 -- A plate that leaves (Skin.lua RestorePlate) takes its highlight along.
@@ -546,7 +591,7 @@ function Hover.Restore(uf)
         if not next(records) then plates[uf], spareRegions[uf] = nil, records end
     end
     if hovered == uf then
-        hovered, hoveredLook, hoveredPlate = nil, nil, nil
+        hovered, hoveredLook, hoveredPlate, hoveredNameOnly = nil, nil, nil, nil
         SyncPointerTicker()
     end
 end

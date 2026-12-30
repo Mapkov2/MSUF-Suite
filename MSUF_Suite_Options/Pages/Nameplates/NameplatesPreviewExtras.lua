@@ -93,16 +93,16 @@ end
 function Extras.Ring(editor, s, m, mouseover)
     local plan = not m.skinDisabled and not m.namesOnly and editor:LayerOn("health") and editor:LayerOn("highlightBorders")
         and RingPlan(m.barSettings, s.prefix)
-    local color, selected
+    local color, selected, width
     if plan then
         local Is = State.Get
         local aggro = s.prefix == "enemy" and Is(editor, "aggro")
-        color, selected = Style.HighlightColor(plan, Is(editor, "target") and editor:LayerOn("targetBorder"),
+        color, selected, width = Style.HighlightColor(plan, Is(editor, "target") and editor:LayerOn("targetBorder"),
             Is(editor, "focus") and editor:LayerOn("focusBorder"), aggro and editor:LayerOn("aggroBorder"),
             mouseover and editor:LayerOn("mouseoverBorder"))
     end
     s.customSelection = selected
-    s.highlightColor, s.highlightSize = color, plan and plan.size
+    s.highlightColor, s.highlightSize = color, width
 end
 
 function Extras.Border(s, size, color)
@@ -123,11 +123,32 @@ function Extras.Build(sample)
     sample.deselectedOverlay = dim
 end
 
--- The mouseover wash: an additive layer over the health bar (game setting
--- mouseoverHighlight), shown while the mouse is over the bar.
+-- The full-bar texture and glow work independently of the border, wash and fill pattern.
+local function MouseEffects(sample, view, m)
+    local path = view and view.mouseoverTexture
+    local resolved = path and path ~= "" and P.Suite.ResolveTexture(path)
+    local overlay = sample.mouseTexture
+    if resolved then
+        if not overlay then
+            overlay = Style.Decor.CreateMouseTexture(sample.bar)
+            sample.mouseTexture = overlay
+        end
+        sample.mouseTextureMask = Style.ReplaceSlantedMask(overlay, sample.mouseTextureMask, sample.hoverSlantTarget)
+        local alpha = (view.mouseoverTextureAlpha or 35) / 100 * (m.opacity and m.opacity.health or 1)
+        Style.Decor.PaintMouseTexture(overlay, resolved, view.mouseoverTextureColor or "ffffff", alpha)
+    elseif overlay then overlay:Hide() end
+    local glow = view and view.mouseoverGlow and not m.barSettings.hideHealthBarBorders
+    if glow or sample.mouseGlow then
+        sample.mouseGlow = Style.Decor.MouseGlow(sample.mouseGlow, sample.bar, glow and view)
+    end
+end
+
 local function Wash(sample, editor, on)
     local texture, m = sample.highlight, sample.metrics
     local view = on and State.View(m.scope)
+    if view and view.look ~= 2 and view[sample.prefix] and editor:LayerOn("health") then
+        MouseEffects(sample, view, m)
+    elseif sample.mouseTexture or sample.mouseGlow then MouseEffects(sample, nil, m) end
     local show = view and view.look ~= 2 and view[sample.prefix] and (view.mouseoverMarkerStyle or 1) > 1
         and not (view.mouseoverExcludeTarget and State.Get(editor, "target"))
     if show or sample.hoverMarker then
@@ -144,7 +165,7 @@ local function Wash(sample, editor, on)
         sample.hoverSlantMask = Style.ReplaceSlantedMask(texture, nil, sample.hoverSlantTarget)
         sample.highlight = texture
     end
-    Style.PaintHighlight(texture, Get(m, "mouseoverHighlightColor"))
+    Style.PaintHighlight(texture, Get(m, "mouseoverHighlightColor"), Get(m, "mouseoverHighlightAlpha"))
     texture:SetAlpha(m.opacity and m.opacity.health or 1)
     texture:Show()
 end

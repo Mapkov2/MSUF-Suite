@@ -545,7 +545,8 @@ if homes then
     -- Only the navigation changes order. Declare the expected sections independently of
     -- the data registry, which still determines which homes exist on each scope and tab.
     local expected = ({
-        nameplates = "Frame:plate frame|Bars:health power classResource cast|Text:name healthText powerText forces questProgress|Auras:auras buffs|Indicators:threat targetFocus icons",
+        nameplates = "Frame:plate frame|Bars:health power classResource cast|Text:name healthText powerText forces questProgress|"
+            .. "Auras:auras buffs|Indicators:threat targetArrows focusMarker mouseover targetFocus icons",
         actionbars = "Layout:rows shown buttons background sideArt|Feedback:highlights cooldowns usable|Text:keybind macro count font|Actions:paging flyouts special keyAudit autoUprank",
         cooldownManager = "Layout:spells rows visibility|Appearance:icons cooldown glow timer icon|Text:charges number stacks keybind name time|Alerts:range aura next buffs pandemic",
         damageMeter = "Window:window shown titleBar background clock|Rows:bars icons name values|Details:detailsClick detailsHover",

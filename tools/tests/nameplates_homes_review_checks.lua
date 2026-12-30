@@ -157,13 +157,15 @@ if Check(guest, "(4) no setting placed in another home") then
 end
 
 -- (5), (6)
-local dim = Section("target", "enemy", "Dim the others")
+local dim = Section("targetBorder", "enemy", "Dim the others")
 local dimKey = dim and dim.registry.switchKey
 if Check(dimKey and type(Rows.Rule(dimKey).default) ~= "boolean", "(5) Dim the others has no setting of more choices") then
     Check(not (dim.header.homeSwitch and dim.header.homeSwitch:IsShown()), "(5) Dim the others shows an on/off switch")
     Check(dim.count:GetText() == Rows.Format(dimKey), "(5) Dim the others does not show its value: " .. tostring(dim.count:GetText()))
 end
 local arrows = Section("target", "friendly", "Target arrows")
+Check(mod.homes.HomeOf(Registry.Part("target")) ~= mod.homes.HomeOf(Registry.Part("focusMarker")),
+    "Target arrows and Focus marker still occupy the same page")
 local arrowPart = arrows and arrows.registry.switchKey and Registry.PartOf(arrows.registry.switchKey)
 if Check(arrowPart and arrows.header.homeSwitch, "(6) Target arrows has no switch on friendly plates") then
     Rows.SetPresence(arrowPart, "friendly", false)

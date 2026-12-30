@@ -244,6 +244,42 @@ local function PaintRing(state, key, first, last, inset, size, color, alpha, on)
     Shown(ring.host, on)
 end
 
+-- A separate whole-bar layer above the health colors. The pattern still follows the moving fill.
+function Decor.CreateMouseTexture(owner)
+    local texture = owner:CreateTexture(nil, "OVERLAY", nil, -2)
+    texture:SetAllPoints(owner)
+    texture:Hide()
+    return texture
+end
+
+function Decor.PaintMouseTexture(texture, path, color, alpha)
+    if texture._npPath ~= path then texture:SetTexture(path) texture._npPath = path end
+    if texture._npColor ~= color then
+        local r, g, b = NS.RGB(color)
+        texture:SetVertexColor(r, g, b, 1)
+        texture._npColor = color
+    end
+    if texture._npAlpha ~= alpha then texture:SetAlpha(alpha) texture._npAlpha = alpha end
+    texture:Show()
+end
+
+-- The pointer has its own pair of rings. Leaving the plate never clears a target or focus glow.
+function Decor.MouseGlow(state, health, view)
+    if not view then
+        if state then
+            Shown(state.glow.host, false)
+            Shown(state.glowSoft.host, false)
+        end
+        return state
+    end
+    state = state or { health = health }
+    local size, color = view.mouseoverGlowSize or 4, view.mouseoverGlowColor or "ffffff"
+    local alpha = (view.mouseoverGlowAlpha or 25) / 100
+    PaintRing(state, "glow", health, health, 1, size, color, alpha, true)
+    PaintRing(state, "glowSoft", health, health, size + 1, 2, color, alpha * (GLOW_SOFT_ALPHA / GLOW_ALPHA), true)
+    return state
+end
+
 local RINGS = { "shadow", "shadowSoft", "glow", "glowSoft", "double", "outer" }
 local function Effects(state, p, last, target, focus, visible)
     if not visible then

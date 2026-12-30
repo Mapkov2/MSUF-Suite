@@ -147,15 +147,20 @@ Data.homes = {
         sections = AURA_SECTIONS },
     { key = "buffs", label = "Buffs", switch = "buffs", parts = { "buffs" },
         sections = { "+Which buffs", "+How they look", "Mouse" } },
-    { key = "targetFocus", label = "Target and focus", sub = "Arrows, focus, mouseover, dim others",
-        styles = { ["Target arrows"] = "open" },
-        parts = { "target", "targetBorder", "focusBorder", "mouseoverBorder", "highlightBorders", "targetScale",
-            "focusMarker", "softTarget" },
-        sections = { "Target arrows", "Focus marker", "Mouseover marker", "Target border", "Focus border", "Mouseover border",
-            "Border thickness and order", "Bigger plates", "Dim the others", "Soft target icon" },
-        switches = { ["Target arrows"] = "*TargetMarker", ["Target border"] = "*HighlightTarget",
-            ["Focus border"] = "*HighlightFocus", ["Mouseover border"] = "*HighlightMouseover",
-            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim", ["Focus marker"] = "*FocusMarker" } },
+    { key = "targetArrows", label = "Target arrows", listSwitch = "target", parts = { "target" },
+        sections = { "Target arrows" }, styles = { ["Target arrows"] = "open" }, switches = { ["Target arrows"] = "*TargetMarker" } },
+    { key = "focusMarker", label = "Focus marker", listSwitch = "focusMarker", parts = { "focusMarker" },
+        sections = { "Focus marker" }, styles = { ["Focus marker"] = "open" }, switches = { ["Focus marker"] = "*FocusMarker" } },
+    { key = "mouseover", label = "Mouseover", parts = { "mouseoverBorder" },
+        sections = { "+Mouseover border", "+Mouseover texture", "Mouseover glow", "Pattern", "Brighten the health bar under the mouse",
+            "Mouseover marker" },
+        switches = { ["Mouseover border"] = "*HighlightMouseover", ["Mouseover glow"] = "*MouseoverGlow",
+            ["Brighten the health bar under the mouse"] = "*MouseoverHighlight" } },
+    { key = "targetFocus", label = "Target and focus",
+        parts = { "targetBorder", "focusBorder", "highlightBorders", "targetScale", "softTarget" },
+        sections = { "+Target border", "Focus border", "Border thickness and order", "Bigger plates", "Dim the others", "Soft target icon" },
+        switches = { ["Target border"] = "*HighlightTarget", ["Focus border"] = "*HighlightFocus",
+            ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim" } },
     { key = "icons", label = "Icons and texts", sub = "Raid marker, elite, quest, dead, AFK", picker = true,
         parts = { "raidIcon", "classification", "eliteMarker", "questMarker", "StatusLeader", "StatusAssist", "StatusRace",
             "StatusClass", "StatusGroup", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
@@ -171,6 +176,7 @@ Data.homes = {
 Data.symbols = { plate = "Whole frame", health = "Health bar", power = "Power bar", classResource = "Class resource",
     threat = "nameplates.threat", name = "Name", forces = "Health text", questProgress = "Status icons",
     healthText = "Health text", powerText = "Power text", cast = "Castbar", auras = "Debuffs", buffs = "Buffs",
+    targetArrows = "Member targets", focusMarker = "Status icons", mouseover = "Border and shape",
     targetFocus = "Member targets", icons = "Status icons", frame = "Border and shape" }
 -- Threat: a red "!" of two plain pieces (PartSymbols' piece format).
 local RED = { .85, .27, .27 }
@@ -502,8 +508,11 @@ rules.focusBorder = {
 }
 rules.mouseoverBorder = {
     ["Mouseover marker"] = "*MouseoverMarkerStyle *MouseoverMarkerPosition *MouseoverMarkerSize *MouseoverMarkerColor *MouseoverExcludeTarget",
-    ["Mouseover border"] = "*MouseoverHighlight *HoverPatternTexture *HoverPatternAlpha *MouseoverHighlightColor *HighlightMouseoverColor"
-        .. " *HighlightMouseover",
+    ["Mouseover border"] = "*HighlightMouseover *HighlightMouseoverColor *MouseoverBorderSize *MouseoverBorderHideTarget",
+    ["Mouseover texture"] = "*MouseoverTexture *MouseoverTextureColor *MouseoverTextureAlpha",
+    ["Mouseover glow"] = "*MouseoverGlow *MouseoverGlowColor *MouseoverGlowSize *MouseoverGlowAlpha",
+    ["Pattern"] = "*HoverPatternTexture *HoverPatternAlpha",
+    ["Brighten the health bar under the mouse"] = "*MouseoverHighlight *MouseoverHighlightColor *MouseoverHighlightAlpha",
 }
 rules.aggroBorder = {
     ["Aggro border"] = "*HighlightAggroColor *HighlightAggro *HighlightAggroOverride",

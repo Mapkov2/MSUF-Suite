@@ -359,7 +359,7 @@ local function CompileTypes()
             x = view[prefix .. "CastIconOffsetX"] or 0, y = view[prefix .. "CastIconOffsetY"] or 0,
         } or nil
         layers[scope] = StyleScopes.HealthLayers(prefix == "enemy" and view)
-        orders[scope] = Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
+        orders[scope] = StyleScopes.PatternOrder(view)
         colors[scope] = view.castHealthColors and {
             interruptible = CreateColor(NS.RGB(view.castHealthInterruptible or "4fb3ff")),
             locked = CreateColor(NS.RGB(view.castHealthLocked or "f39200")) } or nil
@@ -479,7 +479,7 @@ end
 
 function Features.Hover(uf)
     local state = states[uf]
-    if state and state.enabled and Mutable(state) then Pattern(state) end
+    if state and state.enabled and state.patternPlan and state.patternPlan.hover and Mutable(state) then Pattern(state) end
 end
 
 function Features.Role(uf, role)

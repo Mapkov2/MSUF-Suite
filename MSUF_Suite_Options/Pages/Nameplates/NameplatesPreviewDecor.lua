@@ -422,7 +422,7 @@ function Preview.PaintPattern(editor, s, m, mouseover, order)
     s.hoverPatternOrder = nil
     if not m.skinDisabled and not m.namesOnly and view.look ~= 2 and view[s.prefix]
         and editor:LayerOn("health") and editor:LayerOn("highlightBorders") then
-        order = order or Style.HighlightOrder(view.highlightPriority and view.highlightOrder or nil)
+        order = order or X.PatternOrder(view)
         for _, signal in ipairs(order) do
             local active = signal == "target" and s.state.target or signal == "focus" and s.state.focus
             local hover = signal == "mouseover"

@@ -294,6 +294,11 @@ local function RefreshRole(uf, nameOnly)
     if M.extras then private.EasyFeatures.Role(uf, M.roles[health]) end
 end
 
+-- Selection or combat can reveal a bar before UNIT_FLAGS, with the pointer still in place.
+local function PaintAndSyncMouseover(uf)
+    Paint(uf)
+    if Mouseover.listening then Mouseover.SyncUnit(uf) end
+end
 local function RefreshTarget(uf, selectionChanged, selectedUnit)
     if not Safe(uf) then return end
     local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
@@ -302,7 +307,7 @@ local function RefreshTarget(uf, selectionChanged, selectedUnit)
         local kind = UnitKind(uf, unit, selectedUnit)
         if kind ~= UnitKinds[uf] or Names.nameOnlyEnabled and Names.NeutralDisplayChanged(uf, unit, kind) then
             SetRole(uf, unit, kind)
-            Paint(uf)
+            PaintAndSyncMouseover(uf)
             if selectionChanged and Names.IsNameOnly(uf) then Names.PaintNameOnly(uf, true) end
             return Names.IsNameOnly(uf)
         end
@@ -401,8 +406,7 @@ local function OnUnitChanged(module, event, unit)
             local kind = UnitKind(uf, unit)
             if kind ~= UnitKinds[uf] then
                 SetRole(uf, unit, kind)
-                Paint(uf)
-                if Mouseover.listening then Mouseover.SyncUnit(uf) end
+                PaintAndSyncMouseover(uf)
             end
         end
         return uf, health
@@ -425,8 +429,7 @@ local function OnUnitChanged(module, event, unit)
         or Names.neutralSplit and (event == "UNIT_FLAGS" or event == "UNIT_THREAT_LIST_UPDATE")
         and Names.NeutralDisplayChanged(uf, unit, kind or UnitKinds[uf]) then
         SetRole(uf, unit, kind)
-        Paint(uf)
-        if Mouseover.listening then Mouseover.SyncUnit(uf) end
+        PaintAndSyncMouseover(uf)
         return uf, health
     end
     local role, markersChanged, typeChanged = module.roles[health]
@@ -464,8 +467,7 @@ local function OnScopedUnitChanged(module, event, unit)
         local kind = UnitKind(uf, unit)
         if kind ~= UnitKinds[uf] then
             SetRole(uf, unit, kind)
-            Paint(uf)
-            if Mouseover.listening then Mouseover.SyncUnit(uf) end
+            PaintAndSyncMouseover(uf)
             return uf
         end
     end
@@ -474,7 +476,7 @@ local function OnScopedUnitChanged(module, event, unit)
         if kind and kind ~= "neutralNpc" and not module.pendingPlates[uf] then return end
         if not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
         SetRole(uf, unit)
-        Paint(uf)
+        PaintAndSyncMouseover(uf)
         return uf
     end
     if (not kind or kind == "neutralNpc") and not scopes.Allowed(uf, unit) then return SuppressSkin(uf) end
@@ -542,7 +544,7 @@ local function OnFocusChanged(module)
     local plate = C_NamePlate.GetNamePlateForUnit("focus")
     local current = Safe(plate) and plate.UnitFrame or nil
     if not Safe(current) then current = nil end
-    Textures.RefreshFocus(module, current, SetRole, Paint)
+    Textures.RefreshFocus(module, current, SetRole, Mouseover.listening and PaintAndSyncMouseover or Paint)
     module.focusUF = current
 end
 
@@ -561,6 +563,7 @@ local function OnFrameOptions(uf)
         Text.Invalidate(cast.Text, true)
         Text.Invalidate(cast.CastTargetNameText, true)
     end
+    if plain[uf] or Names.neutralSplit and UnitKinds[uf] == "neutralNpc" then return PaintAndSyncMouseover(uf) end
     Paint(uf)
 end
 
@@ -571,7 +574,7 @@ local function OnNativeShowOnlyName(uf)
     if kind == "friendlyPlayer" then -- names-only came or went: the plain paint or the full one (Names.PaintPlain)
         local only = uf.showOnlyName
         if S.Public(only) and (only == true) ~= (plain[uf] == true) and S.Public(unit) and unit
-            and M.activeUnits[unit] == uf then Paint(uf) end
+            and M.activeUnits[unit] == uf then PaintAndSyncMouseover(uf) end
         return
     end
     if not (kind == "neutralNpc" or kind == "friendlyNpc" or Names.npcHealthBars[uf]) then return end
@@ -620,6 +623,7 @@ local function FinishCombatEnded()
         CancelQuestRefresh(M)
         RefreshActive(M)
     end
+    if Mouseover.retry then Mouseover.RetryEffects() end
 end
 local function OnCombatEnded()
     if NS.IsCombatLocked() then return end
@@ -730,7 +734,7 @@ function M:Refresh()
     Selection.Configure(self.barSettings, Threat.healthEvents)
     private.EasyFeatures.Configure(self)
     self.extras = private.EasyFeatures.enabled
-    Mouseover.Configure(self.extras and private.EasyFeatures.hoverPatterns)
+    local syncHover = Mouseover.Configure(self.extras and private.EasyFeatures.hoverPatterns)
     AuraColors.Configure(self.config)
     AuraDisplay.Configure(self.config)
     Status.Configure(self)
@@ -742,6 +746,7 @@ function M:Refresh()
     Listeners.Sync(self, AuraListeners())
     if repaintTextures then Textures.RestoreAll() end -- Release masks before painting the plain border.
     EachPlate(ApplyPlate)
+    if syncHover then syncHover() end
     Status.EndRefresh()
     AfterClassify(self)
 end
