@@ -563,11 +563,7 @@ end
 local function Acquire(pool, bar)
     local free = pool.free
     local icon = free[#free]
-    if icon then
-        free[#free] = nil
-    else
-        icon = C.Frames.GridRegion(CreateIcon(bar.frame, true))
-    end
+    if icon then free[#free] = nil else icon = C.Frames.GridRegion(CreateIcon(C.Visibility.Visual(bar), true)) end
     icon:Show()
     return icon
 end
@@ -682,6 +678,7 @@ function Icons.Sync(slotKey)
     -- this owner has attached and styled every acquired icon.
     if pool.masqueDirty then Icons.MasqueFinish(slotKey) end
     if view.kickMark then C.KickMark.Rebuild() end
+    C.Visibility.SyncVisual(slotKey)
 end
 
 -- Restyles a bar's icons after a style or tooltip change (memoized).
@@ -698,6 +695,7 @@ function Icons.Style(slotKey)
         SetPing(icon, ping)
     end
     if pool.masqueDirty then Icons.MasqueFinish(slotKey) end
+    C.Visibility.SyncVisual(slotKey)
 end
 
 -- Transparent bars give up hover and ping targets.

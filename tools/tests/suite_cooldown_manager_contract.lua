@@ -320,6 +320,9 @@ Setter("AddAuraGroup",function(self,key,_,opts)
     local group=self:Group(key)
     group.on,group.ids=true,{}
     for id in pairs(opts.candidateFilters.includeSpellIDs or {}) do group.ids[id]=true end
+    if Widget.initGroups then
+        for i=1,10 do Widget.InitButton(self,group,opts) end
+    end
 end)
 Setter("SetAuraGroupCandidateFilters",function(self,key,filters)
     local group=self:Group(key)
@@ -333,20 +336,21 @@ Setter("SetAuraGroupEnabled",function(self,key,on) self:Group(key).on=on==true e
 -- does, so the test reads the cell each slot follows.
 do
     local initSlots=false
-    function Widget.InitSlots(on) initSlots=on==true end
+    function Widget.InitSlots(on,groups) initSlots,Widget.initGroups=on==true,groups==true end
     local BUTTON={"SetIcon","SetDurationCooldown","SetDurationText","SetDurationBar","SetSpellName","SetApplicationCount",
-        "SetApplicationBar","AddPandemicRegion"}
+        "ClearApplicationCount","ClearDurationText","SetApplicationBar","AddPandemicRegion"}
     local function Ignore() end
+    function Widget.InitButton(self,group,opts)
+        local button=New("AuraButton",self)
+        for i=1,#BUTTON do button[BUTTON[i]]=Ignore end
+        group.button=button
+        opts.initializeFrame(button)
+    end
     Setter("AddAuraSlot",function(self,key,_,opts)
         local group=self:Group(key)
         group.on,group.slot,group.ids=true,true,{}
         for id in pairs(opts.candidateFilters.includeSpellIDs or {}) do group.ids[id]=true end
-        if initSlots then
-            local button=New("AuraButton",self)
-            for i=1,#BUTTON do button[BUTTON[i]]=Ignore end
-            group.button=button
-            opts.initializeFrame(button)
-        end
+        if initSlots then Widget.InitButton(self,group,opts) end
     end)
     Setter("SetAuraSlotCandidateFilters",function(self,key,filters)
         local group=self:Group(key)
@@ -4201,16 +4205,80 @@ end
 ------------------------------------------------------------------ invisible mode and MSUF promotion
 do (function()
     local original=config.spellsData
-    -- Refresh applies native mode before resolve; the structure flush must
-    -- reconcile the newly built timer routes in the same enable/rebuild.
+    local prevCharges=C_Spell.GetSpellCharges
+    -- Single-charge summon bar with manual duration keeps Blizzard's viewers OFF.
+    C_Spell.GetSpellCharges=function(id)
+        if id==325197 then return { currentCharges=1, maxCharges=1 } end
+        return prevCharges and prevCharges(id)
+    end
+    config.spellsData=assert(Codec.EncodeSpells({e={b41={timerDuration=12,timerSpell=325197}}}))
+    module:Refresh();Run()
+    assert(not C.AuraTimers.NeedsSources() and cvars.cooldownViewerEnabled=="0" and essViewer.alpha==1,
+        "manual single-charge summon timer must keep Blizzard's cooldown viewers off")
+    -- Without manual duration, an actual summon/totem spell promotes Blizzard viewers and explains why.
+    local saved41=infos[41].spellID
+    infos[41].spellID=325197
+    config.spellsData=original
+    Fire("COOLDOWN_VIEWER_DATA_LOADED");module:Refresh();Run()
+    assert(C.AuraTimers.NeedsSources() and cvars.cooldownViewerEnabled=="1" and essViewer.alpha==0,
+        "auto-duration summon timer must enable native sources after structure sync")
+    assert(select(2,C.Native.Mode()) and S.CooldownManagerStatus():find("Summon",1,true),
+        "status must explain summon/totem viewer promotion")
+    infos[41].spellID=saved41
+    Fire("COOLDOWN_VIEWER_DATA_LOADED");module:Refresh();Run();Run(1)
+    -- Multi-charge summon spell with manual duration still needs Blizzard sources (rising edge absent with spare charge).
+    C_Spell.GetSpellCharges=function(id)
+        if id==325197 then return { currentCharges=2, maxCharges=2 } end
+        return prevCharges and prevCharges(id)
+    end
     config.spellsData=assert(Codec.EncodeSpells({e={b41={timerDuration=12,timerSpell=325197}}}))
     module:Refresh();Run()
     assert(C.AuraTimers.NeedsSources() and cvars.cooldownViewerEnabled=="1" and essViewer.alpha==0,
-        "first timer configuration enables native sources after structure sync")
+        "multi-charge summon timer with manual duration must still enable native sources")
+    C_Spell.GetSpellCharges=prevCharges
     config.spellsData=original
     module:Refresh();Run()
     assert(not C.AuraTimers.NeedsSources() and cvars.cooldownViewerEnabled=="0" and essViewer.alpha==1,
         "removing the last timer releases sources after structure sync")
+end)() end
+
+------------------------------------------------------------------ bar.visual zero-render hide on hidden cooldown bars
+do (function()
+    local savedVis,savedOoc,savedPulse,savedBling,savedSpells=config.ess_vis,config.ess_oocAlpha,config.ess_readyPulse,config.ess_bling,config.spellsData
+    config.ess_vis,config.ess_oocAlpha,config.ess_readyPulse,config.ess_bling=4,0,false,false
+    module:Refresh();Run()
+    local bar=bars.ess
+    assert(bar and bar.frame.shown and bar.visual and not bar.visual.shown,
+        "hidden cooldown bar without alerts must truly hide bar.visual while keeping bar.frame shown for anchors")
+    -- Adding a ready sound keeps bar.visual shown so OnCooldownDone can still fire.
+    config.ess_readyPulse=true
+    module:Refresh();Run()
+    assert(bar.hidden and bar.visual.shown,
+        "bar with readyPulse must keep bar.visual shown while hidden so OnCooldownDone fires")
+    config.ess_readyPulse=false
+    module:Refresh();Run()
+    assert(bar.hidden and not bar.visual.shown,
+        "clearing readyPulse on a hidden bar must re-hide bar.visual")
+    -- Per-spell castSound and actionUsableGlow also keep bar.visual shown while hidden so OnCooldownDone fires.
+    config.spellsData=assert(Codec.EncodeSpells({e={b11={castSound="file:141"}}}))
+    module:Refresh();Run()
+    assert(bar.hidden and bar.visual.shown,
+        "bar with castSound must keep bar.visual shown while hidden")
+    config.spellsData=assert(Codec.EncodeSpells({e={b11={actionUsableGlow=true}}}))
+    module:Refresh();Run()
+    assert(bar.hidden and bar.visual.shown,
+        "bar with actionUsableGlow must keep bar.visual shown while hidden")
+    config.spellsData=savedSpells
+    module:Refresh();Run()
+    assert(bar.hidden and not bar.visual.shown,
+        "clearing castSound/actionUsableGlow on a hidden bar must re-hide bar.visual")
+    -- Showing the bar again restores bar.visual cleanly.
+    config.ess_vis,config.ess_oocAlpha=1,100
+    module:Refresh();Run()
+    assert(not bar.hidden and bar.visual.shown,
+        "revealing a hidden cooldown bar must show bar.visual")
+    config.ess_vis,config.ess_oocAlpha,config.ess_readyPulse,config.ess_bling,config.spellsData=savedVis,savedOoc,savedPulse,savedBling,savedSpells
+    module:Refresh();Run()
 end)() end
 config.blizzard=2
 module:Refresh()

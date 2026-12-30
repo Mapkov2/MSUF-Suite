@@ -436,7 +436,7 @@ end
 local function Style(rec, part)
     local lk, b = rec.lk, part.button
     local bw, px = lk.bw, lk.px
-    if not rec.fixed then b:SetSize(lk.w, lk.h) end
+    if not rec.fixed or not rec.anchors[part.pos] then b:SetSize(lk.w, lk.h) end
     -- A shaped icon keeps its inset; rings of the shape replace its square
     -- edges (PaintShape). A buff bar keeps the edges of its row.
     Looks.Edges(rec, part, nil)
@@ -476,7 +476,6 @@ end
 -- Unbound (initializeFrame) it prepares what the binding takes. Hidden text
 -- is never bound: a bound one is cleared, then hidden by hand.
 local function ApplyEntry(rec, part, entry, dry)
-    entry = entry.placeStyle or entry
     if ApplyStackColors(rec, part, entry, dry) then return true end
     -- A stand-in came or went under a skinned slot (showMissing).
     if part.skinned and part.clip ~= Clipped(rec, part) then
@@ -629,8 +628,7 @@ local function Bind(rec, part, k)
         Tracking.BindAura(rec, part)
     end
     if part.dur and part.durOn and not part.external then
-        local entry = rec.entry[k] or NO_ENTRY
-        local ov = (entry.placeStyle or entry).ov or EMPTY
+        local ov = (rec.styles[k] or NO_ENTRY).ov or EMPTY
         local opts = TextOpts(ov.threshold, ov.tenthsSeconds, ov.thresholdColor)
         button:SetDurationText(part.dur, opts)
         part.textOpts = opts
@@ -655,7 +653,7 @@ local function Adopt(rec, button, k, late)
     button:SetMouseClickEnabled(false)
     button:SetTooltipAnchorPoint("ANCHOR_BOTTOMRIGHT")
     -- Slots are outside the flow layout: they follow their cell or icon.
-    if rec.fixed then
+    if rec.fixed and rec.anchors[k] then
         button:ClearAllPoints()
         button:SetAllPoints(rec.anchors[k])
     end
@@ -667,7 +665,7 @@ local function Adopt(rec, button, k, late)
         if part.dur then part.dur:Hide() end
         if part.spark then part.spark:Hide() end
     end
-    ApplyEntry(rec, part, rec.entry[k] or NO_ENTRY, false)
+    ApplyEntry(rec, part, rec.styles[k] or NO_ENTRY, false)
     Bind(rec, part, k)
     local parts = rec.parts
     parts[#parts + 1] = part

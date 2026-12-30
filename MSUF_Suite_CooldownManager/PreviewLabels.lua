@@ -6,7 +6,7 @@ local Preview, K, KIND, min = C.Preview, C.Const, C.Const.KIND, math.min
 
 -- A preview icon also reads the owner's visibility and identity. Reuse its
 -- combined choices until the bar content or a dropdown trial changes.
-function Preview.PlaceChoice(item, own, look)
+local function SharedLook(item, own, look)
     if item.fields and item.own == own and item.look == look then return item.fields end
     local fields = {}
     for k, v in pairs(own or C.EMPTY) do
@@ -15,9 +15,29 @@ function Preview.PlaceChoice(item, own, look)
     for k, v in pairs(look or C.EMPTY) do
         if NS.CDM.PLACE_STYLE_FIELDS[k] then fields[k] = v end
     end
-    if item.partner then fields.auraGlow = (own or C.EMPTY).auraGlow end
     item.own, item.look, item.fields = own, look, fields
     return fields
+end
+
+-- Keep the place in the same cell. A trial for either buff shows that
+-- buff's icon, name and fields together, including on a compact bar.
+function Preview.PlaceChoice(source, holder, key, choices, texture, name)
+    local trial = holder.spellPreview
+    if source.partner and (trial and trial.key or holder.placeFocus) == source.partner then
+        key = source.partner
+        local entry = C.entries[key] or C.Resolve.Describe(key)
+        if entry then texture, name = entry.texture, entry.name end
+    end
+    local ov = trial and trial.key == key and trial.fields or choices[key]
+    if not source.partner then
+        ov = SharedLook(source, ov, trial and trial.key == source.key and trial.fields or choices[source.key])
+    end
+    if type(ov) ~= "table" then ov = C.EMPTY end
+    if source.partner then
+        if ov.icon then texture = ov.icon end
+        if ov.barText and ov.barText ~= "" then name = ov.barText end
+    end
+    return key, ov, texture or K.QUESTION_ICON, name or ""
 end
 
 ------------------------------------------------------------------ menu glow sample
@@ -68,7 +88,9 @@ function Preview.SetGlowFocus(holder, slot, key, style, reflow)
         for i = 1, holder.count do
             local owner = holder.keys[i]
             local source = holder.placeStyles and holder.placeStyles[owner]
-            if (source and source.key or owner) == key then return PaintGlowFocus(holder, i, style, reflow) end
+            if (source and source.key or owner) == key or source and source.partner == key then
+                return PaintGlowFocus(holder, i, style, reflow)
+            end
         end
     end
     Preview.ClearGlowFocus(holder)
@@ -182,7 +204,7 @@ local function EditorEntry(out, index, region, entry)
     tile.name, tile.texture, tile.unit = K.EntryLabel(entry), Texture(entry), entry.unit
     tile.aura = entry.family == K.FAMILY.AURA or entry.hasAura == true
     -- Buffs that share this place (Resolve.Share), as in the Spells list.
-    local mates, names = entry.mates or C.EMPTY, nil
+    local mates, names = entry.previewMates or entry.mates or C.EMPTY, nil
     for i = 1, #mates do
         local name = S.PublicText(mates[i].name) or mates[i].key
         names = names and names .. ", " .. name or name

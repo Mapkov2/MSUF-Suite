@@ -37,45 +37,45 @@ function Effects.ParkPulse(icon)
     local flash = icon.pressPulse
     if flash and unplayed[flash] then icon.pressPulse, icon.parkedPulse = nil, flash end
 end
-function Effects.PreparePulse(icon)
-    if icon.pressPulse then return end
-    local parked = icon.parkedPulse
-    if parked then
-        icon.pressPulse, icon.parkedPulse = parked, nil
-        return
-    end
+local function HidePulse(flash)
+    local tex = flash:GetParent()
+    if tex then tex:Hide() end
+end
+local function BuildPulse(icon)
     local overlay = S.CreateTexture(icon.over, nil, "OVERLAY")
     overlay:SetAllPoints(icon.cd)
     overlay:SetColorTexture(1, 1, 1, 1)
     overlay:SetAlpha(0)
+    overlay:Hide()
     local flash = overlay:CreateAnimationGroup()
     local alpha = flash:CreateAnimation("Alpha")
     alpha:SetFromAlpha(.35)
     alpha:SetToAlpha(0)
     alpha:SetDuration(.18)
+    flash:SetScript("OnFinished", HidePulse)
+    flash:SetScript("OnStop", HidePulse)
+    return flash
+end
+function Effects.PreparePulse(icon)
+    if icon.pressPulse then return end
+    local parked = icon.parkedPulse
+    if parked then icon.pressPulse, icon.parkedPulse = parked, nil return end
+    local flash = BuildPulse(icon)
     unplayed[flash] = true
     flash:SetScript("OnPlay", Played)
     icon.pressPulse = flash
 end
-
 function Effects.Press(entry)
-    local icon = entry.icon
-    local bar = bars[entry.slot]
+    local icon, bar = entry.icon, bars[entry.slot]
     if not icon or not icon:IsShown() or entry.hidden or not entry.canvas and (not bar or bar.hidden) then return end
     local pulse = icon.pressPulse
     if not pulse then
-        local tex = S.CreateTexture(icon.over, nil, "OVERLAY")
-        tex:SetAllPoints(icon.cd)
-        tex:SetColorTexture(1, 1, 1, 1)
-        tex:SetAlpha(0)
-        pulse = tex:CreateAnimationGroup()
-        local fade = pulse:CreateAnimation("Alpha")
-        fade:SetFromAlpha(.35)
-        fade:SetToAlpha(0)
-        fade:SetDuration(.18)
+        pulse = BuildPulse(icon)
         icon.pressPulse = pulse
     end
     pulse:Stop()
+    local tex = pulse:GetParent()
+    if tex then tex:Show() end
     pulse:Play()
 end
 -- An icon's glow and ants share a gate: closed outside a fight ("All glows only in combat") and on a bar of

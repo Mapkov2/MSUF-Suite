@@ -600,7 +600,7 @@ local function SoundCount() local n=0 for _ in pairs(auraSounds) do n=n+1 end re
 MSUF_NS={Client={Family="Mainline",Flavor="Mainline",IsRetail=true,SupportsEvent=function() return true end}}
 WOW_PROJECT_ID,WOW_PROJECT_MAINLINE=1,1
 C_CooldownViewer={GetCooldownViewerCategorySet=function() return {} end,GetCooldownViewerCooldownInfo=function() end}
-C_Spell={GetSpellCooldownDuration=function() end,GetSpellCooldown=function() end}
+C_Spell={GetSpellCooldownDuration=function() end,GetSpellCooldown=function() end,GetSpellCharges=function() end}
 local store={}
 MSUF_EncodeCompactTable=function(t,prefix) store[#store+1]=t;return prefix..":"..#store end
 MSUF_TryDecodeCompactString=function(s) local n=tonumber(s:match("^MSUF3:(%d+)$"));return n and store[n] or nil end
@@ -764,8 +764,8 @@ for _,name in ipairs({"Ready","SyncAuraSounds","ReleaseAll","Play"}) do assert(t
 -- Static rules on the source text.
 -- Scripts per file: the kit sensors of buttons built inside initializeFrame
 -- and the sensors every batch button gets there (wake, kit; AuraButtons.lua),
--- the watchers beside kit containers and the dedicated master slot sensors, OnShow/OnHide each.
-local SCRIPTS={["AuraGlows.lua"]=0,["AuraButtons.lua"]=4,["AuraContainers.lua"]=4,["Auras.lua"]=0,["Alerts.lua"]=0}
+-- and the watchers beside kit containers. Priority needs no script.
+local SCRIPTS={["AuraGlows.lua"]=0,["AuraButtons.lua"]=4,["AuraContainers.lua"]=2,["Auras.lua"]=0,["Alerts.lua"]=0}
 for _,file in ipairs({"AuraGlows.lua","AuraButtons.lua","AuraContainers.lua","Auras.lua","Alerts.lua"}) do
     local handle=assert(io.open(root.."/MSUF_Suite_CooldownManager/"..file,"rb"))
     local text=handle:read("*a")

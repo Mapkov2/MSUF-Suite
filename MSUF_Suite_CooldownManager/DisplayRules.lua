@@ -26,7 +26,8 @@ local function Return(wake)
     C.Time.Done(icon, icon.cd)
 end
 local function NewWake(icon)
-    local bar = icon:GetParent()
+    local ownerBar = icon.entry and C.bars[icon.entry.slot]
+    local bar = ownerBar and ownerBar.frame or icon:GetParent()
     local wake = S.CreateFrame("Cooldown", nil, bar)
     wake:SetPoint("TOPLEFT", bar, "TOPLEFT")
     wake:SetSize(1, 1)

@@ -83,7 +83,11 @@ Record("Play",function(self)
     local onPlay=self.scripts.OnPlay
     if onPlay then onPlay(self) end
 end)
-Record("Stop",function(self) self.playing=false end)
+Record("Stop",function(self)
+    self.playing=false
+    local onStop=self.scripts.OnStop
+    if onStop then onStop(self) end
+end)
 function Widget:GetFrameLevel() return self.level end
 function Widget:GetWidth() return self.w end
 function Widget:GetHeight() return self.h end
@@ -299,6 +303,7 @@ local requests,ready={},{}
 local function Noop() end
 C.Layout={Request=function(slot) requests[slot]=(requests[slot] or 0)+1 end,PixelScale=function() return 1 end,
     Forget=Noop}
+C.Visibility={SyncVisual=Noop,Visual=function(bar) return bar.frame end}
 C.Alerts={Ready=function(entry) ready[entry.key]=(ready[entry.key] or 0)+1 end}
 C.MissingGlowGate=Noop
 C.Auras={OverlayShown=Noop}
@@ -1686,8 +1691,9 @@ do
         -- Its press flash and charge swipe were made by the decoration, so a first
         -- press in combat makes and shapes nothing.
         assert(fresh.pressPulse and fresh.chargeCd and fresh.chargeSet==false
-            and masked[fresh][2]==fresh.pressPulse:GetParent(),
-            "a shaped icon's decoration makes its press flash and charge swipe, under the mask")
+            and masked[fresh][2]==fresh.pressPulse:GetParent()
+            and not fresh.pressPulse:GetParent().shown,
+            "a shaped icon's decoration makes its press flash hidden and charge swipe, under the mask")
         I.StyleIcon(early,ess)
         assert(early.pressPulse==flash and masked[early] and masked[early][2]==flash:GetParent(),
             "the flash a square first press made must take the icon's later shape")
@@ -1996,9 +2002,15 @@ do
     E.SetGlow(icon,"active",false)
     E.Ants(icon,false)
     E.Press(b1)
-    assert(b1.icon.pressPulse and b1.icon.pressPulse.playing,"action press did not start native feedback")
+    assert(b1.icon.pressPulse and b1.icon.pressPulse.playing and b1.icon.pressPulse:GetParent().shown,
+        "action press did not start native feedback and show its texture")
+    b1.icon.pressPulse.scripts.OnFinished(b1.icon.pressPulse)
+    assert(not b1.icon.pressPulse:GetParent().shown,"press pulse texture did not hide on OnFinished")
+    E.Press(b1)
+    assert(b1.icon.pressPulse:GetParent().shown,"second press did not re-show pulse texture")
     E.ResetIcon(b1.icon)
-    assert(not b1.icon.pressPulse.playing,"recycled icon kept its press animation")
+    assert(not b1.icon.pressPulse.playing and not b1.icon.pressPulse:GetParent().shown,
+        "recycled icon kept its press animation or visible pulse texture")
 end
 
 ------------------------------------------------------------------ Icons: text per entry

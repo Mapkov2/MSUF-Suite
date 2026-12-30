@@ -739,7 +739,7 @@ function Page.PaintPopover()
     local kind = CDM.EntryKind(pop.key)
     local barKind = Page.Kind(pop.slot)
     pop.bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
-    pop.item, pop.placeOwner, pop.placeStyle, pop.ownActiveGlow = kind == "i" or kind == "e", Page.PlaceOwner(pop.key)
+    pop.item, pop.placeOwner, pop.placeStyle, pop.stylePartner = kind == "i" or kind == "e", Page.PlaceOwner(pop.key)
     pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
     SetIcon(pop.icon, pop.texture)
     SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)

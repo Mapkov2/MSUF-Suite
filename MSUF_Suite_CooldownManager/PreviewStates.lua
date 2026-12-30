@@ -535,6 +535,15 @@ function Preview.Hold(parent, state, focus, stamp, setting)
         return
     end
     -- A buff on another one's place (Resolve.Share) shows there.
+    if holder.placeStyles or holder.placeFocus then
+        local owner = holder.hosts and holder.hosts[focus]
+        local pair = owner and holder.placeStyles and holder.placeStyles[owner]
+        local key = pair and pair.partner == focus and focus or nil
+        if key ~= holder.placeFocus then
+            holder.placeFocus = key
+            Preview.DrawItems(holder, holder.layoutMeta.__index, holder.kind, holder.count, holder.slot)
+        end
+    end
     if holder.hosts then focus = holder.hosts[focus] or focus end
     if holder.kind == KIND.AURA_BAR then return HoldRows(holder, state, focus, setting, fresh) end
     HoldIcons(holder, state, focus, stamp, setting)

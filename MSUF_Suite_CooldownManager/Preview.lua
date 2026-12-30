@@ -585,14 +585,15 @@ function Preview.FocusGlow(parent, slot, key, style)
     Preview.SetGlowFocus(canvases[parent], slot, key, style, Reflow)
 end
 
-local function Choice(holder, key, choices)
+local function Choice(holder, i, choices)
+    local key, tex, name = holder.keys[i], holder.textures[i], holder.names[i]
     local trial, source = holder.spellPreview, holder.placeStyles and holder.placeStyles[key]
-    local own = trial and trial.key == key and trial.fields or choices[key]
-    if not source then return own end
-    return Preview.PlaceChoice(source, own, trial and trial.key == source.key and trial.fields or choices[source.key])
+    if source then return Preview.PlaceChoice(source, holder, key, choices, tex, name) end
+    local ov = trial and trial.key == key and trial.fields or choices[key]
+    return key, type(ov) == "table" and ov or EMPTY, tex, name
 end
 local function Icons(holder, view, count, slot)
-    local icons, fakes, out, textures = holder.icons, holder.fakes, holder.out, holder.textures
+    local icons, fakes, out = holder.icons, holder.fakes, holder.out
     local choices = holder.editor and holder.editor.choices or C.Choices()
     for i = 1, count do
         local icon = icons[i]
@@ -604,7 +605,7 @@ local function Icons(holder, view, count, slot)
             icon.entry = fakes[i]
         end
         local fake = fakes[i]
-        local key = holder.keys[i]
+        local key, ov, tex, name = Choice(holder, i, choices)
         if fake.sampleKey ~= key then
             if icon.simFx then Unsim(fake) end
             fake.sampleKey, icon.esEntry = key, nil
@@ -616,12 +617,9 @@ local function Icons(holder, view, count, slot)
         if fake.sampleView ~= view then icon.esEntry = nil end
         fake.sampleView, fake.blank = view, key and key:sub(1, 1) == "x"
         local entry = not holder.editor and key and C.entries[key] or false
-        local ov = key and Choice(holder, key, choices) or EMPTY
-        if type(ov) ~= "table" then ov = EMPTY end
         local pick = ov.potionItem or 0
-        local texture = pick > 0 and C.DisplayRules.PotionTexture(ov, entry) or textures[i]
+        local texture = pick > 0 and C.DisplayRules.PotionTexture(ov, entry) or tex
         fake.categoryItem = pick > 0 and pick ~= NS.CDM.POTION_BEST and pick or nil
-        local name = holder.names[i]
         if fake.ov ~= ov or fake.name ~= name or fake.slot ~= slot or fake.real ~= entry then icon.esEntry = nil end
         -- The entry it draws (false for a sample icon): the simulation reads its charges.
         fake.slot, fake.ov, fake.name, fake.real = slot, ov, name, entry or false
@@ -656,15 +654,19 @@ end
 local function Rows(holder, view, count)
     local choices = holder.editor and holder.editor.choices or C.Choices()
     for i = 1, count do
-        local ov = Choice(holder, holder.keys[i], choices)
-        if type(ov) ~= "table" then ov = EMPTY end
-        local row = C.AuraButtons.Sample(holder, holder.rows[i], view, ov, holder.textures[i], holder.names[i])
+        local _, ov, tex, name = Choice(holder, i, choices)
+        local row = C.AuraButtons.Sample(holder, holder.rows[i], view, ov, tex, name)
         holder.rows[i] = row
         Place(row, holder, holder.out[2 * i - 1], holder.out[2 * i])
         Shown(row, true)
     end
     HideFrom(holder.rows, count + 1)
     HideFrom(holder.icons, 1)
+end
+
+function Preview.DrawItems(holder, view, kind, count, slot)
+    local draw = kind == KIND.AURA_BAR and Rows or Icons
+    draw(holder, view, count, slot)
 end
 
 -- Samples past the first keep ones stop (all of them for rows).
@@ -763,11 +765,7 @@ function Preview.Render(parent, slot, maxWidth, maxHeight, classSample, choiceKe
     holder.reflowing = reflow
     local width, height, count = C.Layout.Offsets(EditorLayout(holder, view, n, rows), n, holder.out)
     Rest(holder, kind ~= KIND.AURA_BAR and count or 0)
-    if kind == KIND.AURA_BAR then
-        Rows(holder, view, count)
-    else
-        Icons(holder, view, count, slot)
-    end
+    Preview.DrawItems(holder, view, kind, count, slot)
     holder.kind, holder.count, holder.slot = kind, count, slot
     holder.items = kind == KIND.AURA_BAR and holder.rows or holder.icons
     if view.followCursor or holder.cursor then C.DisplayRules.AnchorSample(holder, view, width, height) end
@@ -799,7 +797,7 @@ function Preview.Release(parent)
     if holder.glowTarget then Preview.ClearGlowFocus(holder) end
     RestoreReflow(holder)
     Rest(holder, 0)
-    holder.shown, holder.holdState, holder.cSlot, holder.spellPreview = false, false, nil, nil
+    holder.shown, holder.holdState, holder.cSlot, holder.spellPreview, holder.placeFocus = false, false, nil, nil, nil
     holder:Hide()
 end
 

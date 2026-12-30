@@ -25,6 +25,7 @@ local VIEWERS = { "EssentialCooldownViewer", "UtilityCooldownViewer", "BuffIconC
 local EXPORTED = { EssentialCooldownViewer = "ess", UtilityCooldownViewer = "uti", BuffIconCooldownViewer = "buf" }
 local PROMOTED = "MSUF frames are attached to Blizzard's cooldown bars, so they keep running invisibly."
 local APEX_PROMOTED = "Rogue Apex Now needs Blizzard's cooldown bars, so they keep running invisibly."
+local TIMERS_PROMOTED = "Summon and totem bars need Blizzard's cooldown bars, so they keep running invisibly."
 
 local hooked = {}
 local active, guard, applied = false, false, nil
@@ -59,7 +60,7 @@ function Native.Mode()
     local config = M.config
     local mode = type(config) == "table" and config.blizzard == INVISIBLE and INVISIBLE or OFF
     if mode == OFF and ApexNeedsViewers() then return INVISIBLE, S.Text(APEX_PROMOTED) end
-    if mode == OFF and Timers.NeedsSources() then return INVISIBLE end
+    if mode == OFF and Timers.NeedsSources() then return INVISIBLE, S.Text(TIMERS_PROMOTED) end
     if mode == OFF then
         local wants, follows = C.Layout.MSUFAnchor()
         if wants and not follows then return INVISIBLE, S.Text(PROMOTED) end

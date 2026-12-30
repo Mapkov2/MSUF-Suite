@@ -149,6 +149,13 @@ end
 -- so that start is no second cast.
 local function Running(active, enabled) return active == true or enabled == false end
 
+local function MultiCharge(cast)
+    local info = C_Spell.GetSpellCharges(QuerySpell(cast))
+    if not (Public(info) and type(info) == "table") then return false end
+    local max = info.maxCharges
+    return Public(max) and type(max) == "number" and max > 1
+end
+
 local function RebuildRoutes()
     C.wipe(routes)
     C.wipe(manualRoutes)
@@ -157,7 +164,8 @@ local function RebuildRoutes()
     for _, row in pairs(rows) do
         local cast = row.cast
         if cast then
-            if not NS.Client.restrictsCooldownViewerItems and CAST[cast] == cast then sourceWanted = true end
+            if not NS.Client.restrictsCooldownViewerItems and CAST[cast] == cast
+                and (row.seconds == 0 or MultiCharge(cast)) then sourceWanted = true end
             AddRoute(row, cast)
             if row.baseTrigger then AddRoute(row, row.baseTrigger) end
             if row.seconds > 0 then

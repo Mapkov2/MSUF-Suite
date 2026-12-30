@@ -108,6 +108,29 @@ C.state.preview = true
 Build(choices)
 assert(not C.entries.a101.placeMaster, "an unavailable master took priority in Edit Mode")
 assert(C.entries.a103 and not C.entries.a101.placeStyle, "Edit Mode borrowed the style of a talent that is off")
+-- Fixed slots also render in Edit Mode. Keep the third buff on the editor's
+-- guest list, but count only available buffs when selecting their looks.
+for _, key in ipairs({ "a101", "a102" }) do
+    local group = { a101 = { share = "a102 a103", shareMaster = key, shareStyle = "a102", activeBorder = "ff1100" },
+        a102 = { activeBorder = "00ee88" }, a103 = { requireSpell1 = 77 } }
+    for _, third in ipairs({ false, true, false }) do
+        group.a103.requireSpell1 = not third and 77 or nil
+        assert(Build(group), "changing the available partners did not sync the fixed place")
+        local owner = C.entries.a101
+        local _, _, looks = C.Resolve.PlaceKeys("buf")
+        assert(owner.placeMaster == C.entries[key], "the available master lost priority")
+        if third then
+            assert(owner.placeStyle == C.entries.a102 and looks.a101.key == "a102" and not looks.a101.partner,
+                "returning to three buffs did not restore the saved shared style")
+        else
+            assert(looks.a101.partner == "a102" and not owner.placeStyle, "inactive third buff forced a shared style in Edit Mode")
+        end
+        assert(Keys(owner.mates) == (third and "a102 a103" or "a102"), "fixed slots track the wrong partners")
+        assert(Keys(owner.previewMates or owner.mates) == "a102 a103" and Keys(plan.guests) == "a102 a103",
+            "an unavailable guest vanished from the editor")
+        assert(not Build(group), "unchanged preview kept moving the shared place")
+    end
+end
 C.state.preview = false
 C.Resolve.ConditionsAllow = allow
 Build(choices)
@@ -207,8 +230,44 @@ do (function()
     A.Sync("c6")
     assert(place.cand.includeSpellIDs[201] and not place.cand.includeSpellIDs[301], "the place kept a buff that left it")
 
-    -- The display uses the normal native button. Feed the master sensor the
-    -- show/hide edges from its independent native slot, including in combat.
+    assert(not C.AuraContainers.live.c6.aura.player.places, "ordinary places paid for priority windows")
+    A.Release("c6")
+    -- Model the native flow using the groups actually registered on each
+    -- container. Equal layout indices in the outer bar still take two cells.
+    local function Binding(rec, part, priorityUp)
+        local parent = R[part.button].parent
+        local native, outer = R[parent], R[rec.frame]
+        local key = rec.keys[part.pos]
+        local group = native.groups[key] or native.slots[key]
+        local tracking = native.enabled and group.enabled and group.max ~= 0 and group.cand.includeSpellIDs ~= nil
+        if parent == rec.frame then return group, tracking, tracking end
+        local window = native.parent
+        local host = R[window].parent
+        if rec.fixed then
+            assert(host == rec.frame, "fixed pair lost its bar")
+            host = C.Layout.Cell(rec.slot, first.index)
+        else
+            local anchor
+            for _, candidate in pairs(outer.groups) do
+                if candidate.buttons[#candidate.buttons] == host then anchor = candidate end
+            end
+            assert(anchor and R[host].parent == rec.frame, "pair is outside the bar's one visible button")
+            local active = anchor.enabled and anchor.max ~= 0 and anchor.cand.includeSpellIDs
+            if not active then return group, false, false end
+            assert(active[first.id] and active[second.id], "outer place must follow A or B")
+        end
+        assert(R[window].kind == "Frame" and Args(window, "SetClipsChildren")[1], "the second buff can spill onto the bar")
+        local left, right = R[window].points[1], R[window].points[2]
+        local origin = native.points[1]
+        assert(left[2] == host and right[2] == host and origin[2] == window and
+            left[4] + origin[4] == 0 and left[5] + origin[5] == 0, "pair is offset from the owner's position")
+        local firstGroup, lastGroup = native.groups[native.order[1]], native.groups[native.order[2]]
+        assert(#native.order == 2 and firstGroup.layout.layoutIndex < lastGroup.layout.layoutIndex, "ambiguous priority")
+        assert(lastGroup.layout.groupSpacing >= right[4] - left[4] and right[4] > 0, "covered buff or glow leaks into view")
+        assert(group.buttons[#group.buttons] == part.button and Args(part.button, "SetSize"), "wrong native flow button")
+        return group, tracking, tracking and (group == firstGroup or not priorityUp)
+    end
+    -- Same look, linked IDs, a different master, then a return to ordinary sharing.
     local function Handoff(fixed, unit)
         local view = View("c6", fixed and 2 or 3)
         view.keepSlots, view.centerFirst, view.showMissing = fixed, false, false
@@ -219,103 +278,115 @@ do (function()
         Plan("c6", view.kind, { first }).guests = { second }
         A.Sync("c6")
         local rec = C.AuraContainers.live.c6.aura[unit]
-        local frame, watch = rec.frame, assert(rec.masterFrame, "missing native master slot")
-        local k = rec.keys[1]
-        local display = (fixed and R[frame].slots or R[frame].groups)[k]
-        local slot = R[watch].slots[k]
-        local ids = slot.cand.includeSpellIDs
-        assert(rec.fixed == fixed and R[watch].enabled and R[watch].unit == unit and slot.filter == display.filter)
-        assert(ids[201] and ids[202] and not ids[301] and display.cand.includeSpellIDs[301], "wrong master identity or fallback")
-        local sensor = R[slot.buttons[1]].kids[1]
-        local scripts = R[sensor].scripts
-        local calls = fixed and "SlotCandidates" or "GroupCandidates"
-        local before, made = LogCount(frame, calls, k), tally.made
-        local function Edge(event) scripts[event](sensor) end
+        local k, place = next(rec.places)
+        local frame, inner = rec.frame, place.frame
+        local high, low = R[inner].groups.first, R[inner].groups.last
+        local ids = high.cand.includeSpellIDs
+        assert(R[inner].enabled and R[inner].unit == unit and high.filter == low.filter)
+        assert(ids[201] and ids[202] and not ids[301] and low.cand.includeSpellIDs[301], "wrong master identity or fallback")
+        local made, writes = tally.made, tally.writes
         local function Visible(now, aEnd, bEnd)
-            local allowed = display.cand.includeSpellIDs
-            local a = allowed[201] and aEnd > now
-            local b = allowed[301] and bEnd > now
-            if a and (not b or aEnd < bEnd) then return 201, aEnd - now end
-            if b then return 301, bEnd - now end
+            local spell, remaining
+            for _, part in ipairs(rec.parts) do
+                local group, tracking, visible = Binding(rec, part, now < aEnd)
+                local a = tracking and group.cand.includeSpellIDs[201]
+                local finish = a and aEnd or bEnd
+                if tracking and visible and finish > now then
+                    assert(not spell, "two buffs in a shared place")
+                    spell, remaining = a and 201 or 301, finish - now
+                end
+            end
+            return spell, remaining
         end
         COMBAT, ACCESS = true, false
-        Edge("OnShow")
-        local selected = display.cand.includeSpellIDs
-        assert(selected[201] and selected[202] and not selected[301], "shorter B displaced active A")
         assert(Visible(4, 10, 7) == 201, "the buff ending at 7 displaced the 10-second master")
-        Edge("OnShow")
-        assert(LogCount(frame, calls, k) == before + 1, "an unchanged master rebuilt the place")
-        Edge("OnHide")
-        assert(display.cand.includeSpellIDs[301] and display.cand.includeSpellIDs[201], "B cannot take over when A expires")
         local active, remaining = Visible(10, 10, 14)
         assert(active == 301 and remaining == 4 and not Visible(14, 10, 14), "B restarted or outlived its native duration")
-        Edge("OnShow")
-        assert(not display.cand.includeSpellIDs[301] and tally.made == made, "A did not take back its place without new frames")
         assert(Visible(11, 21, 14) == 201, "a refreshed master did not regain priority")
         COMBAT, ACCESS = false, true
         A.Sync("c6")
-        assert(LogCount(frame, calls, k) == before + 3 and not display.cand.includeSpellIDs[301], "sync dropped master priority")
+        assert(tally.made == made and tally.writes == writes, "unchanged priority rebuilt the place")
         if unit == "target" then
-            local prior = R[watch].updates
+            local prior = R[frame].updates
             A.TargetChanged()
-            assert(R[watch].updates == prior + 1, "the master still watches the old target")
+            assert(R[frame].updates == prior + 1, "the master still watches the old target")
+        end
+        if not fixed then
+            ACCESS, AURAS_SECRET = false, true
+            A.Sync("c6")
+            assert(rec.act[k] and not A.pending.c6, "an unchanged sealed pair was interrupted")
+            first.placeMaster = second
+            A.Sync("c6")
+            assert(A.pending.c6 and not rec.act[k], "a changed sealed pair kept showing the wrong member")
+            ACCESS, AURAS_SECRET = true, false
         end
         first.placeMaster = second
         A.Sync("c6")
-        assert(slot.cand.includeSpellIDs[301] and not slot.cand.includeSpellIDs[201], "a new master kept the old IDs")
-        Edge("OnHide")
-        Edge("OnShow")
-        assert(display.cand.includeSpellIDs[301] and not display.cand.includeSpellIDs[201], "a guest cannot be master")
+        assert(high.cand.includeSpellIDs[301] and not high.cand.includeSpellIDs[201] and low.cand.includeSpellIDs[201],
+            "a guest cannot be master")
         first.placeMaster = nil
         A.Sync("c6")
-        assert(not R[watch].enabled and display.cand.includeSpellIDs[201] and display.cand.includeSpellIDs[301], "reset lost legacy sharing")
-        Edge("OnHide")
-        Edge("OnShow")
-        assert(display.cand.includeSpellIDs[201], "stale sensor changed an ordinary place")
+        local normalKey = rec.byAnchor[rec.anchors[k]]
+        local normal = (fixed and R[frame].slots or R[frame].groups)[rec.keys[normalKey]]
+        assert(normal.cand.includeSpellIDs[301] and normal.cand.includeSpellIDs[201], "reset lost legacy sharing")
+        assert(not rec.act[k] and rec.act[normalKey], "reset left the priority place active")
         first.placeMaster = first
         A.Sync("c6")
-        assert(display.cand.includeSpellIDs[301], "a stale show left the inactive master pinned")
+        assert(rec.act[k] and not rec.act[normalKey] and rec.places[k].frame == inner and R[inner].adds == 2, "pair not reused")
         A.SetBarMouse("c6", false)
-        assert(not R[watch].shown, "a hidden bar kept tracking priority")
+        assert(not R[frame].shown, "a hidden bar kept tracking priority")
         A.SetBarMouse("c6", true)
-        assert(R[watch].shown, "a visible bar lost priority")
-        assert(rec.masterFrame == watch and R[watch].enabled and R[watch].adds == 1, "master slot not reused")
+        assert(R[frame].shown, "a visible bar lost priority")
         A.Release("c6")
-        assert(not R[watch].enabled, "a retired bar still tracks the master")
+        assert(not R[frame].enabled and not R[frame].shown, "a retired bar still tracks the master")
     end
-    assert(not C.AuraContainers.live.c6.aura.player.masterFrame, "unconfigured places paid for master sensors")
-    A.Release("c6")
     Handoff(true, "player")
     Handoff(false, "target")
     -- A lasts ten seconds. B is already up and has four seconds left when A
     -- ends. Inspect the active native binding and the glow on that same button.
-    local function GlowHandoff(fixed, borrow, reverse)
-        local view = View("c6", fixed and 2 or 3)
+    local function GlowHandoff(fixed, borrow, reverse, bar, kind)
+        local view = View(bar, kind)
+        first.slot, second.slot = bar, bar
         view.keepSlots, view.centerFirst, view.showMissing, view.auraGlow = fixed, false, false, reverse
-        C.views.c6 = view
-        first.unit, second.unit = "player", "player"
+        C.views[bar] = view
+        local unit = fixed and kind == 3 and "target" or "player"
+        first.unit, second.unit = unit, unit
         local master, backup = reverse and second or first, reverse and first or second
         first.mates, first.placeMaster, first.placeStyle = { second }, master, borrow and second or nil
-        master.ov, backup.ov = { auraGlow = false }, { auraGlow = true }
+        local looks = C.lookChoices
+        C.lookChoices, view.showIconBorder, view.barName, view.cdText = true, true, true, false
+        master.ov = { auraGlow = false, glowStyle = 4, glowColor = "0000ff", swipe = 2, activeBorder = "1144ff",
+            timeText = 3, stackText = 3, barColor = "1144ee", barText = "Master", pandemic = false }
+        backup.ov = { auraGlow = true, glowStyle = 3, glowColor = "ff0000", swipe = 1, activeBorder = "ff5500",
+            timeText = 2, stackText = 2, barColor = "dd5511", barText = "Backup", pandemic = true }
         if reverse then backup.ov.auraGlow = nil end -- inherits the bar's glow
-        Plan("c6", view.kind, { first }).guests = { second }
-        A.Sync("c6")
-        local rec = C.AuraContainers.live.c6.aura.player
-        local native = R[rec.frame]
-        local slot = R[rec.masterFrame].slots[rec.keys[1]]
-        local sensor = R[slot.buttons[1]].kids[1]
-        local function Check(now, aEnd, expected, lit)
+        Plan(bar, view.kind, { first }).guests = { second }
+        A.Sync(bar)
+        local rec = C.AuraContainers.live[bar].aura[unit]
+        assert(R[rec.frame].v125 == V125 and rec.fixed == fixed, "wrong shared-place client or layout")
+        local function Check(now, masterEnd, expected, lit, fallbackEnd)
             local found
+            if not fixed then
+                local cells = 0
+                for _, group in pairs(R[rec.frame].groups) do
+                    local ids = group.cand.includeSpellIDs
+                    if group.enabled and group.max ~= 0 and ids and (ids[first.id] or ids[second.id]) then
+                        cells = cells + 1
+                        assert(group.max == 1 and ids[first.id] and ids[second.id], "split compact place")
+                    end
+                end
+                assert(cells == 1, "both buffs took space in the outer bar")
+            end
             for _, part in ipairs(rec.parts) do
-                local key = rec.keys[part.pos]
-                local group = (fixed and native.slots or native.groups)[key]
+                local group, tracking, visible = Binding(rec, part, masterEnd > now)
                 local ids = group.cand.includeSpellIDs
-                if group.enabled and group.max ~= 0 and ids then
-                    local current = aEnd > now and ids[master.id] and master or now < 14 and ids[backup.id] and backup
+                if tracking and visible and ids then
+                    local current = masterEnd > now and ids[master.id] and master
+                        or now < (fallbackEnd or 14) and ids[backup.id] and backup
                     if current then
                         local bind = R[part.button].bind
                         assert(not found and current == expected and bind.icon == part.icon, "wrong or duplicate buff at " .. now)
-                        assert(fixed and bind.cooldown or not fixed and bind.bar, "the native timer was lost")
+                        assert(kind == 2 and bind.cooldown or kind == 3 and bind.bar, "the native timer was lost")
                         found = part
                     end
                 end
@@ -324,54 +395,143 @@ do (function()
             if found then
                 assert((found.gOn == true) == lit, "active glow belongs to the wrong buff at " .. now)
                 assert(not found.glow or R[found.glow.frame].shown == lit, "glow frame and switch disagree")
+                local style = (first.placeMaster and expected or first.placeStyle or first).ov
+                assert(found.borderHex == style.activeBorder, "wrong active border at " .. now)
+                assert((found.durOn == true) == (style.timeText == 2) and found.countOn == (style.stackText == 2), "wrong time or stacks at " .. now)
+                assert((found.pOn == true) == style.pandemic, "wrong pandemic setting at " .. now)
+                if lit then
+                    assert(found.glow.st == style.glowStyle and found.glow.cr == (style.glowColor == "ff0000" and 1 or 0), "wrong glow style or color")
+                end
+                if kind == 2 then
+                    assert(found.swipe == style.swipe, "wrong swipe")
+                else
+                    assert(found.fillHex == style.barColor and found.labelText == style.barText, "wrong bar fill or label")
+                end
             end
+            return found
         end
         local made = tally.made
         COMBAT, ACCESS, AURAS_SECRET = true, false, true
-        R[sensor].scripts.OnShow(sensor)
         Check(9, 10, master, false)
-        R[sensor].scripts.OnHide(sensor)
         Check(10, 10, backup, true)
-        R[sensor].scripts.OnShow(sensor)
         Check(11, 21, master, false)
-        R[sensor].scripts.OnHide(sensor)
         Check(12, 10, backup, true)
         Check(14, 10, nil)
-        R[sensor].scripts.OnShow(sensor)
         Check(15, 25, master, false)
         COMBAT, ACCESS, AURAS_SECRET = false, true, false
         assert(made == tally.made, "a handoff built new frames")
-        A.Sync("c6")
+        A.Sync(bar)
         Check(15, 25, master, false)
         master.ov.auraGlow = true
-        A.Sync("c6")
+        A.Sync(bar)
         Check(15, 25, master, true)
-        backup.ov.auraGlow = false
-        A.Sync("c6")
-        Check(9, 10, master, true)
-        R[sensor].scripts.OnHide(sensor)
-        Check(10, 10, backup, false)
-        master.ov.auraGlow, backup.ov.auraGlow = false, true
-        A.Sync("c6")
         Check(10, 10, backup, true)
-        R[sensor].scripts.OnShow(sensor)
+        Check(11, 21, master, true)
+        backup.ov.auraGlow = false
+        A.Sync(bar)
+        Check(9, 10, master, true)
+        Check(10, 10, backup, false)
+        if reverse then
+            -- A gets no new gain event when B ends.
+            local original
+            for _, part in ipairs(rec.parts) do
+                local group, tracking = Binding(rec, part)
+                local ids = group.cand.includeSpellIDs
+                if tracking and ids and ids[first.id] then original = part end
+            end
+            assert(original, "A is not tracked before B arrives")
+            local fallback = R[original.button].parent
+            assert(R[fallback].unit == unit, "the fallback watches the wrong unit")
+            if unit == "target" then
+                local updates = R[fallback].updates
+                COMBAT, ACCESS, AURAS_SECRET = true, false, true
+                A.TargetChanged()
+                COMBAT, ACCESS, AURAS_SECRET = false, true, false
+                assert(R[fallback].updates == updates + 1, "the fallback kept the previous target")
+            end
+            local function StillTracked()
+                local group, tracking = Binding(rec, original)
+                local ids = group.cand.includeSpellIDs
+                assert(tracking and ids and ids[first.id], "B dropped A's running aura from native tracking")
+            end
+            COMBAT, ACCESS, AURAS_SECRET = true, false, true
+            Check(1, 0, first, false)
+            local writes = tally.writes
+            -- No simulated Lua OnShow/OnHide. B alone is drawn from the
+            -- first native layout, even with an active, longer-lived A.
+            Check(2, 8, second, true)
+            StillTracked()
+            Check(8, 8, first, false)
+            Check(9, 20, second, true)
+            Check(15, 20, second, true)
+            Check(21, 20, nil)
+            -- A is consumed, then a new instance of A appears under B.
+            -- Neither arrival order nor either expiration order may change
+            -- the active button, its glow, or the place it occupies.
+            for _, finish in ipairs({ 27, 33 }) do
+                assert(Check(22, 0, first, false, 32) == original)
+                local b = Check(23, 30, second, true, 32)
+                assert(Check(24, 30, second, true, 24) == b, "consuming A displaced B")
+                assert(Check(25, 30, second, true, finish) == b, "A2 took B's glow or place")
+                assert(Check(29, 30, second, true, finish) == b, "B lost priority before it expired")
+                if finish > 30 then
+                    assert(Check(30, 30, first, false, finish) == original, "A2 did not take back its place")
+                end
+                Check(math.max(30, finish), 30, nil, nil, finish)
+            end
+            assert(tally.writes == writes, "a handoff wrote sealed frames")
+            COMBAT, ACCESS, AURAS_SECRET = false, true, false
+        end
+        master.ov.auraGlow, backup.ov.auraGlow = false, true
+        A.Sync(bar)
+        Check(10, 10, backup, true)
         Check(15, 25, master, false)
         assert(made == tally.made, "toggling the glow leaked a second pair")
+        local paired = rec
         first.placeMaster = nil
-        A.Sync("c6")
-        rec = C.AuraContainers.live.c6.aura.player
-        native = R[rec.frame]
+        A.Sync(bar)
+        rec = C.AuraContainers.live[bar].aura[unit]
         local shared = (first.placeStyle or first) == backup
         Check(15, 25, master, shared)
-        R[sensor].scripts.OnHide(sensor)
         Check(10, 10, backup, shared)
-        A.Release("c6")
+        local beforeRestore = tally.made
+        first.placeMaster = master
+        A.Sync(bar)
+        rec = C.AuraContainers.live[bar].aura[unit]
+        Check(10, 10, backup, true)
+        assert(rec == paired and beforeRestore == tally.made, "restoring priority failed to reuse the existing pair")
+        if not fixed and reverse and kind == 2 then
+            -- The next regular icon always follows the pair in the outer flow.
+            local nextIcon = Aura(bar, "a501", "a", "player", Set(501))
+            Plan(bar, kind, { first, nextIcon }).guests = { second }
+            A.Sync(bar)
+            local nextGroup = R[rec.frame].groups[rec.keys[rec.byAnchor[2]]]
+            assert(rec == C.AuraContainers.live[bar].aura[unit], "adding an ordinary icon replaced the container")
+            assert(nextGroup.cand.includeSpellIDs[nextIcon.id], "the second group did not get the new buff")
+            assert(nextGroup.max == 1 and nextGroup.layout.layoutIndex == 2, "wrong place for the neighboring buff")
+            view.size = view.size + 7
+            A.Sync(bar)
+            local host = rec.places[rec.pairKeys[1]].button
+            assert(Args(host, "SetSize")[1] == rec.lk.w, "the shared place kept its old width")
+            Check(2, 20, second, false)
+            Check(3, 3, first, true)
+        end
+        A.Release(bar)
+        C.lookChoices = looks
         first.ov, second.ov, first.placeStyle = C.EMPTY, C.EMPTY, nil
     end
-    GlowHandoff(true, true, false)
-    GlowHandoff(false, false, false)
-    GlowHandoff(true, false, true)
-    GlowHandoff(false, true, true)
+    local savedVersion = V125
+    for _, modern in ipairs({ true, false }) do
+        V125 = modern
+        local bar = modern and "c5" or "c6"
+        GlowHandoff(true, true, false, bar, 2)
+        GlowHandoff(false, false, false, bar, 3)
+        GlowHandoff(true, false, true, bar, 2)
+        GlowHandoff(false, true, true, bar, 3)
+        GlowHandoff(false, false, true, bar, 2)
+        GlowHandoff(true, true, true, bar, 3)
+    end
+    V125 = savedVersion
     -- Stack thresholds live on sealed children. Their separate native slots
     -- must follow the displayed buff, even when the other one has more stacks.
     local function StackHandoff(fixed)
@@ -384,26 +544,28 @@ do (function()
         Plan("c6", 3, { first }).guests = { second }
         A.Sync("c6")
         local rec = C.AuraContainers.live.c6.aura.player
-        local monitor = R[rec.masterFrame].slots[rec.keys[1]]
-        local sensor = R[monitor.buttons[1]].kids[1]
         local function Check(isMaster)
             local seen = 0
             for _, part in ipairs(rec.parts) do
-                if rec.act[part.pos] and part.color then
+                local group, tracking, visible = Binding(rec, part, isMaster)
+                local ids = group.cand.includeSpellIDs
+                if tracking and visible and ids and (ids[301] or isMaster and ids[201]) and part.color then
                     seen = seen + 1
                     local color = R[part.color.frame].slots.color.cand.includeSpellIDs
-                    local glow = R[part.stackSensor.frame].slots.stack.cand.includeSpellIDs
-                    assert(color[201] and glow[201] and not color[301] == isMaster and not glow[301] == isMaster,
-                        "stack color or glow is bound to the wrong shared buff")
+                    assert((color[201] == true) == isMaster and (color[301] == true) ~= isMaster, "stack color follows the wrong buff")
+                    if isMaster then
+                        local glow = R[part.stackSensor.frame].slots.stack.cand.includeSpellIDs
+                        assert(glow[201] and not glow[301], "master stack glow follows the wrong buff")
+                    else
+                        assert(not part.stackSensor or not part.stackSensor.enabled, "B inherited the master's stack glow")
+                    end
                 end
             end
             assert(seen == 1, "a stack bar must show a single shared place")
         end
         COMBAT, ACCESS, AURAS_SECRET = true, false, true
         Check(false)
-        R[sensor].scripts.OnShow(sensor)
         Check(true)
-        R[sensor].scripts.OnHide(sensor)
         Check(false)
         COMBAT, ACCESS, AURAS_SECRET = false, true, false
         first.ov, first.placeMaster = C.EMPTY, nil
@@ -434,8 +596,14 @@ do (function()
     Plan("c6", 3, { first }).guests = { second }
     A.Sync("c6")
     local rec = C.AuraContainers.live.c6.aura.player
-    local part = rec.parts[1]
-    assert(rec.entry[part.pos] == first and rec.ids[part.pos][201] and rec.ids[part.pos][301], "a shared bar changed tracking")
+    local part
+    for _, button in ipairs(rec.parts) do
+        if rec.act[button.pos] then
+            assert(not part, "a retired secondary binding is still active")
+            part = button
+        end
+    end
+    assert(part and rec.entry[part.pos] == first and rec.ids[part.pos][201] and rec.ids[part.pos][301], "a shared bar changed tracking")
     assert(part.labelText == "Style" and part.fillHex == "11ff55" and part.gOn, "a shared bar kept the owner's style")
     local changes, made = tally.writes, tally.made
     A.Sync("c6")
@@ -474,7 +642,7 @@ for k in ipairs(rec.keys) do
     end
 end
 assert(places == 2, "the bar draws " .. places .. " places for three buffs, two of them on one")
-Widget.InitSlots(true)
+Widget.InitSlots(true, true)
 config.buf_keepSlots, config.buf_showIconBorder = true, true
 local function SharedButton()
     local record = C.AuraContainers.live.buf.aura.player
@@ -494,15 +662,54 @@ assert(Choose(options) == "b31 b34")
 local button, record = SharedButton()
 assert(button.gOn and button.durOn and button.countOn and button.stack and button.borderHex == "1144ee", "the chosen style did not reach the shared button")
 options.b31.shareMaster = "b31"
-assert(Choose(options) == "b31 b34" and C.entries.b31.placeMaster == C.entries.b31 and record.masterFrame, "stored master lost")
-assert(SharedButton() == button and button.gOn, "priority changed the style or replaced the button")
+assert(Choose(options) == "b31 b34" and C.entries.b31.placeMaster == C.entries.b31 and record.places, "stored master lost")
+assert(not record.on[button.pos], "the old shared button still draws beside the pair")
+local ownerButton, guestButton
+for _, part in ipairs(record.parts) do
+    if record.on[part.pos] and record.ids[part.pos][C.entries.b33.spell] then guestButton = part end
+    if record.on[part.pos] and record.ids[part.pos][C.entries.b31.spell] then ownerButton = part end
+end
+assert(ownerButton and not ownerButton.gOn, "the owner lost its button or inherited B's glow")
+assert(guestButton and guestButton.gOn and guestButton.borderHex == "1144ee", "the fallback lost its own style")
+-- Sharing A's position and giving B priority are independent settings.
+-- Check the actual first group after decoding each choice, including after
+-- another sync. A new application of A must still match only the fallback.
+local function PriorityIs(high, low)
+    options.b31.shareMaster = high
+    assert(Choose(options) == "b31 b34" and C.entries.b31.placeMaster == C.entries[high])
+    C.Auras.Sync("buf")
+    local active = C.AuraContainers.live.buf.aura.player
+    local place = active.places[active.pairKeys[C.Layout.Cell("buf", C.entries.b31.index)]]
+    local groups = place.frame.groups
+    local a, b = C.entries[high].spell, C.entries[low].spell
+    assert(groups.first.ids[a] and not groups.first.ids[b] and groups.last.ids[b] and not groups.last.ids[a],
+        "the shared position changed the configured priority")
+    for _, part in ipairs(active.parts) do
+        if part.button == groups.first.button then
+            assert((part.gOn == true) == options[high].auraGlow, "priority changed without its glow")
+            return
+        end
+    end
+    error("missing priority button")
+end
+PriorityIs("b33", "b31")
+PriorityIs("b31", "b33")
 local sample = CreateFrame("Frame", nil, UIParent)
 local pair = C.Preview.Render(sample, "buf", 400, 200)
-assert(not pair.fakes[1].ov.auraGlow and pair.fakes[1].ov.glowColor == "ff1100", "the preview lit A with B's switch")
+assert(not pair.fakes[1].ov.auraGlow and not pair.fakes[1].ov.glowColor and pair.fakes[1].ov.timeText == 3, "the preview borrowed B's style for A")
+local guest = { slot = "buf", key = "b33", fields = { glowStyle = 4, barText = "Guest", auraGlow = true } }
+C.Preview.Render(sample, "buf", 400, 200, nil, "spellPreview", guest)
+assert(pair.fakes[1].ov.glowStyle == 4 and pair.fakes[1].real == C.entries.b33 and pair.fakes[1].name == "Guest", "wrong guest preview")
+C.Preview.Render(sample, "buf", 400, 200)
+assert(pair.fakes[1].real == C.entries.b31 and not pair.fakes[1].ov.auraGlow, "guest preview stuck")
+C.Preview.Hold(sample, "buff", "b33", 1)
+assert(pair.fakes[1].real == C.entries.b33 and pair.fakes[1].ov.glowColor == "ff1100", "held B preview shows the owner")
+C.Preview.Hold(sample, "buff", "b31", 2)
+assert(pair.fakes[1].real == C.entries.b31 and not pair.fakes[1].ov.glowColor, "held A preview shows B")
 C.Preview.Release(sample)
 options.b31.shareMaster = nil
 Choose(options)
-assert(not C.entries.b31.placeMaster and not record.masterEnabled, "priority survived clearing the setting")
+assert(not C.entries.b31.placeMaster and not record.on[ownerButton.pos] and record.on[button.pos], "priority survived clearing the setting")
 local missing = assert(C.Diagnostics.MissingGlow(C.Layout.Cell("buf", C.entries.b31.index)), "the owner's missing glow was turned off")
 assert(missing.st == 3 and missing.r == 1 and missing.b == 0, "the missing glow did not use the chosen style")
 local preview = CreateFrame("Frame", nil, UIParent)

@@ -193,6 +193,7 @@ local function ResolveUnit(locked, fresh)
     C.Preview.Decorate()
     Resolved(any)
     C.ActionGlows.Refresh()
+    C.Visibility.SyncVisualAll()
 end
 local function SyncUnit(slot)
     C.Icons.Sync(slot)
@@ -264,6 +265,14 @@ end
 local function LayoutUnit(slot) C.Layout.Apply(slot) end
 local function VisibilityAllUnit() C.Visibility.ApplyAll() end
 local function VisibilityUnit(slot) C.Visibility.Apply(slot) end
+local function BehaviorUnit(slot)
+    local plan = C.plans[slot]
+    if plan and plan.kind == COOLDOWN then
+        local list = plan.entries
+        for i = 1, #list do marked[list[i]] = "full" end
+    end
+    C.Visibility.SyncVisual(slot, true)
+end
 
 ------------------------------------------------------------------ flush steps, in dependency order
 -- Catalog, resolve, routing index and event registration. Only the catalog
@@ -338,8 +347,10 @@ local function FlushEntries()
         Run(dirty, "cooldowns", true, MarkPlans)
     end
     if next(behavior) then
-        MarkPlans(behavior)
-        wipe(behavior)
+        for slot in pairs(behavior) do
+            behavior[slot] = nil
+            Run(behavior, slot, true, BehaviorUnit, slot)
+        end
     end
     -- A capped bag cooldown refresh (Events.lua OnBag) marks the item and
     -- equipment entries as Mark would: "item" never replaces a pending mark.

@@ -748,6 +748,7 @@ function Layout.Apply(slot, batch)
         local bar = Layout.EnsureBar(slot)
         Layout.Strata(slot)
         local restored = S.ApplyOwnedLayer(bar.frame, view.layer)
+        if bar.visual then C.Visibility.LayerVisual(bar, view.layer, restored) end
         if bar.auraHost then S.ApplyOwnedChildLayer(bar.auraHost, bar.frame, view.layer, 1, restored) end
         local width, height
         if view.barW then MatchWidth(slot, view, bar) end
@@ -793,9 +794,7 @@ function Layout.ApplyAll()
     end
     C.DisplayRules.Follow()
 end
--- Relayout request from runtime paths (hideReady edges); the controller's
--- flush calls Flush once per frame with its runner, which isolates each
--- pass and gives a raising pass its request back.
+-- Relayout request from runtime paths (hideReady edges); the controller's flush calls Flush once per frame.
 function Layout.Request(slot)
     Layout.dirty[slot] = true
     C.Schedule()

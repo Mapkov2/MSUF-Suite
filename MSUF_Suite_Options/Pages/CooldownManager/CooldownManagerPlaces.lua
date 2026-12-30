@@ -141,9 +141,10 @@ function Page.PlaceOwner(key)
     local owner = Page.SharedPlace(key)
     if not owner or places.away[owner] then return end
     local style, partner = StyleKey(owner)
-    if owner ~= key then return owner, style, partner == key end
-    if style ~= owner then return nil, style, partner ~= nil end
-    return nil, nil, partner ~= nil
+    if partner and key == partner then return owner, key, owner end
+    if owner ~= key then return owner, style end
+    if partner then return nil, key, partner end
+    if style ~= owner then return nil, style end
 end
 -- What an entry's own look dresses on the action bars, also on another one's
 -- place: its glow and its countdown there (ActionGlows.lua).
@@ -159,7 +160,6 @@ end
 function Page.SetByOwner(field, fields)
     local pop = Page.popover
     if not pop.placeStyle or field.key == "share" or field.kind == "placeChoice" or field.section.onPlace then return false end
-    if field.key == "auraGlow" and pop.ownActiveGlow then return false end
     if Page.OnActionBars(field.key, fields) then return false end
     if CDM.PLACE_STYLE_FIELDS[field.key] then return pop.key ~= pop.placeStyle end
     return pop.placeOwner ~= nil
@@ -290,7 +290,7 @@ end
 -- popover where the list does not show it.
 local function EditStyle()
     local owner = Page.SharedPlace(Page.popover.key)
-    local key, grid = owner and StyleKey(owner), Page.ui and Page.ui.grid
+    local key, grid = Page.popover.stylePartner or owner and StyleKey(owner), Page.ui and Page.ui.grid
     local entry, tile = key and places.byKey[key], grid and grid:Tile(key)
     if not entry or P.Combat() or not Page.FlushPopoverInputs() then return end
     if tile and tile:IsVisible() then
@@ -362,6 +362,7 @@ local function OpenChoice(self)
     if not owner or places.away[owner] then return end
     local items, field = {}, self.placeField
     local master = field == "shareMaster"
+    if not master and pop.stylePartner then return end
     if master then items[1] = { value = "", text = Tr("Expires first"), translate = false } end
     for _, member in ipairs(Group(owner)) do
         local entry = places.byKey[member]
@@ -372,6 +373,7 @@ local function OpenChoice(self)
     P.W.OpenDropdown(self, items, master and MasterKey(owner) or StyleKey(owner), function(member)
         if P.Combat() or not pop:IsShown() or pop.key ~= key or slot ~= Page.selected or scope ~= Page.spellSpecScope
             or spec ~= Page.Spec() or Page.SharedPlace(key) ~= owner or places.away[owner] then return end
+        if not master and pop.stylePartner then return end
         if not (master and member == "") and (places.hosts[member] ~= owner or places.away[member]) then return end
         if member == (master and "" or owner) then member = Page.StoresOff(owner, field) and "" or nil end
         SetChoice(owner, field, member)
@@ -393,6 +395,8 @@ function Page.PlaceChoiceControls(row, x)
     end
     row.choice = choice
     if choice.placeField == "shareMaster" then return end
+    row.active = Page.Label(row, "GameFontHighlightSmall", Tr("Active buff"))
+    row.active:SetPoint("LEFT", row, "LEFT", x, 0)
     local look, width = CreateFrame("Frame", nil, row), row:GetWidth()
     look:SetWidth(width)
     look:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, 0)
@@ -413,11 +417,14 @@ end
 function Page.PaintPlaceChoice(row)
     local key, look = Page.popover.key, row.look
     local owner = places.hosts[key]
-    local source, own = look and StyleKey(owner) or MasterKey(owner), Page.OwnSpellFields(owner)
+    local partner = look and Page.popover.stylePartner
+    local source, own = partner or look and StyleKey(owner) or MasterKey(owner), Page.OwnSpellFields(owner)
     local entry = places.byKey[source]
     local name = entry and (Page.Plain(entry.name) or source) or Tr("Expires first")
     Page.SetRaw(row.label, Tr(row.field.label))
-    row.reset:SetShown(own ~= nil and own[row.field.key] ~= nil)
+    row.reset:SetShown(not partner and own ~= nil and own[row.field.key] ~= nil)
+    row.choice:SetShown(not partner)
+    if row.active then row.active:SetShown(partner ~= nil) end
     row.choice:SetEnabled(not places.away[owner])
     ButtonText(row.choice, name)
     row.choice.icon:SetShown(entry ~= nil)
@@ -426,9 +433,11 @@ function Page.PaintPlaceChoice(row)
         row.placeHelp = Page.popover.rows.share.placeHelp
         return
     end
-    Page.SetRaw(look.text, format(Tr(places.away[owner] and "%s is off with your current talents. Until it is back, each buff has its own place and look."
-        or Page.popover.ownActiveGlow and "Both buffs use the style of %s. Set “Glow while active” separately for each buff."
-        or "All buffs use the glow, text and borders of %s, even when it’s inactive."), name))
+    local help = partner and Tr("Each buff uses its own style when it appears here.")
+        or format(Tr(places.away[owner] and "%s is off with your current talents. Until it is back, each buff has its own place and look."
+            or "All buffs use the glow, text and borders of %s, even when it’s inactive."), name)
+    row.placeHelp = help
+    Page.SetRaw(look.text, help)
     look.edit:SetShown(source ~= key)
     look.own:SetShown(owner ~= key)
     if source ~= key then ButtonText(look.edit, format(Tr("Edit %s"), name)) end

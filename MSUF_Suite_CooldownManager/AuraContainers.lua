@@ -143,7 +143,10 @@ local function Apply(rec, k)
     rec.act[k] = on
     local container, key = rec.frame, rec.keys[k]
     if rec.fixed then
-        if container.SetAuraSlotEnabled then
+        local place = rec.places and rec.places[k]
+        if place then
+            place.frame:SetEnabled(on)
+        elseif container.SetAuraSlotEnabled then
             container:SetAuraSlotEnabled(key, on)
         elseif on then
             cand.includeSpellIDs = rec.ids[k]
@@ -177,90 +180,6 @@ local function SetCandidates(rec, k, set)
     cand.includeSpellIDs = nil
 end
 
--- ExpirationOnly cannot rank one spell above the others. A separate native
--- slot tracks just the master. Its child's visibility selects the display's
--- filter without reading an aura, its time, or any sealed button state.
--- Changing a filter rebuilds that container, so the sensor must live outside
--- the display container or the rebuild would retrigger its own hide/show.
-local function MasterShown(rec, k, watch, shown)
-    if not watch.on or watch.shown == shown then return end
-    watch.shown = shown
-    if not rec.on[k] then return end
-    local extra = watch.extra
-    if extra then
-        rec.shut[k], rec.shut[extra] = shown, not shown
-        Apply(rec, shown and k or extra)
-        Apply(rec, shown and extra or k)
-    else
-        local set = shown and watch.ids or watch.all
-        if not SameSet(rec.ids[k], set) then SetCandidates(rec, k, set) end
-    end
-end
-
-local function NewMaster(rec, k, ids, filter)
-    local parent = C.bars[rec.slot].frame
-    local frame = rec.masterFrame
-    if not frame then
-        frame = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
-        NS.Client.RealAurasOnly(frame)
-        frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-        if not rec.shown then frame:Hide() end
-        frame:SetUnit(rec.unit)
-        rec.masterFrame, rec.masters = frame, {}
-    end
-    local watch = { ids = CopySet({}, ids), filter = filter, shown = false }
-    rec.masters[k] = watch
-    local function InitMaster(button)
-        button:SetMouseClickEnabled(false)
-        button:SetMouseMotionEnabled(false)
-        button:SetSize(1, 1)
-        button:ClearAllPoints()
-        button:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
-        local sensor = K.Child("Frame", button)
-        sensor:SetAllPoints(button)
-        sensor:SetScript("OnShow", function() MasterShown(rec, k, watch, true) end)
-        sensor:SetScript("OnHide", function() MasterShown(rec, k, watch, false) end)
-    end
-    frame:AddAuraSlot(rec.keys[k], filter, { candidateFilters = { includeSpellIDs = watch.ids }, initializeFrame = InitMaster })
-    return watch
-end
-
-local function DisableMaster(rec, k)
-    local watch = rec.masters[k]
-    if not (watch and watch.on) then return end
-    watch.on, watch.shown = false, false
-    rec.masterFrame:SetAuraSlotCandidateFilters(rec.keys[k], NONE)
-end
-
-local function WatchMaster(rec, k, master, filter)
-    local ids = Ids(master)
-    local watch = rec.masters and rec.masters[k]
-    if not watch then
-        watch = NewMaster(rec, k, ids, filter)
-    else
-        local frame, key = rec.masterFrame, rec.keys[k]
-        if not watch.on or not SameSet(watch.ids, ids) then
-            cand.includeSpellIDs = CopySet(watch.ids, ids)
-            frame:SetAuraSlotCandidateFilters(key, cand)
-            cand.includeSpellIDs = nil
-        end
-        if watch.filter ~= filter then
-            watch.filter = filter
-            frame:SetAuraSlotFilterString(key, filter)
-        end
-    end
-    watch.on = true
-    return watch
-end
-
-local function EnableMasters(rec, enabled)
-    if rec.masterEnabled ~= enabled then
-        rec.masterEnabled = enabled
-        rec.masterFrame:SetEnabled(enabled)
-    end
-end
-AuraContainers.EnableMasters = EnableMasters
-
 -- One-frame groups: the gap between them is group spacing (only positive
 -- values apply), the line gap follows the bar spacing.
 local function GroupLayout(rec, index)
@@ -276,7 +195,7 @@ end
 -- would need a write they refuse.
 local function Refit(rec, look)
     if not AuraButtons.Finish(rec) then return false end
-    local parts, on, entries = rec.parts, rec.on, rec.entry
+    local parts, on, entries = rec.parts, rec.on, rec.styles
     local restyle = rec.look ~= look
     local dirty = restyle
     if not dirty then
@@ -292,6 +211,9 @@ local function Refit(rec, look)
     end
     if not dirty then return true end
     if not Mutable(rec) then return false end
+    if restyle and rec.places and not rec.fixed then
+        for _, place in pairs(rec.places) do place.button:SetSize(rec.lk.w, rec.lk.h) end
+    end
     for i = 1, #parts do
         local part = parts[i]
         if restyle then Style(rec, part) end
@@ -331,19 +253,20 @@ end
 -- The key of entry i (list[i], where[i] its place in the plan): compact mode
 -- keys groups by position, fixed mode keys slots by their anchor (cell or
 -- cooldown icon).
-local function KeyOf(rec, entry, i)
+local function KeyOf(rec, entry, i, paired)
     local keys = rec.keys
-    if not rec.fixed then
-        if not keys[i] then keys[i] = rec.prefix .. i end
-        return i
-    end
     local over, slot = rec.fam == "over", rec.slot
-    local anchor = over and entry.icon or C.Layout.Cell(slot, where[i])
-    local k = rec.byAnchor[anchor]
+    local anchor = not rec.fixed and i or over and entry.icon or C.Layout.Cell(slot, where[i])
+    local byAnchor = rec.byAnchor
+    if paired then
+        rec.pairKeys = rec.pairKeys or {}
+        byAnchor = rec.pairKeys
+    end
+    local k = byAnchor[anchor]
     if not k then
         k = #keys + 1
         keys[k] = rec.prefix .. k
-        rec.byAnchor[anchor], rec.anchors[k] = k, anchor
+        byAnchor[anchor], rec.anchors[k] = k, anchor
     end
     -- An overlay starts from the layout's shown state of its icon
     -- (layShown); the layout reports every change (Auras.OverlayShown).
@@ -354,11 +277,91 @@ local function KeyOf(rec, entry, i)
     return k
 end
 
--- An entry the container has no group or slot for yet: initializeFrame
--- styles each button as Blizzard makes it.
-local function AddEntry(rec, k, entry, filter, set)
+-- One fixed cell or one compact group for the union. Inside it Blizzard
+-- lays out the active groups, priority first. The window includes room for the
+-- glow and text on both sides. A second active button is outside that window.
+-- No Lua visibility callback, candidate change or clock runs at handoff.
+local MARGIN = 128
+local priorityLayout = { layoutIndex = 1, groupSpacing = 2 * MARGIN }
+local fallbackLayout = { layoutIndex = 2, groupSpacing = 2 * MARGIN }
+
+-- The outer group seals its descendants. Check access only for a routing
+-- change, never while a buff is ticking or the same pair is being synced.
+local function CanRoute(place)
+    if not place.button then return true end
+    if not AuraButtons.Quiet() then return false end
+    local open = place.frame:CanBeAccessedInContext()
+    return Public(open) and open == true
+end
+
+local function BindMember(rec, place, pos, layout, style, ids)
+    local frame, key, filter = place.frame, rec.keys[pos], rec.filter[place.k]
+    rec.entry[pos], rec.styles[pos], rec.on[pos] = rec.entry[place.k], style, true
+    local have = rec.ids[pos]
+    if not have then
+        rec.ids[pos], rec.filter[pos] = CopySet({}, ids), filter
+        local collected = AuraButtons.BeginBatch(rec)
+        frame:AddAuraGroup(key, filter, { maxFrameCount = 1, sortMethod = durationSort, layout = layout,
+            candidateFilters = { includeSpellIDs = ids }, initializeFrame = function(button) Init(rec, button, pos) end })
+        if collected then AuraButtons.EndBatch(rec, pos) end
+    else
+        local changed = not SameSet(have, ids)
+        if (changed or rec.filter[pos] ~= filter) and not CanRoute(place) then return false end
+        if changed then
+            frame:SetAuraGroupCandidateFilters(key, { includeSpellIDs = CopySet(have, ids) })
+        end
+        if rec.filter[pos] ~= filter then
+            rec.filter[pos] = filter
+            frame:SetAuraGroupFilterString(key, filter)
+        end
+    end
+    return true
+end
+
+local function BindPair(rec, place)
+    local entry = rec.entry[place.k]
+    local mate = not entry.mates[2] and entry.mates[1]
+    local master, fallback = entry.placeMaster, entry.placeStyle or entry
+    if mate then fallback = master == entry and mate or entry end
+    return BindMember(rec, place, place.first, priorityLayout, mate and master or fallback, Ids(master))
+        and BindMember(rec, place, place.last, fallbackLayout, fallback, mate and Ids(fallback) or rec.ids[place.k])
+end
+
+local function InitPlace(rec, k, button)
+    if button then
+        button:SetMouseClickEnabled(false)
+        button:SetMouseMotionEnabled(false)
+        button:SetSize(rec.lk.w, rec.lk.h)
+    end
+    local anchor = button or rec.anchors[k]
+    local window = K.Child("Frame", button or rec.frame)
+    window:SetPoint("TOPLEFT", anchor, "TOPLEFT", -MARGIN, MARGIN)
+    window:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", MARGIN, -MARGIN)
+    window:SetClipsChildren(true)
+    local frame = K.Child("AuraContainer", window, "CustomAuraContainerTemplate")
+    NS.Client.RealAurasOnly(frame)
+    frame:SetPoint("TOPLEFT", window, "TOPLEFT", MARGIN, -MARGIN)
+    frame:SetUnit(rec.unit)
+    local key = rec.keys[k]
+    local place = { k = k, frame = frame, button = button, first = key .. "a", last = key .. "b", unit = rec.unit }
+    rec.places = rec.places or {}
+    rec.places[k] = place
+    rec.keys[place.first], rec.keys[place.last] = "first", "last"
+    BindPair(rec, place)
+    frame:SetEnabled(true)
+end
+
+-- An entry the container has no group or slot for yet. As in EndBatch,
+-- a one-frame group always takes the last button in Blizzard's batch.
+-- A nested group must be initialized before its parent seals.
+local BATCH_SIZE = 10 -- Blizzard_AuraContainerShared.lua, FrameCreationBatchSize
+local function AddEntry(rec, k, entry, filter, set, paired)
     local container, keys = rec.frame, rec.keys
     rec.entry[k], rec.filter[k], rec.ids[k], rec.on[k], rec.act[k] = entry, filter, CopySet({}, set), true, true
+    if rec.fixed and paired then
+        InitPlace(rec, k)
+        return Apply(rec, k)
+    end
     cand.includeSpellIDs = rec.ids[k]
     local function init(button) Init(rec, button, k) end
     if rec.fixed then
@@ -367,24 +370,33 @@ local function AddEntry(rec, k, entry, filter, set)
     else
         rec.li[k], rec.lg[k] = entry.index, rec.geo
         groupOpts.candidateFilters, groupOpts.initializeFrame, groupOpts.layout = cand, init, GroupLayout(rec, entry.index)
-        -- Of the ten buttons Blizzard pre-builds, only the one it
-        -- shows gets regions (AuraButtons.BeginBatch).
-        local collected = AuraButtons.BeginBatch(rec)
+        if paired then
+            local remaining = BATCH_SIZE
+            groupOpts.initializeFrame = function(button)
+                remaining = remaining - 1
+                if remaining == 0 then InitPlace(rec, k, button) end
+            end
+        end
+        local collected = not paired and AuraButtons.BeginBatch(rec)
         container:AddAuraGroup(keys[k], filter, groupOpts)
         if collected then AuraButtons.EndBatch(rec, k) end
     end
     cand.includeSpellIDs = nil
     slotOpts.initializeFrame, groupOpts.initializeFrame = nil, nil
-    -- An overlay on a hidden icon starts off.
     Apply(rec, k)
 end
 
-local function BindEntry(rec, k, entry, filter, set)
-    rec.mark[k] = stamp
+local function BindEntry(rec, k, entry, filter, set, paired)
+    rec.mark[k], rec.styles[k] = stamp, entry.placeStyle or entry
     local have = rec.ids[k]
-    if not have then return AddEntry(rec, k, entry, filter, set) end
+    if not have then return AddEntry(rec, k, entry, filter, set, paired) end
     local container, key, fixed = rec.frame, rec.keys[k], rec.fixed
-    if not SameSet(have, set) then SetCandidates(rec, k, set) end
+    if fixed and paired then
+        if not SameSet(have, set) then CopySet(have, set) end
+        rec.filter[k] = filter
+    elseif not SameSet(have, set) then
+        SetCandidates(rec, k, set)
+    end
     if rec.filter[k] ~= filter then
         rec.filter[k] = filter
         if fixed then
@@ -393,7 +405,20 @@ local function BindEntry(rec, k, entry, filter, set)
             container:SetAuraGroupFilterString(key, filter)
         end
     end
-    rec.on[k], rec.entry[k] = true, entry
+    rec.entry[k] = entry
+    if paired then
+        local place = rec.places[k]
+        if place.unit ~= rec.unit and CanRoute(place) then
+            place.unit = rec.unit
+            place.frame:SetUnit(rec.unit)
+        end
+        if place.unit ~= rec.unit or not BindPair(rec, place) then
+            rec.on[k] = false
+            Apply(rec, k)
+            return false
+        end
+    end
+    rec.on[k] = true
     Apply(rec, k)
     if not fixed and (rec.li[k] ~= entry.index or rec.lg[k] ~= rec.geo) then
         rec.li[k], rec.lg[k] = entry.index, rec.geo
@@ -401,35 +426,10 @@ local function BindEntry(rec, k, entry, filter, set)
     end
 end
 
--- Stack sensors and different active glows need separate sealed buttons.
--- Keep both at this position and switch only their outer groups or slots.
-local function PairedPlace(rec, k, watch, entry, filter, nextGroup, lit, set)
-    local extra = rec.fixed and (watch.fixedSlot or #rec.keys + 1) or nextGroup
-    if not rec.keys[extra] then rec.keys[extra] = rec.prefix .. extra end
-    if rec.fixed then
-        watch.fixedSlot = extra
-        rec.anchors[extra] = rec.anchors[k]
-    end
-    DisableMaster(rec, extra)
-    watch.extra = extra
-    rec.shut[k], rec.shut[extra] = watch.shown, not watch.shown
-    if lit then
-        local master = entry.placeMaster
-        local fallback = master == entry and entry.mates[1] or entry
-        rec.placeGlow = rec.placeGlow or {}
-        rec.placeGlow[k], rec.placeGlow[extra] = lit == fallback, lit == master
-        -- Never let the master appear on the fallback's glowing button,
-        -- even before the first visibility event from the master sensor.
-        set = Ids(fallback)
-    end
-    BindEntry(rec, extra, entry, filter, watch.ids)
-    return set
-end
-
 -- Brings a container to list[1..n]. Returns false when sealed buttons would
 -- need a write they refuse (Refit).
 local function Build(rec, view, n)
-    local container, last = rec.frame, n
+    local container = rec.frame
     local look = Look(rec, view)
     local parts = rec.parts
     if parts[1] == nil then rec.look = look end
@@ -437,37 +437,23 @@ local function Build(rec, view, n)
     rec.looks = need.looks
     local keys, unit, mark = rec.keys, rec.unit, rec.mark
     stamp = stamp + 1
-    if rec.placeGlow then C.wipe(rec.placeGlow) end
-    rec.helpfulTarget, rec.hasMaster = false, false
+    rec.helpfulTarget = false
+    local ready = true
     for i = 1, n do
         local entry = list[i]
         local set, filter = Ids(entry), FilterOf(entry, unit)
         if entry.mates then set, filter = Together(entry, set, filter, unit) end
         if unit == "target" and entry.auraHelpful then rec.helpfulTarget = true end
-        local k = KeyOf(rec, entry, i)
-        if entry.placeMaster then
-            rec.hasMaster = true
-            local watch = WatchMaster(rec, k, entry.placeMaster, filter)
-            local lit = need.lit and need.lit[entry]
-            if lit or rec.color or rec.stackExtra then
-                last = last + 1
-                set = PairedPlace(rec, k, watch, entry, filter, last, lit, set)
-            else
-                watch.extra, rec.shut[k] = nil, nil
-                if not watch.all or not SameSet(watch.all, set) then watch.all = CopySet(watch.all or {}, set) end
-                set = watch.shown and watch.ids or watch.all
-            end
-        elseif rec.masters then
-            DisableMaster(rec, k)
-            rec.shut[k] = nil
-        end
-        BindEntry(rec, k, entry, filter, set)
+        local paired = entry.placeMaster
+        local k = KeyOf(rec, entry, i, paired)
+        if BindEntry(rec, k, entry, filter, set, paired) == false then ready = false end
     end
     local gone = false
     for k = 1, #keys do
         if rec.on[k] and mark[k] ~= stamp then
             rec.on[k], gone = false, true
-            if rec.masters then DisableMaster(rec, k) end
+            local place = rec.places and rec.places[k]
+            if place then rec.on[place.first], rec.on[place.last] = false, false end
             Apply(rec, k)
         end
     end
@@ -477,8 +463,7 @@ local function Build(rec, view, n)
         rec.enabled = enabled
         container:SetEnabled(enabled)
     end
-    if rec.masterFrame then EnableMasters(rec, enabled and rec.hasMaster) end
-    return Refit(rec, look)
+    return ready and Refit(rec, look)
 end
 
 ------------------------------------------------------------------ containers
@@ -490,7 +475,6 @@ local function Show(rec)
     if rec.shown ~= shown then
         rec.shown = shown
         Hush(rec)
-        if rec.masterFrame then rec.masterFrame:SetShown(shown) end
         rec.frame:SetShown(shown)
     end
 end
@@ -511,10 +495,6 @@ local function Retire(slot, fam, unit)
     rec.sameAsPlayer = nil
     rec.enabled, rec.shown = false, false
     Hush(rec)
-    if rec.masterFrame then
-        EnableMasters(rec, false)
-        rec.masterFrame:Hide()
-    end
     rec.frame:SetEnabled(false)
     rec.frame:Hide()
     C.AuraGlows.ReleaseGlows(rec)
@@ -604,7 +584,7 @@ local function NewContainer(bar, slot, fam, unit, role, fixed, bind, eager)
         text = want.text, name = want.name, pandemic = want.pandemic, glow = want.glow, stack = want.stack, swap = want.swap, kit = want.kit,
         glowLines = want.glowLines, panLines = want.panLines, label = need.label,
         fill = want.fill, geo = 0, stackFill = want.stackFill, stackExtra = want.stackExtra, color = want.color, colorCount = want.colorCount,
-        keys = {}, on = {}, act = {}, shut = {}, filter = {}, ids = {}, entry = {}, anchors = {}, byAnchor = {}, li = {}, lg = {},
+        keys = {}, on = {}, act = {}, shut = {}, filter = {}, ids = {}, entry = {}, styles = {}, anchors = {}, byAnchor = {}, li = {}, lg = {},
         mark = {}, parts = {}, lk = {} }
     if want.kit then
         local watch = S.CreateFrame("Frame", nil, parent)
@@ -633,7 +613,6 @@ local function FitContainer(rec, bar, fam, unit, view)
     if rec.unit ~= unit then
         rec.unit = unit
         container:SetUnit(unit)
-        if rec.masterFrame then rec.masterFrame:SetUnit(unit) end
         rec.sameAsPlayer = nil
     end
     rec.friendly = unit == "target" and FriendlyTarget()

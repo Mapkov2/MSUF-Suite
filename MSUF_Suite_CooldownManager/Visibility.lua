@@ -101,16 +101,111 @@ local function Mouse(slot, on)
 end
 
 -- bar.hidden: nothing of the bar can be seen (its rule hides it or its
--- opacity is 0); the icon layer reads it for tooltips and mouse. A bar seen
--- again samples the usability it skipped while invisible.
+-- opacity is 0); the icon layer reads it for tooltips and mouse. When no
+-- icon on a cooldown bar needs OnCooldownDone while hidden, hide bar.visual
+-- so the engine skips its entire icon subtree while bar.frame stays shown for
+-- anchors, hover probes and fade animations.
 local TotemPulse = C.TotemPulse
+local KIND_COOLDOWN = C.Const.KIND.COOLDOWN
+
+local function CanHideVisual(slot)
+    local view, plan = views[slot], C.plans[slot]
+    if not (view and plan) or plan.kind ~= KIND_COOLDOWN then return false end
+    if view.readyPulse or view.hideReady or view.hideNoCharges then return false end
+    if view.bling and not view.numbers and ((view.flashStyle or 1) > 1 or (view.readyTrigger or 1) > 1) then
+        return false
+    end
+    local entries = plan.entries
+    for i = 1, #entries do
+        local ov = entries[i].ov
+        if ov and (ov.hideCooling or ov.hideReady or ov.sound or ov.tts or ov.usedSound
+            or ov.chargeSound or (ov.castSound and ov.castSound ~= "")
+            or ov.actionUsableGlow or (ov.activeSeconds or 0) > 0) then
+            return false
+        end
+    end
+    return true
+end
+
+local function MarkVisual(slot)
+    local plan = C.plans[slot]
+    if not (plan and plan.entries) then return end
+    local entries, mark = plan.entries, C.Flush.Mark
+    for i = 1, #entries do
+        local entry = entries[i]
+        if entry.icon then mark(entry, "full") end
+    end
+end
+
+local function RefreshVisual(slot)
+    local plan = C.plans[slot]
+    if not (plan and plan.entries) then return end
+    local entries, time, fx = plan.entries, C.Time, C.Effects
+    for i = 1, #entries do
+        local entry = entries[i]
+        if entry.icon then
+            local _, painted = time.Refresh(entry, "full")
+            if not painted then fx.Update(entry) end
+        end
+    end
+end
+
+local function SyncVisual(slot, bar)
+    if not (bar and bar.visual) then return false end
+    local hide = bar.hidden == true and CanHideVisual(slot)
+    if (bar.visualHidden == true) == hide then return false end
+    bar.visualHidden = hide or nil
+    if hide then
+        bar.visual:Hide()
+        return false
+    end
+    bar.visual:Show()
+    return true
+end
+
+function Visibility.Visual(bar)
+    local visual = bar.visual
+    if not visual then
+        visual = S.CreateFrame("Frame", nil, bar.frame)
+        visual:SetAllPoints(bar.frame)
+        if bar.frame.GetFrameLevel then visual:SetFrameLevel(bar.frame:GetFrameLevel()) end
+        bar.visual = visual
+    end
+    return visual
+end
+
+function Visibility.LayerVisual(bar, layer, restored)
+    if restored or bar.visualLayer ~= layer then
+        bar.visualLayer = layer
+        S.ApplyOwnedChildLayer(bar.visual, bar.frame, layer, 0, restored)
+    end
+end
+
+function Visibility.SyncVisual(slot, skipRefresh)
+    local bar = bars[slot]
+    if not bar then return end
+    if SyncVisual(slot, bar) and not skipRefresh and C.M.active then
+        MarkVisual(slot)
+    end
+end
+
+function Visibility.SyncVisualAll()
+    for slot, bar in pairs(bars) do
+        if bar.visual and (bar.hidden == true or bar.visualHidden) then
+            if SyncVisual(slot, bar) and C.M.active then MarkVisual(slot) end
+        end
+    end
+end
+
 local function Flip(slot, bar, hidden)
     local wasHidden = bar.hidden
     bar.hidden = hidden
+    local woke = SyncVisual(slot, bar)
     C.DisplayRules.Follow()
     if TotemPulse and wasHidden ~= hidden then TotemPulse.BarVisibility(slot, hidden) end
     Mouse(slot, not hidden)
     if C.M.active and wasHidden == true and not hidden then
+        if woke then RefreshVisual(slot) end
         local list = C.Index.usable
         for i = 1, #list do
             local entry = list[i]
@@ -619,7 +714,13 @@ function Visibility.ReleaseAll()
         Calm(slot)
         fx[slot], world[slot] = nil, nil
         local bar = C.bars[slot]
-        if bar then bar.hidden = nil end
+        if bar then
+            bar.hidden = nil
+            if bar.visual and bar.visualHidden then
+                bar.visualHidden = nil
+                bar.visual:Show()
+            end
+        end
     end
     Watch(false)
 end

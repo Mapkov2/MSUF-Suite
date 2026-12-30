@@ -104,6 +104,27 @@ end
 local function Away(entry)
     return entry.known == false or not Resolve.ConditionsAllow(entry.ov)
 end
+-- The editor lists all configured guests. Its fixed aura slots still watch
+-- only those that can take this place in play.
+local function AddMate(leader, entry, sign)
+    if C.state.preview then
+        local all = leader.previewMates or {}
+        leader.previewMates, all[#all + 1] = all, entry
+        if Away(entry) or Away(leader) then return sign .. "-" end
+    end
+    local mates = leader.mates or {}
+    leader.mates, mates[#mates + 1] = mates, entry
+    local master = leader.ov.shareMaster
+    if master == entry.key or master == leader.key and not leader.placeMaster then
+        leader.placeMaster = master == entry.key and entry or leader
+        sign = sign .. "!" .. master
+    end
+    if leader.ov.shareStyle == entry.key then
+        leader.placeStyle = entry
+        sign = sign .. "*"
+    end
+    return sign
+end
 -- Moves the followers of one staged bar to plan.guests and their leaders'
 -- mates. They keep their entry: sounds, action-bar glows and overrides
 -- still find them. regrouped: Fold counts a new grouping as a changed list.
@@ -114,30 +135,26 @@ local function Split(plan, view)
     for i = 1, #staging do
         local entry = staging[i]
         entry.mates, entry.placeStyle, entry.placeMaster = nil, nil, nil
+        if entry.previewMates then entry.previewMates = nil end
     end
     if plan.stagingKind ~= KIND.COOLDOWN then Assign(staging, view) end
     for i = 1, #staging do
         local entry = staging[i]
         local leader = host[entry]
         if leader and leader ~= entry then
-            local mates = leader.mates or {}
-            leader.mates, mates[#mates + 1], guests[#guests + 1] = mates, entry, entry
-            sign = sign .. leader.key .. ">" .. entry.key .. " "
-            local master = leader.ov.shareMaster
-            if master == entry.key or master == leader.key and not leader.placeMaster then
-                local source = master == entry.key and entry or leader
-                if not C.state.preview or not (Away(source) or Away(leader)) then
-                    leader.placeMaster = source
-                    sign = sign .. "!" .. master
-                end
-            end
-            if leader.ov.shareStyle == entry.key and not (C.state.preview and (Away(entry) or Away(leader))) then
-                leader.placeStyle = entry
-                sign = sign .. "*"
-            end
+            guests[#guests + 1] = entry
+            sign = AddMate(leader, entry, sign .. leader.key .. ">" .. entry.key .. " ")
         else
             n = n + 1
             staging[n] = entry
+        end
+    end
+    -- Only after all members have been assigned do we know whether the
+    -- native slot can distinguish every buff and use its own appearance.
+    if #guests > 0 then
+        for i = 1, n do
+            local owner = staging[i]
+            if owner.placeMaster and not owner.mates[2] then owner.placeStyle = nil end
         end
     end
     for i = #staging, n + 1, -1 do staging[i] = nil end
@@ -208,7 +225,7 @@ function Resolve.PlaceKeys(slot, out)
             n = n + 1
             keys[n] = key
             local source, partner = CDM.PlaceStyleKey(key, choices[key], hosts, away)
-            if source ~= key then
+            if partner or source ~= key then
                 styles = styles or {}
                 styles[key] = { key = source, partner = partner }
             end

@@ -19,8 +19,8 @@ local C = P.CDM
 -- Blizzard fills (see NewStack). Countdown and stack text are bound only
 -- while the entry shows them (per-spell choice, else the bar's switch);
 -- Text on top orders their two frames. Glows are flipbooks, edges and alpha
--- loops styled by widget writes only. Sensors for master buffs and unknown
--- sound kits run on show or hide, never on a stack or duration update.
+-- loops styled by widget writes only. Only unknown sound kits use show/hide
+-- sensors for alerts. Priority is part of the native layout.
 -- Known CDM kits use native aura sound registrations.
 -- Everything inside a button (look, glows, text bindings, sensors) and the
 -- placeholders on cells are in AuraButtons.lua.
@@ -164,21 +164,22 @@ end
 -- window (aura bars and overlays), a sensor for kit sounds (aura bars only),
 -- Pixel or Autocast lines (a spell's own glow style).
 local LINE_STYLES = K.LINE_STYLES
--- A master and one fallback are unambiguous. When their active glows
--- differ, prepare both buttons before Blizzard seals them. Larger groups
--- still let Blizzard choose the earliest expiry among the other buffs.
-local function PairGlow(entry, view)
-    if entry.mates[2] then return end
-    local mate = entry.mates[1]
-    local ownerOn = K.Pick(entry.ov or EMPTY, view, "auraGlow")
-    if ownerOn == K.Pick(mate.ov or EMPTY, view, "auraGlow") then return end
-    need.glow = true
-    need.lit = need.lit or {}
-    need.lit[entry] = ownerOn and entry or mate
+local function NeedStyle(ov, view, aura, looks)
+    if ov.timeText == YES then need.text = true end
+    local n = ov.stackGlow
+    if type(n) == "number" and n >= 1 then need.stack = true end
+    if not view.numbers and C.AuraGlows.Swaps(ov) then need.stack, need.swap = true, true end
+    if ov.pandemic == true then need.pandemic = true end
+    if LINE_STYLES[ov.glowStyle] then need.lines = true end
+    -- A bar's own name needs its string (a region set: need.timers).
+    if looks and (ov.activeBorder or ov.barColor or ov.barText) then
+        need.looks = true
+        if aura and ov.barText and ov.barText ~= "" then need.label = true end
+    end
+    if aura and ov.auraGlow == true then need.glow = true end
 end
 
 local function Needs(entries, aura, view)
-    if need.lit then wipe(need.lit) end
     need.glow, need.stack, need.swap, need.kit, need.pandemic, need.lines = false, false, false, false, false, false
     need.text = K.BarTime(view)
     if aura and view.auraReady then need.kit = true end
@@ -190,25 +191,16 @@ local function Needs(entries, aura, view)
     need.looks, need.label = false, false
     for i = 1, #entries do
         local entry = entries[i]
-        if entry.placeMaster then PairGlow(entry, view) end
+        local pair = entry.placeMaster and not entry.mates[2]
+        -- Two buffs each have their own native style. Larger groups share one.
+        if pair then NeedStyle(entry.mates[1].ov or EMPTY, view, aura, looks) end
         if aura and entry.timer and C.AuraTimers.Wants(entry, view) then need.timers = need.timers .. i .. ":" end
         local ov = entry.ov
         if ov and ov ~= EMPTY and entry.src ~= "p" then
             if aura and not need.kit and (isKit(ov.sound) or isKit(ov.lossSound)) then need.kit = true end
             -- Only a configured owner can lend its place. Sounds stay with the buff.
-            if entry.placeStyle then ov = entry.placeStyle.ov or EMPTY end
-            if ov.timeText == YES then need.text = true end
-            local n = ov.stackGlow
-            if type(n) == "number" and n >= 1 then need.stack = true end
-            if not view.numbers and C.AuraGlows.Swaps(ov) then need.stack, need.swap = true, true end
-            if ov.pandemic == true then need.pandemic = true end
-            if LINE_STYLES[ov.glowStyle] then need.lines = true end
-            -- A bar's own name needs its string (a region set: need.timers).
-            if looks and (ov.activeBorder or ov.barColor or ov.barText) then
-                need.looks = true
-                if aura and ov.barText and ov.barText ~= "" then need.label = true end
-            end
-            if aura and ov.auraGlow == true then need.glow = true end
+            if not pair and entry.placeStyle then ov = entry.placeStyle.ov or EMPTY end
+            NeedStyle(ov, view, aura, looks)
         end
     end
     if need.label then need.timers = need.timers .. "L" end
@@ -396,7 +388,6 @@ local function React()
         if rec.enabled ~= enabled then
             rec.enabled = enabled
             Hush(rec)
-            if rec.hasMaster then Containers.EnableMasters(rec, enabled) end
             rec.frame:SetEnabled(enabled)
         end
     end
@@ -417,10 +408,13 @@ function Auras.TargetChanged()
         Hush(rec)
         if rec.enabled ~= enabled then
             rec.enabled = enabled
-            if rec.hasMaster then Containers.EnableMasters(rec, enabled) end
             rec.frame:SetEnabled(enabled)
         elseif enabled then
-            if rec.hasMaster then rec.masterFrame:UpdateAllAuras() end
+            if rec.fixed and rec.places then
+                for k, place in pairs(rec.places) do
+                    if rec.act[k] then place.frame:UpdateAllAuras() end
+                end
+            end
             rec.frame:UpdateAllAuras()
             -- Fixed slot buttons stay shown across a retarget (aura groups
             -- release and show theirs again), so the stack colour and stack
