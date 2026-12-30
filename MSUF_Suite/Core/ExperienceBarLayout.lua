@@ -70,6 +70,22 @@ function Layout.Opacity(index, color, alpha, limit)
     return math.min(alpha, limit / math.max(.01, .213 * r + .715 * g + .072 * b))
 end
 
+-- Unprotected visual container under view.host: stays hidden while showOnGain
+-- or cover keeps alpha at 0 so C++ skips all dividers, fills and FontStrings
+-- while view.host stays in the layout for hover, mover and reputation anchors.
+function Layout.CreateVisual(host)
+    local visual = NS.Suite.CreateFrame("Frame", nil, host)
+    visual:SetAllPoints(host)
+    visual:EnableMouse(false)
+    host.suiteVisual = visual
+    return visual
+end
+
+local function HideVisual(host)
+    local visual = host and host.suiteVisual
+    if visual and host:GetAlpha() <= 0 then visual:Hide() end
+end
+
 -- Leave the host in the layout for reputation anchors and flight replacement.
 -- A hidden bar is click-through. Timers belong to the live module only.
 local function SetInput(view, enabled)
@@ -81,12 +97,13 @@ end
 local function Expire(view)
     if not view.gainOnly or view.hovered or view.covered then return end
     SetInput(view, false)
-    NS.HUDVisibility.Fade(view.host, 0, view.config.fadeOut)
+    NS.HUDVisibility.Fade(view.host, 0, view.config.fadeOut, HideVisual)
 end
 
 function Layout.Reveal(view)
     if view.covered or not view.hostVisible then return end
     local c = view.config
+    if view.visual then view.visual:Show() end
     NS.HUDVisibility.Fade(view.host, 1, c.fadeIn)
     if view.inputSuspended then SetInput(view, true) end
     view.context:After(c.displaySeconds, Expire)
@@ -96,7 +113,8 @@ function Layout.ResetVisibility(view, gainOnly)
     if view.gainOnly then view.context:Cancel(Expire) end
     view.gainOnly = gainOnly
     local visible = not view.covered and not gainOnly
-    NS.HUDVisibility.Fade(view.host, visible and 1 or 0)
+    if visible and view.visual then view.visual:Show() end
+    NS.HUDVisibility.Fade(view.host, visible and 1 or 0, nil, not visible and HideVisual or nil)
     SetInput(view, visible)
 end
 

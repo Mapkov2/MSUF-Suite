@@ -9,8 +9,9 @@ local NS, S = P.NS, P.Suite
 function P.ShapeExperienceBar(self, framed)
     local bar = self.bar
     local material = S.QoLShapeBar("hud", bar, self.fill, self.background, self.rested, self.restedMarker)
-    local geometry = S.QoLShapePanel("hud", self.host, self.panel)
-    local outline = S.QoLRing(self.host, framed and geometry or nil, self.edges, self.config.borderSize)
+    local visual = self.visual or self.host
+    local geometry = S.QoLShapePanel("hud", visual, self.panel)
+    local outline = S.QoLRing(visual, framed and geometry or nil, self.edges, self.config.borderSize)
         or not framed and material and NS.ShapeArt.BarRim(bar) or nil
     local r, g, b = S.RGB(self.borderColor)
     S.QoLSwapLines(self.edges, outline, r, g, b, (self.config.borderSize or 1) > 0 and .86 or 0)

@@ -425,6 +425,191 @@ local function SelfBuffKey()
     assert(not attrs["*type1"], "all present leaves the binding inert")
 end
 
+local function ExperienceBarVisualHide()
+    local env = inventory.New(root, false)
+    local suite = {
+        Suite = env.S,
+        Dispatch = function(fn, ...) return fn(...) end,
+        HostBridge = { MenuReducedMotion = function() return false end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("Test", suite)
+    assert(loadfile(root .. "/MSUF_Suite/Core/ExperienceBarLayout.lua"))("Test", suite)
+    local layout = suite.ExperienceBarLayout
+    local origCreate = env.S.CreateFrame
+    env.S.CreateFrame = function(...)
+        local f = origCreate(...)
+        function f:SetAllPoints() end
+        function f:EnableMouse(on) self.mouse = on end
+        return f
+    end
+    local host = env.S.CreateFrame("Frame")
+    host.alpha = 1
+    function host:SetAlpha(a) self.alpha = a end
+    function host:GetAlpha() return self.alpha end
+    function host:CreateAnimationGroup()
+        local group = { playing = false }
+        function group:CreateAnimation()
+            local anim = {}
+            function anim:SetSmoothing() end
+            function anim:SetFromAlpha(v) self.from = v end
+            function anim:SetToAlpha(v) self.to = v end
+            function anim:SetDuration(v) self.dur = v end
+            function anim:GetSmoothProgress() return 0.5 end
+            return anim
+        end
+        function group:SetScript(name, fn) self[name] = fn end
+        function group:Play() self.playing = true end
+        function group:Stop() self.playing = false end
+        function group:IsPlaying() return self.playing end
+        return group
+    end
+    local visual = layout.CreateVisual(host)
+    local scheduled
+    local view = {
+        host = host, visual = visual, hostVisible = true,
+        config = { showOnGain = true, fadeIn = 0.2, fadeOut = 0.3, displaySeconds = 2 },
+        context = {
+            After = function(_, _, fn) scheduled = fn end,
+            Cancel = function() scheduled = nil end,
+        },
+    }
+    layout.ResetVisibility(view, true)
+    assert(host:IsShown() and not visual:IsShown() and host:GetAlpha() == 0,
+        "showOnGain idle did not hide XP bar visual container")
+    layout.Reveal(view)
+    assert(visual:IsShown() and scheduled ~= nil, "XP bar reveal did not show visual container")
+    host.suiteActivityFade.playing = false
+    host:SetAlpha(1)
+    scheduled(view)
+    assert(host.suiteActivityFade.playing and visual:IsShown(), "fadeOut hid visual before animation finished")
+    host.suiteActivityFade.playing = false
+    host.suiteActivityFade.OnFinished(host.suiteActivityFade)
+    assert(not visual:IsShown() and host:GetAlpha() == 0, "XP bar fadeOut finish did not hide visual container")
+end
+
+local function ProcAlertsHUDDormancy()
+    local env = inventory.New(root, false)
+    local suite = {
+        Suite = env.S,
+        Dispatch = function(fn, ...) return fn(...) end,
+        HostBridge = { MenuReducedMotion = function() return false end },
+    }
+    assert(loadfile(root .. "/MSUF_Suite/Core/HUDVisibility.lua"))("Test", suite)
+    env.NS.HUDVisibility = suite.HUDVisibility
+    env.S.Public = function(v) return v ~= nil end
+    env.S.Finite = function(v) return type(v) == "number" and v == v end
+    env.S.PublicText = function(v) return type(v) == "string" and v or nil end
+    env.S.RGB = function() return 1, 1, 1 end
+    env.S.Text = function(v) return v end
+    env.S.PlaceHost = function() end
+    env.S.QoLShapePanel = function() end
+    env.S.QoLShapeIcon = function() end
+    env.S.PrepareIconTexture = function(t) return t end
+    env.S.SetFont = function() end
+    local installed
+    env.S.Install = function(_, mod) installed = mod end
+    local createFrame = env.S.CreateFrame
+    env.S.CreateFrame = function(...)
+        local f = createFrame(...)
+        f.alpha = 1
+        function f:SetAlpha(a) self.alpha = a end
+        function f:GetAlpha() return self.alpha end
+        function f:EnableMouse(on) self.mouse = on end
+        function f:SetAllPoints() end
+        function f:SetPoint() end
+        function f:ClearAllPoints() end
+        function f:SetSize() end
+        function f:SetFrameStrata() end
+        function f:SetDrawEdge() end
+        function f:SetDrawBling() end
+        function f:SetHideCountdownNumbers() end
+        function f:SetCooldown() end
+        function f:Clear() end
+        function f:CreateTexture()
+            local t = { shown = true, alpha = 1 }
+            function t:ClearAllPoints() end
+            function t:SetAllPoints() end
+            function t:SetPoint() end
+            function t:SetSize() end
+            function t:SetHeight() end
+            function t:SetWidth() end
+            function t:SetColorTexture() end
+            function t:SetTexture() end
+            function t:SetAlpha(a) self.alpha = a end
+            function t:SetShown(v) self.shown = v == true end
+            function t:CreateAnimationGroup()
+                local g = { playing = false }
+                function g:SetLooping() end
+                function g:CreateAnimation()
+                    return { SetFromAlpha = function() end, SetToAlpha = function() end,
+                        SetDuration = function() end, SetSmoothing = function() end }
+                end
+                function g:Play() self.playing = true end
+                function g:Stop() self.playing = false end
+                function g:IsPlaying() return self.playing end
+                return g
+            end
+            return t
+        end
+        function f:CreateFontString()
+            local fs = { shown = true }
+            function fs:ClearAllPoints() end
+            function fs:SetPoint() end
+            function fs:SetText() end
+            function fs:SetTextColor() end
+            function fs:SetJustifyH() end
+            function fs:SetWordWrap() end
+            function fs:SetShown(v) self.shown = v == true end
+            function fs:Hide() self.shown = false end
+            return fs
+        end
+        return f
+    end
+    wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    C_Spell = { GetSpellName = function() return "Test Proc" end, GetSpellTexture = function() return 134400 end }
+    C_Secrets = { ShouldSpellAuraBeSecret = function() return false end }
+    C_UnitAuras = { GetPlayerAuraBySpellID = function() return { applications = 2, expirationTime = 20, duration = 10 } end }
+    canaccesstable = function() return true end
+    local events = {}
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/ProcAlerts.lua"))("Test", { NS = env.NS, Suite = env.S })
+    local sounds = 0
+    env.S.QoLWarningSound = function() sounds = sounds + 1 end
+    installed.active = true
+    installed.config = { style = 1, mode = 1, spells = "", auraOverrides = "", auraDetails = true, minimumStacks = 0,
+        color = "ffffff", pulse = true, pulseSpeed = 440, sound = true }
+    installed.context = {
+        Event = function(_, ev, cb) events[ev] = cb end,
+        RemoveEvent = function(_, ev) events[ev] = nil end,
+    }
+    GetTime = function() return 10 end
+    installed:Enable()
+    events.SPELL_ACTIVATION_OVERLAY_GLOW_SHOW(installed, "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 12345)
+    assert(installed.host:IsShown() and installed.cues[1].pulse:IsPlaying() and events.UNIT_AURA ~= nil and sounds == 1,
+        "ProcAlerts did not display active proc cue")
+    suite.HUDVisibility.Changed({ procAlerts = true }, 0, false)
+    assert(not installed.host:IsShown() and not installed.cues[1].pulse:IsPlaying() and events.UNIT_AURA == nil,
+        "HUD 0% did not hide ProcAlerts, stop pulse and unregister UNIT_AURA")
+    -- Silent wake where spell name is temporarily unreadable retries silently
+    -- even if another glow arrives before the unreadable spell becomes readable.
+    local spellReadable = false
+    C_Spell.GetSpellName = function(id)
+        if id == 12345 then return spellReadable and "Test Proc" or nil end
+        return "Other Proc"
+    end
+    GetTime = function() return 20 end
+    suite.HUDVisibility.Changed({ procAlerts = true }, 0.6, false)
+    assert(installed.retryCue == true and installed.silentSpells[12345] == true and events.UNIT_AURA ~= nil and sounds == 1,
+        "silent HUD wake retry did not track per-spell silence")
+    events.SPELL_ACTIVATION_OVERLAY_GLOW_SHOW(installed, "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 67890)
+    assert(sounds == 2 and installed.silentSpells[12345] == true,
+        "new glow broke silence of pending silent wake spell")
+    spellReadable = true
+    GetTime = function() return 30 end
+    events.UNIT_AURA(installed, "UNIT_AURA", "player")
+    assert(installed.host:IsShown() and installed.host:GetAlpha() == 0.6 and sounds == 2 and not installed.silentSpells[12345],
+        "waking HUD above 0% replayed alert sound for previously active proc")
+end
+
 DialogKeys(false)
 DialogKeys(true)
 Restock(false)
@@ -435,4 +620,6 @@ BagDetails(false)
 BagDetails(true)
 BonusRoll()
 SelfBuffKey()
-print("practical QoL: restock, sent mail, dialogue keys, bags, bonus roll and self-buff key passed")
+ExperienceBarVisualHide()
+ProcAlertsHUDDormancy()
+print("practical QoL: restock, sent mail, dialogue keys, bags, bonus roll, self-buff key, XP visual hide and ProcAlerts HUD dormancy passed")

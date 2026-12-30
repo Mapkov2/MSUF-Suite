@@ -374,9 +374,10 @@ local function Create(self)
         host:SetScript("OnHide", HostHide)
         self.hostVisible = host:IsVisible()
     end
-    local panel = S.CreateTexture(host, nil, "BACKGROUND")
+    local visual = BarLayout.CreateVisual(host)
+    local panel = S.CreateTexture(visual, nil, "BACKGROUND")
     panel:SetAllPoints(host)
-    local bar = S.CreateFrame("Frame", nil, host)
+    local bar = S.CreateFrame("Frame", nil, visual)
     bar:SetPoint("TOPLEFT")
     local background = S.CreateTexture(bar, nil, "BACKGROUND")
     background:SetAllPoints()
@@ -384,8 +385,7 @@ local function Create(self)
     local fill = S.CreateTexture(bar, nil, "ARTWORK", nil, 2)
     fill:SetPoint("LEFT")
     local restedMarker = S.CreateTexture(bar, nil, "OVERLAY", nil, 3)
-    -- Blizzard's XP frame uses a decorated atlas. Separate divider textures
-    -- keep the familiar 20-part rhythm crisp at every user-selected width.
+    -- 20-part divider rhythm stays crisp at every user-selected width.
     local segments = {}
     for index = 1, SEGMENT_COUNT - 1 do
         local divider = S.CreateTexture(bar, nil, "OVERLAY", nil, 1)
@@ -393,11 +393,11 @@ local function Create(self)
         segments[index] = divider
     end
     local edges = {}
-    for index = 1, 4 do edges[index] = S.CreateTexture(host, nil, "OVERLAY", nil, 2) end
-    local detailRule = S.CreateTexture(host, nil, "OVERLAY", nil, 1)
+    for index = 1, 4 do edges[index] = S.CreateTexture(visual, nil, "OVERLAY", nil, 2) end
+    local detailRule = S.CreateTexture(visual, nil, "OVERLAY", nil, 1)
     detailRule:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -2)
     detailRule:SetPoint("TOPRIGHT", bar, "BOTTOMRIGHT", 0, -2)
-    self.host, self.bar, self.panel, self.background = host, bar, panel, background
+    self.host, self.visual, self.bar, self.panel, self.background = host, visual, bar, panel, background
     self.fill, self.rested, self.restedMarker, self.segments = fill, rested, restedMarker, segments
     self.edges, self.detailRule = edges, detailRule
     Text.Create(self)
@@ -461,7 +461,7 @@ local function Layout(self)
     BarLayout.StopGain(self)
     if not self.previewParent then
         local restored = S.ApplyOwnedLayer(self.host, self.config.layer)
-        S.ApplyOwnedChildLayer(self.bar, self.host, self.config.layer, 1, restored)
+        S.ApplyOwnedChildLayer(self.bar, self.visual, self.config.layer, 1, restored)
     end
     local c, host, bar = self.config, self.host, self.bar
     host:SetSize(c.width, c.height + NS.ExperienceBarLayout.BottomPadding(c))
@@ -471,7 +471,7 @@ local function Layout(self)
     Text.Layout(self)
     self.panel:SetShown(framed)
     self.detailRule:SetShown(framed)
-    local outline = framed and host or bar
+    local outline = framed and self.visual or bar
     NS.PaintGlowBorder(self, bar, outline, not self.previewParent and (c.borderSize or 1) > 0, true)
     for index, edge in ipairs(self.edges) do
         edge:ClearAllPoints()

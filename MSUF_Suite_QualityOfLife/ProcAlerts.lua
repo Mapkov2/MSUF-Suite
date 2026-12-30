@@ -24,7 +24,8 @@ local STYLES = {
 }
 local SAMPLES = { "Interface\\Icons\\Spell_Nature_Lightning", "Interface\\Icons\\Spell_Holy_InnerFire" }
 local MAX_GLOWS = 40
-local Module = { cues = {}, activeBySpell = {}, spellFilter = {}, auraIDs = {}, glows = {}, glowOrder = {}, shown = 0 }
+local Module = { cues = {}, activeBySpell = {}, spellFilter = {}, auraIDs = {}, glows = {}, glowOrder = {},
+    silentSpells = {}, shown = 0 }
 
 local function SpellID(value)
     return S.Finite(value) and value > 0 and value <= 2147483647 and math.floor(value) == value
@@ -173,9 +174,14 @@ local function Clear(self)
     self.host:Hide()
 end
 
+local function HUDHidden(self)
+    return HUD ~= nil and not self.preview and HUD.Factor(ID) <= 0
+end
+
 local function Arrange(self)
     local n = self.shown
-    if n == 0 then
+    if n == 0 or HUDHidden(self) then
+        for index = 1, n do self.cues[index].pulse:Stop() end
         self.host:Hide()
         return
     end
@@ -259,6 +265,10 @@ end
 
 local function RefreshCues(self, silent)
     if self.preview then return end
+    if HUDHidden(self) then
+        if self.shown > 0 then Clear(self) end
+        return
+    end
     local moved
     local needsAura, details, threshold = self.needsAura, self.showAura, self.stackThreshold
     local all, order = self.config.mode == SHOW_ALL, self.glowOrder
@@ -271,14 +281,17 @@ local function RefreshCues(self, silent)
             if count and threshold > count then
                 if position then moved = Remove(self, spell) or moved end
             else
-                local cue = position and self.cues[position] or Add(self, spell, silent)
+                local quiet = silent == true or self.silentSpells[spell] == true
+                local cue = position and self.cues[position] or Add(self, spell, quiet)
                 if cue then
+                    self.silentSpells[spell] = nil
                     if not position then moved = true end
                     -- The timer and stacks sit on the icon: the Text style has none.
                     if details then DisplayAura(cue, count, start, duration) end
                 elseif self.config.auraDetails then
                     -- A restricted name or icon may become readable later.
                     self.retryCue = true
+                    if quiet then self.silentSpells[spell] = true end
                 end
             end
         end
@@ -290,7 +303,7 @@ local OnAura
 
 local function WatchAuras(self)
     local watch = false
-    if not self.preview and (self.needsAura or self.retryCue == true) then
+    if not self.preview and not HUDHidden(self) and (self.needsAura or self.retryCue == true) then
         local all, order = self.config.mode == SHOW_ALL, self.glowOrder
         for index = 1, #order do
             if all or self.spellFilter[order[index]] then watch = true break end
@@ -319,6 +332,7 @@ local function OnGlow(self, event, spell)
     if event == GLOW_HIDE then
         if not self.glows[spell] then return end
         self.glows[spell] = nil
+        self.silentSpells[spell] = nil
         for index = 1, #self.glowOrder do
             if self.glowOrder[index] == spell then table.remove(self.glowOrder, index) break end
         end
@@ -338,6 +352,7 @@ local function ResetGlows(self)
     self.retryCue = nil
     wipe(self.glows)
     wipe(self.glowOrder)
+    wipe(self.silentSpells)
     WatchAuras(self)
     if not self.preview then Clear(self) end
 end
@@ -367,6 +382,7 @@ function Module:Refresh()
     self.stackThreshold = details and config.minimumStacks or 0
     self.needsAura = self.showAura or self.stackThreshold > 0
     self.retryCue = nil
+    wipe(self.silentSpells)
     -- STYLE > Shapes: each cue card clipped to the combat helpers' shape, once per refresh.
     local cues = self.cues
     local panel, icon = S.QoLShapePanel, S.QoLShapeIcon
@@ -400,8 +416,10 @@ end
 
 function Module:Disable()
     self.watching = false
+    self.retryCue = nil
     wipe(self.glows)
     wipe(self.glowOrder)
+    wipe(self.silentSpells)
     if self.host then Clear(self) end
 end
 
@@ -444,7 +462,15 @@ end
 
 if HUD then
     HUD.Register(ID, function()
-        if Module.active and Module.host then Module.host:SetAlpha(Module.preview and 1 or HUD.Factor(ID)) end
+        if not (Module.active and Module.host) then return end
+        if HUDHidden(Module) then
+            Clear(Module)
+            WatchAuras(Module)
+            return
+        end
+        if Module.glowOrder[1] and not Module.preview then RefreshCues(Module, true) end
+        WatchAuras(Module)
+        if Module.shown > 0 then Module.host:SetAlpha(Module.preview and 1 or HUD.Factor(ID)) end
     end)
 end
 

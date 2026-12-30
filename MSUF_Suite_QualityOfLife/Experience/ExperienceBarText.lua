@@ -42,7 +42,7 @@ function Text.Create(view)
         states[spec.id] = { region = region, spec = spec }
         view[spec.region] = region
     end
-    view.details = S.CreateFontString(view.host, nil, "OVERLAY", "GameFontHighlightSmall")
+    view.details = S.CreateFontString(view.visual or view.host, nil, "OVERLAY", "GameFontHighlightSmall")
     view.details:SetPoint("TOP", view.bar, "BOTTOM", 0, -4)
     view.details:SetJustifyH("CENTER")
 end
