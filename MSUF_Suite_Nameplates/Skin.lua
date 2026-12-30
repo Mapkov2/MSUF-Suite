@@ -607,6 +607,7 @@ end
 local function FinishCombatEnded()
     if not M.active or NS.InCombat() then return end
     Extensions.OnCombatEnded()
+    Power.FlushPending()
     Status.Flush()
     AuraDisplay.Resume()
     NS.SyncFriendlyNameplates(M)

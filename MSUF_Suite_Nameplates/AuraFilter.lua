@@ -64,7 +64,7 @@ local function PrepareScope(c, excluded, prepared)
         c.fixedSlots, c.cropMax, c.missingOpacity = {}, 1 - c.crop, c.missingAlpha / 100
         for index, row in ipairs(c.rows) do
             local x, y = Model.SlotOffset(c, index)
-            local artID = c.missing and not (excluded and excluded[row.id]) and row.id or nil
+            local artID = c.missing and c.missingOpacity > 0 and not (excluded and excluded[row.id]) and row.id or nil
             c.fixedSlots[index] = { x = x, y = y, artID = artID, candidate = Model.Excluding(row.candidate, excluded) }
             if artID then prepared.artIDs[artID] = true end
         end
@@ -120,7 +120,7 @@ function Filter.SpellArt(configured, id, refresh)
 end
 
 function Filter.MissingArt(slot, texture)
-    if slot.art ~= texture then
+    if slot.texture and slot.art ~= texture then
         slot.texture:SetTexture(texture)
         slot.art = texture
     end
@@ -153,7 +153,7 @@ function Filter.RepaintArt(plan, states, id)
                     for index = 1, #record.c.rows do
                         local slot = record.slots[index]
                         local texture = slot.artID and plan.spellArt[slot.artID]
-                        if texture and (not id or id == slot.artID) and slot.art ~= texture and Accessible(slot.texture) then
+                        if texture and (not id or id == slot.artID) and slot.art ~= texture and slot.texture and Accessible(slot.texture) then
                             Filter.MissingArt(slot, texture)
                         end
                     end

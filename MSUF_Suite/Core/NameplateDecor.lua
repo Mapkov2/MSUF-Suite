@@ -283,6 +283,7 @@ end
 local function Threshold(state, p)
     local line = state.threshold
     if not p.threshold then
+        if state.thresholdHost then Shown(state.thresholdHost, false) end
         if line then Shown(line, false) end
         return
     end
@@ -298,8 +299,9 @@ local function Threshold(state, p)
         line = host:CreateTexture(nil, "OVERLAY")
         line:SetPoint("TOP", marker:GetStatusBarTexture(), "TOPRIGHT", 0, 0)
         line:SetPoint("BOTTOM", marker:GetStatusBarTexture(), "BOTTOMRIGHT", 0, 0)
-        state.threshold, state.thresholdBar = line, marker
+        state.threshold, state.thresholdBar, state.thresholdHost = line, marker, host
     end
+    Shown(state.thresholdHost, true)
     if state.thresholdWidth ~= p.thresholdWidth then
         line:SetWidth(p.thresholdWidth)
         state.thresholdWidth = p.thresholdWidth
@@ -390,6 +392,7 @@ function Decor.Hide(state)
         local ring = state[RINGS[i]]
         if ring then Shown(ring.host, false) end
     end
+    if state.thresholdHost then Shown(state.thresholdHost, false) end
     if state.threshold then Shown(state.threshold, false) end
     if state.focusMarker then Shown(state.focusMarker, false) end
 end

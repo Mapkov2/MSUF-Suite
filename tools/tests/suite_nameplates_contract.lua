@@ -3835,7 +3835,8 @@ do
         "editing gloss rewrote the independent gradients")
     settings.enemyLook = 2
     module:Refresh()
-    assert(not healthGradient.shown and not healthGloss.shown and owned.alpha == 0, "Blizzard look retained the finish")
+    assert(not healthGradient.shown and not healthGloss.shown and not owned.shown and owned.alpha == 1,
+        "Blizzard look retained the finish")
     settings.enemyLook = 1
     settings.enemyHealthGradientEnabled, settings.enemyPowerGradientEnabled = false, false
     settings.enemyHealthGlossEnabled, settings.enemyPowerGlossEnabled = false, false
@@ -4157,15 +4158,35 @@ do
             combat = locked
             NativeEvent("UNIT_MAXPOWER")
             Update("RAGE")
-            assert(owned.alpha == 0 and not owned.registeredUnit and reads == inactiveReads,
+            assert((not owned.shown or owned.alpha == 0) and not owned.registeredUnit and reads == inactiveReads,
                 "a maximum change restarted the suppressed enemy power row")
         end
         combat, reaction, current = false, 4, 12
         NativeEvent("UNIT_FLAGS")
-        assert(owned.registeredUnit == "nameplate1" and owned.value == current, "neutral plate did not seed power")
+        assert(owned.shown and owned.alpha == 1 and owned.registeredUnit == "nameplate1" and owned.value == current,
+            "neutral plate did not seed power")
         reaction = 2
         NativeEvent("UNIT_FLAGS")
-        assert(not owned.registeredUnit and owned.alpha == 0, "return to a disabled enemy kept power active")
+        assert(not owned.registeredUnit and not owned.shown and owned.alpha == 1,
+            "return to a disabled enemy kept power active")
+        -- Combat release falls back to alpha 0, then FlushPending hides on PLAYER_REGEN_ENABLED.
+        reaction = 4
+        NativeEvent("UNIT_FLAGS")
+        assert(owned.shown and owned.alpha == 1)
+        combat, reaction = true, 2
+        NativeEvent("UNIT_FLAGS")
+        assert(owned.shown and owned.alpha == 0 and not owned.registeredUnit,
+            "combat release did not retire enemy power safely via alpha 0")
+        combat = false
+        events.PLAYER_REGEN_ENABLED(module, "PLAYER_REGEN_ENABLED")
+        assert(not owned.shown and owned.alpha == 1,
+            "combat exit did not truly hide a combat-released enemy power bar")
+        -- Combat reuse of an OOC-hidden unprotected power bar succeeds even if bottom (cast container) is protected.
+        combat, bottom.protected, reaction = true, true, 4
+        NativeEvent("UNIT_FLAGS")
+        assert(owned.shown and owned.alpha == 1 and owned.registeredUnit == "nameplate1",
+            "unprotected hidden enemy power bar failed to re-show in combat when cast container was protected")
+        bottom.protected, combat = false, false
         settings.enemySkinEnabled, settings.neutralSkinEnabled, settings.neutralPowerEnabled = enemySkin, neutralSkin, neutralPower
         UnitReaction, UnitAffectingCombat = oldReaction, oldFighting
         current = 14
@@ -4669,4 +4690,160 @@ do
     uf.isPlayer, uf.isFriend, grouped = wasPlayer, false, wasGrouped
     config.nameplateGroupPointer, config.enemyNameplateObjectives = nil, nil
     module:Refresh()
+end
+
+-- Zero-render Decor thresholdHost + Execute alpha 0 disable & public alpha<=0 gate hide.
+do
+    local style = NS.NameplateStyle
+    local prevCreate = CreateFrame
+    CreateFrame = function(kind, name, parent, template)
+        local f = prevCreate(kind, name, parent, template)
+        if kind == "StatusBar" then
+            local fill = f:CreateTexture(nil, "ARTWORK")
+            f.SetMinMaxValues = f.SetMinMaxValues or function() end
+            f.SetStatusBarTexture = f.SetStatusBarTexture or function() end
+            f.GetStatusBarTexture = f.GetStatusBarTexture or function() return fill end
+            f.SetValue = f.SetValue or function(self, v) self.value = v end
+        end
+        if not f.CreateAnimationGroup then
+            function f:CreateAnimationGroup()
+                local g = { playing = false }
+                function g:SetLooping() end
+                function g:CreateAnimation()
+                    return { SetFromAlpha = function() end, SetToAlpha = function() end, SetDuration = function() end,
+                        SetOrder = function() end, SetSmoothing = function() end }
+                end
+                function g:Play() self.playing = true end
+                function g:Stop() self.playing = false end
+                return g
+            end
+        end
+        return f
+    end
+    local hBar = CreateFrame("StatusBar", nil, uf)
+    local dState = { parent = uf, health = hBar }
+    local onPlan = style.Decor.Plan(support.NameplateConfig(NS, { enemyThresholdEnabled = true, enemyThresholdPercent = 35 }), "enemy")
+    local offPlan = style.Decor.Plan(support.NameplateConfig(NS, { enemyThresholdEnabled = false }), "enemy")
+    style.Decor.Paint(dState, onPlan, false, false, false)
+    assert(dState.thresholdHost and dState.thresholdHost.shown and dState.threshold.shown,
+        "enabled threshold must show both host and line")
+    style.Decor.Paint(dState, offPlan, false, false, false)
+    assert(not dState.thresholdHost.shown and not dState.threshold.shown,
+        "disabling threshold must hide thresholdHost along with the line")
+    style.Decor.Paint(dState, onPlan, false, false, false)
+    style.Decor.Hide(dState)
+    assert(not dState.thresholdHost.shown and not dState.threshold.shown,
+        "Decor.Hide must hide thresholdHost")
+
+    local X = NS.NameplateExtensions
+    local zeroPlan = X.Plan(support.NameplateConfig(NS, { enemyExecutePulseEnabled = true, enemyExecutePulseAlpha = 0 }))
+    assert(not zeroPlan.enemy.execute and not zeroPlan.execute,
+        "executePulseAlpha == 0 must disable execute completely")
+    local activePlan = X.Plan(support.NameplateConfig(NS, { enemyExecutePulseEnabled = true, enemyExecutePulseAlpha = 60 }))
+    assert(activePlan.enemy.execute and activePlan.execute)
+    local prevHealthPct = UnitHealthPercent
+    local returnedAlpha = 0
+    UnitHealthPercent = function() return returnedAlpha end
+    local execState = { uf = uf, health = hBar, unit = "nameplate1", scope = "enemy", visible = true,
+        plan = { enemy = { executeCurve = {}, executeColor = "ff3030" } } }
+    private.ExtensionEffects.Execute(execState)
+    assert(execState.executeVisual and not execState.executeVisual.gate.shown and execState.executeVisual.playing == false,
+        "public execute alpha <= 0 must hide execute gate and stop animation")
+    returnedAlpha = 0.6
+    private.ExtensionEffects.Execute(execState)
+    assert(execState.executeVisual.gate.shown and execState.executeVisual.gate.alpha == 0.6 and execState.executeVisual.playing == true,
+        "public execute alpha > 0 must show execute gate and start animation")
+    returnedAlpha = "secret"
+    private.ExtensionEffects.Execute(execState)
+    assert(execState.executeVisual.gate.shown and execState.executeVisual.gate.alpha == "secret" and execState.executeVisual.playing == true,
+        "secret execute alpha must keep gate shown with native SetAlpha")
+    UnitHealthPercent = prevHealthPct
+    CreateFrame = prevCreate
+
+    -- Wave 4 B5: Selection.Apply truly hides deselectedOverlay when dim == OFF (even when border == KEEP)
+    -- and truly hides bgTexture when outline hides native background, restoring both cleanly on Restore.
+    local sel = private.Selection
+    local hSel = CreateFrame("Frame", nil, uf)
+    hSel.deselectedOverlay = hSel:CreateTexture(nil, "OVERLAY")
+    hSel.deselectedOverlay.shown = true
+    hSel.deselectedOverlay:SetAlpha(0.4)
+    hSel.deselectedOverlay.CanBeAccessedInContext = function() return true end
+    hSel.bgTexture = hSel:CreateTexture(nil, "BACKGROUND")
+    hSel.bgTexture.shown = true
+    hSel.bgTexture:SetAlpha(0.8)
+    hSel.bgTexture.CanBeAccessedInContext = function() return true end
+    hSel.selectedBorder = hSel:CreateTexture(nil, "OVERLAY")
+    hSel.selectedBorder.shown = false
+    hSel.selectedBorder.CanBeAccessedInContext = function() return true end
+    hSel.isTarget, hSel.isFocus = false, false
+
+    local prevTex = private.Textures
+    private.Textures = { HasHealthBackground = function() return false end }
+    local selCfg = support.NameplateConfig(NS, {
+        enemy = true,
+        selectionBorder = private.Mode.KEEP,
+        selectionDim = private.Mode.HIDE,
+        enemyOutlineStyle = "none",
+        hideHealthBarBorders = true,
+    })
+    local selMap = {}
+    for _, sc in ipairs(NS.NameplateKinds.List) do selMap[sc] = selCfg end
+    local prevSkinned = NS.NameplateKinds.Skinned.enemy
+    NS.NameplateKinds.Skinned.enemy = true
+    sel.Configure(selMap, false)
+    sel.Apply(hSel, true, uf, "enemy", nil, 0, nil)
+    assert(not hSel.deselectedOverlay.shown and hSel.deselectedOverlay:GetAlpha() == 0,
+        "dim == OFF must truly Hide() deselectedOverlay")
+    assert(not hSel.bgTexture.shown and hSel.bgTexture:GetAlpha() == 0 and sel.hiddenBackground[hSel.bgTexture],
+        "hidden native bgTexture must truly Hide() while keeping hiddenBackground tracking")
+    -- Blizzard UpdateSelectionBorder re-shows deselectedOverlay on target loss; post-hook must re-hide it.
+    hSel.deselectedOverlay:Show()
+    NamePlateHealthBarMixin.UpdateSelectionBorder(hSel)
+    assert(not hSel.deselectedOverlay.shown, "OnUpdateSelection must re-hide deselectedOverlay when dim == OFF")
+    -- Asset restoration re-shows bgTexture; RepaintBackground must re-hide it.
+    hSel.bgTexture:Show()
+    hSel.bgTexture:SetAlpha(1)
+    sel.RepaintBackground(hSel)
+    assert(not hSel.bgTexture.shown and hSel.bgTexture:GetAlpha() == 0,
+        "RepaintBackground must re-hide bgTexture")
+    -- Restore brings back both shown state and saved alphas.
+    sel.Restore(hSel)
+    assert(hSel.deselectedOverlay.shown and hSel.deselectedOverlay:GetAlpha() == 0.4,
+        "Selection.Restore did not restore deselectedOverlay shown/alpha")
+    assert(hSel.bgTexture.shown and hSel.bgTexture:GetAlpha() == 0.8 and not sel.hiddenBackground[hSel.bgTexture],
+        "Selection.Restore did not restore bgTexture shown/alpha")
+    -- Native alpha 0 with shown == true must stay shown after dim == OFF -> Restore;
+    -- secret IsShown() must default to restoring Show().
+    local hZero = CreateFrame("Frame", nil, uf)
+    hZero.selectedBorder = hZero:CreateTexture(nil, "OVERLAY")
+    hZero.selectedBorder.shown = false
+    hZero.selectedBorder.CanBeAccessedInContext = function() return true end
+    hZero.deselectedOverlay = hZero:CreateTexture(nil, "OVERLAY")
+    hZero.deselectedOverlay.shown = true
+    hZero.deselectedOverlay:SetAlpha(0)
+    hZero.deselectedOverlay.CanBeAccessedInContext = function() return true end
+    hZero.bgTexture = hZero:CreateTexture(nil, "BACKGROUND")
+    hZero.bgTexture.shown = true
+    hZero.bgTexture:SetAlpha(0.8)
+    hZero.bgTexture.CanBeAccessedInContext = function() return true end
+    hZero.isTarget, hZero.isFocus = false, false
+    sel.Apply(hZero, true, uf, "enemy", nil, 0, nil)
+    assert(not hZero.deselectedOverlay.shown, "dim == OFF must hide deselectedOverlay even when native alpha is 0")
+    sel.Restore(hZero)
+    assert(hZero.deselectedOverlay.shown and hZero.deselectedOverlay:GetAlpha() == 0,
+        "Restore must re-show natively shown deselectedOverlay even when its native alpha was 0")
+    local origIsShown = hZero.deselectedOverlay.IsShown
+    local origBgShown = hZero.bgTexture.IsShown
+    hZero.deselectedOverlay.IsShown = function() return "secret" end
+    hZero.bgTexture.IsShown = function() return "secret" end
+    sel.Apply(hZero, true, uf, "enemy", nil, 0, nil)
+    assert(not hZero.deselectedOverlay.shown and not hZero.bgTexture.shown,
+        "dim == OFF and hidden bg must hide regions on secret IsShown")
+    hZero.deselectedOverlay.IsShown = origIsShown
+    hZero.bgTexture.IsShown = origBgShown
+    sel.Restore(hZero)
+    assert(hZero.deselectedOverlay.shown and hZero.bgTexture.shown,
+        "Restore must show deselectedOverlay and bgTexture when prior IsShown was secret")
+    NS.NameplateKinds.Skinned.enemy = prevSkinned
+    private.Textures = prevTex
 end

@@ -996,8 +996,8 @@ do
     assert(styled and painted[styled] == firstSkin and watching == true)
     assert(styled.SetDurationBarArgs[1].kind == "StatusBar"
         and styled.SetDurationBarArgs[2].direction == Enum.StatusBarTimerDirection.ElapsedTime)
-    assert(styled.SetIconArgs[1].SetAlphaArgs[1] == 0 and styled.SetDurationCooldownArgs[1].SetAlphaArgs[1] == 0,
-        "bar-only mode kept the aura icon or swipe visible")
+    assert(not styled.calls.SetIcon and not styled.calls.SetDurationCooldown,
+        "bar-only mode allocated or bound an unused aura icon or swipe")
     local timer = styled.SetDurationTextArgs[2].textFormatter
     assert(timer.breakpoints[1].format == "%.1f" and timer.breakpoints[2].threshold == 4,
         "timer decimals were not passed to Blizzard's native formatter")
@@ -1014,6 +1014,113 @@ do
     Configure(direct)
     assert(D.Apply(plateSkin, "nameplate11", true) and not next(painted) and watching == false)
     Configure({})
+
+    -- Zero-render lazy allocation & native Clear* rebinding across 30 plates.
+    do
+        local minimal = { auraDisplayEnabled = true, auraEnemyCustom1Visible = true, auraEnemyCustom1Display = 1,
+            auraEnemyCustom1SpellsRetail = "589", auraEnemyCustom1Swipe = false, auraEnemyCustom1TimeText = false,
+            auraEnemyCustom1StackText = false, auraEnemyCustom1Missing = true, auraEnemyCustom1MissingAlpha = 0 }
+        Configure(minimal)
+        local startIdx = #frames + 1
+        local batchPlates = {}
+        for i = 1, 30 do
+            local p = Plate()
+            batchPlates[i] = p
+            assert(D.Apply(p, "nameplate" .. (100 + i), true))
+        end
+        local cdCount, fsCount, clearCalls, bindDisabled = 0, 0, 0, 0
+        for i = startIdx, #frames do
+            local f = frames[i]
+            if f.kind == "Cooldown" then cdCount = cdCount + 1 end
+            if f.kind == "FontString" then fsCount = fsCount + 1 end
+            if f.kind == "AuraButton" then
+                clearCalls = clearCalls + (f.calls.ClearIcon or 0) + (f.calls.ClearDurationCooldown or 0)
+                    + (f.calls.ClearDurationText or 0) + (f.calls.ClearApplicationCount or 0)
+                    + (f.calls.ClearDurationBar or 0)
+                bindDisabled = bindDisabled + (f.calls.SetDurationCooldown or 0)
+                    + (f.calls.SetDurationText or 0) + (f.calls.SetApplicationCount or 0)
+                assert(f.calls.SetIcon == 1, "icon mode must bind SetIcon once")
+            end
+        end
+        assert(cdCount == 0 and fsCount == 0 and clearCalls == 0 and bindDisabled == 0,
+            ("disabled nameplate aura elements still allocated/bound: cd=%d fs=%d clear=%d disabledBind=%d")
+                :format(cdCount, fsCount, clearCalls, bindDisabled))
+        -- Toggle Off -> On -> Off on plate 1: creates lazily, binds, then clears once and hides.
+        local p1 = batchPlates[1]
+        local btn1
+        for i = startIdx, #frames do
+            local f = frames[i]
+            if f.kind == "AuraButton" and f.parent.parent.parent == p1 then btn1 = f break end
+        end
+        assert(btn1, "missing aura button for plate 1")
+        minimal.auraEnemyCustom1Swipe, minimal.auraEnemyCustom1TimeText, minimal.auraEnemyCustom1StackText = true, true, true
+        minimal.auraEnemyCustom1DurationBar, minimal.auraEnemyCustom1MissingAlpha = true, 50
+        Configure(minimal)
+        assert(D.Apply(p1, "nameplate101", true))
+        assert(btn1.calls.SetDurationCooldown == 1 and btn1.calls.SetDurationText == 1
+            and btn1.calls.SetApplicationCount == 1 and btn1.calls.SetDurationBar == 1,
+            "turning disabled aura parts on did not bind them")
+        local cdOn, timeHostOn, stackHostOn, barOn = btn1.SetDurationCooldownArgs[1],
+            btn1.SetDurationTextArgs[1].parent, btn1.SetApplicationCountArgs[1].parent, btn1.SetDurationBarArgs[1]
+        assert(cdOn.shown and timeHostOn.shown and stackHostOn.shown and barOn.shown,
+            "re-enabled aura parts were not shown")
+        minimal.auraEnemyCustom1Swipe, minimal.auraEnemyCustom1TimeText, minimal.auraEnemyCustom1StackText = false, false, false
+        minimal.auraEnemyCustom1DurationBar, minimal.auraEnemyCustom1DurationBarDisplay = false, 1
+        minimal.auraEnemyCustom1MissingAlpha = 0
+        Configure(minimal)
+        assert(D.Apply(p1, "nameplate101", true))
+        assert(btn1.calls.ClearDurationCooldown == 1 and btn1.calls.ClearDurationText == 1
+            and btn1.calls.ClearApplicationCount == 1 and btn1.calls.ClearDurationBar == 1,
+            "turning aura parts off did not clear their native bindings")
+        assert(not cdOn.shown and not timeHostOn.shown and not stackHostOn.shown and not barOn.shown,
+            "disabled aura parts remained shown")
+        -- Second unchanged-off restyle (size change) must NOT repeat Clear* calls.
+        minimal.auraEnemyCustom1Size = 30
+        Configure(minimal)
+        assert(D.Apply(p1, "nameplate101", true))
+        assert(btn1.calls.ClearDurationCooldown == 1 and btn1.calls.ClearDurationText == 1
+            and btn1.calls.ClearApplicationCount == 1 and btn1.calls.ClearDurationBar == 1,
+            "subsequent restyle repeated redundant Clear* calls")
+        -- Switch Icon -> Bar-Only -> Icon: clears/hides icon, then re-shows/re-binds icon.
+        minimal.auraEnemyCustom1DurationBar, minimal.auraEnemyCustom1DurationBarDisplay = true, 2
+        Configure(minimal)
+        assert(D.Apply(p1, "nameplate101", true))
+        assert(btn1.calls.ClearIcon == 1 and not btn1.SetIconArgs[1].shown,
+            "bar-only transition did not clear and hide the icon")
+        minimal.auraEnemyCustom1DurationBarDisplay = 1
+        Configure(minimal)
+        assert(D.Apply(p1, "nameplate101", true))
+        assert(btn1.calls.SetIcon == 2 and btn1.SetIconArgs[1].shown,
+            "leaving bar-only mode did not re-show and re-bind the icon")
+        -- Round icon without swipe -> switch to RECTANGLE while lazily creating swipe must still clear old mask.
+        local shapeCalls = {}
+        local origShape, origFollow = NS.HostBridge.ApplyIconShape, NS.ShapeArt.Follow
+        NS.HostBridge.ApplyIconShape = function(owner, shape, anchor, cooldowns, icon)
+            shapeCalls[#shapeCalls + 1] = { owner = owner, shape = shape, hasCd = cooldowns ~= nil }
+            return shape
+        end
+        local currentShape = "ROUNDED"
+        NS.ShapeArt.Follow = function() return currentShape end
+        minimal.auraEnemyCustom1Swipe = false
+        Configure(minimal)
+        assert(D.Apply(p1, "nameplate101", true))
+        local pShape = Plate()
+        assert(D.Apply(pShape, "nameplate199", true))
+        local lastShape = shapeCalls[#shapeCalls]
+        assert(lastShape and lastShape.shape == "ROUNDED" and not lastShape.hasCd,
+            "round icon without swipe did not apply ROUNDED shape")
+        currentShape = "RECTANGLE"
+        minimal.auraEnemyCustom1Swipe = true
+        Configure(minimal)
+        assert(D.Apply(pShape, "nameplate199", true))
+        local clearedShape = shapeCalls[#shapeCalls]
+        assert(clearedShape and clearedShape.owner == lastShape.owner and clearedShape.shape == "RECTANGLE" and clearedShape.hasCd,
+            "switching from ROUNDED without swipe to RECTANGLE with new swipe skipped clearing the old mask")
+        D.Restore(pShape)
+        NS.HostBridge.ApplyIconShape, NS.ShapeArt.Follow = origShape, origFollow
+        for i = 1, #batchPlates do D.Restore(batchPlates[i]) end
+        Configure({})
+    end
 
     local dotsOnly = { auraDisplayEnabled = true, auraEnemyDotsVisible = true, auraEnemyDotsSource = 2, auraEnemyDotsIDsRetail = "589" }
     Configure(dotsOnly)

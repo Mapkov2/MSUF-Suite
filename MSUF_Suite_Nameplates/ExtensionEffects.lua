@@ -70,14 +70,17 @@ function E.Execute(state)
     -- Lua never tests restricted alpha or runs a health-driven update script.
     local alpha = (HealthAlpha or UnitHealthPercent)(state.unit, false, side.executeCurve)
     local finite = S.Finite(alpha)
+    if finite and alpha <= 0 then
+        if visual.playing ~= false then visual.animation:Stop() visual.playing = false end
+        if visual.shown ~= false then visual.gate:Hide() visual.shown = false end
+        return
+    end
     if not finite or visual.alpha ~= alpha then
         visual.gate:SetAlpha(alpha)
         visual.alpha = finite and alpha or nil
     end
     if visual.shown ~= true then visual.gate:Show() visual.shown = true end
-    if finite and alpha <= 0 then
-        if visual.playing ~= false then visual.animation:Stop() visual.playing = false end
-    elseif visual.playing ~= true then
+    if visual.playing ~= true then
         visual.animation:Play()
         visual.playing = true
     end

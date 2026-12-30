@@ -426,6 +426,7 @@ local function ScopePlan(c, scope)
     local function Player(name, default, low, high)
         return players and Number(c[prefix .. name], default, low, high) or default
     end
+    local executeAlpha = Number(Own("executePulseAlpha"), 60, 0, 100) / 100
     return {
         nameCast = Number(Side("NameDuringCast"), 1, 1, 3),
         nameAlpha = Number(Side("NameCastAlpha"), 35, 0, 100) / 100,
@@ -443,8 +444,8 @@ local function ScopePlan(c, scope)
         interruptDuration = Number(Own("interruptFeedbackDuration"), 1.2, .1, 5),
         interruptColor = Own("interruptFeedbackColor") or "ff5050", interruptFlash = Own("interruptFeedbackFlash") == true,
         interruptWho = Own("interruptFeedbackWho") ~= false,
-        execute = Own("executePulseEnabled") == true, executeAt = Number(Own("executePulsePercent"), 20, 1, 99) / 100,
-        executeColor = Own("executePulseColor") or "ff3030", executeAlpha = Number(Own("executePulseAlpha"), 60, 0, 100) / 100,
+        execute = Own("executePulseEnabled") == true and executeAlpha > 0, executeAt = Number(Own("executePulsePercent"), 20, 1, 99) / 100,
+        executeColor = Own("executePulseColor") or "ff3030", executeAlpha = executeAlpha,
         focusScale = Own("focusScaleEnabled") and X.ScaleFactor(Own("focusScalePercent")) or 1,
         castScale = Own("castingScaleEnabled") and X.ScaleFactor(Own("castingScalePercent")) or 1,
     }

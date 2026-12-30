@@ -144,7 +144,18 @@ local function PaintDim(health, state, alpha)
         overlay:SetAlpha(value)
         state.dim = value
     end
-    if not alpha then state.dimBase, state.dim = nil, nil end
+    if alpha and value == 0 then
+        if not state.dimHidden then
+            local shown = overlay.IsShown and overlay:IsShown()
+            state.dimWasShown = IsSecret(shown) or shown == true
+            state.dimHidden = true
+        end
+        overlay:Hide()
+    elseif state.dimHidden then
+        if state.dimWasShown then overlay:Show() end
+        state.dimHidden, state.dimWasShown = nil, nil
+    end
+    if not alpha then state.dimBase, state.dim, state.dimHidden, state.dimWasShown = nil, nil, nil, nil end
     return true
 end
 
@@ -202,17 +213,33 @@ local function PaintBackground(health, state, hide)
     if not texture then return true end
     if not Writable(texture) then return false end
     local alpha, applied = HiddenAlpha(texture, state.background, hide)
+    if applied ~= false then
+        if hide then
+            if state.bgHidden == nil then
+                local shown = texture.IsShown and texture:IsShown()
+                state.bgWasShown = IsSecret(shown) or shown == true
+                state.bgHidden = true
+            end
+            texture:Hide()
+        elseif state.bgHidden then
+            if state.bgWasShown then texture:Show() end
+            state.bgHidden, state.bgWasShown = nil, nil
+        end
+    end
     state.background = alpha
     Selection.hiddenBackground[texture] = alpha and state or nil
     return applied ~= false
 end
 
--- Asset restoration can reset the texture's alpha after the normal plate pass.
+-- Asset restoration can reset the texture's alpha/shown state after the normal plate pass.
 function Selection.RepaintBackground(health)
     local state = plates[health]
     if not state or not state.hideBackground or state.background == nil then return end
     local texture = health.bgTexture
-    if Writable(texture) then texture:SetAlpha(0) end
+    if Writable(texture) then
+        texture:SetAlpha(0)
+        texture:Hide()
+    end
 end
 
 local function PaintOutline(health, state)
@@ -283,6 +310,14 @@ end
 local function OnUpdateSelection(health)
     local state = plates[health]
     if not state then return end
+    if state.dimHidden then
+        local overlay = health.deselectedOverlay
+        if Writable(overlay) then
+            local shown = overlay.IsShown and overlay:IsShown()
+            state.dimWasShown = IsSecret(shown) or shown == true
+            overlay:Hide()
+        end
+    end
     if state.highlight and state.look.plan then PaintOutline(health, state) end
     if state.mode == CUSTOM and not state.highlightSelection then Paint(health, state, true) end
 end
@@ -404,7 +439,7 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
             Style.PaintBorder(outline, health, off and 0 or size, color)
         end
         state.highlight = highlight
-        if state.mode == CUSTOM or state.highlight and (plan.target or plan.focus or plan.hideTarget) then Hook(health) end
+        if state.mode == CUSTOM or look.dimAlpha == 0 or state.highlight and (plan.target or plan.focus or plan.hideTarget) then Hook(health) end
         if state.highlight then
             state.mouseover = plan.mouseover and uf and private.Mouseover.IsHovered(uf)
             state.aggro = look.aggro and uf and ReadAggro(uf.unit)

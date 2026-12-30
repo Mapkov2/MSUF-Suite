@@ -17,6 +17,7 @@ end
 -- visibility and anchors to the space Blizzard already reserves for casts.
 local Enemy = Style.EnemyPower
 local enemyBars = setmetatable({}, { __mode = "k" })
+local pendingEnemyHide = setmetatable({}, { __mode = "k" })
 -- The plan of each plate type that shows the row (enemy and neutral plates; the others never do).
 local enemyPlans = {}
 local POWER_SCOPES = { "enemy", "neutral" }
@@ -109,10 +110,37 @@ local function ReleaseEnemyBar(bar, uf)
     bar.enemyPowerValue, bar.enemyPowerTextValue, bar.enemyPowerTextMax = nil, nil, nil
     if bar.enemyPowerLoss then Enemy.StopLoss(bar) end
     if bar.powerGradient then Style.Gradient.SetAlpha(bar.powerGradient, 1) end
-    -- An alpha write can retire the owned row even if the anchor later
-    -- becomes protected. The next occupant seeds a fresh, immediate value.
-    bar:SetAlpha(0)
+    -- Out of combat, truly hide the released row so the engine skips its regions.
+    -- In combat, alpha 0 retires it safely without protected Show/Hide churn, and
+    -- FlushPending hides still-unused rows once combat ends.
+    if not NS.InCombat() and Accessible(bar) then
+        pendingEnemyHide[bar] = nil
+        if bar.enemyPowerShown then
+            bar:Hide()
+            bar.enemyPowerShown = nil
+            bar.enemyPowerVisible = nil
+        end
+        bar:SetAlpha(1)
+    else
+        bar:SetAlpha(0)
+        pendingEnemyHide[bar] = true
+    end
     if bar.enemyPowerTextMode then private.Mouseover.PowerChanged(uf, bar.enemyPowerText) end
+end
+
+function Power.FlushPending()
+    if NS.InCombat() or not next(pendingEnemyHide) then return end
+    for bar in pairs(pendingEnemyHide) do
+        pendingEnemyHide[bar] = nil
+        if not bar.enemyPowerUnit and Accessible(bar) then
+            if bar.enemyPowerShown then
+                bar:Hide()
+                bar.enemyPowerShown = nil
+                bar.enemyPowerVisible = nil
+            end
+            bar:SetAlpha(1)
+        end
+    end
 end
 
 function Power.RestoreEnemy(uf)
@@ -141,11 +169,9 @@ end
 
 local function CreateEnemyBar(health)
     local bar = Enemy.Create(health)
-    bar:SetAlpha(0)
     bar:SetScript("OnShow", OnEnemyPowerShown)
     bar:SetScript("OnHide", OnEnemyPowerHidden)
     bar:SetScript("OnEvent", OnEnemyPowerChanged)
-    bar:Show()
     return bar
 end
 
@@ -203,6 +229,19 @@ local function RefreshEnemyResource(state, health, unit, source, uf)
     return bar, maxPower
 end
 
+local function AttachEnemyBar(bar, unit, uf, scope, refreshResource)
+    bar.enemyPowerUnit = unit
+    pendingEnemyHide[bar] = nil
+    bar:SetAlpha(1)
+    if not bar.enemyPowerShown then
+        bar.enemyPowerShown = true
+        bar:Show()
+    elseif bar.enemyPowerVisible then
+        StartEnemyUpdates(bar)
+    end
+    if refreshResource and bar.enemyPowerTextMode then private.Mouseover.PowerChanged(uf, bar.enemyPowerText, scope) end
+end
+
 function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
     local state = enemyBars[uf]
     local names = private.FriendlyNames
@@ -220,9 +259,10 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
     local previous = bar and bar.enemyPowerPlan
     local move = Enemy.GeometryChanged(previous, plan)
     local combat = NS.InCombat()
+    local needShow = bar ~= nil and not bar.enemyPowerShown
     local layoutLocked = combat and (move or Enemy.Height(previous) ~= Enemy.Height(plan) or previous.border ~= plan.border
         or previous.slanted ~= plan.slanted or previous.slantedDirection ~= plan.slantedDirection)
-    if not CanAttach(uf, health, bottom, bar, layoutLocked) then
+    if not CanAttach(uf, health, bottom, bar, layoutLocked) or (needShow and not AnchorAllowed(bar, combat)) then
         Power.RestoreEnemy(uf)
         if combat then owner.pendingPlates[uf] = true end
         return
@@ -264,10 +304,7 @@ function Power.ApplyEnemy(uf, health, prefix, unit, refreshResource, scope)
         bar.enemyPowerTextValue, bar.enemyPowerTextMax = nil, nil
     end
     if not bar.enemyPowerUnit then
-        bar.enemyPowerUnit = unit
-        if bar.enemyPowerVisible then StartEnemyUpdates(bar) end
-        bar:SetAlpha(1)
-        if refreshResource and bar.enemyPowerTextMode then private.Mouseover.PowerChanged(uf, bar.enemyPowerText, scope) end
+        AttachEnemyBar(bar, unit, uf, scope, refreshResource)
     elseif bar.enemyPowerListening and (refresh or changedText or wasSmooth and not bar.enemyPowerSmooth) then
         WriteEnemyPower(bar, unit)
     end

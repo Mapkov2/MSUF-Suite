@@ -162,7 +162,6 @@ local function Font(part, c, field)
     label:ClearAllPoints()
     label:SetPoint(text.point, part.button, text.point, text.x, text.y)
     label:SetTextColor(NS.RGB(values["aura" .. field .. "Color"]))
-    part[field .. "Host"]:SetAlpha(values["aura" .. field .. "Text"] and c[TEXT_SWITCH[field]] and 1 or 0)
 end
 
 local function Any(part) return part.slot and part.slot.any == true or part.anyGroup end
@@ -203,11 +202,12 @@ end
 local function DurationBar(part, c)
     local button, bar = part.button, part.durationBar
     if not c.durationBar then
-        if bar then
+        if part.durationBarBound then
             button:ClearDurationBar()
-            bar:Hide()
+            part.durationBarBound = false
             part.durationBarDir = nil
         end
+        if bar then bar:Hide() end
         return
     end
     if not bar then
@@ -225,12 +225,13 @@ local function DurationBar(part, c)
     bar:SetStatusBarColor(NS.RGB(c.durationBarColor))
     bar:Show()
     local elapsed = c.durationBarElapsed == true
-    if part.durationBarDir ~= elapsed then
+    if not part.durationBarBound or part.durationBarDir ~= elapsed then
         if not barDirElapsed then
             local dir = Enum.StatusBarTimerDirection
             barDirElapsed, barDirRemaining = { direction = dir.ElapsedTime }, { direction = dir.RemainingTime }
         end
         button:SetDurationBar(bar, elapsed and barDirElapsed or barDirRemaining)
+        part.durationBarBound = true
         part.durationBarDir = elapsed
     end
 end
@@ -239,7 +240,7 @@ end
 -- per slider value; the default path never builds a formatter.
 local durationTextOptions = {}
 local function DurationText(part, decimals)
-    if part.timeDecimals == decimals then return end
+    if part.timeBound and part.timeDecimals == decimals then return end
     local options = durationTextOptions[decimals]
     if not options and decimals > 0 then
         local up, down = Enum.NumericRuleFormatRounding.Up, Enum.NumericRuleFormatRounding.Down
@@ -256,6 +257,7 @@ local function DurationText(part, decimals)
         durationTextOptions[decimals] = options
     end
     part.button:SetDurationText(part.Time, options)
+    part.timeBound = true
     part.timeDecimals = decimals
 end
 
@@ -277,31 +279,107 @@ local function StylePandemic(part, button, values, c, emphasis)
     end
 end
 
+local function StyleMedia(part, button, c, values, width, height, wantIcon, wantCooldown)
+    local shapeDirty = false
+    if wantIcon then
+        if not part.icon then
+            part.icon = button:CreateTexture(nil, "ARTWORK")
+            part.icon:SetAllPoints(button)
+            shapeDirty = true
+        end
+        part.icon:SetTexCoord(c.crop, 1 - c.crop, c.crop, 1 - c.crop)
+        part.icon:SetAlpha(1)
+        part.icon:Show()
+    elseif part.icon then part.icon:Hide() end
+    if wantCooldown then
+        if not part.cooldown then
+            local cd = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+            cd:SetAllPoints(button)
+            cd:SetDrawBling(false)
+            cd:SetHideCountdownNumbers(true)
+            cd:SetFrameLevel(button:GetFrameLevel() + 1)
+            part.cooldown, part.cooldowns, shapeDirty = cd, nil, true
+        end
+        part.cooldown:SetReverse(c.swipeReverse)
+        part.cooldown:SetAlpha(values.auraSwipeAlpha / 100)
+        part.cooldown:Show()
+    elseif part.cooldown then part.cooldown:Hide() end
+    if wantIcon or wantCooldown then
+        if (part.shape or SQUARE) ~= plan.iconShape or (shapeDirty and plan.iconShape ~= SQUARE) then
+            part.shape = plan.iconShape
+            if part.cooldown then
+                part.cooldowns = part.cooldowns or { part.cooldown }
+                part.cooldowns[1] = part.cooldown
+            end
+            NS.HostBridge.ApplyIconShape(button, part.shape, part.icon or button,
+                part.cooldown and part.cooldowns or nil, part.icon)
+        end
+    elseif part.shape and part.shape ~= SQUARE then
+        part.shape = SQUARE
+        NS.HostBridge.ApplyIconShape(button, SQUARE, button, part.cooldown and part.cooldowns or nil, part.icon)
+    end
+    local look = c.iconSkin and plan.iconLook
+    if look or part.skinned then
+        part.skinned = NS.HostBridge.PaintIconSkin(button, look or nil, width, height, part.icon or button, true)
+    end
+end
+
+local function StyleTextField(part, button, c, field, want, offset)
+    local hostKey = field .. "Host"
+    if want then
+        if not part[field] then
+            part[hostKey] = Child(button, button:GetFrameLevel() + offset)
+            part[field] = part[hostKey]:CreateFontString(nil, "OVERLAY")
+        end
+        Font(part, c, field)
+        part[hostKey]:Show()
+    elseif part[hostKey] then part[hostKey]:Hide() end
+end
+
+local function BindPart(record, part, c, button, wantIcon, wantCooldown, wantTime, wantStack)
+    -- Bind last. Blizzard seals bound regions and seals the button after initializeFrame returns.
+    if wantIcon then
+        if not part.iconBound then button:SetIcon(part.icon) part.iconBound = true end
+    elseif part.iconBound then button:ClearIcon() part.iconBound = false end
+    if wantCooldown then
+        if not part.cooldownBound then button:SetDurationCooldown(part.cooldown) part.cooldownBound = true end
+    elseif part.cooldownBound then button:ClearDurationCooldown() part.cooldownBound = false end
+    if wantTime then
+        DurationText(part, c.timeDecimals)
+    elseif part.timeBound then button:ClearDurationText() part.timeBound, part.timeDecimals = false, nil end
+    if wantStack then
+        local wantOpts = Any(part) and stackOptions or false
+        if not part.stackBound or part.stackOptions ~= wantOpts then
+            button:SetApplicationCount(part.Stack, wantOpts or nil)
+            part.stackBound, part.stackOptions = true, wantOpts
+        end
+    elseif part.stackBound then button:ClearApplicationCount() part.stackBound, part.stackOptions = false, nil end
+    if part.bound then
+        RebindDispel(record, part)
+    else
+        BindDispel(record, part)
+        if part.pandemic then button:AddPandemicRegion(part.pandemic) end
+        part.bound = true
+    end
+end
+
 local function StylePart(record, part)
     local c, button = record.c, part.button
     local values = c.look
     local emphasis = part.slot and part.slot.appearance or record.groupAppearance and record.groupAppearance[part.group]
     local width, height = emphasis and emphasis.width or c.width, emphasis and emphasis.height or c.height
     local mouse = c.tooltip and not c.clickthrough
+    local wantIcon = not c.barOnly
+    local wantCooldown = wantIcon and values.auraSwipe and c.swipe and values.auraSwipeAlpha > 0
+    local wantTime, wantStack = values.auraTimeText and c[TEXT_SWITCH.Time], values.auraStackText and c[TEXT_SWITCH.Stack]
     button:SetSize(width, height)
     button:SetAlpha(c.alpha)
     button:SetMouseClickEnabled(mouse)
     button:SetMouseMotionEnabled(mouse)
-    part.icon:SetTexCoord(c.crop, 1 - c.crop, c.crop, 1 - c.crop)
-    if (part.shape or SQUARE) ~= plan.iconShape then
-        part.shape, part.cooldowns = plan.iconShape, part.cooldowns or { part.cooldown }
-        NS.HostBridge.ApplyIconShape(button, part.shape, part.icon, part.cooldowns, part.icon)
-    end
-    local look = c.iconSkin and plan.iconLook
-    if look or part.skinned then
-        part.skinned = NS.HostBridge.PaintIconSkin(button, look or nil, width, height, part.icon, true)
-    end
-    Font(part, c, "Time")
-    Font(part, c, "Stack")
+    StyleMedia(part, button, c, values, width, height, wantIcon, wantCooldown)
+    StyleTextField(part, button, c, "Time", wantTime, 4)
+    StyleTextField(part, button, c, "Stack", wantStack, 5)
     DurationBar(part, c)
-    part.icon:SetAlpha(c.barOnly and 0 or 1)
-    part.cooldown:SetReverse(c.swipeReverse)
-    part.cooldown:SetAlpha(not c.barOnly and values.auraSwipe and c.swipe and values.auraSwipeAlpha / 100 or 0)
     if part.dispel then Ring(part.dispel, button, values.auraHighlightSize) end
     StylePandemic(part, button, values, c, emphasis)
     if emphasis and emphasis.spellGlow then
@@ -312,47 +390,16 @@ local function StylePart(record, part)
         end
         Ring(part.spellGlow, button, 2)
         part.spellGlow:Show()
-    elseif part.glowShown and part.spellGlow then
-        part.spellGlow:Hide()
-    end
+    elseif part.glowShown and part.spellGlow then part.spellGlow:Hide() end
     part.glowShown = emphasis and emphasis.spellGlow
-    if part.bound then
-        DurationText(part, c.timeDecimals)
-        RebindDispel(record, part)
-        local wantStack = Any(part) and stackOptions or false
-        if part.stackBound ~= wantStack then
-            button:SetApplicationCount(part.Stack, wantStack or nil)
-            part.stackBound = wantStack
-        end
-    end
+    BindPart(record, part, c, button, wantIcon, wantCooldown, wantTime, wantStack)
 end
 
 local function Initialize(record, button, slot, anyGroup, group)
-    local level = button:GetFrameLevel()
     local part = { button = button, slot = slot, anyGroup = anyGroup == true, group = group }
-    part.icon = button:CreateTexture(nil, "ARTWORK")
-    part.icon:SetAllPoints(button)
-    part.cooldown = CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
-    part.cooldown:SetAllPoints(button)
-    part.cooldown:SetDrawBling(false)
-    part.cooldown:SetHideCountdownNumbers(true)
-    part.cooldown:SetFrameLevel(level + 1)
-    part.TimeHost, part.StackHost = Child(button, level + 4), Child(button, level + 5)
-    part.Time = part.TimeHost:CreateFontString(nil, "OVERLAY")
-    part.Stack = part.StackHost:CreateFontString(nil, "OVERLAY")
     if slot then button:SetAllPoints(slot.anchor) end
-    StylePart(record, part)
     button:SetTooltipAnchorPoint("ANCHOR_BOTTOMRIGHT")
-    -- Bind last. Blizzard seals bound regions and seals the button after initializeFrame returns. Future paints never inspect aura state.
-    button:SetIcon(part.icon)
-    button:SetDurationCooldown(part.cooldown)
-    DurationText(part, record.c.timeDecimals)
-    local wantStack = Any(part) and stackOptions or false
-    button:SetApplicationCount(part.Stack, wantStack or nil)
-    part.stackBound = wantStack
-    BindDispel(record, part)
-    if part.pandemic then button:AddPandemicRegion(part.pandemic) end
-    part.bound = true
+    StylePart(record, part)
     record.parts[#record.parts + 1] = part
 end
 
@@ -380,9 +427,6 @@ local function ClearGroups(record)
 end
 local function NewSlot(state, record, index)
     local slot = { index = index, key = "slot" .. index, anchor = CreateFrame("Frame", nil, state.wrapper) }
-    slot.texture = slot.anchor:CreateTexture(nil, "BACKGROUND")
-    slot.texture:SetAllPoints(slot.anchor)
-    slot.texture:SetDesaturated(true)
     record.slots[index] = slot
     return slot
 end
@@ -398,12 +442,21 @@ local function Slots(state, record, c, batch)
         anchor:ClearAllPoints()
         anchor:SetPoint(c.flowPoint, record.frame, c.flowPoint, fixed.x, fixed.y)
         anchor:SetFrameLevel(record.level)
-        local texture = id and Filter.SpellArt(plan, id)
-        if texture or slot.artID ~= id then Filter.MissingArt(slot, texture) end
+        if id then
+            if not slot.texture then
+                slot.texture = anchor:CreateTexture(nil, "BACKGROUND")
+                slot.texture:SetAllPoints(anchor)
+                slot.texture:SetDesaturated(true)
+            end
+            local texture = Filter.SpellArt(plan, id)
+            if texture or slot.artID ~= id then Filter.MissingArt(slot, texture) end
+            slot.texture:SetTexCoord(c.crop, c.cropMax, c.crop, c.cropMax)
+            slot.texture:SetAlpha(c.missingOpacity)
+            slot.texture:Show()
+        elseif slot.texture then
+            slot.texture:Hide()
+        end
         slot.artID = id
-        slot.texture:SetTexCoord(c.crop, c.cropMax, c.crop, c.cropMax)
-        slot.texture:SetAlpha(c.missingOpacity)
-        slot.texture:SetShown(slot.artID ~= nil)
         anchor:SetShown(record.shown == true)
         local old, candidate = slot.candidate, fixed.candidate
         if not old then
@@ -559,7 +612,7 @@ local function Show(state, unit, kind, target)
                     local slot = record.slots[index]
                     -- Filter.RepaintArt passes by a hidden row: it takes the current art when it returns.
                     local texture = shown and slot.artID and plan.spellArt[slot.artID]
-                    if texture and slot.art ~= texture and Accessible(slot.texture) then Filter.MissingArt(slot, texture) end
+                    if texture and slot.art ~= texture and slot.texture and Accessible(slot.texture) then Filter.MissingArt(slot, texture) end
                     slot.anchor:SetShown(shown)
                 end
             end
