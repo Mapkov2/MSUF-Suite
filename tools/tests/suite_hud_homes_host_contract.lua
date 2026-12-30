@@ -420,6 +420,27 @@ local function CheckTab(id)
     ui.body:SetSize(1400, 700)
     return revealed, clicked, #want
 end
+-- A profile from another client can name an uninstalled SharedMedia file.
+-- Even probing it with SetFont can raise before the tab has hidden the old panel.
+do
+    local missing = [[Interface\Addons\SharedMedia\fonts\tex_gyre_adventor\texgyreadventor-bold.otf]]
+    local tracker = Suite.Suite.Config("objectives")
+    local original, setFont = tracker.font, methods.SetFont
+    tracker.font = missing
+    methods.SetFont = function(self, path, ...)
+        assert(path ~= missing, "SetFont received the missing profile font")
+        return setFont(self, path, ...)
+    end
+    assert(M.SelectPage("suite_hud"))
+    mw:RunTimers(1000)
+    local page = P.HUDMenu
+    page.Choose(page.ui, "announcements")
+    page.Choose(page.ui, "objectives")
+    mw:RunTimers(1000)
+    assert(page.ui.panels.objectives:IsVisible() and not page.ui.panels.announcements:IsVisible())
+    assert(tracker.font == missing and Suite.ResolveChatFont(missing) == Suite.GlobalFontPath())
+    tracker.font, methods.SetFont = original, setFont
+end
 local summary = {}
 for _, id in ipairs(IDS) do
     local revealed, clicked, rows = CheckTab(id)

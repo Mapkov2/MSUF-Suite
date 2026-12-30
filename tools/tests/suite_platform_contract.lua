@@ -164,6 +164,19 @@ MSUF_GetFontPath = function() return selectedFont end
 assert(Suite.GlobalFontPath() == selectedFont, "Suite default did not follow MSUF's global font")
 selectedFont = "Interface\\AddOns\\Test\\Changed.ttf"
 assert(Suite.GlobalFontPath() == selectedFont, "Suite cached MSUF's global font")
+do
+    local missing, registered = "Interface\\AddOns\\OtherClient\\Display.otf", false
+    MSUF_ResolveFontKeyPath = function(key)
+        if registered and (key == missing or key == "Display") then return missing end
+    end
+    assert(Suite.ResolveFont(missing) == selectedFont, "an imported file bypassed the host font registry")
+    assert(Suite.ResolveFont(missing:gsub("\\", "/")) == selectedFont, "a slash path bypassed the registry")
+    assert(Suite.ResolveChatFont(missing) == selectedFont and Suite.ResolveChatFont("__BLIZZARD_CHAT_FONT__") == nil)
+    registered = true
+    assert(Suite.ResolveFont(missing) == missing and Suite.ResolveFont("Display") == missing,
+        "the fallback hid a font that registered later")
+    MSUF_ResolveFontKeyPath = nil
+end
 selectedFont = SECRET
 assert(Suite.GlobalFontPath() == Suite.MSUFMedia.font, "a secret font path escaped the fallback")
 MSUF_GetFontPath = nil

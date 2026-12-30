@@ -407,16 +407,16 @@ end
 
 -- Runtime and previews resolve MSUF/SharedMedia keys. "" delegates to the caller's default.
 function Suite.ResolveFont(key)
-    if type(key) ~= "string" or key == "" then return nil end
-    -- MSUF's font list may hand out file paths as selection values.
-    if key:find("\\", 1, true) or key:find("/", 1, true) then return key end
+    if not PublicText(key) then return nil end
     local resolve = _G.MSUF_ResolveFontKeyPath or _G.MSUF_GetFontPathForKey
-    local path = type(resolve) == "function" and resolve(key) or nil
-    if type(path) ~= "string" or path == "" then
-        local media = Suite.SharedMedia()
-        path = media and media:Fetch("font", key, true) or nil
-    end
-    return type(path) == "string" and path ~= "" and path or nil
+    local path = type(resolve) == "function" and PublicText(resolve(key))
+    if path then return path end
+    -- Imported file paths belong to the source client. Even a SetFont probe
+    -- can raise on a missing file. Let the host recognize late registrations
+    -- on the next font apply without changing the saved selection.
+    if key:find("\\", 1, true) or key:find("/", 1, true) then return Suite.GlobalFontPath() end
+    local media = Suite.SharedMedia()
+    return media and PublicText(media:Fetch("font", key, true)) or nil
 end
 
 function Suite.ResolveChatFont(key)
