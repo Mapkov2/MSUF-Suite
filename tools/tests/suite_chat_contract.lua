@@ -2281,15 +2281,18 @@ local secondary = module.visuals[ChatFrame3]
 foreverTabAlphas[ChatFrame3Tab] = { 1, 0.4 }
 ChromeFade(ChatFrame3, true, "forever")
 ChromeFade(ChatFrame1, false, "forever")
-assert(secondary.gradientLeft.alpha == 1 and module.dockStrip.alpha == 1,
+assert(secondary.gradientLeft.alpha == 1 and secondary.gradientLeft.shown and not secondary.panel.shown
+    and module.dockStrip.alpha == 1,
     "hover in the selected secondary window did not retain its dock background")
 GENERAL_CHAT_DOCK.selected, SELECTED_CHAT_FRAME = ChatFrame1, ChatFrame1
 selectHook()
 assert(module.dockStrip.alpha == 0, "tab selection retained the old window's background")
 ChromeFade(ChatFrame3, false, "forever")
+assert(secondary.gradientLeft.alpha == 0 and not secondary.gradientLeft.shown and not secondary.gradientRight.shown
+    and not secondary.panel.shown, "idle minimalChrome did not hide chat background textures")
 for key, value in pairs(catalogNS.ChatLookPresets[2]) do module.config[key] = value end
 module:Refresh()
-assert(minimal.headerRule.shown and minimal.panel.alpha == 1 and module.dockStrip.alpha == 1,
+assert(minimal.headerRule.shown and minimal.panel.alpha == 1 and minimal.panel.shown and module.dockStrip.alpha == 1,
     "normal look did not restore its panel and separator")
 assert(ChatFrame1.font[1] == globalFont and ChatFrame1Tab.Text.font[1] == globalFont,
     "leaving Immersive retained its native font override")

@@ -123,11 +123,19 @@ end
 -- These are Suite-owned textures, so hover/focus can update them in combat.
 function C.UpdateMinimalChrome(visual, focused)
     local alpha = ChromeAlpha(visual, focused)
-    if M.config.compactChat and M.positionFrame then C.UpdateCompactHeight(visual, alpha == 1) end
-    if visual.panel then visual.panel:SetAlpha(alpha) end
+    local c = M.config
+    local hasBackground = alpha > 0 and (c.panelAlpha or 0) > 0
+    if c.compactChat and M.positionFrame then C.UpdateCompactHeight(visual, alpha == 1) end
+    if visual.panel then
+        visual.panel:SetAlpha(alpha)
+        visual.panel:SetShown(hasBackground and not c.panelGradient)
+    end
     if visual.gradientLeft then
+        local showGradient = hasBackground and c.panelGradient == true
         visual.gradientLeft:SetAlpha(alpha)
         visual.gradientRight:SetAlpha(alpha)
+        visual.gradientLeft:SetShown(showGradient)
+        visual.gradientRight:SetShown(showGradient)
     end
     if not (M.dockStrip or M.toolbar) then return end
     local selected = M.visuals[C.DockSelection() or ChatFrame1]
