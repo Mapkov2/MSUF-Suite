@@ -14,7 +14,21 @@ function P.FontValues(selected, defaultLabel)
         end
     end
     if type(selected) == "string" and selected ~= "" and not seen[selected] then
-        values[#values + 1] = { value = selected, text = Tr("Unavailable font: %s"):format(selected) }
+        -- Older profiles store keys and SharedMedia names. Select the corresponding
+        -- entry without changing the saved key or offering the same face twice.
+        local core = M.GlobalFontsParts and M.GlobalFontsParts.Core
+        local path = core and core.MSUF_ResolveFontKeyPath and core.MSUF_ResolveFontKeyPath(selected)
+        if path then
+            for i = 2, #values do
+                local entry = values[i]
+                if entry.fontPath == path then
+                    values[i] = { value = selected, text = entry.text, fontPath = path, fontKey = entry.fontKey }
+                    return values
+                end
+            end
+        end
+        values[#values + 1] = { value = selected, fontPath = path,
+            text = path and selected or Tr("Unavailable font: %s"):format(selected) }
     end
     return values
 end

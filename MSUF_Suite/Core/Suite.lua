@@ -489,14 +489,14 @@ local function ApplyOne(id)
     if not Dispatch(Finish, ApplyModule, id) then Fail(id) end
     if surface then Dispatch(NS.Skin.SurfacesChanged, "after", surface, dependent) end
 end
-function S.Apply(id, catalogPass, alsoReset)
+function S.Apply(id, catalogPass, alsoReset, skipFollowers)
     local after = Dispatch(NS.Shape.Applying, id, catalogPass)
     ApplyOne(id)
     if id == "dataTexts" then NS.MinimizedWindows.Refresh() end
     if catalogPass then return end
     local refresh = after or id == "chat" and not pending.chat and S.instances.chat and S.instances.chat.RefreshMessengerStatus
     if refresh and not pending.chatMessenger and alsoReset ~= "chatMessenger" then Dispatch(refresh) end
-    -- Modules that read these settings (spec.follows) apply after the owner; queued ones wait for combat end.
+    if skipFollowers then return end
     local followers = S.Followers(id)
     for i = 1, #followers do
         if not pending[followers[i]] then ApplyOne(followers[i]) end

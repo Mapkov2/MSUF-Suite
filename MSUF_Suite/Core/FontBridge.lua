@@ -40,7 +40,8 @@ local function ApplyModules()
     local order = S.order
     for i = 1, #order do
         local id = order[i]
-        if S.states[id].active then S.Apply(id) end
+        -- Active followers get their own turn here. Keep normal shape routing and chat updates.
+        if S.states[id].active then S.Apply(id, nil, nil, true) end
     end
 end
 -- The host synchronously requests global font recovery even for a plate-only color write.

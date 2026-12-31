@@ -14,7 +14,7 @@ CurveConstants = { ScaleTo100 = {} }
 C_SpellBook = {}
 EventRegistry = { RegisterCallback = function() end }
 local frames, loads, featureLoads, optionLoads, loaded = {}, 0, 0, 0, {}
-local hudLoads = 0
+local hudLoads, fontWidth = 0, 0
 local tooltipLoads, tooltipEnabled = 0, false
 Enum.TooltipDataType = { Item = 1, Spell = 2, Unit = 3, UnitAura = 4, PetAction = 5, Totem = 6, Flyout = 7, Macro = 8 }
 Enum.TooltipDataLineType = { UnitName = 1 }
@@ -42,7 +42,10 @@ CreateFrame = function()
     function frame:UnregisterEvent(event) self.events[event] = nil end
     function frame:UnregisterAllEvents() self.events = {} end
     -- FontBridge.lua probes Blizzard's damage font file at load.
-    function frame:CreateFontString() return { SetFont = function() return true end } end
+    function frame:CreateFontString()
+        return { SetFont = function() return true end, Hide = function() end, SetText = function() end,
+            GetStringWidth = function() return fontWidth end }
+    end
     frames[#frames + 1] = frame
     return frame
 end
@@ -351,5 +354,66 @@ assert(S.Set("dataTexts", "enabled", true) and S.Status("dataTexts") == "Active"
 assert(dataLoads == 1 and starts == 1 and S.Set("dataTexts", "enabled", true) and starts == 1)
 assert(S.Set("dataTexts", "enabled", false) and S.Status("dataTexts") == "Off" and stops == 1)
 C_AddOns.DoesAddOnExist, C_AddOns.LoadAddOn = exists, nativeLoad
+
+-- A global font pass reaches each active module once, including modules that follow another one's settings.
+do
+    local calls, status = {}, 0
+    local function Active(id)
+        assert(S.Availability(id))
+        assert(not S.states[id].error, S.states[id].error)
+        S.Config(id).enabled, S.states[id].active = true, true
+        S.instances[id] = { active = true, Refresh = function() calls[id] = (calls[id] or 0) + 1 end }
+    end
+    C_AddOns.DoesAddOnExist = function() return true end
+    MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = function() end, function() end
+    local pairsToCheck = { characterPanel = "reputationBar", playerAuras = "playerAuraSkins", cooldownManager = "nativeCooldownVisibility" }
+    for leader, follower in pairs(pairsToCheck) do Active(leader) Active(follower) end
+    Active("chat")
+    S.instances.chat.RefreshMessengerStatus = function() status = status + 1 end
+    local function Once()
+        local errors = {}
+        for leader, follower in pairs(pairsToCheck) do
+            for _, id in ipairs({ leader, follower }) do
+                if calls[id] ~= 1 then errors[#errors + 1] = id .. " refreshes: " .. tostring(calls[id]) end
+            end
+        end
+        assert(#errors == 0, table.concat(errors, ", "))
+        calls = {}
+    end
+    local shape = owner.Shape.Revision()
+    S.Config("characterPanel").uiShape = 2
+    owner.API.ApplyFontsFromMSUF(true)
+    Once()
+    assert(status == 1 and owner.Shape.Revision() == shape + 1, "font pass skipped chat status or a changed shape")
+    owner.API.ApplyFontsFromMSUF(false)
+    assert(not next(calls), "unchanged font refreshed modules")
+
+    local after, probe = C_Timer.After
+    C_Timer.After = function(delay, callback)
+        assert(delay == .3 and not probe)
+        probe = callback
+    end
+    S.SetFont(frames[1]:CreateFontString(), "Interface\\AddOns\\Late.ttf", 12)
+    C_Timer.After, fontWidth = after, 80
+    probe()
+    Once()
+
+    InCombatLockdown = function() return true end
+    owner.API.ApplyFontsFromMSUF(true)
+    assert(not next(calls) and S.Status("reputationBar") == "Waiting for combat to end")
+    InCombatLockdown, UnitAffectingCombat = lock, function() return false end
+    local pending = frames[#frames]
+    assert(pending.events.PLAYER_REGEN_ENABLED)
+    pending:callback("PLAYER_REGEN_ENABLED")
+    Once()
+
+    S.Apply("characterPanel")
+    assert(calls.characterPanel == 1 and calls.reputationBar == 1, "direct apply lost its follower")
+    calls = {}
+    S.Config("characterPanel").enabled, S.states.characterPanel.active = false, false
+    owner.API.ApplyFontsFromMSUF(true)
+    assert(not calls.characterPanel and calls.reputationBar == 1, "active reputation bar needs no active panel")
+    C_AddOns.DoesAddOnExist = exists
+end
 
 print("Standalone TOC boot, menu attach, on-demand activation and disable passed: " .. flavor)

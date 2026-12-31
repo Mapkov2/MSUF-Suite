@@ -414,7 +414,16 @@ do
             Extras.Refresh(chat)
             return label:GetFont()
         end
-        Check(Choose("Fonts/Picked.ttf") == "Fonts/Picked.ttf", key .. " missed custom preview")
+        -- Unknown file paths survive import but use the safe global fallback until registered.
+        local missing = "Fonts/Picked.ttf"
+        Check(Choose(missing) == global and P.Get("chat", key) == missing, key .. " lost the missing face or its fallback")
+        local custom = 0
+        for _, entry in ipairs(M.GlobalPage.FontValues(false)) do
+            local actual = Choose(entry.value)
+            Check(actual == P.Suite.ResolveFont(entry.value), key .. " missed registered preview " .. entry.value)
+            if actual ~= global then custom = custom + 1 end
+        end
+        Check(custom > 0, key .. " tested no distinct custom font")
         local path, size = Choose("__BLIZZARD_CHAT_FONT__")
         Check(path == "NativeBubble.ttf" and size == Extras.Look(Extras.Sources()[1], "size"), key .. " missed Blizzard preview")
         Check(Choose("") == global, key .. " missed inherited preview")
