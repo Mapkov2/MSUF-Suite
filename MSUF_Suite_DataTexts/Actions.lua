@@ -2,7 +2,6 @@ local _, P = ...
 local NS, S = P.NS, P.Suite
 local Sources = P.DataTextSources
 local NO_VALUE = P.NO_VALUE
-local CREST = NS.DataTextCrestMode
 
 -- Clicks, mouse wheel and tooltips for additional DataText sources.
 -- Ordinary place buttons let bars move and resize in combat. Protected clicks run
@@ -12,13 +11,9 @@ local CREST = NS.DataTextCrestMode
 --     place, never inside a bar, and runs its SecureActionButtonTemplate click
 --     (item, toy or a click on Blizzard's talent micro button); the Suite only
 --     adds PreClick and PostClick.
---   * The built-in Durability, Coordinates and Zone places and the Currency,
---     Crests, Friends and Guild places borrow it too: it clicks the Blizzard
---     button that opens their window (S.PanelButton), so the character
---     window, its currency tab, the world map, the friends list and the guild
---     window open from secure code. Without that button the place opens the
---     window through Blizzard's panel manager (S.TogglePanel; Standard.Click
---     for the built-in places).
+--   * Durability, Coordinates, Zone, Currency, Crests, Friends and Guild use
+--     the overlay to click S.PanelButton. Without a button they use S.TogglePanel
+--     (Standard.Click for built-in places).
 --   * The Gold, Session, Today and Bags places run the macro that opens every
 --     bag through Blizzard's bag buttons (S.OpenBagsMacro).
 --   * Under WoW Forever's Gamepad UI (S.GamepadUI) the bag places click the
@@ -742,11 +737,16 @@ local function BrokerTooltip(button, binding, title)
 end
 
 local function CrestLines(config)
-    GameTooltip:AddLine(S.Text("Seasonal upgrade resources observed this login"), 1, 1, 1)
-    if config.crestMode ~= CREST.SELECTED and Sources.seasonItem then GameTooltip:AddLine(Sources.seasonItem, .7, .7, .7) end
-    for _, cost in ipairs(Sources.SeasonSelection()) do
-        local name, quantity = Sources.SeasonValue(cost)
-        if name then GameTooltip:AddDoubleLine(tostring(cost.order) .. ": " .. name, tostring(quantity)) end
+    local selected = config.crestMode == NS.DataTextCrestMode.SELECTED
+    GameTooltip:AddLine(selected and S.Text("Selected crest currencies") or S.Text("Seasonal upgrade resources observed this login"), 1, 1, 1)
+    if not selected and Sources.seasonItem then GameTooltip:AddLine(Sources.seasonItem, .7, .7, .7) end
+    for _, cost in ipairs(Sources.CrestTooltipCosts()) do
+        if cost.name then
+            GameTooltip:AddDoubleLine(cost.order .. ": " .. cost.name, S.Text("%d available"):format(cost.quantity), 1, .82, .36, 1, 1, 1)
+            if cost.cap then
+                GameTooltip:AddDoubleLine("  " .. S.Text("Earned / season cap"), cost.earned .. " / " .. cost.cap, .8, .8, .8, 1, 1, 1)
+            end
+        end
     end
 end
 
@@ -768,7 +768,7 @@ function Actions.Tooltip(button, title)
     else
         GameTooltip:ClearLines()
         GameTooltip:AddLine(title, 1, .82, .36)
-        GameTooltip:AddLine(button.text or NO_VALUE, 1, 1, 1)
+        if kind ~= "crests" or #binding.icons == 0 then GameTooltip:AddLine(button.text or NO_VALUE, 1, 1, 1) end
         if kind == "vault" then
             P.VaultDataText.Tooltip(button)
         elseif kind == "supplies" then

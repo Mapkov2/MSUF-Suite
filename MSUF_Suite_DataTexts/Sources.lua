@@ -104,9 +104,48 @@ end
 
 local function Currency(id)
     local info = id > 0 and C_CurrencyInfo.GetCurrencyInfo(id)
-    if type(info) ~= "table" or not Text(info.name) or not Number(info.quantity) then return end
-    if info.discovered == false then return end
-    return info
+    if NS.IsSecret(info) or type(info) ~= "table" then return end
+    local discovered, quantity, name = info.discovered, info.quantity, info.name
+    if NS.IsSecret(discovered) or discovered == false or not S.PublicText(name) then return end
+    if S.Finite(quantity) then return info, name, quantity end
+end
+
+-- One event slot per module. Hearthstones and observed upgrade items share the
+-- request for an ID, but only the places still waiting for it repaint.
+local ITEM_LOADED = "ITEM_DATA_LOAD_RESULT"
+local itemLoads, pendingLoads = { hearth = {}, crests = {} }, 0
+
+local function FinishLoad(module, loads, id)
+    loads[id], pendingLoads = false, pendingLoads - 1
+    if pendingLoads == 0 then module.context:RemoveEvent(ITEM_LOADED) end
+end
+
+local function ItemLoaded(module, _, id, success)
+    if not S.Finite(id) then return end
+    for kind, loads in pairs(itemLoads) do
+        if loads[id] then
+            FinishLoad(module, loads, id)
+            if S.Public(success) and success then Sources.Refresh(kind) end
+        end
+    end
+end
+
+local function StopItemLoads(module, loads, clearFailed, keep)
+    if not module or not next(loads) then return end
+    for id, loading in pairs(loads) do
+        if not keep or not keep[id] then
+            if loading then FinishLoad(module, loads, id) end
+            if clearFailed or loading then loads[id] = nil end
+        end
+    end
+end
+
+local function LoadItem(kind, id)
+    if not owner or owner.paused or itemLoads[kind][id] ~= nil then return end
+    local requested = itemLoads.hearth[id] or itemLoads.crests[id]
+    itemLoads[kind][id], pendingLoads = true, pendingLoads + 1
+    if pendingLoads == 1 then owner.context:Event(ITEM_LOADED, ItemLoaded, true) end
+    if not requested then C_Item.RequestLoadItemDataByID(id) end
 end
 
 ------------------------------------------------------------------ seasonal crests
@@ -117,16 +156,16 @@ function Sources.ObserveSeasonCosts()
     -- Forever has no C_ItemUpgrade and no modern equipment upgrades.
     if not NS.Client.modernEquipment or not C_ItemUpgrade then return end
     local info = C_ItemUpgrade.GetItemUpgradeItemInfo()
-    local costs = type(info) == "table" and info.upgradeCostTypesForSeason
-    if type(costs) ~= "table" or #costs == 0 then return end
+    local costs = S.Public(info) and type(info) == "table" and info.upgradeCostTypesForSeason
+    if NS.IsSecret(costs) or type(costs) ~= "table" or #costs == 0 then return end
     local observed = {}
     for i = 1, math.min(#costs, 32) do
         local cost = costs[i]
-        if type(cost) == "table" and Number(cost.orderIndex) and (Number(cost.currencyID) or Number(cost.itemID)) then
-            observed[#observed + 1] = {
-                currencyID = Number(cost.currencyID), itemID = Number(cost.itemID),
-                order = cost.orderIndex, source = Text(cost.sourceString),
-            }
+        if S.Public(cost) and type(cost) == "table" then
+            local order, currencyID, itemID = Number(cost.orderIndex), Number(cost.currencyID), Number(cost.itemID)
+            if order and (currencyID or itemID) then
+                observed[#observed + 1] = { order = order, currencyID = currencyID, itemID = itemID, source = Text(cost.sourceString) }
+            end
         end
     end
     table.sort(observed, function(a, b) return a.order < b.order end)
@@ -139,7 +178,7 @@ function Sources.CrestChoices()
     return Sources.seasonCosts or {}
 end
 
-local selectionText, selectionCosts, selectionMode, selectedCosts
+local selectionText, selectionCosts, selectionMode, selectedCosts, crestTooltipDirty
 SeasonSelection = function(config)
     local mode = config.crestMode == CREST.SELECTED and CREST.SELECTED or CREST.OBSERVED
     local text = Text(mode == CREST.SELECTED and config.crestCurrencyIDs or config.crestCurrencies) or ""
@@ -147,7 +186,8 @@ SeasonSelection = function(config)
         return selectedCosts
     end
     selectionText, selectionCosts, selectionMode = text, Sources.seasonCosts, mode
-    selectedCosts = {}
+    -- New stage identities and the observed item can change even at identical balances.
+    selectedCosts, crestTooltipDirty = {}, true
     local costs = Sources.seasonCosts or {}
     local byOrder = {}
     for _, cost in ipairs(costs) do
@@ -170,19 +210,39 @@ SeasonSelection = function(config)
     if count == 0 and mode == CREST.OBSERVED then
         for _, cost in ipairs(costs) do selectedCosts[#selectedCosts + 1] = byOrder[cost.order] end
     end
+    if next(itemLoads.crests) then
+        local keep = {}
+        for _, cost in ipairs(selectedCosts) do
+            if cost.itemID and not cost.currencyID and itemLoads.crests[cost.itemID] then keep[cost.itemID] = true end
+        end
+        StopItemLoads(owner, itemLoads.crests, true, keep)
+    end
     return selectedCosts
 end
-Sources.SeasonSelection = function() return SeasonSelection(owner.config) end
+function Sources.CrestTooltipCosts()
+    crestTooltipDirty = nil
+    return selectedCosts
+end
 
--- Name, amount and icon of one seasonal cost, or nothing while unknown.
-function Sources.SeasonValue(cost)
+-- The upgrade window spends quantity. Only earned-based limits count season progress
+-- (Blizzard_FrameXMLUtil/CurrencyContainer.lua, WillCurrencyRewardOverflow).
+local function SeasonValue(cost)
     if cost.currencyID then
-        local info = Currency(cost.currencyID)
-        if info then return info.name, info.quantity, info.iconFileID end
+        local info, name, quantity = Currency(cost.currencyID)
+        if not info or quantity < 0 then return end
+        local useEarned = info.useTotalEarnedForMaxQty
+        if S.Public(useEarned) and useEarned == true then
+            local cap, earned = info.maxQuantity, info.totalEarned
+            if S.Finite(cap) and cap > 0 and S.Finite(earned) and earned >= 0 then
+                return name, quantity, info.iconFileID, earned, cap
+            end
+        end
+        return name, quantity, info.iconFileID
     elseif cost.itemID then
         local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(cost.itemID)
+        if not S.PublicText(name) then LoadItem("crests", cost.itemID) return end
         local count = C_Item.GetItemCount(cost.itemID, false, false, false)
-        if Text(name) and Number(count) then return name, count, icon end
+        if S.Finite(count) then return name, count, icon end
     end
 end
 
@@ -216,10 +276,10 @@ FORMAT.broker = function(binding)
 end
 
 FORMAT.currency = function(binding)
-    local info = Currency(binding.currency)
+    local info, name, quantity = Currency(binding.currency)
     if not info then return S.Text("Currency"), NO_VALUE end
     AddIcon(binding, info.iconFileID)
-    return info.name, tostring(info.quantity)
+    return name, tostring(quantity)
 end
 
 FORMAT.itemLevel = function(_, c)
@@ -274,43 +334,13 @@ FORMAT.audio = function(_, c)
     return S.Text("Volume"), Number(value) and math.floor(value * 100 + .5) .. "%" or NO_VALUE
 end
 
--- A Hearthstone without item data yet has no name or icon: it is asked for once, and its places paint again then.
-local ITEM_LOADED = "ITEM_DATA_LOAD_RESULT"
-local hearthLoads = {} -- item ID -> true while its data loads, false after the answer
-
-local function HearthLoaded(module, event, id)
-    if not S.Public(id) or not hearthLoads[id] then return end
-    hearthLoads[id] = false
-    local waiting = false
-    for _, loading in pairs(hearthLoads) do waiting = waiting or loading end
-    if not waiting then module.context:RemoveEvent(event) end
-    Sources.Refresh("hearth")
-end
-
-local function StopHearthLoads(module, clearFailed)
-    if not module or not next(hearthLoads) then return end
-    local pending = false
-    for id, loading in pairs(hearthLoads) do
-        if loading then pending = true end
-        if clearFailed or loading then hearthLoads[id] = nil end
-    end
-    if pending then module.context:RemoveEvent(ITEM_LOADED) end
-end
-
-local function LoadHearth(id)
-    if not owner or owner.paused or hearthLoads[id] ~= nil then return end
-    hearthLoads[id] = true
-    owner.context:Event(ITEM_LOADED, HearthLoaded, true)
-    C_Item.RequestLoadItemDataByID(id)
-end
-
 FORMAT.hearth = function(binding)
     local item = binding.hearth
     if not item then return S.Text("Hearthstone"), NO_VALUE end
     local name, _, _, _, _, _, _, _, _, texture = C_Item.GetItemInfo(item.id)
     AddIcon(binding, texture)
     name = Text(name)
-    if not name then LoadHearth(item.id) end
+    if not name then LoadItem("hearth", item.id) end
     return S.Text("Hearthstone"), name or NO_VALUE
 end
 
@@ -337,9 +367,14 @@ FORMAT.crests = function(binding, c)
     local pieces = binding.pieces
     for i = #pieces, 1, -1 do pieces[i] = nil end
     for _, cost in ipairs(SeasonSelection(c)) do
-        local name, quantity, icon = Sources.SeasonValue(cost)
+        -- Reuse the Suite-owned stage for the tooltip, clearing stale caps on every sample.
+        local name, quantity, icon, earned, cap = SeasonValue(cost)
+        if cost.name ~= name or cost.quantity ~= quantity or cost.earned ~= earned or cost.cap ~= cap then
+            cost.name, cost.quantity, cost.earned, cost.cap = name, quantity, earned, cap
+            crestTooltipDirty = true
+        end
         if name then
-            pieces[#pieces + 1] = tostring(quantity)
+            pieces[#pieces + 1] = cap and quantity .. " (" .. earned .. "/" .. cap .. ")" or tostring(quantity)
             binding.icons[#binding.icons + 1] = Number(icon) or 134400
         end
     end
@@ -369,6 +404,15 @@ function Sources.Format(key, config)
 end
 
 ------------------------------------------------------------------ events
+local function RefreshCrestTooltip()
+    if not crestTooltipDirty then return end
+    crestTooltipDirty = nil
+    local button = P.DataTextActions.hovered
+    if button and button.extra and button.extra.kind == "crests" and NS.Safety.IsTooltipOwned(button) then
+        P.DataTextActions.Tooltip(button, S.Text("Crests"))
+    end
+end
+
 local function Refresh(kind)
     if not owner or not owner.active then return end
     local sampled
@@ -383,6 +427,7 @@ local function Refresh(kind)
             owner:UpdateSource(key, not (provider and provider.Sample))
         end
     end
+    if kind == "crests" then RefreshCrestTooltip() end
 end
 
 Sources.Refresh = Refresh
@@ -464,8 +509,10 @@ local function ConfiguredKind(kind)
     return false
 end
 
+-- Rebind builds this set before event registration. Bag updates need no scan of unrelated places.
+local wantedKinds = {}
 local function WantsCrestItems()
-    if not ActiveKind("crests") or owner.config.crestMode == CREST.SELECTED then return false end
+    if not wantedKinds.crests or not owner or not owner.active or owner.config.crestMode == CREST.SELECTED then return false end
     for _, cost in ipairs(SeasonSelection(owner.config)) do
         if cost.itemID then return true end
     end
@@ -478,7 +525,11 @@ function Sources.Changed(_, event, ...)
         Sources.ObserveSeasonCosts()
         -- Native metadata can first introduce/remove item stages after login.
         -- Reuse the owner's source/event reconciliation only on that transition.
-        if previous ~= WantsCrestItems() and owner then owner:Rebind() end
+        if previous ~= WantsCrestItems() and owner then
+            owner:Rebind()
+            RefreshCrestTooltip()
+            return -- Rebind already sampled and painted the active places.
+        end
     end
     local kinds = EVENTS[event]
     if kinds then
@@ -551,7 +602,6 @@ function Sources.Prime(module, kind)
     if provider and not provider.sampled then provider.Prime(module) end
 end
 
-local wantedKinds = {}
 function Sources.Rebind(module, resample)
     owner = module
     for kind in pairs(wantedKinds) do wantedKinds[kind] = nil end
@@ -559,7 +609,10 @@ function Sources.Rebind(module, resample)
         local binding = Sources.bindings[key]
         if binding then wantedKinds[binding.kind] = true end
     end
-    if not wantedKinds.hearth then StopHearthLoads(module) end
+    if pendingLoads > 0 then
+        if not wantedKinds.hearth then StopItemLoads(module, itemLoads.hearth) end
+        if not wantedKinds.crests then StopItemLoads(module, itemLoads.crests) end
+    end
     local played = providers.timePlayed
     if played and played.pending and not wantedKinds.timePlayed and not ConfiguredKind("timePlayed") then played.Disable() end
     if module.config.crestMode ~= CREST.SELECTED
@@ -750,6 +803,7 @@ function Sources.Disable(pausing)
     end
     if broker and Sources.brokerRegistered then broker.UnregisterAllCallbacks(Sources) end
     Sources.brokerRegistered = nil
-    StopHearthLoads(owner, true)
+    StopItemLoads(owner, itemLoads.hearth, true)
+    StopItemLoads(owner, itemLoads.crests, true)
     if not pausing then owner = nil end
 end

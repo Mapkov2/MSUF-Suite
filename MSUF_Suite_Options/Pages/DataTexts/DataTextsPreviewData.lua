@@ -13,7 +13,7 @@ local SAMPLES = {
     homeLatency = { "Home latency", "18 ms" }, clock = { "Time", "20:45" }, fps = { "FPS", "120" }, latency = { "World", "24 ms" },
     coordinates = { "Coords", "48.2, 61.7" }, location = { "Zone", "Location" },
     memory = { "Addon memory", "14.59 MB" }, xp = { "XP", "64%" }, date = { "Date", "04/10" }, fpsLatency = { "FPS / World", "120 / 24 ms" },
-    broker = { "Broker", "124" }, currency = { "Currency", "850" }, crests = { "Crests", "90 / 120" },
+    broker = { "Broker", "124" }, currency = { "Currency", "850" }, crests = { "Crests", "45 (90/120)" },
     itemLevel = { "Item level", "275.5" }, professions = { "Professions", "100 / 100" },
     specialization = { "Specialization", "Specialization" }, audio = { "Volume", "75%" },
     hearth = { "Hearthstone", "Ready" }, progress = { "XP", "64%" },
@@ -63,7 +63,7 @@ function Data.Sample(source, style, config, block)
         name, value = Tr(stat[1]), stat[2]
     end
     if source == "broker" and config[block .. "Broker"] ~= "" then name = config[block .. "Broker"] or name end
-    if source == "crests" then value = "90" .. (config.crestSeparator or " / ") .. "120" end
+    if source == "crests" then value = value .. (config.crestSeparator or " / ") .. "30" end
     -- A live value while the editor preview animates (DataTextsShellMotion sets it around a repaint).
     local live = Data.live and Data.live[source]
     if live then value = live end

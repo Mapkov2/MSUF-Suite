@@ -93,13 +93,16 @@ end
 -- C_ItemUpgrade.GetItemUpgradeItemInfo returns nothing once it closes), so
 -- the place shows them when it is hovered later.
 do
-    local upgradeInfo
+    local upgradeInfo, reads = nil, 0
+    local stones = { name = "Valorstones", quantity = 1500, iconFileID = 1, discovered = true, maxQuantity = 2000, useTotalEarnedForMaxQty = false }
+    local crest = { name = "Weathered Crest", quantity = 45, iconFileID = 2, discovered = true }
     local W = World("Mainline", function(world)
         local G = world.G
         G.C_Item = { GetItemCount = function() return 0 end, GetItemInfo = function() end }
         G.C_CurrencyInfo = { GetCurrencyInfo = function(id)
-            if id == 3008 then return { name = "Valorstones", quantity = 1500, iconFileID = 1, discovered = true } end
-            if id == 3107 then return { name = "Weathered Crest", quantity = 45, iconFileID = 2, discovered = true } end
+            reads = reads + 1
+            if id == 3008 then return stones end
+            if id == 3107 then return crest end
         end }
         G.C_ItemUpgrade = { GetItemUpgradeItemInfo = function() return upgradeInfo end }
     end)
@@ -124,6 +127,86 @@ do
         "a Crests place on a Mouseover bar did not observe the upgrade stages")
     Hover(W, bar, crests, true)
     assert(crests.text == "Crests: 1500 / 45", "the hovered Crests place shows " .. tostring(crests.text))
+
+    local function Update(expected, keepHover)
+        reads = 0
+        W.Event("CURRENCY_DISPLAY_UPDATE", 3107)
+        assert(crests.text == "Crests: " .. expected, "unexpected stock or season progress: " .. tostring(crests.text))
+        assert(reads == 2, "one currency update should sample each of the two resources once")
+        if not keepHover then W.Fire(crests, "OnEnter") end
+        assert(reads == 2, "the tooltip read the same balances again")
+        return table.concat(W.G.GameTooltip.lines, "\n")
+    end
+    crest.useTotalEarnedForMaxQty, crest.totalEarned, crest.maxQuantity = true, 90, 120
+    crest.quantityEarnedThisWeek, crest.maxWeeklyQuantity = 5, 15
+    local tooltip = Update("1500 / 45 (90/120)", true)
+    assert(tooltip:find("Weathered Crest | 45 available", 1, true) and tooltip:find("Earned / season cap | 90 / 120", 1, true), tooltip)
+    assert(not tooltip:find("2000", 1, true) and not tooltip:find("5 / 15", 1, true), "stock or weekly limit shown as a season cap")
+    crest.quantity = 0
+    Update("1500 / 0 (90/120)")
+    crest.totalEarned = 120
+    Update("1500 / 0 (120/120)")
+    for _, limit in ipairs({ 0, -1, math.huge, W.secret }) do
+        crest.maxQuantity = limit
+        assert(not Update("1500 / 0", true):find("Earned / season cap", 1, true), "removed or unknown limit left a stale cap")
+    end
+    crest.maxQuantity, crest.totalEarned = 120, W.secret
+    Update("1500 / 0")
+    crest.totalEarned = nil
+    Update("1500 / 0")
+    crest.totalEarned, crest.useTotalEarnedForMaxQty = 90, W.secret
+    Update("1500 / 0")
+    crest.useTotalEarnedForMaxQty = nil
+    Update("1500 / 0")
+    crest.useTotalEarnedForMaxQty, crest.quantity = true, W.secret
+    assert(not Update("1500"):find("Weathered Crest", 1, true), "an unreadable balance kept the old tooltip row")
+
+    -- Neither a new currency with the same balance nor an item replacing it changes the bar text.
+    local function Observe(cost)
+        upgradeInfo = { name = "Another Helm", upgradeCostTypesForSeason = { cost } }
+        W.Event("ITEM_UPGRADE_MASTER_SET_ITEM")
+        upgradeInfo = nil
+        return table.concat(W.G.GameTooltip.lines, "\n")
+    end
+    crest.quantity, crest.maxQuantity = 1500, 0
+    tooltip = Observe({ orderIndex = 1, currencyID = 3107 })
+    assert(crests.text == "Crests: 1500" and tooltip:find("Weathered Crest | 1500 available", 1, true), tooltip)
+    crest.name = "Renamed Crest"
+    W.Event("CURRENCY_DISPLAY_UPDATE", 3107)
+    assert(table.concat(W.G.GameTooltip.lines, "\n"):find("Renamed Crest", 1, true), "a new name with the same balance left the old tooltip")
+    local item, requests, itemReads = W.G.C_Item, 0, 0
+    local loaded = { [71] = "Polished Stone" }
+    item.GetItemCount = function() return 1500 end
+    item.GetItemInfo = function(id) itemReads = itemReads + 1; return loaded[id] end
+    item.RequestLoadItemDataByID = function(id) requests = requests + 1; assert(id == 72 or id == 73) end
+    tooltip = Observe({ orderIndex = 1, itemID = 71 })
+    assert(crests.text == "Crests: 1500" and tooltip:find("Polished Stone | 1500 available", 1, true), "rebind kept the currency tooltip")
+    Observe({ orderIndex = 1, itemID = 72 })
+    W.Event("BAG_UPDATE_DELAYED")
+    Observe({ orderIndex = 1, itemID = 72 })
+    assert(requests == 1, "an uncached crest item must be requested once")
+    local before = itemReads
+    W.Event("ITEM_DATA_LOAD_RESULT", 999, true)
+    W.Event("ITEM_DATA_LOAD_RESULT", W.secret, true)
+    assert(itemReads == before, "an unrelated item completion refreshed the crest place")
+    loaded[72] = "Engraved Stone"
+    W.Event("ITEM_DATA_LOAD_RESULT", 72, true)
+    assert(crests.text == "Crests: 1500" and table.concat(W.G.GameTooltip.lines, "\n"):find("Engraved Stone | 1500 available", 1, true),
+        "uncached crest item did not appear under the resting pointer")
+    assert(not M.context.callbacks.ITEM_DATA_LOAD_RESULT, "completed crest load left a listener")
+    Observe({ orderIndex = 1, itemID = 73 })
+    Hover(W, bar, crests, false)
+    before = itemReads
+    W.Event("ITEM_DATA_LOAD_RESULT", 73, true)
+    Observe({ orderIndex = 1, itemID = 74 })
+    assert(requests == 2 and itemReads == before and not M.context.callbacks.ITEM_DATA_LOAD_RESULT, "a hidden crest place kept loading items")
+
+    crest.maxQuantity = 120
+    crest.quantity, crest.totalEarned = 7, 0
+    assert(S.SetMany("dataTexts", { crestMode = NS.DataTextCrestMode.SELECTED, crestCurrencyIDs = "3107,3008", crestSeparator = " + " }))
+    Hover(W, bar, crests, true)
+    tooltip = Update("7 (0/120) + 1500")
+    assert(tooltip:find("Selected crest currencies", 1, true) and not tooltip:find("Some Helm", 1, true), "selected currencies used the observed item")
     print("Suite DataTexts hidden Crests place passed: Mainline")
 end
 
