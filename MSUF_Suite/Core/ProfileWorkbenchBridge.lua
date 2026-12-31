@@ -112,7 +112,7 @@ end
 -- variant provider keeps its narrower rules and does not restore these twice.
 -- Without its store (the Suite profiles failed to load, Startup.lua) the Suite
 -- holds nothing here: MSUF's own restore points, resets and imports go ahead.
-local function CaptureWorkbenchSkin(view)
+local function CaptureWorkbenchSkin(view, profileLayout, historyOnly)
     if not Suite.RootDB then return { present = false } end
     Suite.ProfileVariants.Register()
     local settings, reason = Suite.ProfileVariants.BaseSettings(Suite.Database.GetActiveProfileName(), view)
@@ -135,6 +135,14 @@ local function CaptureWorkbenchSkin(view)
             for _, key in ipairs(keys) do target[key] = Suite.CopyValue(source[key]) end
         end
     end
+    -- Checkpoints and reviewed imports need to restore even an unset order.
+    -- Older points omit the field and leave the player's shortcuts alone.
+    if profileLayout then
+        local map = states and states.minimap
+        local layout = result.layout.minimap or {}
+        layout.quickOrder = type(map) == "table" and Suite.Database.QuickOrder(map.quickOrder) or false
+        result.layout.minimap = layout
+    end
     -- The player's edited marks (Options Menu/Bridge.lua MarkEdited) ride with the settings: Undo takes a mark back.
     result.edited = {}
     for id, state in pairs(states or {}) do
@@ -144,7 +152,11 @@ local function CaptureWorkbenchSkin(view)
     if type(np) == "table" and type(np.beforeClassic) == "table" then
         result.beforeClassic = Suite.CopyValue(np.beforeClassic)
     end
-    local skin = P.WorkbenchSkinEngine()
+    local skin, skinError = P.WorkbenchSkinEngine()
+    -- Unrelated edits remain undoable while an enabled skin cannot start.
+    -- A full checkpoint, or restoring a step that actually owns skin data,
+    -- still needs the engine and its rollback snapshot.
+    if skinError and not historyOnly then return false, skinError end
     if not skin then result.present = false return result end
     local db = skin.Database
     local name = db.GetHistoryProfile and db.GetHistoryProfile() or db.GetActiveProfileName()
@@ -158,7 +170,7 @@ local function CaptureWorkbenchSkin(view)
 end
 
 -- Public callers, stored checkpoints and older hosts always get their own copy.
-function P.CaptureWorkbenchSkin() return CaptureWorkbenchSkin(false) end
+function P.CaptureWorkbenchSkin() return CaptureWorkbenchSkin(false, false, true) end
 
 -- Core calls this only for the cursor retained after a rejected selection.
 -- Never roll the store epoch back: old pickers and detached points stay stale.
@@ -182,7 +194,8 @@ end
 -- restore point restores its skin profile: MSUF offers it only in its own
 -- profile. Without the skin engine its part waits in the point.
 local function RestoreSkin(snapshot, historyReason)
-    local skin = P.WorkbenchSkinEngine()
+    local skin, skinError = P.WorkbenchSkinEngine()
+    if skinError then return false, skinError end
     if not skin then return true end
     local epoch, current = SkinEpoch(skin)
     if historyReason ~= nil and snapshot.skinSession == current and snapshot.skinEpoch ~= epoch then return true end
@@ -197,7 +210,7 @@ local function RestoreSkin(snapshot, historyReason)
     return true
 end
 
-local function RestoreSuite(snapshot, name, profile)
+local function RestoreSuite(snapshot, name, profile, profileLayout)
     local db = Suite.Database
     local previous = db.GetActiveProfileName()
     local lifted = Suite.ProfileVariants.LiftOverlay(previous)
@@ -217,6 +230,9 @@ local function RestoreSuite(snapshot, name, profile)
             Suite.DB.suite.moduleState[id] = target
             local source = snapshot.layout and snapshot.layout[id] or {}
             for _, key in ipairs(keys) do target[key] = Suite.CopyValue(source[key]) end
+            if profileLayout and id == "minimap" and not Suite.IsSecret(source.quickOrder) and source.quickOrder ~= nil then
+                target.quickOrder = db.QuickOrder(source.quickOrder)
+            end
         end
     end
     -- A point taken before the marks rode along leaves them as they are.
@@ -277,8 +293,9 @@ local function ApplyWorkbenchSnapshot(snapshot, historyReason, source)
         if not ok then return false, reason end
     end
     if snapshot.suite then
-        RestoreSuite(snapshot, name, profile)
-        if historyReason == nil or source == "profile-workbench" then
+        local profileLayout = historyReason == nil or source == "profile-workbench"
+        RestoreSuite(snapshot, name, profile, profileLayout)
+        if profileLayout then
             local ok, reason = IO.ApplyNameplateCVars(snapshot.nameplateCVars)
             if not ok then return false, reason end
             ok, reason = IO.ApplyNameplateShared(snapshot.nameplateSharedExact or snapshot.nameplateShared)
@@ -354,14 +371,22 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
             end
             snapshot.activeProfile, snapshot.skinProfileName = current, current
         end
-        local skin = snapshot.present and P.WorkbenchSkinEngine()
-        if skin and snapshot.skinProfileName and snapshot.skinProfileName ~= skin.Database.GetActiveProfileName() then
-            return false, "Skin profile unavailable"
+        if snapshot.present then
+            local skin, skinError = P.WorkbenchSkinEngine()
+            if skinError then return false, skinError end
+            if skin and snapshot.skinProfileName and snapshot.skinProfileName ~= skin.Database.GetActiveProfileName() then
+                return false, "Skin profile unavailable"
+            end
         end
     end
     if snapshot.suite then
         local clean, why = IO.PrepareTable(snapshot, false)
         if not clean then return false, why end
+        local parked, clients = snapshot.suite.clientVariants, Suite.ProfileClients
+        if Suite.IsSecret(parked) or parked ~= nil and not Suite.ProfileStorage.ReadClientVariants(parked, clients.Other(clients.Current())) then
+            return false, "Invalid settings of the other WoW version"
+        end
+        clean.suite.clientVariants = parked
         clean.suite.resetPreset = Suite.Presets.ResetSelection(snapshot.suite.resetPreset)
         if snapshot.suite.keptLooks then
             clean.suite.keptLooks = Suite.SuiteLooks.KeptStyles(clean.suite, snapshot.suite.keptLooks)
@@ -374,7 +399,7 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
         if not clean then return false, why end
         snapshot.nameplateSharedExact = clean
     end
-    local previous, previousWhy = P.CaptureWorkbenchSkin()
+    local previous, previousWhy = CaptureWorkbenchSkin(false, true, not snapshot.present)
     if not previous then return false, previousWhy end
     IO.lastNameplateReport = nil
     local ran, ok, reason = Suite.Dispatch(Suite.Finish, ApplyWorkbenchSnapshot, snapshot, historyReason, source)
@@ -396,7 +421,7 @@ function P.RestoreWorkbenchSkin(snapshot, historyReason, source)
 end
 
 local function PrepareWorkbenchImport(text, includeBindings)
-    local snapshot, snapshotWhy = P.CaptureWorkbenchSkin()
+    local snapshot, snapshotWhy = CaptureWorkbenchSkin(false, true, text:match("^%s*MSUFM") ~= nil)
     if not snapshot then return false, snapshotWhy end
     if not snapshot.suite then return false, "Missing suite profile" end
     snapshot.nameplateSharedExact, snapshot.nameplateSharedStored, snapshot.nameplateSharedPending = nil, nil, nil
@@ -406,6 +431,12 @@ local function PrepareWorkbenchImport(text, includeBindings)
         if not bundle then return false, reason end
         IO.KeepPersonal(bundle.profile, snapshot.suite.modules, bundle.characterBound)
         snapshot.suite, snapshot.nameplateCVars = bundle.profile.suite, bundle.profile.nameplateCVars
+        local layout = snapshot.suite.moduleState and snapshot.suite.moduleState.minimap
+        if layout then
+            layout.quickOrder = layout.quickOrder or false
+            snapshot.layout.minimap = layout
+            snapshot.suite.moduleState = nil
+        end
         snapshot.nameplateShared = bundle.profile.nameplateShared
         snapshot.present, snapshot.profile = bundle.provider.present, bundle.provider.profile
         PackOffer(snapshot, bundle.actionBarOffer)
@@ -447,8 +478,9 @@ Bridge.Register({
     ValidateReview = function(snapshot, before)
         return Suite.NameplateProfiles.ValidateReview(snapshot.suite.modules.nameplates, before.suite.modules.nameplates)
     end,
-    Capture = P.CaptureWorkbenchSkin,
-    CaptureHistoryView = function() return CaptureWorkbenchSkin(true) end,
+    CaptureCheckpoint = function() return CaptureWorkbenchSkin(false, true) end,
+    Capture = function() return CaptureWorkbenchSkin(false, true, true) end,
+    CaptureHistoryView = function() return CaptureWorkbenchSkin(true, true, true) end,
     RenewHistory = RenewHistory,
     Restore = P.RestoreWorkbenchSkin,
     MigrateVariants = function(snapshot, variants)

@@ -19,10 +19,13 @@ end
 
 local function SkinEngine()
     local skin, loaded = LoadedSkin()
-    if loaded then return skin end
-    if Suite.Client.AddOnEnabled("MSUF_Suite_Skin") and Suite.Skin.EnsureEngine() then
-        return (LoadedSkin())
+    -- Only a deliberately absent provider permits a transfer without a skin.
+    if not loaded then
+        if not Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then return nil end
+        if Suite.Skin.EnsureEngine() then skin = LoadedSkin() end
     end
+    if skin then return skin end
+    return nil, "Skin engine unavailable"
 end
 
 -- A skin profile can outlive its twin while the skin addon is disabled.
@@ -290,21 +293,29 @@ end
 
 function Lifecycle.create(source, _, skin) return CreateTwin(source, nil, skin) end
 
+local function WriteSkin(callback, ...)
+    local ran, ok, why = Dispatch(Finish, callback, ...)
+    if ran and ok then return true end
+    return false, why or "Skin profile unavailable"
+end
+
 function Lifecycle.reset(source, _, skin)
-    if DB.HasProfile(source) then
-        local profile = Suite.ProfileClients.Carry(DB.CreateFactoryProfile(), source)
-        Suite.Suite.Normalize(profile)
-        DB.StoreProfile(source, profile)
-        if DB.GetActiveProfileName() == source then DB.Activate(source) end
+    if not skin or not skin.Defaults then return DB.ResetProfile(source) end
+    local db = skin.Database
+    local old, active = db.GetProfile(source), db.GetActiveProfileName() == source
+    local factory = db.CreateFactoryProfile and db.CreateFactoryProfile() or Suite.CopyValue(skin.Defaults)
+    local ok, why = WriteSkin(db.SetProfile, source, factory)
+    if not ok then return false, why end
+    if active then ok, why = WriteSkin(db.SetActiveProfile, source) end
+    local applied = active and ok
+    if ok then ok, why = DB.ResetProfile(source) end
+    if ok then return true end
+    local restored
+    if old then restored = WriteSkin(db.SetProfile, source, old) else restored = WriteSkin(db.DeleteProfile, source) end
+    if not restored or applied and not WriteSkin(db.SetActiveProfile, source) then
+        return false, "Profile reset failed; restore the previous profiles manually"
     end
-    if skin and skin.Defaults then
-        local factory = skin.Database.CreateFactoryProfile and skin.Database.CreateFactoryProfile()
-            or Suite.CopyValue(skin.Defaults)
-        skin.Database.SetProfile(source, factory)
-        if skin.Database.GetActiveProfileName() == source then skin.Database.SetActiveProfile(source) end
-    end
-    if DB.GetActiveProfileName() == source then Suite.HostBridge.RestartHistory() end
-    return true
+    return false, why
 end
 
 -- An MSUF profile from before the Suite was installed has no Suite twin yet. While it is in use it stands beside the
@@ -316,38 +327,28 @@ function Lifecycle.copy(source, target, skin)
 end
 
 function Lifecycle.rename(source, target, skin)
-    local original = Suite.RootDB.profiles[source]
-    -- MSUF asks before it renames its own profile, so a Suite or skin profile that already has the new name is refused
-    -- before anything moves, also when that store has no profile under the old name: no store keeps the old settings
-    -- behind, and the renamed profile never activates another profile's. Older MSUF builds rename first and ignore the
-    -- answer; they keep the previous best-effort move.
-    if Suite.HostBridge.FrameProfile(source) and (DB.HasProfile(target) or skin and skin.Database.GetProfile(target)) then
+    -- Current hosts ask before renaming their profile. Older builds already
+    -- moved it and only allow a best-effort move of the remaining stores.
+    local db = skin and skin.Database
+    if Suite.HostBridge.FrameProfile(source) and (DB.HasProfile(target) or db and db.GetProfile(target)) then
         return false, "profile-exists"
     end
-    if original and not DB.HasProfile(target) then
-        DB.StoreProfile(target, original)
-        Suite.RootDB.profiles[source] = nil
-        DB.RenameRuntimeData(source, target)
-        if DB.GetActiveProfileName() == source then
-            -- The active profile keeps its settings under the new name, also when the activation below is refused.
-            Suite.RootDB.activeProfile = target
-            DB.Activate(target)
+    local old = db and db.GetProfile(source)
+    if old and not db.GetProfile(target) then
+        local active = db.GetActiveProfileName() == source
+        local ok, why = WriteSkin(db.SetProfile, target, Suite.CopyValue(old))
+        if not ok then return false, why end
+        if active then ok, why = WriteSkin(db.SetActiveProfile, target) end
+        if ok then ok, why = WriteSkin(db.DeleteProfile, source) end
+        if not ok then
+            if active and db.GetActiveProfileName() ~= source and not WriteSkin(db.SetActiveProfile, source)
+                or not WriteSkin(db.DeleteProfile, target) then
+                return false, "Profile rename failed; restore the previous profiles manually"
+            end
+            return false, why
         end
     end
-    if skin then
-        local old = skin.Database.GetProfile(source)
-        if old and not skin.Database.GetProfile(target) then
-            skin.Database.SetProfile(target, Suite.CopyValue(old))
-            if skin.Database.GetActiveProfileName() == source then skin.Database.SetActiveProfile(target) end
-            skin.Database.DeleteProfile(source)
-        end
-    end
-    -- The one-time repairs match the installation receipt by frame profile name.
-    local installation = Suite.RootDB.installation
-    if type(installation) == "table" and installation.frameProfileName == source then
-        installation.frameProfileName = target
-    end
-    return true
+    return DB.RenameProfile(source, target)
 end
 
 function Lifecycle.delete(source, _, skin)
@@ -361,11 +362,14 @@ function Lifecycle.delete(source, _, skin)
 end
 
 local WITH_TARGET = { copy = true, rename = true }
-function P.OnLifecycle(kind, source, target)
+function P.OnLifecycle(kind, source, target, framesOnly)
     -- During its own import the Suite manages its stores itself.
     if Suite.suppressProfileSync or not Suite.RootDB then return true end
     if Suite.IsCombatLocked() then return false, "combat" end
-    local skin = SkinEngine()
+    local skin, skinError = SkinEngine()
+    -- Only a plain frame import may create its module copy without a skin.
+    -- SyncActive attaches the skin when its engine becomes available again.
+    if skinError and kind ~= "delete" and not (kind == "copy" and framesOnly == true) then return false, skinError end
     local handler = Lifecycle[kind]
     -- Older MSUF profiles can have names the Suite cannot store.
     if kind == "delete" and not DB.IsProfileName(source) then return true end
@@ -459,8 +463,8 @@ local function Restore(frames, modules, switchFrames, restore)
 end
 
 local function SkinSelection()
-    local skin = SkinEngine()
-    return skin, skin and skin.Database.GetActiveProfileName()
+    local skin, reason = SkinEngine()
+    return skin, skin and skin.Database.GetActiveProfileName(), reason
 end
 
 local function RestoreSkinSelection(skin, name)
@@ -477,8 +481,9 @@ end
 
 local function Activate(name, switchFrames)
     local _, frames, modules = P.Active()
-    local captured, skin, skinName = Dispatch(Finish, SkinSelection)
+    local captured, skin, skinName, skinError = Dispatch(Finish, SkinSelection)
     if not captured then return false, "Profile switch failed" end
+    if switchFrames and skinError then return false, skinError end
     local restore
     if switchFrames == SwitchFrames then frames, restore = Suite.HostBridge.CaptureFrameSelection(frames) end
     local activate = switchFrames == SwitchFrames and ActivateUnified or switchFrames or P.SyncActive
@@ -517,12 +522,13 @@ end
 function P.Export(options)
     local ready, reason = Ready()
     if not ready then return nil, reason end
+    local skin, skinReason = SkinEngine()
+    if skinReason then return nil, skinReason end
     local frames = Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("all")
     if type(frames) ~= "string" then return nil, "Frame profile export failed" end
-    local modules, why = IO.ExportProfile(nil, options)
+    local modules, why = IO.ExportProfile(nil, options, frames)
     if not modules then return nil, why end
-    local skin = SkinEngine()
-    local skinText, skinReason
+    local skinText
     if skin then
         skinText, skinReason = skin.ProfileIO.ExportProfile()
         if not skinText then return nil, skinReason end
@@ -631,6 +637,7 @@ local function PrepareActive()
     local profile, reason = IO.PrepareTable(source, false)
     if not profile then return nil, reason end
     profile.suite.resetPreset = Suite.CopyValue(source.suite.resetPreset)
+    profile.suite.clientVariants = source.suite.clientVariants
     profile.suite.keptLooks = Suite.SuiteLooks.KeptStyles(profile.suite, source.suite.keptLooks)
     profile.nameplateCVars = IO.NameplateSnapshot(source.nameplateCVars)
     profile.nameplateShared = IO.SharedForSetup()
@@ -641,11 +648,12 @@ end
 function P.SaveAs(name)
     local clean, reason = NewName(name)
     if not clean then return false, reason end
+    local skin, skinError = SkinEngine()
+    if skinError then return false, skinError end
     local profile, why = PrepareActive()
     if not profile then return false, why end
     local frames = Suite.HostBridge.Profiles.Profiles_ExportSelectionToString("all", nil, true)
     if type(frames) ~= "string" then return false, "Frame profile export failed" end
-    local skin = SkinEngine()
     local skinProfile = skin and Suite.CopyValue(skin.Database.GetProfile(skin.Database.GetActiveProfileName()))
     if skin and not skinProfile then return false, "Skin profile unavailable" end
     return Create(clean, frames, profile, skinProfile, true)
@@ -697,8 +705,9 @@ function P.InstallFactory(name, frames, modules, skinText, lookName, finish, opt
     local profile, why = IO.PrepareTable(modules, false)
     if not profile then return false, why end
     profile.suite.resetPreset = Suite.CopyValue(modules.suite.resetPreset)
-    Suite.ProfileClients.Carry(DB.PrepareFactory(profile))
-    local skin = SkinEngine()
+    Suite.ProfileClients.Carry(DB.PrepareFactory(profile), nil, copy)
+    local skin, skinError = SkinEngine()
+    if skinError then return false, skinError end
     local skinProfile
     if skin then
         if type(skinText) == "string" then
@@ -734,7 +743,7 @@ function P.InstallSuiteFactory(name, modules, skinText, lookName, finish, option
     local profile, reason = IO.PrepareTable(modules, false)
     if not profile then return false, reason end
     profile.suite.resetPreset = Suite.CopyValue(modules.suite.resetPreset)
-    Suite.ProfileClients.Carry(DB.PrepareFactory(profile), name)
+    Suite.ProfileClients.Carry(DB.PrepareFactory(profile), name, true)
     local skin, skinProfile
     if Suite.Client.AddOnEnabled("MSUF_Suite_Skin") then
         skin = SkinEngine()

@@ -382,4 +382,166 @@ for flavor, w in pairs(worlds) do
     end
 end
 
+-- Unsupported overrides must be absent on the visiting client, yet come
+-- back with the same variant on a full round trip. A module has no variants.
+local function Envelope(w, bundle)
+    local raw = bundle:match("MSUFM[12]:(MSUF3:[^\n]+)")
+    return assert(w.env.MSUF_TryDecodeCompactString(assert(raw)))
+end
+local function WithOverrides(w, bundle, packed)
+    local envelope = Envelope(w, bundle)
+    envelope.clientVariants = packed
+    local encoded = assert(w.env.MSUF_EncodeCompactTable(envelope, "MSUF3"))
+    return (bundle:gsub("MSUFM1:MSUF3:[^\n]+", function() return "MSUFM1:" .. encoded end))
+end
+local function ExistingTarget(w, module, bundle, changed, forged)
+    local suite, host = w.Suite, w.Host
+    local profiles, name = suite.SuiteProfiles, suite.Database.GetActiveProfileName()
+    local localText = assert(suite.DB.suite.clientVariants)
+    host.MSUF_Profiles_SetImportVariants(false)
+    local skipped = assert(profiles.WorkbenchPrepareBundle(forged))
+    host.MSUF_Profiles_SetImportVariants(true)
+    Check(skipped.profile.suite.clientVariants == localText, "turning off variant import lost the existing overrides")
+    local partial = WithOverrides(w, changed, nil)
+    local existing = assert(profiles.WorkbenchPrepareBundle(partial))
+    local retained = w.env.MSUF_TryDecodeCompactString(existing.profile.suite.clientVariants)
+    Check(retained and retained[module].Dungeon and not retained[module].Outside,
+        "same-client replacement lost a matching variant or revived a removed one")
+    Check(not retained.damageMeter or not retained.damageMeter.Dungeon.w1Type, "retained a superseded meter")
+    suite.DB.suite.clientVariants = Envelope(w, forged).clientVariants
+    local invalid = assert(profiles.WorkbenchPrepareBundle(partial))
+    Check(not invalid.profile.suite.clientVariants, "retained malformed local settings")
+    suite.DB.suite.clientVariants = localText
+    assert(profiles.Import("Independent", WithOverrides(w, bundle, nil)))
+    Check(not suite.DB.suite.clientVariants, "independent import took parked values from another profile")
+    assert(profiles.Activate(name))
+    local factory = suite.CopyValue(suite.DB)
+    factory.suite.clientVariants = nil
+    assert(profiles.InstallSuiteFactory(name, factory))
+    Check(suite.DB.suite.clientVariants == localText, "setup kept the frames but lost their parked values")
+    assert(profiles.InstallSuiteFactory(name, factory, nil, nil, nil,
+        { frameColors = { unit = "dark" }, colorProfileName = "Recolored", screenHeight = false }))
+    Check(suite.DB.suite.clientVariants == localText, "recoloring the existing frames lost their parked values")
+end
+local origin = { Mainline = worlds.Mainline.env.MSUF_ActiveProfile, Forever = worlds.Forever.env.MSUF_ActiveProfile }
+local function RoundTrip(flavor)
+    label = flavor .. " returning variants"
+    local home, away = worlds[flavor], worlds[OTHER[flavor]]
+    for client, world in pairs(worlds) do
+        world.Variants.Restore()
+        assert(world.Suite.SuiteProfiles.Activate(origin[client]))
+    end
+    local own = OWN[flavor]
+    local entry = Schema({ Field("chat", "windowWidth", 660), Field(unpack(own)) },
+        { Field("chat", "windowWidth", 620), Field(own[1], own[2]) })
+    local patch = entry.entries[1].patch
+    patch[#patch + 1] = { path = { "auras3", "shared", "iconSize" }, value = 46 }
+    entry.entries[3] = { name = "Arena", enabled = true, conditions = { context = "arena" }, patch = {
+        { path = { "auras3", "shared", "iconSize" }, value = 49 },
+        Field("cooldownManager", "cdColor", "ff0000"), Field(unpack(own)),
+    } }
+    if flavor == "Forever" then
+        local rules = home.Suite.SuiteCatalog.damageMeter.rules
+        for key, rule in pairs(rules) do
+            if rule.choices and rule.choices[#rule.choices] == "Threat" then
+                patch[#patch + 1] = Field("damageMeter", key, #rule.choices)
+            end
+        end
+        Check(#patch == 38, "Threat inventory changed")
+    end
+    home.Suite.DB.suite.clientVariants = nil
+    home.env.MSUF_DB.profileVariants = entry
+    local from, to = home.Suite.SuiteProfiles, away.Suite.SuiteProfiles
+    assert(to.Import("Visit", assert(from.Export({}))))
+    local visited = away.env.MSUF_DB.profileVariants
+    Check(Sets(visited, "Dungeon") == "chat.windowWidth=660" and Sets(visited, "Outside") == "chat.windowWidth=620",
+        "inactive settings reached live patches: " .. Sets(visited, "Dungeon"))
+    local point = assert(to.CaptureWorkbenchSkin())
+    local retained = point.suite.clientVariants
+    away.Suite.DB.suite.clientVariants = nil
+    assert(to.RestoreWorkbenchSkin(point, "undo"))
+    Check(retained and away.Suite.DB.suite.clientVariants == retained, "undo lost dormant overrides")
+    assert(to.SaveAs("Visit copy"))
+    local bundle = assert(to.Export({}))
+    assert(from.Import("Return", bundle))
+    for _, name in ipairs({ "Dungeon", "Outside", "Arena" }) do
+        Check(Sets(home.env.MSUF_DB.profileVariants, name) == Sets(entry, name), "round trip lost " .. name .. " overrides")
+    end
+    local packed = Envelope(away, bundle).clientVariants
+    Check(type(packed) == "string" and #packed <= 65536, "bad size for stored overrides")
+    Check(Envelope(away, assert(to.ExportModule(own[1]))).clientVariants == nil, "module leaked overrides")
+    local invalid = away.env.MSUF_TryDecodeCompactString(packed)
+    invalid[own[1]].Dungeon.enabled = true
+    local forged = WithOverrides(away, bundle, away.env.MSUF_EncodeCompactTable(invalid, "MSUF3"))
+    local result, reason = from.WorkbenchPrepareBundle(forged)
+    Check(not result and reason == "Invalid settings of the other WoW version", "injected a module switch")
+    local rawFrames = bundle:match("^MSUFS%d:([^\n]+)")
+    local frame = away.env.MSUF_TryDecodeCompactString(rawFrames)
+    local full = (frame.msuf6 or frame).payload.profileVariants.entries[1].patch
+    for i = #full + 1, 512 do full[i] = Field("chat", "windowWidth", 620) end
+    local large = away.env.MSUF_EncodeCompactTable(frame, "MSUF3")
+    local crowded = bundle:gsub("^(MSUFS%d:)[^\n]+", function(prefix) return prefix .. large end)
+    result, reason = from.WorkbenchPrepareBundle(crowded)
+    Check(not result and reason == "Suite profile is too large", "silent loss at the 512-field limit")
+    point = assert(to.CaptureWorkbenchSkin())
+    point.suite.clientVariants = Envelope(away, forged).clientVariants
+    Check(not to.RestoreWorkbenchSkin(point, nil, "profile-workbench") and away.Suite.DB.suite.clientVariants == retained,
+        "an edited restore point bypassed validation")
+    away.Host.MSUF_Profiles_SetExportVariants(false)
+    Check(Envelope(away, assert(to.Export({}))).clientVariants == nil, "disabled export leaked overrides")
+    away.Host.MSUF_Profiles_SetExportVariants(true)
+    home.Host.MSUF_Profiles_SetImportVariants(false)
+    assert(from.Import("No variants", forged))
+    local inactive = home.env.MSUF_DB.profileVariants
+    Check(not home.Suite.DB.suite.clientVariants and (not inactive or #inactive.entries == 0), "disabled import retained overrides")
+    home.Host.MSUF_Profiles_SetImportVariants(true)
+    visited = away.env.MSUF_DB.profileVariants
+    visited.entries[2].name = "Renamed"
+    if flavor == "Forever" then
+        local fields = visited.entries[1].patch
+        fields[#fields + 1] = Field("damageMeter", "w1Type", 3)
+    end
+    local changed = assert(to.Export({}))
+    local filtered = away.env.MSUF_TryDecodeCompactString(Envelope(away, changed).clientVariants)
+    Check(not filtered[own[1]].Outside and (not filtered.damageMeter or not filtered.damageMeter.Dungeon.w1Type),
+        "export carried a removed name or replaced path")
+    assert(from.Import("Changed", WithOverrides(away, changed, packed)))
+    local after = home.env.MSUF_DB.profileVariants
+    Check(Sets(after, "Renamed") == "chat.windowWidth=620" and not Sets(after, "Outside"), "revived a renamed variant")
+    if flavor == "Forever" then
+        Check(Sets(after, "Dungeon"):find("damageMeter.w1Type=3", 1, true), "Threat replaced an edited meter")
+    end
+    ExistingTarget(away, own[1], bundle, changed, forged)
+end
+RoundTrip("Mainline")
+RoundTrip("Forever")
+
+-- Exercise the host limits with the real compact codec, including the
+-- longest supply list and every window's one-sided meter choices.
+do
+    local suite = worlds.Forever.Suite
+    local storage, all = suite.ProfileStorage, {}
+    for id, rules in pairs(suite.ClientProfileFields) do
+        if id ~= "nameplates" and suite.SuiteCatalog[id].clientFieldsOwner == "forever" then
+            all[id] = {}
+            for i = 1, 16 do
+                local name, fields = ("x"):rep(62) .. ("%02d"):format(i), {}
+                for key, rule in pairs(rules) do
+                    if key == "suppliesItems" then fields[key] = ("1234567,"):rep(49) .. "23456789"
+                    elseif rule.color then fields[key] = "123456"
+                    elseif rule.max then fields[key] = rule.max
+                    else fields[key] = false end
+                end
+                all[id][name] = fields
+            end
+        end
+    end
+    local full = assert(storage.PackClientVariants(all))
+    Check(#full <= 65536 and storage.ReadClientVariants(full, "forever"), "a legal full set exceeded the transfer limit")
+    all.damageMeter.Extra = { w1Type = suite.ClientProfileFields.damageMeter.w1Type.max }
+    Check(not storage.ReadClientVariants(assert(storage.PackClientVariants(all)), "forever"), "accepted 17 variants")
+    all.damageMeter.Extra = nil
+    Check(not storage.ReadClientVariants(full, "retail"), "accepted a payload belonging to another game")
+end
+
 print(("suite_profile_variants_missing_settings_contract: %d checks passed (create, edit, refusals, strings between the clients, copies)"):format(checks))

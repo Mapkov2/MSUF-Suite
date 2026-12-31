@@ -157,7 +157,7 @@ do
     Suite.HostBridge.HasNameplateFontSettings = function() return true end
     IO.CaptureNameplateShared = function() return { version = 1, nameplates = { fontOverride = true, fontSize = 31 } } end
     local map = Suite.Suite.ModuleState("minimap")
-    map.quickOrder, map.detachedButtons, map.transient = "2,3,1,4,5", { A = { x = 17 } }, true
+    map.quickOrder, map.detachedButtons, map.transient = "2,3,1,4,5", { A = { x = 17, y = -23, transient = true } }, true
     assert(IO.ExportProfile() and not encodings[#encodings].profile.nameplateShared, "full export froze inherited typography")
     assert(not encodings[#encodings].profile.suite.moduleState, "shared export included private minimap layout")
     assert(not P.CaptureWorkbenchSkin().layout.minimap.quickOrder, "undo captured the quick actions order")
@@ -183,10 +183,83 @@ Suite.DB.suite.modules.announcements.subtitleSize = 18
 Suite.DB.suite.modules.announcements.zoneColor = "d4e5f6"
 local bundle = assert(P.Export())
 assert(bundle:match("^MSUFS2:MSUF3:frames\nMSUFM1:MSUF3:"))
+do
+    local enabled, engine, imports = Suite.Client.AddOnEnabled, Suite.Skin, frameImports
+    local failures = {}
+    local function Check(ok, label)
+        if not ok then failures[#failures + 1] = label end
+    end
+    local map = Suite.Suite.ModuleState("minimap", false)
+    map.quickOrder, map.detachedButtons.Corrupt, map.detachedButtons.Other = "", { x = "bad" }, false
+    local text = P.Export()
+    local saved = text and encodings[#encodings].minimapLayout
+    Check(saved and not saved.quickOrder and saved.detachedButtons and saved.detachedButtons.A.x == 20
+        and not saved.detachedButtons.Corrupt and saved.detachedButtons.Other == nil, "damaged local drawer stopped export")
+    assert(map.quickOrder == "" and map.detachedButtons.Corrupt.x == "bad", "export changed local drawer data")
+    map.quickOrder, map.detachedButtons.Corrupt, map.detachedButtons.Other = "2,3,1,4", nil, nil
+    Suite.Client.AddOnEnabled = function(id) return id == "MSUF_Suite_Skin" or enabled(id) end
+    Suite.Skin = { EnsureEngine = function() return false, "LOAD_FAILED" end }
+    local partial, reason = P.Export()
+    assert(not partial and reason == "Skin engine unavailable", "an enabled skin that failed to load silently became MSUFS2")
+    assert(not P.SaveAs("Failed copy") and not P.OnLifecycle("copy", "Raid", "Failed twin"))
+    assert(not P.Import("Failed import", bundle) and frameImports == imports and P.Active() == "Raid")
+    assert(not DB.HasProfile("Failed copy") and not DB.HasProfile("Failed twin") and not DB.HasProfile("Failed import"))
+    local function Refused(label, ok, why)
+        Check(ok == false and why == "Skin engine unavailable", label .. " returned " .. tostring(why))
+    end
+    Refused("direct skin", P.ImportModule("MSKIN1:test"))
+    Refused("new skin", P.ImportModuleIntoNew("Failed new", "MSKIN1:test"))
+    local job = assert(P.BeginImport("MSKIN1:test"))
+    assert(not job:Step())
+    local done, ok, why = job:Step()
+    assert(done)
+    Refused("staged skin", ok, why)
+    local source = DB.GetProfile("Default")
+    Refused("reset", P.OnLifecycle("reset", "Default"))
+    Refused("rename", P.OnLifecycle("rename", "Default", "Failed rename"))
+    Check(DB.GetProfile("Default") == source and not DB.HasProfile("Failed rename"), "partial Suite lifecycle change")
+    assert(P.SyncActive("Raid", true) and Suite.OnMSUFProfileChanged("Raid", "PROFILE_SWITCH"),
+        "a skin failure blocked login or a frame-only switch")
+    Refused("full activation", P.Activate("Default"))
+    Check(P.Active() == "Raid" and DB.GetActiveProfileName() == "Raid", "full activation left the original profile")
+    assert(#failures == 0, table.concat(failures, ", "))
+    local old = MapkoSkin
+    MapkoSkin = { addonName = "MSUF_Suite_Skin", Database = { GetRoot = function() return nil end }, ProfileIO = {} }
+    assert(not P.Export(), "a loaded skin without a database silently became MSUFS2")
+    MapkoSkin = old
+    Suite.Client.AddOnEnabled = function() return false end
+    assert(assert(P.Export()):match("^MSUFS2:"), "a disabled skin blocked the export")
+    local ok, why = P.ImportModule("MSKIN1:test")
+    assert(not ok and why:find("Turn on", 1, true), "a disabled skin lost its activation hint")
+    Suite.Client.AddOnEnabled, Suite.Skin = enabled, engine
+end
+do
+    local encoded = assert(IO.ExportProfile())
+    local envelope = encodings[#encodings]
+    local layout = assert(envelope.minimapLayout, "full profile lost the minimap layout")
+    assert(layout.quickOrder == "2,3,1,4" and layout.detachedButtons.A.x == 20 and layout.detachedButtons.A.y == -23)
+    assert(not layout.transient and not layout.detachedButtons.A.transient and not envelope.profile.suite.moduleState)
+    envelope.minimapLayout = nil
+    assert(not assert(IO.PrepareProfile(encoded)).suite.moduleState, "a legacy export acquired a layout")
+    for _, bad in ipairs({ { quickOrder = "" }, { quickOrder = "2,2" }, { quickOrder = "6" }, { detachedButtons = true },
+        { detachedButtons = { ["Bad\nName"] = { x = 1 } } }, { detachedButtons = { A = { x = math.huge } } },
+        { detachedButtons = { A = { x = -16385 } } },
+        { detachedButtons = { A = { x = 2, y = {} } } } }) do
+        envelope.minimapLayout = bad
+        assert(not IO.PrepareProfile(encoded), "invalid minimap layout was accepted")
+    end
+    envelope.minimapLayout = layout
+end
 assert(P.Import("Shared", bundle))
 assert(P.Active() == "Shared" and not Suite.DB.suite.modules.qol.repair
     and not Suite.DB.suite.modules.combatLog.enabled)
 assert(Suite.DB.suite.modules.minimap.enabled)
+do
+    local layout = assert(Suite.Suite.ModuleState("minimap", false))
+    assert(layout.quickOrder == "2,3,1,4" and layout.detachedButtons.A.x == 20 and layout.detachedButtons.A.y == -23)
+    layout.detachedButtons.A.x = 42
+    assert(DB.GetProfile("Raid").suite.moduleState.minimap.detachedButtons.A.x == 20, "import modified the source layout")
+end
 assert(Suite.DB.suite.modules.objectives.enabled
     and Suite.DB.suite.modules.objectives.titleSize == 21
     and Suite.DB.suite.modules.objectives.objectiveSize == 14
@@ -589,6 +662,33 @@ MSUF_GlobalDB.profiles.PreSuite = nil
 assert(DB.Activate("Clone") and skin.Database.SetActiveProfile("Clone"))
 local receipt = Suite.RootDB.installation
 Suite.RootDB.installation = { status = "complete", profile = "suite", frameProfileName = "Clone" }
+do
+    local original, look = DB.GetProfile("Clone"), skinProfiles.Clone.look
+    for _, action in ipairs({ "reset", "rename" }) do
+        local writes = action == "reset" and { "SetProfile", "SetActiveProfile" } or { "SetProfile", "SetActiveProfile", "DeleteProfile" }
+        for _, key in ipairs(writes) do
+            local method = skin.Database[key]
+            skin.Database[key] = function(name, ...)
+                if key == "DeleteProfile" and name == "Clone" or key ~= "DeleteProfile" and (action == "reset" or name == "Blocked") then
+                    return false, "injected skin refusal"
+                end
+                return method(name, ...)
+            end
+            local ok, why = P.OnLifecycle(action, "Clone", "Blocked")
+            skin.Database[key] = method
+            assert(not ok and why == "injected skin refusal" and DB.GetProfile("Clone") == original
+                and skinProfiles.Clone.look == look and not DB.HasProfile("Blocked") and not skinProfiles.Blocked
+                and skinActive == "Clone" and DB.GetActiveProfileName() == "Clone"
+                and Suite.RootDB.installation.frameProfileName == "Clone", action .. " committed after " .. key .. " failed")
+        end
+    end
+    local activate = DB.Activate
+    DB.Activate = function() return false, "refused reset" end
+    local ok, why = P.OnLifecycle("reset", "Clone")
+    DB.Activate = activate
+    assert(not ok and why == "refused reset" and DB.GetProfile("Clone") == original and skinProfiles.Clone.look == look,
+        "failed Suite activation left the skin or Suite at factory settings")
+end
 assert(P.OnLifecycle("rename", "Clone", "Renamed")
     and DB.GetProfile("Renamed") and not DB.GetProfile("Clone")
     and DB.GetActiveProfileName() == "Renamed"
@@ -597,6 +697,19 @@ assert(P.OnLifecycle("rename", "Clone", "Renamed")
 -- The one-time repairs match the installation by profile name: the receipt follows the rename.
 assert(Suite.RootDB.installation.frameProfileName == "Renamed", "a renamed profile lost its installation receipt")
 Suite.RootDB.installation = receipt
+do
+    local before = MSUF_ActiveProfile
+    MSUF_ActiveProfile, MSUF_GlobalDB.profiles.PreSuiteReset = "PreSuiteReset", {}
+    assert(P.OnLifecycle("reset", "PreSuiteReset") and DB.HasProfile("PreSuiteReset")
+        and skinProfiles.PreSuiteReset.look == "default", "reset left an active pre-Suite profile without a fresh Suite twin")
+    MSUF_ActiveProfile, MSUF_GlobalDB.profiles.PreSuiteReset = before, nil
+    assert(P.OnLifecycle("delete", "PreSuiteReset"))
+    local parked = Suite.RootDB.recoveryPackedProfiles
+    Suite.RootDB.recoveryPackedProfiles = { Parked = "opaque" }
+    assert(P.OnLifecycle("rename", "Parked", "Moved") and not DB.HasProfile("Parked")
+        and Suite.RootDB.recoveryPackedProfiles.Moved == "opaque", "rename left a parked profile behind")
+    Suite.RootDB.recoveryPackedProfiles = parked
+end
 assert(P.SyncActive("SwitchOnly") and P.OnLifecycle("delete", "Renamed")
     and not DB.GetProfile("Renamed") and not skinProfiles.Renamed,
     "MSUF profile delete left orphan Suite settings")

@@ -167,8 +167,8 @@ function API.OnMSUFProfileChanged(name, reason)
     if ok == false then return false, refusal end
     return ok
 end
-function API.OnMSUFProfileLifecycle(kind, source, target)
-    return Suite.OnMSUFProfileLifecycle(kind, source, target)
+function API.OnMSUFProfileLifecycle(kind, source, target, framesOnly)
+    return Suite.OnMSUFProfileLifecycle(kind, source, target, framesOnly)
 end
 -- Core/NameplateText.lua is loaded before this public capability is published.
 function API.HasNameplateFonts() return true end

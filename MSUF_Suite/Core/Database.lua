@@ -13,7 +13,7 @@ local historyKeys = { "suiteChat", "suiteRuns", "suiteRecovery" }
 -- CVars, the per-profile moduleState), which undo history never copies or
 -- restores (MSUF_Suite_Options/Menu/Bridge.lua).
 Database.ROOT_SETTINGS = { "activeProfile", "skinEnabled" }
-Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "keptLooks", "modules", "resetPreset", "pagesOff" }
+Database.PROFILE_SETTINGS = { "schema", "revision", "globalLook", "moduleLooks", "keptLooks", "modules", "resetPreset", "pagesOff", "clientVariants" }
 -- The module switch's off lists (Options Menu/ModuleSwitch.lua: page -> the
 -- module ids its switch turned off) as saved data: known module ids only.
 function Database.CleanPagesOff(source)
@@ -411,7 +411,7 @@ local function StoreNewProfile(name, profile)
 end
 
 -- Shortcuts.lua stores one-based action IDs. Older strips can omit actions.
-local function QuickOrder(value)
+function Database.QuickOrder(value)
     local order = Suite.PublicText(value)
     if not order or #order > 9 then return end
     local seen = {}
@@ -420,6 +420,62 @@ local function QuickOrder(value)
         seen[id] = true
     end
     return order
+end
+
+-- A shared profile carries only the drawer's named button positions and the
+-- shortcut order. Never serialize or install the rest of the module's state.
+local function ButtonPosition(name, point)
+    if not Suite.PublicText(name) or #name > 256 or name:find("%c")
+        or Suite.IsSecret(point) or type(point) ~= "table" then return end
+    local x, y = point.x, point.y
+    if Suite.IsSecret(x) or Suite.IsSecret(y) or (x == nil and y == nil)
+        or (x ~= nil and (not Suite.Finite(x) or math.abs(x) > 16384))
+        or (y ~= nil and (not Suite.Finite(y) or math.abs(y) > 16384)) then return end
+    return { x = x, y = y }
+end
+
+local function MinimapLayout(state, exporting)
+    if Suite.IsSecret(state) then return false end
+    if state == nil then return {} end
+    if type(state) ~= "table" then return exporting and {} or false end
+    local rawOrder, buttons = state.quickOrder, state.detachedButtons
+    if Suite.IsSecret(rawOrder) or Suite.IsSecret(buttons) then return false end
+    local order = Database.QuickOrder(rawOrder)
+    -- Older local data can predate the drawer's first cleanup. Treat damaged
+    -- icons as collected, just like Drawer.Positions, without changing the source.
+    if not exporting and rawOrder ~= nil and not order then return false end
+    local positions
+    if type(buttons) == "table" then
+        local count = 0
+        for name, point in pairs(buttons) do
+            local clean = ButtonPosition(name, point)
+            if clean then
+                count = count + 1
+                if count > 256 then return false end
+                positions = positions or {}
+                positions[name] = clean
+            elseif not exporting then return false end
+        end
+    elseif buttons ~= nil and not exporting then return false end
+    return { detachedButtons = positions, quickOrder = order }
+end
+
+-- A new export can explicitly put every icon back. An older string with no
+-- layout says nothing about buttons already arranged on the destination.
+function Database.ExportMinimapLayout(profile)
+    local states = profile.suite.moduleState
+    if Suite.IsSecret(states) then return false end
+    if type(states) ~= "table" then return {} end
+    return MinimapLayout(states.minimap, true)
+end
+
+function Database.ImportMinimapLayout(profile, value)
+    if Suite.IsSecret(value) then return false end
+    if value == nil then return true end
+    local layout = MinimapLayout(value)
+    if not layout then return false end
+    profile.suite.moduleState = { minimap = layout }
+    return true
 end
 
 -- Local copies also inherit actions arranged outside Edit Mode, unlike undo or Cancel.
@@ -431,7 +487,7 @@ function Database.CopySetupLayout(profile, source)
         if not Suite.IsSecret(original) and type(original) == "table" then
             local layout = {}
             for _, key in ipairs(keys) do layout[key] = Copy(original[key]) end
-            if id == "minimap" then layout.quickOrder = QuickOrder(original.quickOrder) end
+            if id == "minimap" then layout.quickOrder = Database.QuickOrder(original.quickOrder) end
             profile.suite.moduleState = profile.suite.moduleState or {}
             profile.suite.moduleState[id] = layout
         end
@@ -559,13 +615,50 @@ function Database.CreateFromProfile(name, profile)
     return true
 end
 
-function Database.RenameRuntimeData(source, target)
-    for _, key in ipairs(PROFILE_RUNTIME_ROOTS) do
-        local records = Suite.RootDB[key]
-        if type(records) == "table" and records[source] ~= nil then
-            records[target], records[source] = records[source], nil
+function Database.ResetProfile(name)
+    -- Otherwise the next sync of a pre-Suite profile would copy the previous
+    -- active settings over the reset instead of selecting a fresh profile.
+    if not Database.HasProfile(name) and Suite.HostBridge.ActiveFrameProfileName() ~= name then return true end
+    local old = Suite.RootDB.profiles[name]
+    local profile = Suite.ProfileClients.Carry(Database.CreateFactoryProfile(), name)
+    Suite.Suite.Normalize(profile)
+    Database.StoreProfile(name, profile)
+    if Database.GetActiveProfileName() == name then
+        local ok, why = Database.Activate(name)
+        if not ok then Suite.RootDB.profiles[name] = old return false, why end
+        Suite.HostBridge.RestartHistory()
+    end
+    return true
+end
+
+function Database.RenameProfile(source, target)
+    local root = Suite.RootDB
+    if Database.HasProfile(source) and not Database.HasProfile(target) then
+        if root.profiles[source] then
+            Database.StoreProfile(target, root.profiles[source])
+            root.profiles[source] = nil
+        else
+            local parked = root.recoveryPackedProfiles
+            parked[target], parked[source] = parked[source], nil
+        end
+        for _, key in ipairs(PROFILE_RUNTIME_ROOTS) do
+            local records = root[key]
+            if type(records) == "table" and records[source] ~= nil then
+                records[target], records[source] = records[source], nil
+            end
+        end
+        if Database.GetActiveProfileName() == source then
+            -- The active profile keeps its settings under the new name even
+            -- if the refresh is refused.
+            root.activeProfile = target
+            Database.Activate(target)
         end
     end
+    local installation = root.installation
+    if type(installation) == "table" and installation.frameProfileName == source then
+        installation.frameProfileName = target
+    end
+    return true
 end
 
 function Database.Delete(name)

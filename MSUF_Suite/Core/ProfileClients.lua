@@ -1,28 +1,15 @@
 local _, Suite = ...
--- Profile strings between Retail and WoW Forever, two games with their own
--- cooldowns and spells. A profile holds the cooldown manager (Clients.MODULES)
--- of the client it is used on and parks the other client's in the module's
--- clientParked setting; the action bars (spells and keys of the bars a
--- character uses) live in the game, a string carries them, and the other
--- client's wait in actionbars.parkedSetup. So a string carries both clients
--- and a round trip loses neither:
---   export: the string names its client (envelope.client) and carries the
---     exporting character's action bars (envelope.actionBars[client]); the
---     parked values are ordinary settings of the profile.
---   import on client X: X's part is the string's when it has one (the state
---     it was exported in), else that of the profile the import goes into or
---     starts from (the active one), else the defaults. The other client's
---     part is the string's, else that profile's. The other client's action
---     bars are parked. What an import offers this character (Clients.Offer)
---     is written only after the player agreed: the spells of X's bars, and
---     the key bindings of the string's exporter on either client (the bars'
---     key commands are the same in both games; spells are not).
--- A part of the other client is parked as it came: only the client it
--- belongs to migrates and checks it, with its own rules, when it comes back.
--- The settings of Clients.MODULES an MSUF profile variant sets are a
--- client's too (profile variants below): they travel and park with them.
--- Strings of older builds name no client: they belong to the client their
--- key map names (actionBarKeys), else to the importing one, as before.
+-- Retail and Forever have separate cooldown managers (including their
+-- variant fields) and action bar spells. A string identifies its client,
+-- exports its action bars, and carries the other game's settings in
+-- clientParked, actionbars.parkedSetup and shared modules' clientFields.
+-- Older strings use the actionBarKeys client or default to this one.
+-- The cooldown manager uses the string's settings for this game, then
+-- the starting profile's, then defaults. Only its own game migrates it.
+-- Shared modules preserve omitted foreign settings on replacement, while
+-- an independent full import receives only what its own string carries.
+-- Clients.Offer applies spells for this game and the exporting character's
+-- key bindings (shared commands) only after the player agrees.
 local Clients = {}
 Suite.ProfileClients = Clients
 
@@ -91,6 +78,11 @@ local function StoredParked(text)
     local _, decode = IO().StorageCodec()
     if not decode and type(text) == "string" and text:sub(1, 6) == "MSUF3:" then return text end
     return Peek(text) == OTHER[Clients.Current()] and text or ""
+end
+
+-- A few shared modules have client-specific settings of their own.
+function Clients.PrepareFields(source, modules)
+    return Suite.ProfileStorage.PrepareClientFields(source, modules, Encode, Decode, VERSION)
 end
 
 ------------------------------------------------------------------ action bars
@@ -175,10 +167,14 @@ local function WithoutBindings(settings)
     if setup then settings[SETUP] = Encode({ v = VERSION, client = owner, setup = setup }, ACTIONBARS, SETUP) end
 end
 
--- Only full profiles and action bar modules carry setups. A failed native
--- capture must not stop export or leak keys parked for the other client.
-function Clients.StampExport(envelope, options)
+local variantAccess
+function Clients.StampExport(envelope, options, frames, parked)
     envelope.client = Clients.Current()
+    if frames and not Suite.IsSecret(parked) and parked then
+        local why
+        envelope.clientVariants, why = Suite.ProfileVariants.ExportOverrides(frames, parked, variantAccess)
+        if why then return nil, why end
+    end
     if envelope.profile or envelope.module == ACTIONBARS then
         local bindings = type(options) ~= "table" or options.includeBindings ~= false
         if not bindings then WithoutBindings(envelope.settings or envelope.profile.suite.modules[ACTIONBARS]) end
@@ -347,10 +343,10 @@ end
 -- sets only auras besides these modules waits there, and MSUF merges it by
 -- name into the variant of the same name when it returns.
 local AURA_CLIENTS = { retail = "Mainline", forever = "Forever" }
-local function WaitingVariants(profile)
+local function WaitingVariants(profile, client)
     local carried = profile._msufAuraClients
     local clients = type(carried) == "table" and carried.clients
-    local section = type(clients) == "table" and clients[AURA_CLIENTS[Clients.Current()]]
+    local section = type(clients) == "table" and clients[AURA_CLIENTS[client or Clients.Current()]]
     local schema = type(section) == "table" and section.profileVariants
     return type(schema) == "table" and type(schema.entries) == "table" and schema.entries or {}
 end
@@ -410,10 +406,7 @@ local function SwapVariantFields(profile, id, mine)
     return theirs
 end
 
--- The MSUF profiles a decoded MSUF profile string carries (State/
--- MSUF_FirstLoad.lua SelectSupportedDecodedProfile): the string's own, a
--- snapshot's payload and the full snapshot a Wago export embeds, which MSUF
--- imports when present (last).
+-- Wago may embed a full snapshot. MSUF imports the last payload.
 local function StringProfiles(decoded)
     local out = {}
     if type(decoded.payload) == "table" then out[#out + 1] = decoded.payload end
@@ -422,6 +415,7 @@ local function StringProfiles(decoded)
     if #out == 0 then out[1] = decoded end
     return out
 end
+variantAccess = { profiles = StringProfiles, entries = VariantEntries, waiting = WaitingVariants, add = AddWaiting }
 
 -- Whether MSUF imports the profile variants a string carries (its option
 -- Import profile variants, on unless MSUF says otherwise).
@@ -432,14 +426,11 @@ local function ImportsVariants()
     return type(options) ~= "function" or Suite.Dispatch(options) ~= false
 end
 
--- The MSUF frame string of a bundle and, by module, the variant fields that
--- go with the string's other-client part: for a string of the other client
--- its own fields leave its variants and this client's (mine, by module) come
--- in; for a string of this client those of its parked part stay. No second
--- result when no variants are imported (the stored parked fields stay). nil
--- and why when a string of the other client cannot be read or written.
-local function RouteFrames(frames, carried, mine, revision)
+-- Route shared overrides before the host drops unsupported fields, then
+-- swap the client-specific modules. No second result preserves stored ones.
+local function RouteFrames(frames, carried, mine, suite)
     local source = carried.source
+    local revision = suite.revision
     if not ImportsVariants() then return frames end
     local decode, encode = _G.MSUF_TryDecodeCompactString, _G.MSUF_EncodeCompactTable
     local decoded = type(decode) == "function" and Suite.Dispatch(decode, frames) or nil
@@ -450,6 +441,10 @@ local function RouteFrames(frames, carried, mine, revision)
     end
     local profiles = StringProfiles(decoded)
     local imported = profiles[#profiles]
+    if source and Suite.ClientProfileFields then
+        local ok, why = Suite.ProfileVariants.RouteOverrides(profiles, carried, suite, variantAccess)
+        if not ok then return nil, why end
+    end
     -- No variants come: none of its own, none MSUF keeps waiting for this client.
     if type(imported.profileVariants) ~= "table" and #WaitingVariants(imported) == 0 then return frames end
     local theirs = false
@@ -539,7 +534,7 @@ local function OwnModules()
     local name = Suite.Database.GetActiveProfileName()
     local base, why = Suite.ProfileVariants.BaseProfile(name)
     if not base then return nil, why or "Missing suite profile" end
-    return base.suite and base.suite.modules or {}
+    return base.suite and base.suite.modules or {}, nil, base
 end
 
 -- One module of a string of client source: true, this client's settings
@@ -646,6 +641,7 @@ function Clients.Carried(envelope)
     local tooltips, revision = RawModule(envelope, "tooltipVisibility")
     local carried = { source = Clients.Source(envelope), setups = {}, raw = {}, revision = revision,
         tooltips = Suite.OldTooltipRules(revision, tooltips) }
+    if type(envelope) == "table" then carried.clientVariants = envelope.clientVariants end
     local bars = type(envelope) == "table" and envelope.actionBars or nil
     if bars ~= nil then
         if type(bars) ~= "table" then return nil, INVALID_BARS end
@@ -711,21 +707,20 @@ local function RouteSetups(settings, carried, mine, includeBindings)
     return offer or false
 end
 
--- A prepared full profile (IO.PrepareProfile) on this client, and the MSUF
--- frame string of its bundle (frames, optional). Returns this client's action
--- bars from the string (false for none: only the player's consent applies
--- them), nil and the frames to import. nil and why when the string's parts
--- are malformed.
-function Clients.RouteProfile(profile, carried, frames, includeBindings)
-    local own, why = OwnModules()
+-- Route a bundle. Return the optional action bar offer (applied only with
+-- consent), nil and the staged frames. Malformed parts return nil and why.
+function Clients.RouteProfile(profile, carried, frames, includeBindings, replacing)
+    local own, why, base = OwnModules()
     if not own then return nil, why end
     local modules, theirs = profile.suite.modules, nil
+    profile.suite.clientVariants = replacing and Suite.ProfileStorage.StoredClientVariants(base) or nil
+    if replacing then Suite.ProfileStorage.CarryClientFields(own, modules, Decode, VERSION) end
     if frames then
         local mine = {}
         if carried.source ~= Clients.Current() then
             for _, id in ipairs(Clients.MODULES) do mine[id] = MyVariants(id, modules[id]) end
         end
-        frames, theirs = RouteFrames(frames, carried, mine, profile.suite.revision)
+        frames, theirs = RouteFrames(frames, carried, mine, profile.suite)
         if not frames then return nil, theirs end
     end
     for _, id in ipairs(Clients.MODULES) do
@@ -749,7 +744,12 @@ end
 -- A module of Clients.MODULES without a part for this client only parks;
 -- this client's settings stay as they are.
 function Clients.RouteModule(id, settings, carried, includeBindings)
-    if not ClientModule(id) and id ~= ACTIONBARS then return settings, false end
+    if not ClientModule(id) and id ~= ACTIONBARS then
+        if settings.clientFields == "" and Suite.DB and Suite.DB.suite then
+            Suite.ProfileStorage.CarryClientFields(Suite.DB.suite.modules, { [id] = settings }, Decode, VERSION)
+        end
+        return settings, false
+    end
     local own, why = OwnModules()
     if not own then return nil, why end
     if id == ACTIONBARS then
@@ -770,11 +770,15 @@ end
 -- for this client only: it keeps the other client's parked values of the
 -- profile it replaces (name) or else starts from (the active one), never
 -- values the factory data may carry. Returns profile.
-function Clients.Carry(profile, name)
+function Clients.Carry(profile, name, keepFrames)
     local db = Suite.Database
-    local source = name and db.ReadProfile(name) or db.ReadProfile(db.GetActiveProfileName())
+    local named = name and db.ReadProfile(name)
+    local source = named or db.ReadProfile(db.GetActiveProfileName())
     local modules = source and source.suite and source.suite.modules or {}
     local target = profile.suite.modules
+    local original = not name and source or named
+    Suite.ProfileStorage.CarryClientFields(original and modules or {}, target, Decode, VERSION, true)
+    profile.suite.clientVariants = keepFrames and Suite.ProfileStorage.StoredClientVariants(original) or nil
     for _, id in ipairs(Clients.MODULES) do
         target[id] = target[id] or {}
         target[id][PARKED] = StoredParked(type(modules[id]) == "table" and modules[id][PARKED] or nil)

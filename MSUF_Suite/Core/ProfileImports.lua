@@ -5,7 +5,7 @@ local Operations = Profiles.ImportOperations
 local SkinEngine, SkinSnapshot = Profiles.WorkbenchSkinEngine, Profiles.WorkbenchSkinSnapshot
 local SKINLESS = 'This text has a skin. Turn on the addon "MSUF Suite - Skinning" to use it.'
 
-local function BundleModules(text, includeBindings)
+local function BundleModules(text, includeBindings, replacing)
     if type(text) ~= "string" or #text > Profiles.maxBytes then return nil, "Invalid suite profile" end
     text = IO.Trim(text):gsub("\r\n", "\n")
     local version, frames, modules, skinText = text:match("^MSUFS(3):([^\n]+)\n([^\n]+)\n([^\n]+)$")
@@ -18,7 +18,7 @@ local function BundleModules(text, includeBindings)
     -- profile variants set of it) and action bars (ProfileClients.lua);
     -- offer: this client's action bars from the string.
     local offer, routeWhy, routed = Suite.ProfileClients.RouteProfile(profile,
-        carried or Suite.ProfileClients.Carried(nil), frames, includeBindings)
+        carried or Suite.ProfileClients.Carried(nil), frames, includeBindings, replacing)
     if offer == nil then return nil, routeWhy end
     return { version = version, profile = profile, coreText = routed or frames, characterBound = marked,
         skinText = version == "3" and skinText or modules, actionBarOffer = offer or nil }
@@ -36,7 +36,8 @@ end
 -- something, so reading a text before that has nothing to check.
 local function ReadsSkinLater(skin) return not skin and Suite.Client.AddOnEnabled("MSUF_Suite_Skin") end
 
-local function BundleSkin(bundle, skin)
+local function BundleSkin(bundle, skin, skinError)
+    if skinError then return false, skinError end
     local profile, reason
     if bundle.version == "3" or (bundle.version == "1" and skin) then
         if not skin then return false, SKINLESS end
@@ -48,17 +49,19 @@ local function BundleSkin(bundle, skin)
     return true, profile
 end
 
-local function PrepareBundle(text, includeBindings)
-    local bundle, reason = BundleModules(text, includeBindings)
+local function PrepareBundle(text, includeBindings, replacing)
+    local bundle, reason = BundleModules(text, includeBindings, replacing)
     if not bundle then return false, reason end
-    local skin = SkinEngine()
-    local ok, skinProfile = BundleSkin(bundle, skin)
+    local skin, skinError = SkinEngine()
+    local ok, skinProfile = BundleSkin(bundle, skin, skinError)
     if not ok then return false, skinProfile end
     bundle.modules = bundle.profile.suite.modules
     bundle.provider = { present = skin ~= nil, profile = skinProfile }
     return bundle
 end
-Profiles.WorkbenchPrepareBundle = PrepareBundle
+function Profiles.WorkbenchPrepareBundle(text, includeBindings)
+    return PrepareBundle(text, includeBindings, true)
+end
 
 function Profiles.Import(name, text, includeBindings)
     local clean, reason = Operations.NewName(name)
@@ -212,16 +215,16 @@ function Profiles.RestoreNameplateSetup(snapshot)
     return ApplyModule("nameplates", snapshot.settings, nil, snapshot.native, snapshot.shared, snapshot)
 end
 
-local function ReadSkin(skin, text)
-    if not skin then return nil, SKINLESS end
+local function ReadSkin(skin, text, skinError)
+    if not skin then return nil, skinError or SKINLESS end
     return skin.ProfileIO.PrepareProfile(text)
 end
 
 function Profiles.ImportModule(text, includeBindings)
     if Suite.InCombat() then return false, "Finish combat before importing" end
     if IsSkin(text) then
-        local skin = SkinEngine()
-        local profile, reason = ReadSkin(skin, text)
+        local skin, skinError = SkinEngine()
+        local profile, reason = ReadSkin(skin, text, skinError)
         if not profile then return false, reason end
         return ApplySkin(skin, profile)
     end
@@ -230,7 +233,8 @@ function Profiles.ImportModule(text, includeBindings)
     return OfferAfter(offer, ApplyModule(id, settings, companion, nameplateCVars, nameplateShared))
 end
 
-local function CopySkin(skin)
+local function CopySkin(skin, skinError)
+    if skinError then return false, skinError end
     if not skin then return true end
     local profile = Suite.CopyValue(skin.Database.GetProfile(skin.Database.GetActiveProfileName()))
     if not profile then return false, "Skin profile unavailable" end
@@ -254,7 +258,8 @@ function Profiles.ImportModuleIntoNew(name, text, includeBindings)
     if not clean then return false, reason end
     local id, settings, why, companion, nameplateCVars, nameplateShared, skinProfile, offer
     if IsSkin(text) then
-        skinProfile, why = ReadSkin(SkinEngine(), text)
+        local skin, skinError = SkinEngine()
+        skinProfile, why = ReadSkin(skin, text, skinError)
         if not skinProfile then return false, why end
     else
         local _
@@ -477,8 +482,8 @@ local function Apply(job)
     if not allowed then return false, why end
     local skin, skinProfile = job.skin, job.skinProfile
     if job.kind == "skin" and not skinProfile then
-        skin = SkinEngine()
-        skinProfile, why = ReadSkin(skin, job.text)
+        skin, why = SkinEngine()
+        skinProfile, why = ReadSkin(skin, job.text, why)
         if not skinProfile then return false, why end
     end
     if not job.name then

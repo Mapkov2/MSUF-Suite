@@ -154,6 +154,38 @@ Case("E2 skin addon disabled since", function()
     assert(Suite.DB.suite.modules.objectives.width == width, "the Suite part was not restored")
 end)
 
+Case("An unavailable enabled skin blocks capture and restore", function()
+    engine = fakeSkin
+    local point = assert(provider.Capture())
+    local getEngine = P.WorkbenchSkinEngine
+    P.WorkbenchSkinEngine = function() return nil, "Skin engine unavailable" end
+    local saved, why = provider.CaptureCheckpoint()
+    local localEdit = assert(provider.Capture())
+    local width = Suite.DB.suite.modules.objectives.width
+    Suite.DB.suite.modules.objectives.width = width + 10
+    local undone = provider.Restore(localEdit, "undo")
+    local restored, reason = provider.Restore(point)
+    P.WorkbenchSkinEngine = getEngine
+    assert(not localEdit.present and undone, "a missing skin blocked HUD undo")
+    assert(Suite.DB.suite.modules.objectives.width == width, "HUD undo lost the original value")
+    assert(not saved and why == "Skin engine unavailable", "checkpoint silently lost the requested skin")
+    assert(not restored and reason == "Skin engine unavailable", "restore silently ignored a skin failure")
+end)
+
+Case("Skin failure after capture aborts history restore", function()
+    engine = fakeSkin
+    local point = assert(provider.Capture())
+    local getEngine, calls = P.WorkbenchSkinEngine, 0
+    P.WorkbenchSkinEngine = function()
+        calls = calls + 1
+        if calls == 2 then return nil, "Skin engine unavailable" end
+        return engine
+    end
+    local ok, why = provider.Restore(point, "undo")
+    P.WorkbenchSkinEngine = getEngine
+    assert(not ok and why == "Skin engine unavailable", "history restore ignored an engine failure after capture")
+end)
+
 Case("SR1-2 skin switch", function()
     engine = fakeSkin
     local point = assert(provider.Capture())
@@ -317,6 +349,42 @@ Case("E1 bundle import keeps personal settings", function()
     live.groupFinderDoubleClick.exportNote = false
     assert(modules.groupFinderDoubleClick.note == "Exported" and modules.groupFinderDoubleClick.exportNote == true,
         "a marked bundle lost its note, or the export choice travelled")
+end)
+
+Case("Reviewed bundle and checkpoint carry the minimap layout, Edit Mode keeps the shortcut order", function()
+    local map = Suite.Suite.ModuleState("minimap")
+    map.detachedButtons, map.quickOrder = { Alpha = { x = 70, y = 40 } }, "3,2,1"
+    local text = "MSUFS2:MSUF3:frames\n" .. assert(IO.ExportProfile())
+    map.detachedButtons.Alpha.x, map.quickOrder = -19, nil
+    local checkpoint = assert(provider.Capture())
+    local history = assert(provider.CaptureHistoryView())
+    local incoming = assert(provider.PrepareImport(text)).provider
+    assert(incoming.layout.minimap.detachedButtons.Alpha.x == 70 and incoming.layout.minimap.quickOrder == "3,2,1")
+    assert(not incoming.suite.moduleState and map.detachedButtons.Alpha.x == -19 and not map.quickOrder)
+    assert(provider.Restore(incoming))
+    map = Suite.Suite.ModuleState("minimap")
+    assert(map.detachedButtons.Alpha.x == 70 and map.quickOrder == "3,2,1")
+    assert(provider.Restore(history, "MSUF2_HISTORY_UNDO", "settings"))
+    map = Suite.Suite.ModuleState("minimap")
+    assert(map.detachedButtons.Alpha.x == -19 and map.quickOrder == "3,2,1")
+    assert(provider.Restore(history, "MSUF2_HISTORY_UNDO", "profile-workbench"))
+    assert(Suite.Suite.ModuleState("minimap").quickOrder == nil)
+    assert(provider.Restore(incoming))
+    assert(provider.Restore(checkpoint))
+    map = Suite.Suite.ModuleState("minimap")
+    assert(map.detachedButtons.Alpha.x == -19 and map.quickOrder == nil)
+    map.detachedButtons = nil
+    local empty = "MSUFS2:MSUF3:frames\n" .. assert(IO.ExportProfile())
+    local envelope = encodings[#encodings]
+    map.detachedButtons, map.quickOrder = { Beta = { x = 7, y = 8 } }, "5,4"
+    local cleared = assert(provider.PrepareImport(empty)).provider
+    envelope.minimapLayout = nil
+    local legacy = assert(provider.PrepareImport(empty)).provider
+    assert(legacy.layout.minimap.detachedButtons.Beta.y == 8 and legacy.layout.minimap.quickOrder == "5,4")
+    assert(provider.Restore(cleared))
+    map = Suite.Suite.ModuleState("minimap")
+    assert(not map.detachedButtons and not map.quickOrder, "an explicit empty layout kept the old setup")
+    live = Suite.DB.suite.modules
 end)
 
 -- A refused restore point leaves the variant overlay as it was.

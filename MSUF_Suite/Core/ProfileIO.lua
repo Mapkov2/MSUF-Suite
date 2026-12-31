@@ -470,6 +470,7 @@ end
 -- it refuses a malformed setting.
 local function CopySettings(spec, source, target)
     for key, value in pairs(source) do
+        if Suite.IsSecret(key) or Suite.IsSecret(value) then return "Invalid module setting" end
         local rule = spec.rules[key]
         if rule then
             local kind = type(value)
@@ -539,14 +540,13 @@ local function EditedState(profile)
     return out
 end
 
--- Copy only documented module settings. Runtime history, skin configuration,
--- unknown keys and sharing metadata cannot enter the module profile. The
--- migrations run first: a step may read a key the catalog has retired since
--- the string was made.
+-- Only documented settings enter the profile. Migrations can still read
+-- retired keys, and cross-client transfers preserve the other game's fields.
 -- keep: modules whose character-bound settings a marked shared string keeps.
 function IO.PrepareTable(profile, shared, keep, nameplateKeys, plateSections)
     local modules = {}
     local why, hostSettings = IO.TableRefusal(profile, modules)
+    if not why and shared then why = Suite.ProfileClients.PrepareFields(profile.suite.modules, modules) end
     if why then return nil, why end
     local data = profile.suite
     local result = { suite = { schema = 1, modules = modules },
@@ -580,22 +580,23 @@ function IO.PrepareTable(profile, shared, keep, nameplateKeys, plateSections)
     return result
 end
 
--- options.characterBound keeps every module's character-bound settings
--- (a caller's explicit export choice); otherwise each module's own choice.
-function IO.ExportProfile(name, options)
-    name=name or Suite.Database.GetActiveProfileName()
-    local profile,why
-    profile,why=Suite.ProfileVariants.BaseProfile(name)
-    if not profile then return nil,why end
+-- options.characterBound overrides the individual modules' sharing choices.
+function IO.ExportProfile(name, options, frames)
+    name = name or Suite.Database.GetActiveProfileName()
+    local profile, why = Suite.ProfileVariants.BaseProfile(name)
+    if not profile then return nil, why end
     local clean, reason = IO.PrepareTable(profile, false)
     if not clean then return nil, reason end
     if not CodecAvailable() then return nil, "Profile codec unavailable on this client" end
-    local keep = KeptModules(clean, options)
+    local keep, layout = KeptModules(clean, options), Suite.Database.ExportMinimapLayout(profile)
     ResetPersonal(clean, keep)
     if name == Suite.Database.GetActiveProfileName() then clean.nameplateCVars = IO.NameplateSnapshot(clean.nameplateCVars) end
     clean.nameplateShared = IO.SharedForSetup(name)
-    local encoded = EncodeCompact(Suite.ProfileClients.StampExport({ addon = "MSUF_Suite", format = 1, profile = clean, characterBound = keep }, options))
-    if type(encoded) ~= "string" or #IO.prefix + #encoded > IO.maxExportBytes then return nil, "Suite profile is too large" end
+    if layout == false then return nil, "Invalid suite profile payload" end
+    local envelope, failure = Suite.ProfileClients.StampExport({ addon = "MSUF_Suite", format = 1, profile = clean,
+        characterBound = keep, minimapLayout = layout }, options, frames, profile.suite.clientVariants)
+    local encoded = envelope and EncodeCompact(envelope)
+    if type(encoded) ~= "string" or #IO.prefix + #encoded > IO.maxExportBytes then return nil, failure or "Suite profile is too large" end
     return IO.prefix .. encoded
 end
 
@@ -760,14 +761,13 @@ function IO.PrepareProfile(text, shared)
     local encoded = text:sub(#IO.prefix + 1)
     if encoded:sub(1, 6) ~= "MSUF3:" then return nil, "Invalid suite profile payload" end
     local envelope = DecodeCompact(encoded)
-    if type(envelope) ~= "table" or envelope.addon ~= "MSUF_Suite" or envelope.format ~= 1 then
-        return nil, "Unsupported suite profile"
-    end
+    if type(envelope) ~= "table" or envelope.addon ~= "MSUF_Suite" or envelope.format ~= 1 then return nil, "Unsupported suite profile" end
     -- The marks go back too, for an import into an existing profile (KeepPersonal),
     -- and the string's client and action bars (ProfileClients.Carried).
     local keep = MarkedModules(envelope.characterBound)
     local profile, why = IO.PrepareTable(envelope.profile, shared ~= false, keep)
     if not profile then return nil, why end
+    if not Suite.Database.ImportMinimapLayout(profile, envelope.minimapLayout) then return nil, "Invalid suite profile payload" end
     local carried, carriedWhy = Suite.ProfileClients.Carried(envelope)
     if not carried then return nil, carriedWhy end
     return profile, nil, keep, carried

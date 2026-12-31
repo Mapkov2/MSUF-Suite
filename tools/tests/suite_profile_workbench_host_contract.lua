@@ -15,37 +15,43 @@ local suiteRoot, root = assert(arg[1], "Suite root required"), assert(arg[2], "M
 -- The host's offline codec is part of the supported host setup: a checkout without it fails here.
 local emulator = assert(loadfile(root .. "/tools/tests/encoding_util_emulator.lua"))
 local Open = assert(loadfile(root .. "/tools/tests/menu_l4_world.lua"))()
-local mw = Open(root, "Mainline", { page = "home", clientScriptBindings = true, tocMetadata = true,
-    beforeCore = function(world)
-        local MW = assert(loadfile(root .. "/tools/tests/menu_core_world.lua"))()
-        MW.InstallNativeUnitInputs(world)
-    end })
-local env, core = mw.env, mw.core
--- MSUF's offline C_EncodingUtil: the real profile codec runs.
-local Emulator = emulator()
-env.C_EncodingUtil = Emulator.New()
-env.Enum.CompressionMethod = Emulator.CompressionMethod
-env.Enum.CompressionLevel = Emulator.CompressionLevel
-env.C_AddOns = {
-    GetAddOnMetadata = function() end,
-    IsAddOnLoaded = function(name) return name == "MidnightSimpleUnitFrames", name == "MidnightSimpleUnitFrames" end,
-    DoesAddOnExist = function() return false end,
-    GetAddOnEnableState = function() return 2 end,
-    LoadAddOn = function() return false, "MISSING" end,
-    GetNumAddOns = function() return 0 end,
-}
-env.UnitGUID = function(unit) return unit == "player" and "Player-1-00000001" or nil end
-local Suite = {}
-local Support = assert(loadfile(suiteRoot .. "/tools/tests/suite_test_support.lua"))()
-for _, file in ipairs(Support.TocFiles(suiteRoot, "MSUF_Suite", "Mainline")) do
-    if file:match("%.lua$") then
-        local ok, why = mw.world:LoadFile(suiteRoot .. "/MSUF_Suite/" .. file, "MSUF_Suite", Suite)
-        assert(ok, file .. ": " .. tostring(why))
+local function ClientWorld(flavor)
+    local mw = Open(root, flavor, { page = "home", clientScriptBindings = true, tocMetadata = true,
+        beforeCore = function(world)
+            local MW = assert(loadfile(root .. "/tools/tests/menu_core_world.lua"))()
+            MW.InstallNativeUnitInputs(world)
+        end })
+    local env, core = mw.env, mw.core
+    -- MSUF's offline C_EncodingUtil: the real profile codec runs.
+    local Emulator = emulator()
+    env.C_EncodingUtil = Emulator.New()
+    env.Enum.CompressionMethod = Emulator.CompressionMethod
+    env.Enum.CompressionLevel = Emulator.CompressionLevel
+    env.C_AddOns = {
+        GetAddOnMetadata = function() end,
+        IsAddOnLoaded = function(name) return name == "MidnightSimpleUnitFrames", name == "MidnightSimpleUnitFrames" end,
+        DoesAddOnExist = function() return false end,
+        GetAddOnEnableState = function() return 2 end,
+        LoadAddOn = function() return false, "MISSING" end,
+        GetNumAddOns = function() return 0 end,
+    }
+    env.UnitGUID = function(unit) return unit == "player" and "Player-1-00000001" or nil end
+    local Suite = {}
+    local Support = assert(loadfile(suiteRoot .. "/tools/tests/suite_test_support.lua"))()
+    for _, file in ipairs(Support.TocFiles(suiteRoot, "MSUF_Suite", "Mainline")) do
+        if file:match("%.lua$") then
+            local ok, why = mw.world:LoadFile(suiteRoot .. "/MSUF_Suite/" .. file, "MSUF_Suite", Suite)
+            assert(ok, file .. ": " .. tostring(why))
+        end
+        if file == "Core/ProfileVariants.lua" then break end
     end
-    if file == "Core/ProfileVariants.lua" then break end
+    assert(Suite.Database.Initialize(nil))
+    Suite.Suite.Normalize(Suite.DB)
+    assert(Suite.Client.isForever == (flavor == "Forever"), "wrong client for transfer")
+    return Suite, mw
 end
-assert(Suite.Database.Initialize(nil))
-Suite.Suite.Normalize(Suite.DB)
+local Suite, world = ClientWorld("Mainline")
+local env, core = world.env, world.core
 local W = core.ProfileWorkbench
 local P, CDM = Suite.SuiteProfiles, "cooldownManager"
 local encode, decode = Suite.ProfileIO.StorageCodec()
@@ -257,3 +263,49 @@ parked = decode(Cooldowns().clientParked)
 assert(parked.client == "forever" and parked.variants and parked.variants.Dungeon[1].key == "cdColor"
     and parked.variants.Dungeon[1].value == "0000ff", "WoW Forever's variant field was not parked")
 print("suite_profile_workbench_host_contract: review, keep positions, untick, cross-client import, undo and profile variants passed")
+
+-- A user continues to edit both games between transfers. A review into an
+-- existing profile keeps its local lists. A new profile recovers the copy
+-- that came back with the bundle. Shared layout follows the last export.
+local function Edit(client, id, size)
+    local db = client.host.env.MSUF_DB
+    local target = db.auras3.perUnit.target
+    target.overrideBlacklist = true
+    target.blacklist = { spells = {}, buffs = { spells = { [id] = true } }, debuffs = { spells = {} } }
+    db.gf_party.ciSlotTL, db.gf_party.ciCustomTL = "custom", { spells = id }
+    db.auras3.shared.iconSize = size
+    client.suite.DB.suite.modules.playerAuras.iconWidth = size + 8
+end
+local function Receive(client, text)
+    local bench = client.host.core.ProfileWorkbench
+    local review = assert(bench.ReviewImport(text))
+    assert(bench.CommitReview(review))
+end
+local function Inspect(client, spell, size)
+    local db = client.host.env.MSUF_DB
+    local spells = db.auras3.perUnit.target.blacklist.buffs.spells
+    assert(spells[spell] and db.gf_party.ciCustomTL.spells == spell, "a returning bundle replaced newer local spell selections")
+    assert(db.auras3.shared.iconSize == size and client.suite.DB.suite.modules.playerAuras.iconWidth == size + 8,
+        "an updated shared aura layout did not travel")
+end
+local retail, forever = {}, {}
+retail.suite, retail.host = ClientWorld("Mainline")
+forever.suite, forever.host = ClientWorld("Forever")
+Edit(retail, "774", 32)
+Edit(forever, "139", 35)
+Receive(forever, assert(retail.suite.SuiteProfiles.Export()))
+Inspect(forever, "139", 32)
+Edit(retail, "1459", 36)
+Edit(forever, "33076", 40)
+Receive(retail, assert(forever.suite.SuiteProfiles.Export()))
+Inspect(retail, "1459", 40)
+Edit(retail, "48108", 42)
+Edit(forever, "1243", 39)
+Receive(forever, assert(retail.suite.SuiteProfiles.Export()))
+Inspect(forever, "1243", 42)
+local copy = assert(forever.suite.SuiteProfiles.Export())
+assert(retail.suite.SuiteProfiles.Import("Fresh", copy))
+Inspect(retail, "48108", 42)
+assert(forever.suite.SuiteProfiles.Import("Fresh", assert(retail.suite.SuiteProfiles.Export())))
+Inspect(forever, "1243", 42)
+print("suite_profile_workbench_host_contract: reviewed local aura edits and new profiles survived both directions")

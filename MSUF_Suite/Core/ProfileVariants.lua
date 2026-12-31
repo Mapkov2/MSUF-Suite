@@ -243,6 +243,169 @@ function P.VariantFieldValue(id, key, value, remove)
     return checked, checked ~= nil
 end
 
+-- A bundle may carry an override that its receiving game cannot use. The
+-- inactive copy is restricted to that game's missing settings, not a second
+-- arbitrary patch. The owning game also checks the actual variant rule.
+local secret = Suite.IsSecret
+function P.ClientOverride(owner, id, key, value, remove)
+    if secret(id) or secret(key) or secret(value) or secret(remove) then return false end
+    local fields = Suite.ClientProfileFields[id]
+    local rule = fields and fields[key]
+    if not rule or not Allowed(id) or Suite.SuiteCatalog[id].clientFieldsOwner ~= owner then return false end
+    if remove == true then
+        -- A meter reset is shared. Only a specific Threat choice is foreign.
+        if id == "damageMeter" or value ~= nil then return false end
+    elseif value == nil or Suite.Suite.CheckProfileValue(rule, value) ~= value then
+        return false
+    end
+    if owner ~= Suite.ProfileClients.Current() then return true end
+    local active = VariantRule(id, key)
+    return active and not active.personal and (remove == true or Suite.Suite.CheckProfileValue(active, value) == value)
+end
+
+local function OverridePath(field)
+    if secret(field) or type(field) ~= "table" then return end
+    local path = field.path
+    if secret(path) or type(path) ~= "table" or #path ~= 3 or secret(path[1]) or path[1] ~= "suiteModules"
+        or secret(path[2]) or secret(path[3]) then return end
+    return path[2], path[3]
+end
+
+local function OverrideName(entry)
+    if secret(entry) or type(entry) ~= "table" then return end
+    local name = entry.name
+    if not secret(name) and type(name) == "string" and #name > 0 and #name <= 64 and not name:find("[%c]") then return name end
+end
+
+local function Remember(out, id, name, key, value)
+    out[id] = out[id] or {}
+    out[id][name] = out[id][name] or {}
+    out[id][name][key] = value
+end
+
+-- Observe the original patch before the host translates it. The host still
+-- owns all validation, including rejecting malformed paths and automation.
+local function CaptureOverrides(profile, source, access)
+    local out = {}
+    for _, entry in ipairs(access.entries(profile)) do
+        local name = OverrideName(entry)
+        if name and not secret(entry.patch) and type(entry.patch) == "table" and #entry.patch <= 512 then
+            for _, field in ipairs(entry.patch) do
+                local id, key = OverridePath(field)
+                if id and P.ClientOverride(source, id, key, field.value, field.remove) then
+                    Remember(out, id, name, key, field.remove == true and { remove = true } or field.value)
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- A variant can live only in the host's parked aura section. AddWaiting
+-- puts its own conditions and order back when it returns to this client.
+local function Patches(profile, owner, access)
+    local patches = {}
+    for _, entry in ipairs(access.waiting(profile, owner)) do
+        local name = OverrideName(entry)
+        if name then patches[name] = false end
+    end
+    for _, entry in ipairs(access.entries(profile)) do
+        local name = OverrideName(entry)
+        if name and not secret(entry.patch) and type(entry.patch) == "table" and #entry.patch <= 512 then
+            patches[name] = entry.patch
+        end
+    end
+    return patches
+end
+
+local function AppendOverride(patch, waiting, id, name, key, stored)
+    local value, remove = stored, type(stored) == "table"
+    if remove then value = nil end
+    if not patch then
+        local list = waiting[name] or {}
+        list[#list + 1] = { key = key, value = value, remove = remove }
+        waiting[name] = list
+    elseif #patch >= 512 then
+        return false
+    else
+        patch[#patch + 1] = { path = { "suiteModules", id, key }, value = value, remove = remove }
+    end
+    return true
+end
+
+-- Keep only names still exported by the host. A live override, including a
+-- deliberate reset, always supersedes the same path stored on the other game.
+local function SelectOverrides(profile, fields, owner, access, apply)
+    local selected = {}
+    for id, variants in pairs(fields) do
+        local patches, waiting = Patches(profile, owner, access), {}
+        for name, keys in pairs(variants) do
+            local patch, present = patches[name], {}
+            if patch ~= nil then
+                if patch then
+                    for _, field in ipairs(patch) do
+                        local module, key = OverridePath(field)
+                        if module == id and type(key) == "string" then present[key] = true end
+                    end
+                end
+                for key, stored in pairs(keys) do
+                    if not present[key] then
+                        if not apply then
+                            Remember(selected, id, name, key, stored)
+                        elseif not AppendOverride(patch, waiting, id, name, key, stored) then
+                            return nil, "Suite profile is too large"
+                        end
+                    end
+                end
+            end
+        end
+        if next(waiting) then access.add(profile, id, waiting, {}) end
+    end
+    return selected
+end
+
+function P.ExportOverrides(frames, parked, access)
+    local storage = Suite.ProfileStorage
+    local owner = Suite.ProfileClients.Other(Suite.ProfileClients.Current())
+    local _, decode = Suite.ProfileIO.StorageCodec()
+    local decoded = Suite.Dispatch(decode, frames)
+    if type(decoded) ~= "table" then return nil, "Invalid suite profile" end
+    local profiles = access.profiles(decoded)
+    local profile = profiles[#profiles]
+    if #access.entries(profile) == 0 and #access.waiting(profile, owner) == 0 then return end
+    local data = storage.ReadClientVariants(parked, owner)
+    if not data then return nil, "Invalid settings of the other WoW version" end
+    return storage.PackClientVariants(SelectOverrides(profile, data, owner, access))
+end
+
+function P.RouteOverrides(profiles, carried, suite, access)
+    local storage, source = Suite.ProfileStorage, carried.source
+    local owner, incoming = Suite.ProfileClients.Other(source), carried.clientVariants
+    local imported, fields = profiles[#profiles], {}
+    if secret(incoming) then return false, "Invalid settings of the other WoW version" end
+    -- Only a replacement has a local fallback. SelectOverrides still checks
+    -- the incoming variant names and gives the new patch priority.
+    if incoming == nil and source == Suite.ProfileClients.Current() then incoming = suite.clientVariants end
+    if incoming ~= nil then
+        fields = storage.ReadClientVariants(incoming, owner)
+        if not fields then return false, "Invalid settings of the other WoW version" end
+    end
+    local parked
+    if source == Suite.ProfileClients.Current() then
+        parked = SelectOverrides(imported, fields, owner, access)
+    else
+        parked = CaptureOverrides(imported, source, access)
+        for _, profile in ipairs(profiles) do
+            local selected, why = SelectOverrides(profile, fields, owner, access, true)
+            if not selected then return false, why end
+        end
+    end
+    local text, why = storage.PackClientVariants(parked)
+    if why then return false, why end
+    suite.clientVariants = text
+    return true
+end
+
 Snapshot = function(source)
     local root = tooltipRoots and getmetatable(source)
     local view = root and root.tooltipView

@@ -22,6 +22,138 @@ function Storage.Decode(value)
     if ok and type(profile) == "table" and type(profile.suite) == "table" then return profile end
 end
 
+-- Keep a foreign part inert until its own game can validate it again.
+-- Only the client's catalogued subset is ever eligible, even if a string
+-- claims to contain an entire module (including switches or personal data).
+local function RestoreFields(part, version, spec, fields, source, target, restore)
+    local secret, check = Suite.IsSecret, Suite.Suite.CheckProfileValue
+    if secret(part) or type(part) ~= "table" or secret(part.v) or secret(part.module) or secret(part.client)
+        or secret(part.settings) or part.v ~= version or part.module ~= spec.id
+        or part.client ~= spec.clientFieldsOwner or type(part.settings) ~= "table" then return false end
+    for key in pairs(part) do
+        if secret(key) or key ~= "v" and key ~= "module" and key ~= "client" and key ~= "settings" then return false end
+    end
+    for key, value in pairs(part.settings) do
+        if secret(key) or secret(value) or check(fields[key], value) ~= value then return false end
+        if restore then
+            local rule = spec.rules[key]
+            if not rule or rule.personal or rule.automation or check(rule, value) ~= value then return false end
+            -- A different meter selected on Retail supersedes the old Threat choice.
+            if source[key] == nil or spec.id == "damageMeter" and source[key] == rule.default then target[key] = value end
+        end
+    end
+    if restore then target.clientFields = "" end
+    return true
+end
+
+-- Factory data never supplies the other game's settings. An import into
+-- an existing module or profile may supply its own validated replacement.
+function Storage.CarryClientFields(source, modules, decode, version, factory)
+    local current, secret = Suite.ProfileClients.Current(), Suite.IsSecret
+    for id, fields in pairs(Suite.ClientProfileFields) do
+        local spec, from, target = Suite.SuiteCatalog[id], source[id], modules[id]
+        if spec and (factory or target and (target.clientFields == nil or target.clientFields == "")) then
+            local text = type(from) == "table" and from.clientFields
+            local valid = spec.clientFieldsOwner ~= current and not secret(text) and Storage.IsPacked(text)
+                and #text <= spec.rules.clientFields.maxLength and RestoreFields(decode(text), version, spec, fields)
+            if target or valid then
+                target = target or {}
+                modules[id], target.clientFields = target, valid and text or ""
+            end
+        end
+    end
+end
+
+-- Run before migrations discard an unknown key or replace an unsupported
+-- meter. Older strings may contain obsolete values. Only park valid ones.
+function Storage.PrepareClientFields(source, modules, encode, decode, version)
+    local current, check = Suite.ProfileClients.Current(), Suite.Suite.CheckProfileValue
+    for id, fields in pairs(Suite.ClientProfileFields) do
+        local spec, raw, target = Suite.SuiteCatalog[id], source[id], modules[id]
+        if spec and raw then
+            local owner, text = spec.clientFieldsOwner, raw.clientFields
+            if text ~= nil and text ~= "" then
+                if not RestoreFields(decode(text), version, spec, fields, raw, target, owner == current) then
+                    return "Invalid settings of the other WoW version"
+                end
+            elseif owner ~= current then
+                local kept
+                for key, rule in pairs(fields) do
+                    local value = raw[key]
+                    if value ~= nil and check(rule, value) == value then
+                        kept = kept or {}
+                        kept[key] = value
+                    end
+                end
+                if kept then
+                    local packed, why = encode({ v = version, module = id, client = owner, settings = kept }, id, "clientFields")
+                    if not packed then return why end
+                    target.clientFields = packed
+                end
+            end
+        end
+    end
+end
+
+-- One opaque profile value for undo and save-as. Only a full bundle can
+-- supply the corresponding variant names and take the value back out.
+local MAX_OVERRIDES = 65536
+function Storage.PackClientVariants(fields)
+    if not next(fields) then return nil end
+    local encode = Codec()
+    local text = encode and encode(fields)
+    if not Storage.IsPacked(text) or #text > MAX_OVERRIDES then return nil, "Suite profile is too large" end
+    return text
+end
+
+-- Module -> variant name -> key -> plain value or an explicit reset.
+-- The per-client catalog limits the number of modules, keys and bytes per
+-- value. The name budget is shared across modules, as it is in the host.
+function Storage.ReadClientVariants(text, owner)
+    local secret = Suite.IsSecret
+    if secret(text) or not Storage.IsPacked(text) or #text > MAX_OVERRIDES then return end
+    local _, decode = Codec()
+    if not decode then return end
+    local data = Suite.Dispatch(decode, text)
+    if secret(data) or type(data) ~= "table" then return end
+    local names, count = {}, 0
+    for id, entries in pairs(data) do
+        if secret(id) or not Suite.ClientProfileFields[id] or secret(entries) or type(entries) ~= "table" then return end
+        local first = next(entries)
+        if secret(first) or first == nil then return end
+        for name, keys in pairs(entries) do
+            if secret(name) or type(name) ~= "string" or #name < 1 or #name > 64 or name:find("[%c]")
+                or secret(keys) or type(keys) ~= "table" then return end
+            local key = next(keys)
+            if secret(key) or key == nil then return end
+            if not names[name] then
+                count, names[name] = count + 1, true
+                if count > 16 then return end
+            end
+            for key, value in pairs(keys) do
+                if secret(key) or secret(value) then return end
+                local remove = type(value) == "table"
+                if remove then
+                    if secret(value.remove) or value.remove ~= true then return end
+                    for member in pairs(value) do if secret(member) or member ~= "remove" then return end end
+                    value = nil
+                end
+                if not Suite.ProfileVariants.ClientOverride(owner, id, key, value, remove) then return end
+            end
+        end
+    end
+    return data
+end
+
+-- Restore only the local foreign part of the actual profile being kept.
+-- Damaged or mismatched local data is never a fallback for an import.
+function Storage.StoredClientVariants(profile)
+    local text = profile and profile.suite and profile.suite.clientVariants
+    if Suite.IsSecret(text) or text == nil then return end
+    local clients = Suite.ProfileClients
+    if Storage.ReadClientVariants(text, clients.Other(clients.Current())) then return text end
+end
+
 -- Leave any value the host codec cannot preserve in its original table.
 local function EqualTables(left, right, isSecret)
     for key, value in pairs(left) do

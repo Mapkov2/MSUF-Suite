@@ -639,6 +639,141 @@ Check(failing ~= foreverBars and not P.Import("Bars failed", failing) and asked 
     "a failed import offered its action bars")
 Suite.ActionBarSnapshots = nil
 
+-- Unlike a change of the client flag, two independently loaded catalogs expose
+-- the actual differences in available settings and meter choices.
+do
+    local function Catalog(forever)
+        local owner = {}
+        MSUF_NS = { Client = { Family = "Mainline", Flavor = "Mainline", IsForever = forever } }
+        Support.Load(root, "MSUF_Suite", owner, "Core/ProfileVariants.lua")
+        Check(owner.Client.isForever == forever, "wrong test catalog")
+        assert(owner.Database.Initialize(nil))
+        owner.Suite.Normalize(owner.DB)
+        return owner
+    end
+    local retail, forever = Catalog(false), Catalog(true)
+    local function Changed(rule, other, key)
+        Check(other and type(other.default) == type(rule.default) and other.min == rule.min and other.max == rule.max
+            and other.maxLength == rule.maxLength and other.color == rule.color, "mismatched foreign rule for " .. key)
+        Check(not rule.personal and not rule.automation, "unsafe field included in transfer: " .. key)
+        if type(rule.default) == "boolean" then return not rule.default end
+        if type(rule.default) == "number" then return rule.max end
+        if rule.color then return "123456" end
+        return ("1234567,"):rep(49) .. "23456789" -- full 400-byte supply list
+    end
+    local function Retain(away, imported, id, wants)
+        local io, profiles, db = away.ProfileIO, away.SuiteProfiles, away.Database
+        local stored = imported[id].clientFields
+        Check(stored and stored ~= "", "missing parked fields in fixture")
+        assert(profiles.OnLifecycle("reset", "Local copy"))
+        local reset = db.ReadProfile("Local copy").suite.modules
+        for module in pairs(wants) do
+            Check(reset[module].clientFields == imported[module].clientFields, "reset dropped " .. module)
+        end
+        local active = away.DB.suite.modules[id]
+        local module, plain = assert(io.ExportModule(id)), assert(io.ExportProfile())
+        local bundle = "MSUFS2:MSUF3:frames\n" .. plain
+        active.clientFields = stored
+        local factory = db.CreateFactoryProfile()
+        factory.suite.modules[id].clientFields = "baked"
+        away.ProfileClients.Carry(factory)
+        Check(factory.suite.modules[id].clientFields == stored, "factory did not retain the active profile's fields")
+        local recovery = away.RootDB.recoveryPackedProfiles
+        away.RootDB.recoveryPackedProfiles = { Damaged = "MSUF3:unreadable" }
+        away.ProfileClients.Carry(factory, "Damaged")
+        Check(factory.suite.modules[id].clientFields == "", "an unreadable profile inherited another profile's fields")
+        away.RootDB.recoveryPackedProfiles = recovery
+        local applied = assert(profiles.WorkbenchPrepareBundle(bundle))
+        Check(applied.modules[id].clientFields == stored, "same-client replacement lost parked settings")
+        local independent, _, _, carried = io.PrepareProfile(plain)
+        local offer = away.ProfileClients.RouteProfile(independent, carried, "MSUF3:frames")
+        Check(offer ~= nil and independent.suite.modules[id].clientFields == "", "new full profile inherited foreign settings")
+        assert(profiles.ImportModule(module))
+        Check(active.clientFields == stored, "same-client module import lost parked settings")
+        local bad = MSUF_TryDecodeCompactString(stored)
+        bad.settings.enabled = true
+        active.clientFields = MSUF_EncodeCompactTable(bad, "MSUF3")
+        away.ProfileClients.Carry(factory)
+        Check(factory.suite.modules[id].clientFields == "", "invalid stored fields survived factory replacement")
+        active.clientFields = ""
+    end
+    local function RoundTrip(home, away, expected, threat)
+        local count, wants = 0, {}
+        local source = home.DB.suite.modules
+        for id, spec in pairs(home.SuiteCatalog) do
+            for key, rule in pairs(spec.rules) do
+                if not away.SuiteCatalog[id].rules[key] then
+                    wants[id] = wants[id] or {}
+                    wants[id][key] = Changed(rule, away.ClientProfileFields[id][key], id .. "." .. key)
+                    source[id][key] = wants[id][key]
+                    count = count + 1
+                end
+            end
+        end
+        Check(count == expected, "client-only rule inventory changed: " .. count)
+        if threat then
+            wants.damageMeter = {}
+            for key, rule in pairs(home.SuiteCatalog.damageMeter.rules) do
+                local other = away.SuiteCatalog.damageMeter.rules[key]
+                if rule.choices and #rule.choices == #other.choices + 1 and rule.choices[#rule.choices] == "Threat" then
+                    source.damageMeter[key] = #rule.choices
+                    wants.damageMeter[key] = #rule.choices
+                    count = count + 1
+                end
+            end
+            Check(count == expected + 35, "missing a window or role meter choice")
+        end
+        local text = assert(home.ProfileIO.ExportProfile())
+        local imported = assert(away.ProfileIO.PrepareProfile(text))
+        local modules = imported.suite.modules
+        for id, keys in pairs(wants) do
+            for key in pairs(keys) do
+                local rule = away.SuiteCatalog[id].rules[key]
+                Check(modules[id][key] == (rule and rule.default or nil), "foreign value applied to " .. id .. "." .. key)
+            end
+        end
+        assert(away.Database.CreateFromProfile("Away", imported))
+        assert(away.OnMSUFProfileLifecycle("copy", "Away", "Local copy"))
+        local back = assert(home.ProfileIO.PrepareProfile(assert(away.ProfileIO.ExportProfile("Local copy"))))
+        for id, keys in pairs(wants) do
+            for key, value in pairs(keys) do
+                Check(back.suite.modules[id][key] == value, "client round trip lost " .. id .. "." .. key)
+            end
+        end
+        local id = threat and "damageMeter" or "objectives"
+        local _, config = away.ProfileIO.PrepareModuleProfile(assert(home.ProfileIO.ExportModule(id)), true)
+        Check(type(config) == "table" and config.clientFields ~= "", "module did not keep its other-client part")
+        local copy = Copy(Envelope(assert(home.ProfileIO.ExportModule(id))))
+        copy.settings, copy.client = config, away.ProfileClients.Current()
+        if threat then config.w1Type, config.w2RoleTank = 3, 5 end
+        local function Read()
+            return home.ProfileIO.PrepareModuleProfile("MSUFM2:" .. MSUF_EncodeCompactTable(copy, "MSUF3"), true)
+        end
+        local found, settings = Read()
+        Check(found == id and settings.clientFields == "", "module did not consume the other-client part")
+        if threat then
+            Check(settings.w1Type == 3 and settings.w2RoleTank == 5 and settings.w1RoleHealer == wants[id].w1RoleHealer,
+                "returning Threat overrode an intervening meter edit")
+        else
+            Check(settings.showRecipes == false and settings.timerBarHeight == wants[id].timerBarHeight, "module lost tracker choices")
+        end
+        local packed = assert(MSUF_TryDecodeCompactString(config.clientFields))
+        packed.settings.enabled = true
+        config.clientFields = MSUF_EncodeCompactTable(packed, "MSUF3")
+        Check(not Read(), "a parked value smuggled in a module switch")
+        packed.settings.enabled = nil
+        packed.settings[threat and "w1Type" or "timerBarHeight"] = 1000000
+        config.clientFields = MSUF_EncodeCompactTable(packed, "MSUF3")
+        Check(not Read(), "a parked value outside its rule was imported")
+        copy.settings = { [threat and "w1Type" or "timerBarHeight"] = 1000000, unknown = "old" }
+        local _, legacy = away.ProfileIO.PrepareModuleProfile("MSUFM2:" .. MSUF_EncodeCompactTable(copy, "MSUF3"), true)
+        Check(legacy and legacy.clientFields == "", "obsolete fields in an old string blocked import or were kept")
+        Retain(away, modules, id, wants)
+    end
+    RoundTrip(retail, forever, 19, false)
+    RoundTrip(forever, retail, 28, true)
+end
+
 Check(#reported == 0, "an import step raised: " .. table.concat(reported, "\n"))
 print("suite_profile_clients_contract: ok (round trips, fallbacks, module strings, older strings, malformed parts, "
     .. "migrations, resets, factories, unknown clients, limits, profile variants, action bars)")
