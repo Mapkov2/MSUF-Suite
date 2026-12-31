@@ -247,6 +247,7 @@ local function Row(panel, def)
             if not self.reason then return help or "" end
             return help and help .. "\n\n" .. self.reason or self.reason
         end, { hook = true })
+        if def.home and def.home.def.auraTabs then row:HookScript("OnHide", P.Suite.Safety.HideOwnedTooltip) end
     end
     return row
 end
@@ -383,13 +384,13 @@ local function RowState(panel, row)
     local blocker = not active and (other or hiddenBy ~= presenceKey and (hiddenBy or true))
     row.reason = blocker and model.ReasonText(blocker) or presenceKey and row.switch and row.switch.reason or nil
     row.readable = not blocker and not def.dim and presenceKey and row.switch and row.switch.enabled
-    local nextStatus, shared = StatusText(panel, row, presenceKey, active)
+    local nextStatus, shared, accent = StatusText(panel, row, presenceKey, active)
     nextStatus = nextStatus or ""
     if shared then nextStatus = nextStatus .. " ›" end
-    if shared or row.shared then
-        local color = shared and Accent() or T.colors.muted
+    if shared or accent ~= nil or row.statusAccent then
+        local color = (shared or accent) and Accent() or T.colors.muted
         row.status:SetTextColor(color[1], color[2], color[3], 1)
-        row.shared = shared
+        row.statusAccent = shared or accent
     end
     if model.Changes then MarkChanges(row, panel.changes and panel.changes[def.home or def.part]) end
     if row._lastStatusText ~= nextStatus then row._lastStatusText = nextStatus P.SetTranslatedText(row.status, nextStatus) end

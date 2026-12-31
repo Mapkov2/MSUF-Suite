@@ -401,6 +401,7 @@ T.Font = function(parent, template, text) local fs = Widget("FontString"); fs.te
 T.Button = function(parent, text)
     local b = Widget("Button")
     b.text, b.parent = text, parent
+    b._msuf2Label = T.Font(b, nil, text)
     if parent then
         parent._testButtons = parent._testButtons or {}
         parent._testButtons[#parent._testButtons + 1] = b
@@ -410,6 +411,7 @@ end
 T.Panel = function() return Widget("Panel") end
 T.ApplySurface = function() end
 T.CenterButtonLabel = function() end
+T.SelectTab = function(button, on) button:SetActive(on) end
 M.navItems = {
     { key = "home", label = "Dashboard" },
     { title = "Frames", id = "frames" }, { key = "uf_player", label = "Unitframes", group = "frames" },
@@ -2092,6 +2094,63 @@ do
     assert(type(layerProvider) == "function", "Suite layer overview provider was not registered")
     local layers = {}
     layerProvider({ Layer = function(_, row) layers[row.id] = row end })
+    local function CheckLayer(id, key)
+        local name = "suite." .. id .. "." .. key
+        local row = assert(layers[name], "missing layer: " .. name)
+        local config, rule = S.Config(id), Suite.SuiteCatalog[id].rules[key]
+        assert(rule and rule.max == 30 and row.edit.module == id and row.edit.key == key, "wrong layer owner: " .. name)
+        assert(row.edit.allowAuto and row.automatic and config[key] < 0, "new layers must start on Auto: " .. name)
+        for _, level in ipairs({ 1, 30, -1 }) do
+            assert(row.edit:set(level) and config[key] == level, "layer did not round-trip: " .. name)
+        end
+    end
+    for _, id in ipairs(Suite.SuiteOrder) do
+        local surfaces = Suite.SuiteCatalog[id].hudLayers
+        if surfaces then
+            for _, row in ipairs(surfaces) do CheckLayer(id, row.key) end
+        end
+    end
+    assert(layers["suite.enemyCastStack.surfaceLayer"] and layers["suite.innervateCue.glowLayer"]
+        and layers["suite.chatMessenger.launcherLayer"] and layers["suite.cooldownManager.readyPulseLayer"]
+        and layers["suite.cooldownManager.assistIconLayer"] and layers["suite.damageMeter.timerLayer"])
+    -- Exercise the real Core bridge without loading the optional modules.
+    -- Owner-specific fixtures cover frames created on demand after Enable.
+    local _, owner = dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root)
+    if owner and owner.ApplyHUDLayer then
+        local previous, host, writes = MSUF_NS.UF, Widget("Frame"), 0
+        MSUF_NS.UF = { Layers = owner }
+        host.level, host.strata = 77, "HIGH"
+        function host:GetFrameStrata() return self.strata end
+        function host:SetFrameStrata(v) self.strata, writes = v, writes + 1 end
+        function host:SetFrameLevel(v) self.level, writes = v, writes + 1 end
+        for _, id in ipairs(Suite.SuiteOrder) do
+            local surfaces = Suite.SuiteCatalog[id].hudLayers
+            if surfaces then
+                for _, row in ipairs(surfaces) do
+                    if row.field then
+                        local instance = { [row.field] = row.child and { [row.child] = host } or host }
+                        local config = {}
+                        for rank = 1, 30 do
+                            config[row.key] = rank
+                            Suite.ApplyModuleLayers(id, instance, config, surfaces)
+                            assert(host.level == owner.ElementLevel(rank, 0) and host.strata == "MEDIUM", id)
+                            local before = writes
+                            Suite.ApplyModuleLayers(id, instance, config, surfaces)
+                            assert(writes == before, id .. " repeated a frame write")
+                        end
+                        config[row.key] = -1
+                        Suite.ApplyModuleLayers(id, instance, config, surfaces)
+                        assert(host.level == 77 and host.strata == "HIGH", id .. " failed to restore Auto")
+                    end
+                end
+            end
+        end
+        MSUF_NS.UF = previous
+    end
+    assert(layers["suite.skyriding.surfaceLayer"].area == "Suite HUD")
+    assert(layers["suite.hudVisibility.alertLayer"], "HUD alert missing")
+    local toast = assert(layers["suite.bnetToast.raise"])
+    assert(toast.edit.toggle and not layers["suite.bnetToast.surfaceLayer"], "a preview must not stand in for the native toast")
     local action = layers["suite.actionbars.bar1Layer"]
     local meter = layers["suite.damageMeter.w1Layer"]
     local data = layers["suite.dataTexts.bar1Layer"]
@@ -3802,13 +3861,24 @@ do
             end
         end
     end
+    for _, key in ipairs({ "enemyHealthGradientDirUp", "enemyPowerGradientDirRight" }) do
+        assert(plateNav.Reveal(key, { quiet = true }), "missing nameplate direction " .. key)
+        local row = assert(plateMod.allSettings.Current(plateNav.ui).rowByKey[key])
+        assert(#row.widgets == 4 and row.widgets[1].points[1][5] > 0 and row.widgets[4].points[1][5] < 0,
+            "the nameplate gradient did not open the shared direction pad")
+    end
     -- Settings an earlier pass moved keep a control in the part they live in now.
     local moved = { "playerGuildNames", "personalAuras" }
     if flavor == "Forever" then moved[#moved + 1] = "levelAppearance" end
     for _, key in ipairs(moved) do
         local part = plateRegistry.PartOf(key)
-        assert(part and plateNav.Reveal(key, { quiet = true }) and PlatePart() == part.key and PlateControl(key),
-            "nameplate setting has no control in its new section: " .. key)
+        assert(part and plateNav.Reveal(key, { quiet = true }) and PlatePart() == part.key, "wrong target for " .. key)
+        if key == "personalAuras" then
+            local row = assert(plateMod.allSettings.Current(plateNav.ui).rowByKey[key])
+            assert(row.frame:IsVisible() and #row.widgets >= 3, "personal aura choices are not visible")
+        else
+            assert(PlateControl(key), "nameplate setting has no control in its new section: " .. key)
+        end
     end
     for _, kind in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
         local key = kind .. "AuraClickthrough"
@@ -4763,7 +4833,7 @@ do
     local shell = Toggle("skyriding", true)
     Page.ui.indicatorPreviews.skyriding.Paint()
     local mod, skyControls = optionsNS.EditorRegistry.Module("skyriding"), {}
-    for _, key in ipairs({ "font", "barTexture", "look", "panelOpacity" }) do
+    for _, key in ipairs({ "font", "barTexture", "look", "panelOpacity", "panelTexture", "trackTexture" }) do
         assert(mod.nav.Reveal(key, { quiet = true }), "Skyriding control does not open: " .. key)
         skyControls[key] = assert(mod.allSettings.Current(shell).rowByKey[key].widgets[1])
     end
@@ -4792,6 +4862,18 @@ do
     assert(S.Config("skyriding").font == "Test font" and S.Config("skyriding").barTexture == "Test bars"
         and S.Config("skyriding").fontSize == 15 and S.Config("skyriding").panelOpacity == 45,
         "Skyriding styling changes were not saved")
+    do
+        local stage, config = CreateFrame("Frame", nil, UIParent), {}
+        for key, value in pairs(S.Config("skyriding")) do config[key] = value end
+        config.displayStyle, config.panelTexture, config.trackTexture = 1, "Interface\\Panel", "Interface\\Track"
+        config.surfaceGradient, config.surfaceDirection = 60, 9
+        S.DrawSkyridingPreview(stage, config)
+        local preview = stage.suiteFlightPreview
+        assert(preview.panel.surfaceBits == 9 and preview.panel.surfaceEdges[1]:IsShown())
+        assert(preview.panel.texture == Suite.ResolveTexture(config.panelTexture))
+        local track = Suite.ResolveTexture(config.trackTexture)
+        assert(preview.speed.track.texture == track and preview.vigor.pips[1].track.texture == track and preview.surgeTrack.texture == track)
+    end
     -- Homes (SkyridingHomesData): the look is a tile of the Colors section, written with its preset in one step.
     local lookTile = not skyControls.look.set and skyControls.look
     for _, widget in ipairs(lookTile and mod.allSettings.Current(shell).rowByKey.look.widgets or {}) do
@@ -5588,6 +5670,66 @@ do
     end
     current = contexts.suite_damageMeter
     local dmConfig = meterDB
+    do
+        local tracker, data = S.Config("objectives"), S.Config("dataTexts")
+        local oldAccent, oldTint = tracker.headerAccentColor, tracker.headerTint
+        tracker.headerAccentColor, tracker.headerTint = "336699", ""
+        optionsNS.Set("objectives", "headerAccentColor", "ff4400")
+        assert(tracker.headerTint == "336699" and tracker.headerAccentColor == "ff4400", "editing the accent recolored a legacy gradient")
+        tracker.headerAccentColor, tracker.headerTint = oldAccent, oldTint
+        local function Pad(mod, key)
+            current = contexts[mod.page]
+            Reveal(mod, key)
+            local panel = mod.allSettings.Current(mod.nav.ui)
+            local widgets = assert(panel and panel.rowByKey[key], "no pad for " .. key).widgets
+            assert(#widgets == 6 and widgets[1].scripts.OnClick and widgets[6].scripts.OnClick)
+            return widgets
+        end
+        local saved, previous = Suite.CopyValue(dmConfig), Suite.CopyValue(data)
+        data.backgroundEnabled, data.backgroundOpacity, data.backgroundGradient = true, 76, true
+        data.surfaceGradient, data.surfaceDirection, data.customColors = 43, 8, true
+        data.backgroundFadeColor, data.accentColor, data.accentClassColor = "bb1177", "bbcc77", false
+        local source = Pad(modules.dataTexts, "surfaceDirection")
+        assert(source[1].points[1][5] > 0 and source[4].points[1][5] < 0, "direction buttons point at the wrong edges")
+        local host, fill = CreateFrame("Frame"), Widget("Texture")
+        function fill:SetGradient(axis, a, b) self.axis, self.a, self.b = axis, a, b end
+        local style = Suite.DataTextEffectiveStyle(data)
+        style.backgroundColor, style.backgroundFadeColor, style.surfaceGradient = "000000", "ff0000", 100
+        Suite.PaintDataTextGradient(host, fill, style, nil, true)
+        assert(fill.axis == "VERTICAL" and fill.a[1] == 1 and fill.b[1] == 0 and fill.a[4] == .76 and not fill.surfaceEdges)
+        style.surfaceDirection, style.surfaceGradient = 3, 35
+        Suite.PaintDataTextGradient(host, fill, style, nil, true)
+        assert(fill.surfaceBits == 3 and fill.surfaceEdges[1]:IsShown() and fill.surfaceEdges[2]:IsShown())
+        style.surfaceDirection = 2
+        Suite.PaintDataTextGradient(host, fill, style, nil, true)
+        assert(fill.axis == "HORIZONTAL" and fill.b[1] == .35 and not fill.surfaceEdges[1]:IsShown())
+        source[4].scripts.OnClick()
+        assert(data.surfaceDirection == 8, "pad cleared the last active direction")
+        source[1].scripts.OnClick()
+        assert(data.surfaceDirection == 12, "second edge did not join the existing one")
+        source[5].scripts.OnClick()
+        local dest = Pad(meter, "headerDirection")
+        local writes = historyWrites
+        dest[6].scripts.OnClick()
+        assert(dmConfig.headerGradient == 43 and dmConfig.headerDirection == 12 and dmConfig.headerAlpha == 76)
+        assert(dmConfig.headerTint == "bb1177" and dmConfig.headerAccentColor == "bbcc77")
+        assert(historyWrites == writes + 1 and dmConfig.gradientStrength == saved.gradientStrength, "paste disturbed the bar style or undo")
+        dest[5].scripts.OnClick()
+        -- The host rebuilds this page when a bar starts using its own style.
+        data.bar1StyleOverride, data.bar1BackgroundGradient, data.surfaceDirection = true, false, 8
+        optionsNS.DataTextsRegistry.Sync()
+        local mod = modules.dataTexts
+        mod.allSettings.Discard(mod.nav.ui)
+        local own = Pad(mod, "bar1SurfaceDirection")
+        own[6].scripts.OnClick()
+        assert(data.bar1SurfaceDirection == 12 and data.bar1SurfaceGradient == 43 and data.bar1BackgroundGradient
+            and data.bar1BackgroundFadeColor == "bb1177" and data.surfaceDirection == 8, "paste escaped the selected bar")
+        current = contexts.suite_damageMeter
+        for key, value in pairs(saved) do dmConfig[key] = value end
+        for key, value in pairs(previous) do data[key] = value end
+        optionsNS.DataTextsRegistry.Sync()
+        M.RequestRefresh()
+    end
     local meterLook = Row(meter, "look")
     local meterBorder = Color(meter, "borderColor")
     assert(dmConfig.look == 5 and dmConfig.borderColor == "333333", "the Clean Modern factory look is missing")

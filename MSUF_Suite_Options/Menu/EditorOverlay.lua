@@ -170,6 +170,11 @@ local function Reach(ui)
 end
 
 local function Place(ui, frame)
+    if ui.overlayColumn then
+        frame:ClearAllPoints()
+        frame:SetAllPoints(ui.overlayColumn)
+        return
+    end
     local inspector, parent = ui.inspector, frame:GetParent()
     local right = inspector:GetRight() or 0
     local left = parent:GetLeft() or right - WIDTH

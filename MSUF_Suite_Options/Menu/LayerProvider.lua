@@ -1,9 +1,9 @@
 local _, P = ...
--- The Suite's layers in MSUF's addon-wide 0-30 layer overview (Register.lua registers it as a layer provider).
+-- The Suite's layers in MSUF's addon-wide 1-30 layer overview (Register.lua registers it as a layer provider).
 -- Every layered part of the Suite is a row whether or not its page is open, under the id the previews and the
 -- inspector's Layer button use (PreviewLayerMenu.Descriptor: suite.<module>.<key>), so a part, a search hit and
--- MSUF's own list select the one row. A row shows the part's rank on the one scale (its runtime base plus its
--- setting, 0-30; an Auto row the level Auto draws at) and edits through the Suite's history-aware setter, with
+-- MSUF's own list select the one row. A row shows the saved layer (or its effective layer on Auto)
+-- and edits through the Suite's history-aware setter, with
 -- the same number mapping as the previews (PreviewLayerMenu.Stored). A part Blizzard orders has no row.
 -- Menu2 asks for rows only while its overview is open: nothing here runs otherwise.
 local Suite, S, Menu = P.Suite, P.S, P.PreviewLayerMenu
@@ -12,18 +12,13 @@ P.LayerProvider = Layers
 local WINDOW_ROW, SHARED_ROWS = "Whole window", { { "barsLayer", "Bars" }, { "iconLayer", "Bar icons" },
     { "nameLayer", "Name" }, { "valueLayer", "Value" } }
 
--- The info of a plain number layer (the preview's layer(handle) table): Auto when the rule allows -1; nil
--- while the catalog has no such rule.
+-- Some clients omit a bar or window from the catalog.
 local function NumberInfo(spec)
     local rule = P.catalog[spec.module].rules[spec.key]
     if not rule then return nil end
     local stored = S.Config(spec.module)[spec.key]
     if type(stored) ~= "number" then stored = rule.default end
-    local capable = (rule.min or 0) < 0
-    local info = { key = spec.key, base = 0, min = rule.min, max = rule.max,
-        value = capable and stored < 0 and (spec.autoRank or 0) or stored }
-    if capable then info.auto = stored < 0 end
-    return info
+    return Menu.Number(spec.key, stored, spec.autoRank)
 end
 
 local function Add(sink, spec, info, write)
@@ -83,7 +78,7 @@ local function MeterRows(sink)
     end
     for _, row in ipairs(SHARED_ROWS) do
         AddNumber(sink, { module = "damageMeter", key = row[1], scope = "All windows", label = row[2],
-            autoRank = P.DamageMeterPreviewGeometry.AUTO[row[1]], enabled = meter.enabled })
+            autoRank = P.DamageMeterPreviewGeometry.AutoLayer(row[1], meter), enabled = meter.enabled })
     end
 end
 
@@ -117,4 +112,5 @@ function Layers.Rows(sink)
         enabled = S.Config("xpBar").enabled })
     PlacementRow(sink)
     PlateRows(sink)
+    if P.SurfaceLayers then P.SurfaceLayers.Rows(sink) end
 end

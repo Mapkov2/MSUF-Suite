@@ -1,7 +1,7 @@
 local _, P = ...
 -- The layer entry of the Suite previews (pattern v2 item 8: layer order is
 -- edited on the selected element in the preview). One layer system for the
--- whole addon: MSUF's 0-30 layer overview (HM.ShowLayers, MSUF 7.0). The
+-- whole addon: MSUF's 1-30 layer overview (HM.ShowLayers). The
 -- selected part and the parts that overlap it go there as descriptors, so
 -- the overview lists them next to MSUF's own layers and edits the numbers;
 -- the Suite draws no popup of its own on such a host. Parts the game orders
@@ -13,12 +13,9 @@ local _, P = ...
 -- Bring forward / Send backward / Send to back. Fixed parts list but cannot
 -- move, with the reason.
 --
--- The order is computed in RUNTIME space, never from preview frame levels:
--- every layered part says its runtime base (the level its layer value adds to
--- in the game, e.g. status items 0, custom aura groups 5, castbar foreground
--- 10) and its value; rank = base + value. The overview shows that rank (0-30)
--- and writes the typed number back as number - base. Fixed parts take no part
--- in the math.
+-- The legacy overlap menu uses relative runtime ranks. The shared overview
+-- edits the actual 1-30 setting. Adding native parent levels there would
+-- clip the top end, changing a saved 30 even on an unchanged Enter.
 --
 --   P.PreviewLayerMenu.Open(owner, opts)   the overview (or the old menu) for opts.selected
 --   P.PreviewLayerMenu.Focus(options)      the focus of a layer button: options() -> opts | nil
@@ -34,7 +31,7 @@ local _, P = ...
 --   selected        the selected handle
 --   candidates()    the handles shown in the same sample
 --   layer(handle)   nil for a fixed part, else { key = the stored setting key, value = n | bool,
---                   base = n, toggle = true for a two-state foreground switch, min = 0, max = 30,
+--                   base = n, toggle = true for a two-state foreground switch, min = 1, max = 30,
 --                   on = rank while on (toggle), auto = true while the value means Auto (false: the
 --                   part has an Auto and it is not used now; nil: no Auto) }
 --   module          the catalog module of the keys (the overview row id is suite.<module>.<key>; its
@@ -58,6 +55,13 @@ Menu.AREA = { cooldownManager = "Suite Cooldown Manager", actionbars = "Suite Ac
 
 local function Rect(region)
     return P.PreviewResize.ScreenRect(region)
+end
+
+-- Legacy profiles use both zero and -1 for Auto. All editors step from
+-- the effective parent layer and write only the owner's Auto or 1..30.
+function Menu.Number(key, stored, parent)
+    local auto = stored <= 0
+    return { key = key, value = auto and (parent or 0) or stored, auto = auto, base = 0, min = 1, max = MAX_LAYER }
 end
 
 function Menu.Overlap(a, b)
@@ -91,7 +95,7 @@ local function Rows(opts, selected)
 end
 
 local function Clamp(info, value)
-    return math.max(info.min or 0, math.min(info.max or 30, value))
+    return math.max(1, info.min or 1, math.min(info.max or 30, value))
 end
 
 local function Moves(plan, info, rank, others)
@@ -111,9 +115,10 @@ local function Moves(plan, info, rank, others)
     for _, move in ipairs({ "front", "forward", "backward", "back" }) do
         if plan[move] == info.value then plan[move] = nil end
     end
+    if info.value <= 1 then plan.backward, plan.back = nil, nil end
     -- Why a move is off: the end of the range, or nothing overlapping on that side.
     local front = info.value >= (info.max or 30) and Tr("Already at layer %d"):format(info.value) or Tr("Already in front")
-    local back = info.value <= (info.min or 0) and Tr("Already at layer %d"):format(info.value) or Tr("Already at the back")
+    local back = info.value <= 1 and Tr("Already at layer %d"):format(info.value) or Tr("Already at the back")
     plan.reasons = { front = front, forward = front, backward = back, back = back }
 end
 
@@ -185,12 +190,11 @@ local function Shown(rank)
     return math.max(0, math.min(MAX_LAYER, rank))
 end
 
--- What a number typed in the overview stores for a part: -1 is Auto (nil where the part has none), a
--- two-state switch is on above its base, any other value is the number minus the runtime base.
+-- The UI's Auto command is -1. Native plate rows restore their own 0 sentinel.
 function Menu.Stored(info, layer)
-    if layer < 0 then return info.auto ~= nil and AUTO or nil end
+    if layer < 0 then return info.auto ~= nil and (info.autoValue or AUTO) or nil end
     if info.toggle then return layer > info.base end
-    return math.max(math.max(0, info.min or 0), math.min(info.max or MAX_LAYER, layer - info.base))
+    if layer >= 1 and layer <= (info.max or MAX_LAYER) then return layer end
 end
 
 -- One layered part as the overview's row (the provider row format): args = { module, scope, label,
@@ -199,11 +203,13 @@ function Menu.Descriptor(args)
     local info = args.info
     local id = "suite." .. args.module .. "." .. info.key
     return {
-        id = id, settingKey = id, area = Menu.AREA[args.module], scope = args.scope, label = args.label,
+        id = id, settingKey = id, area = args.area or Menu.AREA[args.module], scope = args.scope, label = args.label,
         rawLabel = info.rawLabel or args.rawLabel,
-        value = Shown(Rank(info)), default = Shown(info.base), automatic = info.auto == true,
+        value = Shown(info.toggle and Rank(info) or info.value), default = 1,
+        automatic = info.auto == true or (info.auto ~= nil and info.value == 0),
         enabled = args.enabled ~= false,
-        edit = { kind = "external", module = args.module, key = info.key, set = function(_, layer)
+        edit = { kind = "external", module = args.module, key = info.key,
+            toggle = info.toggle, on = info.on, allowAuto = info.auto ~= nil, set = function(_, layer)
             local stored = Menu.Stored(info, layer)
             return stored ~= nil and args.write(stored) ~= false
         end },

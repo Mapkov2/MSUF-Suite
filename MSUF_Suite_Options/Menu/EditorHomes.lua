@@ -90,11 +90,15 @@ function Impl.Index(mod) return Index(mod) end
 function Impl.Data(mod) return Index(mod).data end
 
 -- The home that holds a part (a checklist item: its parent's); a part no home names gets one of its own at the end.
-function Impl.HomeOf(mod, part)
+function Impl.HomeOf(mod, part, scope)
     part = mod.registry.Part(part)
     if not part then return nil end
     local index = Index(mod)
     local home = index.ofPart[part.key] or part.checklistParent and index.ofPart[part.checklistParent.key]
+    if home and home.def.resolve then
+        local key = home.def.resolve(part.key, scope or P.EditorRegistry.Scope(mod))
+        if key then return index.byKey[key] end
+    end
     if home then return home end
     home = NewHome({ key = part.key, label = part.label, switch = part.key, parts = { part.key } })
     index.ofPart[part.key], index.byKey[home.key] = home, home
@@ -113,22 +117,27 @@ end
 local function PartsOn(mod, home, scope, focus)
     local picked = home.picker and focus
     local cache = home.partsOn
-    if not picked and cache and cache[tostring(scope)] then return cache[tostring(scope)] end
+    local def = home.def
+    local cacheKey = not picked and (tostring(scope) .. (def.signature and def.signature(scope) or ""))
+    if not picked and cache and cache[cacheKey] then return cache[cacheKey] end
     local registry, parts, seen = mod.registry, {}, {}
     local shared = picked and home.def.sharedPart and registry.Part(home.def.sharedPart)
     if shared then parts[1], seen[shared] = shared, true end
     if picked and not seen[focus] then parts[#parts + 1], seen[focus] = focus, true end
-    for pass = picked and 2 or 1, 2 do
-        for _, key in ipairs(pass == 1 and home.parts or home.guests) do
+    -- A picker can assign a part to a different home on each scope and show supporting controls with a tab.
+    local own = def.partsFor and def.partsFor(home, focus) or not picked and home.parts
+    for pass = own and 1 or 2, 2 do
+        for _, key in ipairs(pass == 1 and own or home.guests) do
             local part = registry.Part(key)
-            if part and not seen[part] and registry.HasScope(part.applies, scope) then
+            if part and not seen[part] and registry.HasScope(part.applies, scope)
+                and (pass == 2 or not def.partsFor or Impl.HomeOf(mod, part, scope) == home) then
                 seen[part], parts[#parts + 1] = true, part
             end
         end
     end
     if not picked then
         home.partsOn = cache or {}
-        home.partsOn[tostring(scope)] = parts
+        home.partsOn[cacheKey] = parts
     end
     return parts
 end
@@ -146,16 +155,16 @@ end
 
 -- The section a setting key of a part lands in: its rule's (in this home or another), else the part's own at the
 -- end of the part's home. Returns the section and its home.
-function Impl.Place(mod, part, key)
+function Impl.Place(mod, part, key, scope)
     local registry = mod.registry
     local owner = registry.PartOf(key) or part
     local rules = Index(mod).rules[owner.key]
     local record = registry.Setting(key)
     local place = rules and (record and rules[record[1]] or rules[key])
-    local home = place and place[1] and Index(mod).byKey[place[1]] or Impl.HomeOf(mod, owner.checklistParent and part or owner)
+    local home = place and place[1] and Index(mod).byKey[place[1]] or Impl.HomeOf(mod, owner.checklistParent and part or owner, scope)
     local section = place and home.byName[place[2]]
     if section then return section, home end
-    home = Impl.HomeOf(mod, part)
+    home = Impl.HomeOf(mod, part, scope)
     return Fallback(home, part), home
 end
 
@@ -172,9 +181,9 @@ local function ColorRow(mod, key, record, variant)
     return rule and rule.color and not rule.hidden or false
 end
 
--- A part's switch where its home's row does not carry it (any part but the home's own; none in a picker home).
+-- A picker carries its main switches. Auxiliary parts keep a switch in their own section.
 local function SwitchSpec(mod, home, part, scope)
-    if home.picker or home.switch == part.key or part.locked or part.checklistParent then return nil end
+    if (home.picker and not (home.def.auxiliary and home.def.auxiliary[part.key])) or home.switch == part.key or part.locked or part.checklistParent then return nil end
     local keys = mod.registry.PresenceFor(part, scope)
     local record = keys[1] and mod.registry.Setting(keys[1])
     if not (record and mod.registry.SwitchOnly(record, keys[1])) or mod.registry.Dropped(keys[1]) then return nil end
@@ -226,7 +235,7 @@ local function Sort(mod, home, parts, scope, variant)
         local switch = SwitchSpec(mod, home, part, scope)
         if switch then
             switch.part = part
-            local section, into = Impl.Place(mod, part, switch.keys[1])
+            local section, into = Impl.Place(mod, part, switch.keys[1], scope)
             if into == home then Add(sorted, section, switch) end
         end
         for _, group in ipairs(registry.ShownGroupsFor(part, scope)) do
@@ -236,7 +245,7 @@ local function Sort(mod, home, parts, scope, variant)
                     if spec.note then
                         if last then Add(sorted, last, spec) else waiting[#waiting + 1] = spec end
                     else
-                        local section, into = Impl.Place(mod, part, spec.keys[1])
+                        local section, into = Impl.Place(mod, part, spec.keys[1], scope)
                         last = into == home and section or nil
                         for i = 1, last and #waiting or 0 do Add(sorted, last, waiting[i]) end
                         if last then Add(sorted, last, spec) waiting = {} end
@@ -326,6 +335,41 @@ local function OnceSaid(mod, plan)
     return out
 end
 
+-- A shortcut mirrors only the value of the first ordinary row, while its full control is folded away.
+-- Never use the translated value: a choice like Blizzard / On / Off must keep all three options.
+function Homes.HeadingValue(mod, group, scope)
+    local key = group.registry.switchKey
+    if not key and group.style == FOLD and not group.open then
+        local spec = group.plan and group.plan[1]
+        local first = spec and not spec.note and not spec.editor and spec.keys[1]
+        if first and not first:find(".", 1, true) and not (mod.adapter.RowShown and mod.adapter.RowShown(spec, scope) == false) then
+            key = first
+        end
+    end
+    local rule = key and mod.rows.Rule(key)
+    local choices = rule and rule.choices
+    local binary = choices and #choices == 2 and choices[1] == "Off" and choices[2] == "On"
+    return key, rule, binary or rule and type(rule.default) == "boolean" and not choices
+end
+
+-- A setting that is no part's switch: its real row, so the page's own read, write and gate of it hold in the heading too.
+function Homes.HeadingRow(mod, header)
+    local key = header.homeKey
+    if header.homeRowKey ~= key then
+        local keyFn, proxy = mod.adapter.KeyFn, mod.rows.Proxy(mod.rows.Rule(key))
+        local row = P.RuleRow(mod.page, mod.id, proxy, keyFn)
+        if proxy.choices then
+            -- Catalog Off/On choices store indices, including boolean rules exposed as a dropdown.
+            local get, set = row.get, row.set
+            row.get = function() return get() == 2 end
+            row.set = function(on) set(on and 2 or 1) end
+        end
+        row.isEnabled = function() return P.RuleEnabled(mod.id, proxy, keyFn) == true end
+        header.homeRow, header.homeRowKey = row, key
+    end
+    return header.homeRow
+end
+
 -- A section's group: its rows' plan, its colors behind the heading's ::: (dotColors = { specs, keys }: one picker,
 -- EditorHomesList.PaintColors; a page whose colors are its content, data.palette, keeps them as rows) and all its
 -- keys (the inspector's Reset reads them). headed: the heading carries a part's switch (the section shows without rows).
@@ -353,6 +397,8 @@ end
 function Impl.Sections(mod, panelPart, scope, variant, focus)
     local home = panelPart.home
     local planKey = tostring(scope) .. (variant and ":suite" or "") .. (home.picker and ":" .. tostring(focus and focus.key) or "")
+    local signature = home.def.signature and home.def.signature(scope) or ""
+    planKey = planKey .. signature
     local list = home.plans[planKey]
     if list then return list end
     Editors(mod)
@@ -361,7 +407,7 @@ function Impl.Sections(mod, panelPart, scope, variant, focus)
     list = {}
     if home.picker then
         -- The row's id names the scope: its tiles and switches are that scope's parts (a row is cached by id).
-        list[1] = { id = "picker", title = "", style = NONE_STYLE, keys = NONE, plan = { { id = "picker:" .. home.key .. ":" .. tostring(scope),
+        list[1] = { id = "picker", title = "", style = NONE_STYLE, keys = NONE, plan = { { id = "picker:" .. home.key .. ":" .. tostring(scope) .. signature,
             keys = {}, editor = "homePicker", home = home, record = NONE, part = focus, registryGroup = { id = "picker" } } } }
     end
     local caption, palette = nil, Index(mod).data.palette
@@ -378,7 +424,7 @@ function Impl.Sections(mod, panelPart, scope, variant, focus)
             if section.id == home.def.headerColors and group.dotColors and #group.plan == 0 then list.headerColors = group end
         end
     end
-    if home.def.arrange then home.def.arrange(list, scope, mod) end
+    if home.def.arrange then home.def.arrange(list, scope, mod, focus, home) end
     home.plans[planKey] = list
     return list
 end

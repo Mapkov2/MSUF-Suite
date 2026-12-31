@@ -187,6 +187,39 @@ for _, home in ipairs(homes.List()) do
         local panel = part and Nav.SelectPart(part.key, { kind = scope, tab = "all" }) and mod.allSettings.Current(ui)
         for _, group in ipairs(panel and panel.part.home == home and panel.order or {}) do
             local colors, header = group.registry.dotColors, group.header
+            local key = header.homeKey
+            if not group.open and (ID == "bags" and key == "stackSplitter" or ID == "damageMeter" and key == "smoothFill") then
+                local toggle, before = header.homeSwitch, P.Get(ID, key)
+                if key == "stackSplitter" then
+                    local old = ui.inspector.lockedPart
+                    mod.allSettings.LockPart(ui, group.plan[1].part)
+                    Check(header.homeLocked and group.offCover:IsShown(), "a folded child switch escaped the off cover")
+                    Press(toggle)
+                    Check(P.Get(ID, key) == before, "locked shortcut wrote a value")
+                    mod.allSettings.LockPart(ui, old)
+                end
+                if toggle.enabled and not header.homeLocked then
+                    local steps = #M.historyUndo
+                    Press(toggle)
+                    Check(not group.open and P.Get(ID, key) ~= before and #M.historyUndo == steps + 1, key .. " did not toggle in one step")
+                    Press(toggle)
+                    Check(not group.open and P.Get(ID, key) == before, key .. " did not switch back")
+                end
+            end
+            -- A folded boolean value is a shortcut to its own row, never to the whole part.
+            if group.style == "fold" and not group.open and not group.registry.switchKey then
+                local spec = group.plan[1]
+                local key = spec and not spec.editor and not spec.note and spec.keys[1]
+                local rule = key and not key:find(".", 1, true) and Listed(spec, scope) and mod.rows.Rule(key)
+                if rule and (type(rule.default) == "boolean" and not rule.choices or
+                    rule.choices and #rule.choices == 2 and rule.choices[1] == "Off" and rule.choices[2] == "On") then
+                    local toggle = header.homeSwitch
+                    Check(toggle and toggle:IsShown() and header.homeKey == key and not header.homePart and group.count:GetText() == "",
+                        ID .. "/" .. key .. " missing folded switch")
+                elseif rule and rule.choices and #rule.choices > 2 then
+                    Check(not (header.homeSwitch and header.homeSwitch:IsShown()), key .. " lost a choice")
+                end
+            end
             if colors then
                 done, checked = true, checked + 1
                 local where = ("%s %s %s/%s"):format(ID, scope, home.key, group.registry.id)

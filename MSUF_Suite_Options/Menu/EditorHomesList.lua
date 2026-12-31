@@ -152,11 +152,11 @@ HomesList.FocusPart = FocusPart
 -- The row's grey text: the value of the home's `value` setting, else "N on" (how many of its parts with a switch are
 -- on), nothing where no part has one.
 local function CountText(mod, home)
-    if mod.adapter.HomeSummary then
-        local text = mod.adapter.HomeSummary(home)
-        if text then return text end
-    end
     local scope, count, switches = Scope(mod), 0, false
+    if mod.adapter.HomeSummary then
+        local text, accent = mod.adapter.HomeSummary(home, scope)
+        if text then return text, nil, accent end
+    end
     local summarize = mod.adapter.HomeValue
     local value = summarize and summarize(home, scope)
     if value then return value end
@@ -255,6 +255,7 @@ local function Bound(mod, base, model)
     end
     function model.Presence(ui, def)
         if SharedLink(mod, def.home) then return end
+        if def.home.def.auraTabs and mod.adapter.SingleAura then def.base = mod.adapter.SingleAura(def.home, Scope(mod)) end
         if def.base then return base.Presence(ui, def.base) end
     end
     function model.On(ui, def, key, on)
@@ -387,7 +388,7 @@ function HomesList.Model(mod, base)
     local model = { GROUPS = { { id = MAIN, title = "", bare = true } }, LIST = Defs(mod, base), SEARCH = base.SEARCH,
         OPTIONS = { switches = true, dimOff = true, keyboard = true, noEye = true, titleRole = mod.adapter.titleRole or "card" }, ReasonText = base.ReasonText,
         Enter = base.Enter, Register = base.Register or function() end, Layer = base.Layer, SelectGlobal = base.SelectGlobal,
-        parts = base }
+        parts = base, SelectionHelp = mod.adapter.HomeHelp }
     if dim then model.GROUPS[2] = { id = DIM, title = dim.title, caption = true } end
     if SECTIONS[mod.id] then GroupHomes(model, SECTIONS[mod.id]) end
     Bound(mod, base, model)
@@ -586,18 +587,6 @@ local function SwitchPart(mod, key, scope)
     end
 end
 
--- A setting that is no part's switch: its real row, so the page's own read, write and gate of it hold in the heading too.
-local function HeadingRow(mod, header)
-    local key = header.homeKey
-    if header.homeRowKey ~= key then
-        local keyFn, proxy = mod.adapter.KeyFn, mod.rows.Proxy(mod.rows.Rule(key))
-        local row = P.RuleRow(mod.page, mod.id, proxy, keyFn)
-        row.isEnabled = function() return P.RuleEnabled(mod.id, proxy, keyFn) == true end
-        header.homeRow, header.homeRowKey = row, key
-    end
-    return header.homeRow
-end
-
 -- The heading switch's state: a part's switch goes through its presence (both keys of a two-key part, the gate), any
 -- other on/off setting through its own row. Returns on, enabled.
 local function SwitchState(mod, header)
@@ -610,14 +599,17 @@ local function SwitchState(mod, header)
         local keys, on = mod.rows.Presence(part, scope)
         return on == true, Writable(mod, keys)
     end
-    local row = HeadingRow(mod, header)
+    local row = P.EditorHomes.HeadingRow(mod, header)
     return row.get() == true, row.isEnabled()
 end
 
 local function HeaderSwitch(mod, header, blocker)
-    local holder = { texts = { presenceTitle = "On", presenceHelp = "Turns this on or off." }, model = {} }
+    local function Title() return header.homeLabel or "On" end
+    local holder = { texts = { presenceTitle = Title, presenceHelp = "Turns this on or off." }, model = {} }
     holder.model.Presence = function() return header.homeKey, (SwitchState(mod, header)) end
-    holder.model.Locked = function() return not select(2, SwitchState(mod, header)) or nil end
+    holder.model.Locked = function()
+        return header.homeLocked or header.homeScope ~= Scope(mod) or not header.homeSwitch:IsVisible() or not select(2, SwitchState(mod, header)) or nil
+    end
     -- A part's switch goes the way its list row went: the page's parts model (it repaints the preview at once).
     holder.model.SetPresence = function(_, _, on)
         local part, ui = header.homePart, mod.nav.ui
@@ -629,7 +621,7 @@ local function HeaderSwitch(mod, header, blocker)
         elseif part then
             done = mod.rows.SetPresence(part, header.homeScope, on == true)
         else
-            HeadingRow(mod, header).set(on == true)
+            P.EditorHomes.HeadingRow(mod, header).set(on == true)
             done = SwitchState(mod, header) == (on == true)
         end
         List.PaintSwitch(header.homeSwitch, SwitchState(mod, header))
@@ -651,29 +643,23 @@ end
 function HomesList.PaintHeader(mod, group)
     local registry = group.registry
     if not (registry and registry.section) then return false end
-    local header, key, scope = group.header, registry.switchKey, Scope(mod)
-    local part = key and SwitchPart(mod, key, scope)
-    local rule = key and not part and mod.rows.Rule(key)
-    local switch = part ~= nil or rule and type(rule.default) == "boolean" and not rule.choices
+    local header, scope = group.header, Scope(mod)
+    local key, rule, binary = P.EditorHomes.HeadingValue(mod, group, scope)
+    local part = registry.switchKey and SwitchPart(mod, key, scope)
+    local switch = part ~= nil or binary
     if header.homeSwitch then header.homeSwitch:SetShown(switch == true) end
     if switch then
-        if not header.homeSwitch then HeaderSwitch(mod, header, registry.section.switchBlocker) end
         header.homeKey, header.homePart, header.homeScope = key, part, scope
+        header.homeLabel = not part and rule and rule.label or registry.title
+        if not header.homeSwitch then HeaderSwitch(mod, header, registry.section.switchBlocker) end
         group.count:SetText("")
         List.PaintSwitch(header.homeSwitch, SwitchState(mod, header))
-        return true
+    else
+        group.count:SetText(rule and mod.rows.Format(key) or "")
     end
-    if rule then
-        group.count:SetText(mod.rows.Format(key))
-        return true
+    if header.homeSwitch then
+        header.title:SetPoint("RIGHT", switch and header.homeSwitch or header.count, "LEFT", -6, 0)
     end
-    local text = ""
-    if group.style == "fold" and not group.open then
-        local spec = group.plan and group.plan[1]
-        local first = spec and not spec.editor and spec.keys[1]
-        if first and not first:find(".", 1, true) and mod.rows.Rule(first) then text = mod.rows.Format(first) end
-    end
-    group.count:SetText(text)
     return true
 end
 
@@ -768,7 +754,7 @@ function HomesList.PaintColors(mod, group)
     local switch = header.homeSwitch
     dots:ClearAllPoints()
     dots:SetPoint("RIGHT", switch and switch:IsShown() and switch or header.count, "LEFT", -4, 0)
-    header.title:SetPoint("RIGHT", changed and header.colorReset or colors and dots or header.count, "LEFT", -6, 0)
+    header.title:SetPoint("RIGHT", changed and header.colorReset or colors and dots or switch and switch:IsShown() and switch or header.count, "LEFT", -6, 0)
 end
 
 -- Return the extra width for the reset next to the inspector's existing color chip, or nil for no palette.

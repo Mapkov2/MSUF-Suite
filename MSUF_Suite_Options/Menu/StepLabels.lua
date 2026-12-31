@@ -9,6 +9,61 @@ function P.SwitchStepLabel(name, on, scope)
     return P.TranslatedStepLabel(prefix .. Tr(name) .. ": " .. Tr(on and "On" or "Off"))
 end
 
+local function Whole(value) return type(value) == "number" and value == math.floor(value) end
+
+-- Wide whole ranges step by one. Fractional ranges use the declared step or hundredths.
+local FRACTION_STEP = 0.01
+function P.SliderStep(minimum, maximum, default, declaredStep)
+    local declared = tonumber(declaredStep) or 1
+    local whole = Whole(minimum) and Whole(maximum) and (default == nil or Whole(default))
+    if whole and (declared >= 1 or maximum - minimum > 2) then return 1 end
+    return declared > 0 and declared < 1 and declared or FRACTION_STEP
+end
+
+local function CooldownPercent(value)
+    if tonumber(value) == P.Suite.CDM.INHERIT_ZOOM then return Tr("All bars") end
+    return tostring(value) .. "%"
+end
+local function CooldownSlider(row, rule)
+    if rule.suffix == "zoom" or rule.key == "assistIconZoom" or rule.key == "globalScale" or rule.key == "globalZoom" then
+        row.valueBoxWidth, row.format = 88, CooldownPercent
+    end
+end
+
+-- The slider and the history label use the same presentation for automatic values.
+function P.NumericRuleRow(row, id, rule, Key, DecimalFormat)
+    row.kind = "slider"
+    row.min, row.max, row.default = rule.min, rule.max, rule.default
+    row.step = P.SliderStep(rule.min, rule.max, rule.default, rule.step)
+    row.roundStep = row.step >= 1
+    if id == "cooldownManager" then CooldownSlider(row, rule) end
+    if id == "chat" and (rule.key == "tabFontSize" or rule.key == "fontSize") then
+        row.summaryLabel = Tr("Font size")
+        row.valueBoxWidth = 72
+        row.format = function(value)
+            if (tonumber(value) or 0) <= 0 then return Tr("Default") end
+            return tostring(math.floor((tonumber(value) or 0) + 0.5))
+        end
+    end
+    -- Old half-step values stay visible until the slider is moved.
+    if not row.format and row.step == 1 and (rule.step or 1) < 1 then row.format = DecimalFormat end
+    row.get = function() return P.Get(id, Key()) end
+    row.set = function(value) P.Set(id, Key(), tonumber(value) or rule.default) end
+    -- Show the layout's effective value until edited. The leftmost stop
+    -- really turns the layer off. Reset restores automatic sizing/opacity.
+    if id == "flightTimer" and (rule.min == -1 or rule.key == "timerFontSize") then
+        row.min, row.valueBoxWidth = rule.key == "timerFontSize" and 8 or 0, 94
+        row.get = function()
+            local value = P.Get(id, rule.key)
+            return value == rule.default and P.Suite.FlightTimerAuto(P.S.Config(id), rule.key) or value
+        end
+        row.format = function(value)
+            if P.Get(id, rule.key) == rule.default then return Tr("Auto") .. " (" .. tostring(value) .. ")" end
+            return tostring(value)
+        end
+    end
+end
+
 -- A rule's value as its row shows it: On or Off, the choice's text, the number; nil for a color (the swatch is the value)
 -- and for a value its list does not hold.
 function P.RuleValueText(id, rule, value)
@@ -27,6 +82,7 @@ function P.RuleValueText(id, rule, value)
     end
     if type(value) == "boolean" then return Tr(value and "On" or "Off") end
     if type(value) ~= "number" then return nil end
+    if id == "flightTimer" and value == rule.default and (rule.min == -1 or rule.key == "timerFontSize") then return Tr("Auto") end
     if id == "chat" and (rule.key == "tabFontSize" or rule.key == "fontSize") and value <= 0 then return Tr("Default") end
     if value ~= math.floor(value) then return string.format("%.2f", value) end
     return tostring(value)

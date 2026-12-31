@@ -390,9 +390,10 @@ end
 -- section heading's switch stay live, so the part can be switched on or another picked; other parts' sections stay.
 local function LockGroup(ui, panel, group)
     local part, home = ui.inspector.lockedPart, panel.part.home
-    local locked = part ~= nil and home ~= nil and group.registry.id ~= "picker"
+    local locked = part ~= nil and home ~= nil and group.registry.id ~= "picker" and not group.registry.editWhileOff
         and not home.def.sharedPart and (home.picker or Holds(group, part))
-    local head = group.header.homeSwitch ~= nil and group.header.homeSwitch:IsShown()
+    local head = group.registry.switchKey and group.header.homeSwitch and group.header.homeSwitch:IsShown()
+    group.header.homeLocked = locked and not head
     group.frame:SetAlpha(locked and not head and 0.38 or 1)
     group.body:SetAlpha(locked and head and 0.38 or 1)
     if locked and not group.offCover then

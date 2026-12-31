@@ -401,6 +401,41 @@ end)
 
 -- Menu2 asks for rows only while its layer overview is open. Menu/LayerProvider.lua lists every layered
 -- Suite part (Suite settings stay in the Suite profile, written through its validated, history-aware setter).
+local SURFACE_AREAS = { suite_hud = "Suite HUD", suite_qualityOfLife = "Suite Quality of Life" }
+local function SurfaceArea(id)
+    local page = P.QoLOwners.PageFor(id) or P.catalog[id].page
+    return P.PreviewLayerMenu.AREA[id] or SURFACE_AREAS[page] or "Suite"
+end
+local function SurfaceRow(sink, spec, config, row)
+    local id, key = spec.id, row.key
+    local menu = P.PreviewLayerMenu
+    sink:Layer(menu.Descriptor({
+        module = id, area = SurfaceArea(id), scope = spec.title, label = row.label or "MSUF layer",
+        enabled = config.enabled, info = menu.Number(key, config[key] or -1),
+        write = function(value) return P.SetMany(id, { [key] = value }) end,
+    }))
+end
+
+P.SurfaceLayers = {}
+function P.SurfaceLayers.Rows(sink)
+    -- The live Battle.net toast belongs to Blizzard. Its existing raise
+    -- switch is the only supported placement, including in the preview.
+    local toast = S.Config("bnetToast")
+    sink:Layer(P.PreviewLayerMenu.Descriptor({
+        module = "bnetToast", area = SurfaceArea("bnetToast"), scope = P.catalog.bnetToast.title,
+        label = "Show the toast above other frames", enabled = toast.enabled,
+        info = { key = "raise", value = toast.raise, base = 0, toggle = true, on = 1 },
+        write = function(value) return P.SetMany("bnetToast", { raise = value }) end,
+    }))
+    for _, id in ipairs(Suite.SuiteOrder) do
+        local spec = P.catalog[id]
+        if spec.hudLayers then
+            local config = S.Config(id)
+            for _, row in ipairs(spec.hudLayers) do SurfaceRow(sink, spec, config, row) end
+        end
+    end
+end
+
 local function RegisterSuiteLayers()
     if type(M.RegisterLayerOverviewProvider) ~= "function" then return end
     M.RegisterLayerOverviewProvider("suite-owned-surfaces", P.LayerProvider.Rows)

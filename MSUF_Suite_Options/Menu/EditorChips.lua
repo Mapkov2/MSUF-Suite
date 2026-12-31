@@ -36,7 +36,7 @@ local TIPS = {
     layer = { "Layer", "Front-to-back order; change it on the element selected in the preview." },
 }
 -- MSUF's own layer button text (its layer sliders carry the same).
-local OVERVIEW_TIP = "Shows every configurable MSUF layer on the unified 0-30 scale."
+local OVERVIEW_TIP = "Shows every configurable MSUF layer on the unified 1-30 scale."
 
 local function Square(button, layer, x, y, size, color, alpha)
     local texture = PixelLayoutRegion(button:CreateTexture(nil, layer))

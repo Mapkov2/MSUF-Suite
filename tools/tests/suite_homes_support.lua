@@ -71,7 +71,7 @@ local function Placed(mod, homes, scope, variant, fail)
         if home.picker then
             focuses = {}
             for _, part in ipairs(homes.PartsOn(home, scope)) do
-                if homes.HomeOf(part) == home then focuses[#focuses + 1] = part end
+                if homes.HomeOf(part, scope) == home then focuses[#focuses + 1] = part end
             end
         end
         for _, focus in ipairs(focuses) do
@@ -103,7 +103,7 @@ end
 local function Wanted(mod, homes, scope, variant, client)
     local registry, wanted = mod.registry, {}
     for _, part in ipairs(registry.PartsFor(scope)) do
-        local home = homes.HomeOf(part)
+        local home = homes.HomeOf(part, scope)
         for _, group in ipairs(registry.ShownGroupsFor(part, scope)) do
             for _, spec in ipairs(mod.rows.Plan(part, group, scope, variant)) do
                 -- A checklist item that is a picker tile or its own home's list switch has no checkbox.

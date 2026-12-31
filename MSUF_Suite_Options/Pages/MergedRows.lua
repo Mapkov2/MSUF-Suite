@@ -30,6 +30,200 @@ P.MergedRows = MR
 local Editors = {}
 MR.Editors = Editors
 
+-- Same 116 x 92 pad and contrast as the Core bar editor. Legacy bar
+-- settings have four search targets. New surfaces use one direction mask.
+local litColor = { .04, .06, .10, 1 }
+local arms = {
+    { 4, "^", 0, -30, "Gradient up", "Up" }, { 1, "<", -30, 0, "Gradient left", "Left" },
+    { 2, ">", 30, 0, "Gradient right", "Right" }, { 8, "v", 0, 30, "Gradient down", "Down" },
+}
+local function Selected(mask, bit) return mask % (2 * bit) >= bit end
+
+function MR.DirectionPad(ctx, body, x, y, width, binding)
+    local read, write, enabled = binding.read, binding.write, binding.enabled
+    local meta, widgets, single = binding.meta, binding.widgets, binding.single
+    local theme = P.T
+    local pad = theme.Panel(body, nil, theme.colors.panel2, theme.colors.borderSoft)
+    pad:SetPoint("TOPLEFT", body, "TOPLEFT", x, y)
+    pad:SetSize(116, 92)
+    local buttons = {}
+    local function Refresh()
+        local available, active = enabled(), read()
+        pad:SetAlpha(available and 1 or .45)
+        for bit, button in pairs(buttons) do
+            local lit = Selected(active, bit)
+            if button.suiteLit ~= lit then
+                button.suiteLit = lit
+                button._msuf2LabelColor = lit and litColor or nil
+                button:SetActive(lit)
+            end
+            W.SetControlEnabled(button, available == true)
+        end
+    end
+    for _, arm in ipairs(arms) do
+        local bit, label = arm[1], arm[5]
+        local button = theme.Button(pad, arm[2], 28, 24)
+        button:SetPoint("CENTER", pad, "CENTER", arm[3], -arm[4])
+        if theme.CenterButtonLabel then theme.CenterButtonLabel(button) end
+        buttons[bit] = button
+        if widgets then widgets[#widgets + 1] = button end
+        button:SetScript("OnClick", function()
+            if P.Combat() or not enabled() then return end
+            local current = read()
+            if current == bit then return end
+            write(single and bit or current + (Selected(current, bit) and -bit or bit), bit, arm[6])
+            Refresh()
+        end)
+        if W.SetControlDisabledReason then W.SetControlDisabledReason(button, function() return select(2, enabled(true)) end) end
+        if M.AddTooltip then M.AddTooltip(button, Tr(label), Tr("The gradient color is strongest at this edge."), { hook = true }) end
+        meta(button, arm[6], label)
+    end
+    local hint = single and Tr("Gradient direction") or Tr("The color is strongest at the selected edges. At least one edge stays active.")
+    local compact = width < 245
+    if compact and not single then hint = Tr("Select one or more edges. At least one direction stays active.") end
+    local caption = P.Text(body, hint, compact and x or x + 126, y - (compact and 98 or 4), compact and width or width - 126)
+    M.TrackRefresh(ctx, Refresh)
+    Refresh()
+    return pad, math.max(92, math.ceil(caption:GetStringHeight()) + (compact and 100 or 6))
+end
+
+function MR.BarDirections(ctx, body, x, y, width, binding)
+    local id, page, section, prefix, value = binding.id, binding.page, binding.section, binding.prefix, binding.value
+    local function Key(suffix) return prefix .. "Dir" .. suffix end
+    local function Read()
+        local bits = 0
+        for _, arm in ipairs(arms) do if value(Key(arm[6])) then bits = bits + arm[1] end end
+        return bits > 0 and bits or 2
+    end
+    local function Write(mask, bit, suffix) P.Set(id, Key(suffix), Selected(mask, bit)) end
+    local function Enabled(explain) return P.RuleEnabled(id, P.catalog[id].rules[Key("Right")], nil, explain) end
+    local function Meta(button, suffix, label)
+        if M.RegisterControlMetadata then
+            M.RegisterControlMetadata(button, P.Meta(page, id, Key(suffix), "setting", section), label, "button")
+        end
+    end
+    return MR.DirectionPad(ctx, body, x, y, width, {
+        read = Read, write = Write, enabled = Enabled, meta = Meta, widgets = binding.widgets,
+    })
+end
+
+-- The clipboard contains visual values, never a module, config or frame.
+-- Resolve the per-bar scope from the edited key, not the last tab visited.
+local clipboard
+local function BarKeys(key)
+    local bar = key:match("^bar(%d+)")
+    return function(k) return bar and P.Suite.DataTextBarStyleKey(bar, k) or k end
+end
+
+local function CopyBar(key)
+    local K = BarKeys(key)
+    local function Get(field) return P.Get("dataTexts", K(field)) end
+    local class
+    local function Color(name)
+        if Get(name .. "ClassColor") then
+            class = class or P.DataTextsPreviewData.PlayerClassHex()
+            if class then return class end
+        end
+        return Get(name .. "Color")
+    end
+    return {
+        opacity = Get("backgroundEnabled") and Get("backgroundOpacity") or 0, color = Color("background"),
+        strength = Get("backgroundGradient") and Get("surfaceGradient") or 0,
+        tint = Get("backgroundFadeColor"), direction = Get("surfaceDirection"),
+        line = Get("accentEnabled") and (Get("accentPosition") == 2 and 3 or 4) or 2, accent = Color("accent"),
+        width = Get("borderEnabled") and Get("borderSize") or 0, border = Color("border"),
+    }
+end
+
+local function PasteBar(key, style)
+    local K, values = BarKeys(key), {}
+    -- Switching from the look palette to custom colors must leave text and dividers unchanged.
+    if not P.Get("dataTexts", K("customColors")) then
+        for color in pairs(P.Suite.DataTextPaletteColors) do values[K(color)] = P.Get("dataTexts", K(color)) end
+    end
+    values[K("customColors")], values[K("backgroundEnabled")] = true, true
+    values[K("backgroundColor")], values[K("backgroundOpacity")] = style.color, style.opacity
+    values[K("backgroundGradient")], values[K("backgroundFadeColor")] = style.strength > 0, style.tint
+    values[K("surfaceDirection")] = style.direction
+    if style.strength > 0 then values[K("surfaceGradient")] = style.strength end
+    values[K("accentEnabled")], values[K("accentPosition")] = style.line >= 3, style.line == 3 and 2 or 1
+    values[K("accentColor")], values[K("borderColor")] = style.accent, style.border
+    values[K("borderEnabled")] = style.width > 0
+    if style.width > 0 then values[K("borderSize")] = style.width end
+    for _, name in ipairs({ "background", "accent", "border" }) do values[K(name .. "ClassColor")] = false end
+    return values
+end
+
+local function CopyHeader(id, prefix)
+    local function Get(field) return P.Get(id, prefix .. field) end
+    local opacity = Get(id == "damageMeter" and "Alpha" or "Opacity")
+    local tint, line, accent = Get("Tint"), Get("Line"), Get("AccentColor")
+    if line == 1 then
+        line = 2
+        if id == "objectives" and prefix == "header" and opacity > 0 and Get("Accent") then line = 4
+        elseif prefix == "groupHeader" and P.Get(id, "groupUnderlines") then line, accent = 4, P.Get(id, "dividerColor")
+        elseif id == "damageMeter" and P.Get(id, "headerSeparator") then line, accent = 4, P.Get(id, "separatorColor")
+        elseif id == "chat" and P.Get(id, "tabAccent") then line, accent = 4, P.Get(id, "accentColor") end
+    end
+    return { color = Get("Color"), opacity = opacity, strength = Get("Gradient"), direction = Get("Direction"),
+        tint = tint ~= "" and tint or accent, line = line, accent = accent, width = Get("BorderSize"), border = Get("BorderColor") }
+end
+
+local function PasteHeader(id, prefix, style)
+    return {
+        [prefix .. (id == "damageMeter" and "Alpha" or "Opacity")] = style.opacity, [prefix .. "Color"] = style.color,
+        [prefix .. "Gradient"] = style.strength, [prefix .. "Direction"] = style.direction, [prefix .. "Tint"] = style.tint,
+        [prefix .. "Line"] = style.line, [prefix .. "AccentColor"] = style.accent,
+        [prefix .. "BorderSize"] = style.width, [prefix .. "BorderColor"] = style.border,
+    }
+end
+
+local function StyleButtons(env, row, id, key, bottom)
+    local bar = id == "dataTexts"
+    if not bar and id ~= "damageMeter" and id ~= "chat" and id ~= "objectives" then return bottom end
+    local prefix = key:match("^(.*)Direction$")
+    local half = math.floor((env.controlWidth - 8) / 2)
+    local function Copy()
+        clipboard = bar and CopyBar(key) or CopyHeader(id, prefix)
+        if M.ShowStatusFeedback then M.ShowStatusFeedback(Tr("Style copied"), "ok", 1.5) end
+    end
+    local function Paste()
+        if not clipboard then return end
+        local values = bar and PasteBar(key, clipboard) or PasteHeader(id, prefix, clipboard)
+        P.SetMany(id, values, Tr("Paste style"))
+    end
+    local function CanPaste() return clipboard ~= nil and P.Get(id, "enabled") end
+    local opts = { wrap = true }
+    local copy = P.Button(env.ctx, row.frame, "Copy style", 16, bottom, half, Copy, nil, nil, opts)
+    local paste = P.Button(env.ctx, row.frame, "Paste style", half + 24, bottom, half, Paste, CanPaste, nil, opts)
+    row.widgets[#row.widgets + 1] = copy
+    row.widgets[#row.widgets + 1] = paste
+    return bottom - 6 - math.max(copy:GetHeight(), paste:GetHeight())
+end
+
+function Editors.surfaceDirection(env, row, spec)
+    local mod, key = env.ui.mod, spec.keys[1]
+    local id, rule = mod.id, mod.rows.Rule(key)
+    local function Read() return P.Get(id, key) or 8 end
+    local function Write(mask) P.Set(id, key, mask) end
+    local function Enabled(explain)
+        local on, reason = P.RuleEnabled(id, rule, mod.adapter.KeyFn, explain)
+        if not on then return false, reason end
+        if (P.Get(id, (key:gsub("Direction$", "Gradient"))) or 0) <= 0 then return false, Tr("Gradient strength (%)") end
+        return true
+    end
+    local function Meta(button, suffix)
+        if suffix == "Up" and M.RegisterControlMetadata then
+            M.RegisterControlMetadata(button, P.Meta(mod.page, id, key, "setting", env.sectionId), rule.label, "button")
+        end
+    end
+    P.Text(row.frame, "Gradient direction", 16, -3, env.controlWidth)
+    local _, height = MR.DirectionPad(env.ctx, row.frame, 16, -24, env.controlWidth, {
+        read = Read, write = Write, enabled = Enabled, meta = Meta, widgets = row.widgets,
+    })
+    return StyleButtons(env, row, id, key, -30 - height)
+end
+
 -- The shared "Text shadow" choice, for keys = { shadow switch, shadow distance (1 = 1 px, 2 = 2 px) }.
 MR.SHADOW = { { "Off", false }, { "1", true, 1 }, { "2", true, 2 } }
 local OFF_CHOICE = "__OFF__"

@@ -186,7 +186,7 @@ local function Outside(mod, ui, part, key, record, opts)
     -- On a homes page only a home's own switch part and a picker tile keep the switch out of the column (an item
     -- that is one of them has no checkbox either).
     local home = homes and homes.HomeOf(part)
-    local carried = home and (home.picker or home.switch == part.key)
+    local carried = home and (home.picker and not home.def.auraTabs or home.switch == part.key)
     if not (record and registry.SwitchOnly(record, key) and (not homes or carried)) then return false end
     local switch = home and not home.picker and not opts.sectionOnly and HomeSwitch(mod, ui, part, key)
     if switch then

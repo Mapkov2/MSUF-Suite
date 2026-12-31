@@ -233,18 +233,18 @@ end
 
 function P.Set(id, key, value)
     -- Batch dependent settings with the edit so Undo and combat refusal are atomic.
-    if id == "actionbars" then
+    if id == "objectives" and key == "headerAccentColor" and P.Get(id, "headerTint") == "" then
+        -- Older tracker headings shared the accent until the first color edit.
+        local previous = P.Get(id, key)
+        if previous ~= value then return P.SetMany(id, { headerTint = previous, headerAccentColor = value }) end
+    elseif id == "actionbars" then
         local bar = key:match("^(bar%d+)CooldownSize$")
-        if bar and P.Get(id, key) ~= value then
-            return P.SetMany(id, { [key] = value, [bar .. "CooldownAutoSize"] = false })
-        end
-    end
-    -- Both Colors and the section picker select the edited color's source.
-    if id == "minimap" then
+        if bar and P.Get(id, key) ~= value then return P.SetMany(id, { [key] = value, [bar .. "CooldownAutoSize"] = false }) end
+    elseif id == "minimap" then
+        -- Both Colors and the section picker select the edited color's source.
         local box = key:match("^(info%a+Box)Color$")
         if box and P.Get(id, box) == 2 then return P.SetMany(id, { [key] = value, [box] = 3 }) end
-    end
-    if id == "announcements" and key == "frameColor" and P.Get(id, "frameColorSource") ~= 3 then
+    elseif id == "announcements" and key == "frameColor" and P.Get(id, "frameColorSource") ~= 3 then
         return P.SetMany(id, { frameColor = value, frameColorSource = 3 })
     end
     local modeKey = id == "dataTexts" and P.DataTextPlaceModeKey(key)

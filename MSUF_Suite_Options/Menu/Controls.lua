@@ -91,17 +91,6 @@ function P.SkinTabbedSection(ctx, builder, sectionId, title, specs, state)
     return body, allRows
 end
 
-local function Whole(value) return type(value) == "number" and value == math.floor(value) end
-
--- Wide whole ranges step by one. Fractional ranges use the declared step or hundredths.
-local FRACTION_STEP = 0.01
-function P.SliderStep(minimum, maximum, default, declaredStep)
-    local declared = tonumber(declaredStep) or 1
-    local whole = Whole(minimum) and Whole(maximum) and (default == nil or Whole(default))
-    if whole and (declared >= 1 or maximum - minimum > 2) then return 1 end
-    return declared > 0 and declared < 1 and declared or FRACTION_STEP
-end
-
 -- Settings store colors as six hex digits (MSUF_Suite/Core/Platform.lua).
 P.RGB = P.Suite.RGB
 
@@ -191,13 +180,32 @@ local function PopulateColorRow(row, id, rule, Key)
     row.resetDefault = function() P.ResetRules(id, nil, nil, { Key() }) end
 end
 
-local function CooldownPercent(value)
-    if tonumber(value) == P.Suite.CDM.INHERIT_ZOOM then return Tr("All bars") end
-    return tostring(value) .. "%"
+-- One Auto stop followed by manual layers 1-30. Older profiles also store
+-- a numeric 0, so keep that value intact until the user actually moves away.
+function P.FormatLayer(value)
+    return (tonumber(value) or 0) <= 0 and Tr("Auto") or tostring(value)
 end
-local function CooldownSlider(row, rule)
-    if rule.suffix == "zoom" or rule.key == "assistIconZoom" or rule.key == "globalScale" or rule.key == "globalZoom" then
-        row.valueBoxWidth, row.format = 88, CooldownPercent
+
+local function LayerSlider(row, id, rule, Key)
+    row.min, row.default, row.format = 0, math.max(0, rule.default), P.FormatLayer
+    if id == "cooldownManager" and (rule.suffix == "cdLayer" or rule.suffix == "stackLayer") then
+        row.stepBase = function()
+            local barKey = Key():gsub("_[^_]+$", "_layer")
+            return math.max(0, P.Get(id, barKey) or 0)
+        end
+    elseif id == "damageMeter" and not rule.key:match("^w%d+Layer$") then
+        row.stepBase = function() return P.DamageMeterPreviewGeometry.AutoLayer(Key(), S.Config(id)) end
+    end
+    row.get = function() return math.max(0, P.Get(id, Key()) or rule.default) end
+    row.set = function(value)
+        local key = Key()
+        local layer = tonumber(value)
+        if not layer or layer < 0 or layer > 30 or layer ~= math.floor(layer) then return end
+        if layer == 0 then
+            if (P.Get(id, key) or rule.default) <= 0 then return end
+            layer = rule.min
+        end
+        P.Set(id, key, layer)
     end
 end
 
@@ -250,23 +258,10 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         row.get = function() return P.Get(id, Key()) == true end
         row.set = rule.costly and P.Costly.Setter(id, rule, Key) or function(value) P.Set(id, Key(), value == true) end
     elseif type(rule.default) == "number" then
-        row.kind = "slider"
-        row.min, row.max, row.default = rule.min, rule.max, rule.default
-        row.step = P.SliderStep(rule.min, rule.max, rule.default, rule.step)
-        row.roundStep = row.step >= 1
-        if id == "cooldownManager" then CooldownSlider(row, rule) end
-        if id == "chat" and (rule.key == "tabFontSize" or rule.key == "fontSize") then
-            row.summaryLabel = Tr("Font size")
-            row.valueBoxWidth = 72
-            row.format = function(value)
-                if (tonumber(value) or 0) <= 0 then return Tr("Default") end
-                return tostring(math.floor((tonumber(value) or 0) + 0.5))
-            end
+        P.NumericRuleRow(row, id, rule, Key, DecimalFormat)
+        if rule.max == 30 and (rule.key == "layer" or rule.key:match("Layer$") or rule.key:match("_layer$")) then
+            LayerSlider(row, id, rule, Key)
         end
-        -- Old half-step values stay visible until the slider is moved.
-        if not row.format and row.step == 1 and (rule.step or 1) < 1 then row.format = DecimalFormat end
-        row.get = function() return P.Get(id, Key()) end
-        row.set = function(value) P.Set(id, Key(), tonumber(value) or rule.default) end
     else
         return nil
     end
