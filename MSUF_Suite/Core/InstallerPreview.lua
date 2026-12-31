@@ -575,8 +575,9 @@ local function Place(panel, options)
     local gallery = options and options.layoutStep
     panel:ClearAllPoints()
     if gallery then
-        panel:SetPoint("TOPLEFT", panel.window, "TOPLEFT", A.PAD, -(A.HEAD + 12))
-        panel:SetSize(616, 347)
+        local choices = Suite.InstallerGallery
+        panel:SetPoint("TOPLEFT", panel.window, "TOPLEFT", choices.PreviewX, -choices.PreviewY)
+        panel:SetSize(choices.PreviewWidth, choices.PreviewWidth * 9 / 16)
     else
         panel:SetPoint("TOPLEFT", panel.window, "TOPLEFT", A.RAIL, -A.HEAD)
         panel:SetSize(A.STAGE_WIDTH - 1, A.STAGE_HEIGHT)

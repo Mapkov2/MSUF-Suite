@@ -120,6 +120,35 @@ assert(frames.bars.classPowerWidthMode == "player" and frames.bars.classPowerOff
 local disabled = Model.Build(profile, frames, "classic", { actionbars = false, dataTexts = false })
 assert(not ByKey(disabled, "bar1") and not ByKey(disabled, "data1"), "module choices do not reach the preview")
 assert(Equal(modules, original), "preview choices changed cached module enable states")
+-- Modern Raid UI retains the player and power anchors as the viewport
+-- changes. The seventh icon wraps instead of hiding an active trinket.
+do
+    local cd = { enabled = true, raidEssentials = true, ess_on = true, ess_size = 31, ess_spacing = 1, ess_perRow = 9,
+        ess_y = -152, uti_on = true, uti_perRow = 12, uti_maxIcons = 0, uti_size = 23, uti_gap = 4,
+        def_on = true, def_size = 24, def_align = 3, def_side = 2, ext_on = true, ext_size = 25, ext_align = 2, ext_side = 1,
+        buf_on = true, buf_side = 2, buf_perRow = 11, buf_size = 24, buf_gap = 34 }
+    local source = { suite = { modules = { cooldownManager = cd } } }
+    local sample = { player = { anchorFrameName = "EssentialCooldownViewer", width = 209, height = 33,
+        detachedPowerBarHeight = 6, detachedPowerBarOffsetY = -1 },
+        bars = { classPowerWidthMode = "cooldown", classPowerOffsetY = -7, classPowerHeight = 6 } }
+    for _, view in ipairs({ { 1024, 720 }, { 1280, 800 }, { 1920, 1080 }, { 3440, 1440 } }) do
+        local scene, _, fitted = Model.Build(source, sample, "preMidnight", nil, { width = view[1], height = view[2] })
+        local row, player, essential = fitted.cooldownManager, scene.player, scene.cooldowns
+        assert(row.buf_perRow == 6 and scene.utilityCooldowns.count == 6 and row.uti_maxIcons == 0)
+        local buffs = assert(scene.trackedBuffs, "the preview omits the combat buff row")
+        assert(buffs.count == 6 and buffs.module == "cooldownManager" and buffs.y + buffs.height <= scene.resource.y)
+        assert(buffs.x + buffs.width / 2 == essential.x + essential.width / 2)
+        assert(row.ext_perRow == 6 and row.def_perRow == 6 and row.ext_size + 1 + row.ext_laterSize <= 42)
+        assert(essential.width == 287 and scene.resource.width == essential.width and scene.playerPower.x == essential.x)
+        assert(scene.defensiveCooldowns.y + scene.defensiveCooldowns.height <= player.y)
+        assert(scene.externalCooldowns.x == player.x and scene.externalCooldowns.y >= player.y + player.height)
+        assert(scene.utilityCooldowns.y + row.uti_size + 1 + row.uti_laterSize + 18 + 130 <= view[2])
+    end
+    cd.uti_on = false
+    local withoutUtility = Model.Build(source, sample, "preMidnight", nil, { width = 1280, height = 720 })
+    assert(withoutUtility.trackedBuffs and not withoutUtility.utilityCooldowns, "buffs depend on Utility")
+    assert(cd.buf_perRow == 11 and cd.uti_perRow == 12, "one preview changed the next layout")
+end
 local A = Suite.InstallerAppearance
 local step = {}
 local function PreviewWindow(readProfile, readFrames)

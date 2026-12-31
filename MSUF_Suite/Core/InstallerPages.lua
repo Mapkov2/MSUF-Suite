@@ -11,7 +11,7 @@ Pages.SCALES = { { "Pixel perfect" }, { "Small", 0.6 }, { "Medium", 0.7 }, { "La
 local function Percent(scale, exact) return (exact and "%.2f%%" or "%.0f%%"):format(scale * 100) end
 
 ------------------------------------------------------------------ shared parts
--- actions: back, close, next, install and fullScreen.
+-- actions: back, close, next and fullScreen.
 function Pages.BuildFrame(window, actions)
     local chrome = A.Page(window)
     window.chrome = chrome
@@ -31,7 +31,6 @@ function Pages.BuildFrame(window, actions)
     window.status:SetJustifyV("MIDDLE")
     window.next = A.Action(window, 1016, 652, 200, 36, "", actions.next, "primary")
     window.back = A.Action(window, 900, 652, 104, 36, Text("Back"), actions.back)
-    window.install = A.Action(window, 748, 652, 140, 36, Text("Install"), actions.install)
     window.fullScreen = A.Action(window, 748, 652, 140, 36, Text("Full screen"), actions.fullScreen)
 end
 
@@ -169,7 +168,7 @@ end
 
 ------------------------------------------------------------------ review
 local function ReviewRow(page, index, open)
-    local row = A.Tile(page, A.PAD, 146 + (index - 1) * 66, A.CONTENT, 66, function(self) open(self.target) end, "flat")
+    local row = A.Tile(page, A.PAD, 146 + (index - 1) * 66, A.CONTENT, 66, function(self) open(self.target, self.options) end, "flat")
     A.Fill(row, 0, 0, A.CONTENT, 1, "borderSoft")
     row.title = A.Text(row, 13, 0, 14, 110, 36, "muted")
     row.detail = A.Text(row, 14, 116, 13, 200, 48)
@@ -193,8 +192,12 @@ end
 
 -- open(page): goes to the step a row belongs to.
 function Pages.BuildReview(window, page, open)
+    local function Adjust(target, options)
+        open(target)
+        if options then Suite.InstallerGallery.SetOptions(window, true) end
+    end
     window.review = {}
-    for index = 1, 6 do window.review[index] = ReviewRow(page, index, open) end
+    for index = 1, 6 do window.review[index] = ReviewRow(page, index, Adjust) end
     window.reviewEnd = A.Fill(page, A.PAD, 146, A.CONTENT, 1, "borderSoft")
     window.targets = { ProfileBox(page, A.DOCK + 16), ProfileBox(page, A.DOCK + 64) }
 end
@@ -207,7 +210,7 @@ function Pages.PaintReview(window, rows, plan)
         if entry then
             row.title:SetText(entry[1])
             row.detail:SetText(entry[2])
-            row.target = entry[3]
+            row.target, row.options = entry[3], entry[4] == true
             row:SetEnabled(entry[3] ~= nil)
             row.caption:SetShown(entry[3] ~= nil)
         end

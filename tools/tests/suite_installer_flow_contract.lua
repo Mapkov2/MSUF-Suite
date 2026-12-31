@@ -68,6 +68,22 @@ end
 local function Cost(t)
     local frame = H.Begin(t.suite, "full")
     local cards = frame.layoutCards
+    local function CheckShort()
+        local expected = { preMidnight = true, blizzard = true, cinematic = true, wayfarer = true }
+        for _, card in ipairs(cards) do
+            Check(card:IsVisible() == (expected[card.layout] == true), "unexpected starting choice: " .. card.layout)
+        end
+        Check(frame.wayfarer.goal:GetText() == t.suite.Text("Classic RPG style"), "fourth starting choice is not RPG")
+    end
+    CheckShort()
+    Check(not frame.install:IsVisible() and not frame.cooldowns:IsVisible(), "secondary choices on the first screen")
+    Costs(t, "switching between starting choices and the complete list", {}, function()
+        Click(frame.showLayouts)
+        Check(frame.deck:IsVisible() and #cards == 10, "Steam Deck disappeared from the complete list")
+        Click(frame.showLayouts)
+        CheckShort()
+        Click(frame.showLayouts)
+    end)
     Costs(t, "the pointer over the presets", {}, function()
         for _, card in ipairs(cards) do
             card.scripts.OnEnter(card)
@@ -89,6 +105,14 @@ local function Cost(t)
     t.count = {}
     for _ = 1, TO_REVIEW do Click(frame.next) end
     Check(frame.pages[REVIEW]:IsVisible(), "Continue does not reach the review")
+    Check(frame.review[4]:IsVisible() and frame.review[4].target == PRESET, "missing cooldown adjustment on review")
+    Click(frame.review[4])
+    Check(frame.cooldowns:IsVisible(), "review adjustment did not reveal the cooldown choice")
+    Click(frame.next)
+    Check(frame.pages[REVIEW]:IsVisible(), "adjusting cooldowns did not return to review")
+    Click(frame.review[1])
+    Check(frame.preMidnight:IsVisible() and not frame.cooldowns:IsVisible(), "preset adjustment inherited options")
+    Click(frame.next)
     for _ = 1, TO_REVIEW do Click(frame.back) end
     H.RunTimers()
     Check(frame.pages[PRESET]:IsVisible() and not t.count.PrepareProfile and not t.count.Prepare, "Continue and Back read again")
@@ -96,6 +120,7 @@ end
 
 local function PreparedFrames(t)
     local frame, colors = H.Begin(t.suite, "full"), t.suite.InstallerFrameColors
+    Click(frame.showLayouts)
     local panel = frame.layoutPreview
     local units, groups = panel.frameColors[1], panel.frameColors[2]
     local function Painted(layout)
@@ -346,10 +371,13 @@ local function OtherProfile(t)
     -- A changed color makes a new profile, with the frames of the one that was in use.
     assert(MSUF_SwitchProfile("Default") and t.suite.Database.Activate("Default"))
     frame = H.Begin(t.suite, "full")
-    Check(frame.install:IsShown(), "a preset cannot be installed as it is")
+    Click(frame.presetOptions)
+    Check(frame.directInstall:IsVisible() and not frame.install:IsVisible(), "direct installation is not guarded")
+    Click(frame.directInstall)
+    Check(frame.install:IsVisible(), "direct installation needs a confirmation")
     installer.state.keepFrames = true
     installer.Refresh()
-    Check(not frame.install:IsShown(), "the settings in use can be replaced without the review")
+    Check(not frame.install:IsVisible() and not frame.directInstall:IsVisible(), "the settings in use can be replaced without the review")
     Click(frame.next)
     Click(frame.layoutPreview.frameColors[1].buttons[2])
     for _ = 2, TO_REVIEW do Click(frame.next) end
@@ -408,7 +436,34 @@ local function Meanwhile(t)
     Check(not name and why == "Enter a new profile name", "a short name with a forbidden sign is called too long")
 end
 
--- The quick setup has no review, so its last step names the profile; "later" leaves the question open.
+-- Quick can switch to the current frames after the handoff. Replacing modules needs a review.
+local function QuickCurrent(t)
+    local installer, nothing = t.suite.Installer, function() end
+    for _, staged in ipairs({ false, true }) do
+        assert(installer.Open(nil, false, "wayfarer", { quick = true, factory = staged and nothing or nil,
+            onBack = nothing, onInstall = nothing, onLater = nothing, onImport = nothing }))
+        local frame = MSUFSuiteInstallFrame
+        H.RunTimers()
+        local before = Saved(t.suite)
+        Click(staged and frame.frameSources[2] or frame.keepFrames)
+        H.RunTimers()
+        for _ = 1, 3 do Click(frame.next) end
+        before.page = REVIEW
+        Check(frame.pages[REVIEW]:IsVisible() and Equal(before, Saved(t.suite)), "Quick replaced the current profile before review")
+        Check(frame.targets[1].name:GetText() == "Default" and not frame.targets[2]:IsShown(), "review lost the active profile")
+        Check(frame.next.caption:GetText() == "Install and reload", "review does not announce the reload")
+        Click(frame.review[1])
+        Click(staged and frame.frameSources[1] or frame.keepFrames)
+        Click(frame.next)
+        Check(frame.pages[REVIEW]:IsVisible() and frame.targets[2]:IsShown(), "changing the source lost the review")
+        Click(frame.back)
+        before.page = SKIN
+        Check(frame.step:GetText() == "3 / 3" and Equal(before, Saved(t.suite)), "Back from review applied changes")
+        frame:Hide()
+    end
+end
+
+-- A new profile takes three steps. "Later" leaves the question open.
 local function Quick(t)
     local installer, nothing = t.suite.Installer, function() end
     local before = Saved(t.suite)
@@ -615,6 +670,7 @@ local function WindowStyle(t)
         frame.scripts.OnShow(frame)
         H.Way(frame, way)
         -- This preset leaves the account's skin switch alone.
+        Click(frame.showLayouts)
         Click(frame.modernDark)
         H.RunTimers()
         for _ = 1, 2 do Click(frame.next) end
@@ -753,7 +809,8 @@ local function FullScreen(t)
     local frame, opened = H.Begin(t.suite, "full"), nil
     local open, refresh = t.preview.Open, t.suite.Installer.Refresh
     t.preview.Open = function(_, layout) opened = layout end
-    frame.yulu.scripts.OnClick(frame.yulu)
+    Click(frame.showLayouts)
+    Click(frame.yulu)
     Check(frame.layoutPreview.loading and frame.layoutPreview.still:IsShown(), "fixture: the preset was read before")
     Click(frame.fullScreen)
     local drawn = 0
@@ -763,7 +820,7 @@ local function FullScreen(t)
     Check(opened == "yulu" and drawn == 0, "the large picture shows " .. tostring(opened) .. " and is drawn over " .. drawn .. " times")
     -- A later step only looks closer. There too the picture is the one of the chosen preset.
     t.preview.Open = open
-    frame.nexus.scripts.OnClick(frame.nexus)
+    Click(frame.nexus)
     Click(frame.next)
     local panel = frame.layoutPreview
     Check(panel.loading, "fixture: the step waits for no preset")
@@ -908,7 +965,7 @@ end
 local modulesKept = true
 for _, forever in ipairs({ false, true }) do
     client = forever and "Forever: " or "Retail: "
-    for _, block in ipairs({ Cost, PreparedFrames, ReadText, Choices, Stopped, OtherProfile, Meanwhile, Quick, DoubleClick, WindowStyle, WholePixels, LastPage, Question, FullScreen, Picture, PasteBox, Existing, Sounds, Combat }) do block(Setup(forever, true)) end
+    for _, block in ipairs({ Cost, PreparedFrames, ReadText, Choices, Stopped, OtherProfile, Meanwhile, Quick, QuickCurrent, DoubleClick, WindowStyle, WholePixels, LastPage, Question, FullScreen, Picture, PasteBox, Existing, Sounds, Combat }) do block(Setup(forever, true)) end
     for _, staged in ipairs({ true, false }) do
         local modules, own = Import(Setup(forever, staged), H.BUNDLE, "Friend", "friend")
         Check(not modules.chat.enabled and modules.minimap.enabled, "a bundle did not bring its modules")

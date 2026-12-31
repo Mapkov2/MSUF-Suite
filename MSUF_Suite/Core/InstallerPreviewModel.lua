@@ -36,7 +36,7 @@ local function Add(scene, key, label, x, y, width, height, kind, config)
     local module = key:match("^bar%d") and "actionbars" or key:match("^data%d") and "dataTexts"
         or key:match("^w%d") and "damageMeter" or key == "quests" and "objectives"
         or (key == "cooldowns" or key == "utilityCooldowns" or key == "defensiveCooldowns"
-            or key == "externalCooldowns") and "cooldownManager"
+            or key == "externalCooldowns" or key == "trackedBuffs") and "cooldownManager"
         or (key == "playerAuras" or key == "playerDebuffs") and "playerAuras"
         or key == "minimap" and "minimap"
         or key == "compass" and "navigationHUD" or key == "buffReminders" and "buffReminders"
@@ -477,6 +477,26 @@ local function Panels(scene, modules)
     end
 end
 
+-- The preset's attached rows share the geometry of the first line. Only
+-- player cooldowns use a small sample instead of filling the entire line.
+local function CooldownRow(scene, cd, anchor, prefix, key, label, sample)
+    if not anchor or not cd or cd.enabled == false or not cd[prefix .. "on"] then return end
+    local size, gap = Number(cd[prefix .. "size"], 24), Number(cd[prefix .. "spacing"], 1)
+    local count, cap = max(1, Number(cd[prefix .. "perRow"], 6)), Number(cd[prefix .. "maxIcons"], 0)
+    if sample then count = min(count, sample) end
+    if cap > 0 and prefix ~= "buf_" then count = min(count, cap) end
+    local width = count * size + (count - 1) * gap
+    local height = math.floor(size * Number(cd[prefix .. "height"], 100) / 100 + .5)
+    local edge = cd[prefix .. "align"]
+    local align = edge == Suite.CDM.ALIGN.END and 1 or edge == Suite.CDM.ALIGN.START and 0 or .5
+    local above, space = cd[prefix .. "side"] == Suite.CDM.SIDE.ABOVE, Number(cd[prefix .. "gap"], 0)
+    local x = anchor.x + (anchor.width - width) * align + Number(cd[prefix .. "x"], 0)
+    local y = anchor.y + (above and -height - space or anchor.height + space) - Number(cd[prefix .. "y"], 0)
+    local row = Add(scene, key, label, x, y, width, height, "icons", cd)
+    row.count, row.columns, row.rows, row.iconWidth, row.iconHeight, row.gap = count, count, 1, size, height, gap
+    return row
+end
+
 local function DefensiveRows(scene, frames, cooldowns)
     local player = scene.player
     if not player or scene.keepFrames then return end
@@ -500,37 +520,14 @@ local function DefensiveRows(scene, frames, cooldowns)
         local row = Add(scene, "playerDefensives", "Defensive Buffs", x, y, width, iconHeight, "icons", placed)
         row.count, row.columns, row.iconWidth, row.iconHeight, row.gap = count, count, size, iconHeight, gap
     end
-    if cooldowns and cooldowns.enabled and cooldowns.def_on then
-        local size, gap = Number(cooldowns.def_size, 24), Number(cooldowns.def_spacing, 1)
-        local width = size * 3 + gap * 2
-        local row = Add(scene, "defensiveCooldowns", "Defensives", player.x + player.width - width + Number(cooldowns.def_x, 0),
-            player.y - size - Number(cooldowns.def_gap, 0) - Number(cooldowns.def_y, 0), width, size, "icons", cooldowns)
-        row.count, row.columns, row.iconWidth, row.iconHeight, row.gap = 3, 3, size, size, gap
-    end
-    if cooldowns and cooldowns.enabled and cooldowns.ext_on then
-        local size, gap = Number(cooldowns.ext_size, 25), Number(cooldowns.ext_spacing, 1)
-        local height = math.floor(size * Number(cooldowns.ext_height, 100) / 100 + .5)
-        local row = Add(scene, "externalCooldowns", "Potions and racials", player.x + Number(cooldowns.ext_x, 0),
-            player.y + player.height + Number(cooldowns.ext_gap, 0) - Number(cooldowns.ext_y, 0),
-            2 * size + gap, height, "icons", cooldowns)
-        row.count, row.columns, row.iconWidth, row.iconHeight, row.gap = 2, 2, size, height, gap
-    end
+    CooldownRow(scene, cooldowns, player, "def_", "defensiveCooldowns", "Defensives", 3)
+    CooldownRow(scene, cooldowns, player, "ext_", "externalCooldowns", "Potions and racials", 2)
 end
 
 local function PreMidnightUtility(scene, frames, config)
-    local essential = scene.cooldowns
-    if not essential or not config.uti_on then return end
-    local size, spacing = Number(config.uti_size, 28), Number(config.uti_spacing, 1)
-    local count, cap = max(1, Number(config.uti_perRow, 5)), Number(config.uti_maxIcons, 0)
-    if cap > 0 then count = min(count, cap) end
-    local width = count * size + (count - 1) * spacing
-    local height = math.floor(size * Number(config.uti_height, 100) / 100 + .5)
-    local x = essential.x + (essential.width - width) / 2 + Number(config.uti_x, 0)
-    local y = essential.y + essential.height + Number(config.uti_gap, 1) - Number(config.uti_y, 0)
-    local utility = Add(scene, "utilityCooldowns", "Utility cooldowns", x, y, width, height, "icons", config)
-    utility.columns, utility.rows, utility.count = count, 1, count
-    utility.iconWidth, utility.iconHeight, utility.gap = size, height, spacing
-
+    local utility = CooldownRow(scene, config, scene.cooldowns, "uti_", "utilityCooldowns", "Utility cooldowns")
+    if not utility then return end
+    local width, height, x, y = utility.width, utility.height, utility.x, utility.y
     local general = frames and frames.general
     if scene.keepFrames or not general or not general.enablePlayerCastbar or not general.castbarPlayerAnchorToUtility then return end
     local castWidth = general.castbarPlayerMatchWidth == "utility" and width or Number(general.castbarPlayerBarWidth, width)
@@ -640,6 +637,7 @@ local function BattleRes(scene, modules)
 end
 
 local function PreMidnightExtras(scene, frames, modules)
+    CooldownRow(scene, modules.cooldownManager, scene.cooldowns, "buf_", "trackedBuffs", "Buffs")
     PreMidnightUtility(scene, frames, modules.cooldownManager)
     DefensiveRows(scene, frames, modules.cooldownManager)
     local party = frames and frames.gf_party

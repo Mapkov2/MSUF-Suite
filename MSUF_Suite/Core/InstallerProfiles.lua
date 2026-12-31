@@ -53,6 +53,14 @@ local function HUDDrop(height, top, reserve)
     return math.max(0, math.min(math.floor(height * 106 / 1440 + .5), room))
 end
 
+-- Limit row width on fresh MSUF layouts. A hard icon cap here would also
+-- hide trinkets routed from Essential and entries from retained user lists.
+local function CompactCooldowns(cd)
+    if not cd or cd.raidEssentials == false then return end
+    cd.buf_perRow = math.min(cd.buf_perRow or 6, 6)
+    cd.uti_perRow = math.min(cd.uti_perRow or 6, 6)
+end
+
 -- The separate client factories use larger icons and no attached player cast.
 function Picker.FitFactoryCooldowns(cd)
     local height = UIParent:GetHeight()
@@ -61,8 +69,8 @@ function Picker.FitFactoryCooldowns(cd)
     cd.ess_y = cd.ess_y - HUDDrop(height, cd.ess_y, reserve)
 end
 
--- Below the essential row's top, allow for icons (31), gap (4), utility rows
--- (35 or 71), cast (18) and stance (130). Narrow layouts also need chat clearance.
+-- Below Essential allow for icons (31), gap (4), Utility including overflow
+-- (35 or 43), cast (18) and stance (130). Narrow screens need chat clearance.
 local function RaidDrop(view)
     local reserve = view.height < 812 and view.width >= 1200 and 218 or 254
     return HUDDrop(view.height, -152, reserve)
@@ -519,19 +527,22 @@ end
 local function FitRaidCooldowns(cd, view)
     if not cd or not cd.ess_y then return end
     cd.ess_y = cd.ess_y - RaidDrop(view)
-    -- The player frame is 209 wide. A second row fits above it except on the shortest screens.
-    cd.def_perRow, cd.def_laterSize = 8, 18
-    if view.height < 740 then cd.def_perRow, cd.def_size = 11, 18 end
-    -- At most three rows for 33 aura icons, clear of the last boss cast.
-    if view.width < 1840 then cd.buf_perRow, cd.buf_size = 11, 17 end
+    -- Keep the player anchors and the 287-wide Essential / power stack.
+    -- Defensives wrap up from health. Potions and racials wrap down from
+    -- the left edge, within the 42 units reserved before the pet frame.
+    cd.def_perRow, cd.def_laterSize = 6, 18
+    cd.ext_perRow, cd.ext_size, cd.ext_laterSize = 6, 22, 18
+    cd.uti_laterSize = 19
+    if view.height < 740 then cd.def_size, cd.def_laterSize = 18, 15 end
+    if view.width < 1200 then cd.buf_size = 20 end
     if view.height < 812 then
-        -- Two rows of 16 preserve the 287px width.
-        cd.uti_size, cd.uti_perRow = 17, 16
+        cd.uti_size, cd.uti_laterSize = 17, 17
         cd.ess_y = math.max(cd.ess_y, 218 - math.floor(view.height / 2))
     end
 end
 
 function Picker.FitUtilities(m, view, layout)
+    CompactCooldowns(m.cooldownManager)
     if layout == "preMidnight" then return FitRaidCooldowns(m.cooldownManager, view) end
     local battle, data = m.battleRes, m.dataTexts
     if layout == "nexus" and battle and data and data.bar1Y and data.bar1Height and not Suite.Client.isForever then
@@ -578,7 +589,7 @@ function Picker.NextFactoryName(base, preview)
 end
 
 function Picker.PrepareCooldowns(cooldowns, selected, keepFrames, useRaidEssentials)
-    if cooldowns and not Suite.Client.isForever then
+    if cooldowns then
         cooldowns.raidEssentials = useRaidEssentials
         if keepFrames or Suite.InstallerLayout.IsCompact(selected) or selected == "wayfarer" or selected == "modernDark"
             or selected == "nexus" or selected == "sha" or selected == "yulu" or selected == "glow" or selected == "cinematic" then

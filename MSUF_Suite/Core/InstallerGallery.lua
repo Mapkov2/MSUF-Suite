@@ -1,6 +1,4 @@
 local _, Suite = ...
--- The first choice of the setup: ten presets as pictures around the live scene of the chosen one, the palettes
--- of Modern Dark and what the preset does to the frames and cooldowns.
 local Gallery = {}
 Suite.InstallerGallery = Gallery
 local Text, A, Picker = Suite.Text, Suite.InstallerAppearance, Suite.InstallerProfiles
@@ -21,33 +19,85 @@ function Gallery.Picture(texture, layout, ratio)
         (top + 1 + cut) / SHEET_HEIGHT, (top + CELL_HEIGHT - 1) / SHEET_HEIGHT)
 end
 
--- Four larger pictures beside the scene, six below it.
-local function Spot(index)
-    if index <= 4 then
-        return 652 + ((index - 1) % 2) * 288, A.HEAD + 12 + math.floor((index - 1) / 2) * 180, 276, 167
-    end
-    return A.PAD + (index - 5) * 200.8, 435, 188, 132
+-- Four starting points share the same selection and live preview as the complete catalog.
+local STARTS = {
+    preMidnight = { 1, "Just get started" }, blizzard = { 2, "Familiar WoW layout" },
+    cinematic = { 3, "More room to explore" }, wayfarer = { 4, "Classic RPG style" },
+}
+local HINTS = {
+    modernDark = "Class colors", nexus = "Central power bar", centered = "Compact center",
+    deck = "Large frames", glow = "Centered portraits", yulu = "Round portraits",
+}
+local LEFT, WIDTH, TOP = A.PAD, 488, 154
+Gallery.PreviewX, Gallery.PreviewY, Gallery.PreviewWidth = 544, TOP, 672
+
+local function Label(parent, size, x, y, width, height, token, text)
+    local label = A.Text(parent, size, x, y, width, height, token)
+    label:SetJustifyV("MIDDLE")
+    label:SetWordWrap(false)
+    if text then label:SetText(Text(text)) end
+    return label
 end
 
-local function Tile(page, index, entry, choose)
-    local layout, x, y, width, height = entry[1], Spot(index)
-    local tile = A.Tile(page, x, y, width, height, function() choose(layout) end)
-    tile.layout = layout
-    tile.picture = tile:CreateTexture(nil, "ARTWORK")
-    tile.picture:SetPoint("TOPLEFT", tile, "TOPLEFT", 3, -3)
-    tile.picture:SetSize(width - 6, height - 29)
-    Gallery.Picture(tile.picture, layout, (width - 6) / (height - 29))
-    tile.title = A.Text(tile, 14, 10, height - 26, width - 20, 26, "soft")
-    tile.title:SetJustifyV("MIDDLE")
-    tile.title:SetWordWrap(false)
-    tile.title:SetText(Text(entry[2]))
+local function Tile(page, entry, choose)
+    local layout = entry[1]
+    local start = STARTS[layout]
+    local tile = A.Tile(page, LEFT, TOP, WIDTH, 38, function() choose(layout) end)
+    tile.layout, tile.start, tile.mark = layout, start or false, false
+    tile.title = Label(tile, 15, 16, 0, 226, 38, "soft", entry[2])
+    tile.goal = Label(tile, 16, 16, 0, 226, 38, "text", start and start[2] or HINTS[layout])
     if layout == Picker.DefaultLayout then
-        tile.mark = A.Text(tile, 12, width / 2, height - 26, width / 2 - 10, 26, "accent")
-        tile.mark:SetJustifyV("MIDDLE")
+        tile.mark = Label(tile, 13, WIDTH - 164, 0, 148, 38, "accent", "Recommended")
         tile.mark:SetJustifyH("RIGHT")
-        tile.mark:SetText(Text("Recommended"))
     end
     return tile
+end
+
+local function Place(label, x, y, width, align)
+    label:ClearAllPoints()
+    label:SetPoint("TOPLEFT", label:GetParent(), "TOPLEFT", x, -y)
+    label:SetWidth(width)
+    label:SetJustifyH(align)
+end
+
+local function List(window, all)
+    if window.allPresets == all then return end
+    window.allPresets = all
+    window.showLayouts.caption:SetText(all and Text("Back to suggestions") or Text("View all %d presets"):format(#window.layoutCards))
+    for i, tile in ipairs(window.layoutCards) do
+        if all or tile.start then
+            local top = all and (i - 1) * 41 or (tile.start[1] - 1) * 102
+            tile:ClearAllPoints()
+            tile:SetPoint("TOPLEFT", window.presetPage, "TOPLEFT", LEFT, -(TOP + top))
+            tile:SetHeight(all and 38 or 92)
+            Place(tile.title, 16, all and 0 or 43, all and 226 or WIDTH - 32, "LEFT")
+            Place(tile.goal, all and 244 or 16, all and 0 or 11, all and 228 or tile.mark and 294 or WIDTH - 32, all and "RIGHT" or "LEFT")
+            tile.goal:SetShown(not (all and tile.mark))
+            if tile.mark then Place(tile.mark, WIDTH - 164, all and 0 or 11, 148, "RIGHT") end
+        end
+    end
+end
+
+local function Choices(window)
+    local options = window.presetExtras:IsShown()
+    for _, tile in ipairs(window.layoutCards) do
+        tile:SetShown(not options and (window.allPresets or tile.start ~= false))
+    end
+    window.showLayouts:SetShown(not options)
+    window.presetOptions.caption:SetText(Text(options and "Back to presets"
+        or window.hasPalettes and "Preset palette & options" or "More options"))
+end
+
+local function Confirm(window, ask)
+    window.directInstall:SetShown(window.canInstall and not ask)
+    window.install:SetShown(window.canInstall and ask)
+    window.confirmText:SetShown(window.canInstall and ask)
+end
+
+function Gallery.Back(window)
+    if not window.presetExtras:IsShown() then return false end
+    Gallery.SetOptions(window, false)
+    return true
 end
 
 -- Only a temporary module-sized palette is restyled. Previewing never
@@ -65,7 +115,7 @@ local function Palettes(window, page, chooseLook)
     window.colors = {}
     for index, choice in ipairs(Picker.Palettes) do
         local look = choice[1]
-        local chip = A.Tile(page, 220 + (index - 1) * 66, 590, 60, 24, function() chooseLook(look ~= "authored" and look or nil) end)
+        local chip = A.Tile(page, 18 + (index - 1) * 75, 120, 60, 24, function() chooseLook(look ~= "authored" and look or nil) end)
         chip.look, chip.swatches = look, {}
         for slot = 1, 4 do
             local swatch = chip:CreateTexture(nil, "ARTWORK")
@@ -77,9 +127,8 @@ local function Palettes(window, page, chooseLook)
         chip:HookScript("OnLeave", function() window.paletteName:SetText(Picker.LookLabel(window.colorChoice)) end)
         window.colors[index] = chip
     end
-    -- Right below the chips; the line of the preset is shorter while they show.
-    window.paletteName = A.Text(page, 13, 482, 615, 134, 18, "soft")
-    window.paletteName:SetJustifyH("RIGHT")
+    window.paletteName = A.Text(page, 14, 18, 150, WIDTH - 36, 24, "soft")
+    window.paletteName:SetJustifyH("LEFT")
     window.paletteName:SetWordWrap(false)
 end
 
@@ -87,9 +136,8 @@ local function PaintPalettes(window, layout, look)
     local shown = Picker.HasPaletteChoice(layout)
     window.colorChoice = look
     window.paletteName:SetShown(shown)
-    window.presetText:SetWidth(shown and 446 or 616)
     window.paletteName:SetText(Picker.LookLabel(look))
-    local profile = shown and window.layoutPreview.known[layout] and window.previewProfile(layout) or nil
+    local profile = shown and window.presetExtras:IsShown() and window.layoutPreview.known[layout] and window.previewProfile(layout) or nil
     for _, chip in ipairs(window.colors) do
         chip:SetShown(shown)
         A.Style(chip, chip.look == look)
@@ -101,57 +149,96 @@ local function PaintPalettes(window, layout, look)
     end
 end
 
--- actions: chooseLayout(layout), chooseLook(look), keepFrames(), frameSource(source), cooldowns(), previewProfile(layout).
+function Gallery.SetOptions(window, shown)
+    window.presetExtras:SetShown(shown)
+    Confirm(window, false)
+    Choices(window)
+    if shown and window.hasPalettes then PaintPalettes(window, window.galleryLayout, window.colorChoice) end
+end
+
+local function BuildOptions(window, page, actions)
+    local box = A.Box(page, LEFT, TOP, WIDTH, 460)
+    window.presetExtras = box
+    window.presetOptions = A.Action(page, 946, 76, 270, 32, "", function()
+        Gallery.SetOptions(window, not box:IsShown())
+    end)
+    window.cooldowns = A.Switch(box, 18, 19, WIDTH - 36, Text("MSUF cooldowns for your spec"), actions.cooldowns)
+    window.cooldownHint = A.Text(box, 13, 18, 49, WIDTH - 36, 36, "muted")
+    window.cooldownHint:SetText(Text("If off, Blizzard's cooldown lists are used."))
+    Palettes(window, box, actions.chooseLook)
+    window.directInstall = A.Action(box, 18, 239, WIDTH - 36, 38, Text("Install now"), function()
+        Confirm(window, true)
+    end)
+    window.confirmText = A.Text(box, 15, 18, 228, WIDTH - 36, 70)
+    window.confirmText:SetText(Text("Install this preset now and skip the remaining steps?"))
+    window.install = A.Action(box, 18, 302, WIDTH - 36, 40, Text("Install"), function()
+        if window.install:IsVisible() and window.canInstall then actions.install(window) end
+    end, "primary")
+    A.Action(box, 18, 394, WIDTH - 36, 42, Text("Done"), function() Gallery.SetOptions(window, false) end)
+    box:Hide()
+end
+
 function Gallery.Build(window, page, actions)
     window.layoutCards, window.chooseLayout, window.previewProfile = {}, actions.chooseLayout, actions.previewProfile
+    window.presetPage = page
+    Label(page, 22, LEFT, 76, WIDTH, 34, "title", "Which layout suits you?")
+    window.choiceHint = A.Text(page, 14, LEFT, 111, WIDTH, 40, "soft")
     for index, entry in ipairs(Picker.Layouts) do
-        local tile = Tile(page, index, entry, actions.chooseLayout)
+        local tile = Tile(page, entry, actions.chooseLayout)
         window.layoutCards[index], window[entry[1]] = tile, tile
     end
-    A.Fill(page, 1, 579, A.WIDTH - 2, 61, "panel2")
-    A.Fill(page, 1, 579, A.WIDTH - 2, 1, "borderSoft")
-    window.presetTitle = A.Text(page, 20, A.PAD, 589, 190, 26)
-    window.presetTitle:SetWordWrap(false)
-    window.presetText = A.Text(page, 13, A.PAD, 615, 616, 18, "soft")
-    window.presetText:SetWordWrap(false)
-    Palettes(window, page, actions.chooseLook)
-    window.keepFrames = A.Switch(page, 652, 585, 270, Text("Keep my unit and group frames"), actions.keepFrames)
-    window.keepHint = A.Text(page, 12, 652, 613, 270, 16, "muted")
-    window.keepHint:SetText(Text("If off, the preset's frames are used."))
-    window.cooldowns = A.Switch(page, 946, 585, 270, Text("MSUF cooldowns for your spec"), actions.cooldowns)
-    window.cooldownHint = A.Text(page, 12, 946, 613, 270, 16, "muted")
-    window.cooldownHint:SetText(Text("If off, Blizzard's cooldown lists are used."))
-    -- A setup opened from the dashboard can also start from MSUF's own frames.
-    window.frameSources = A.Segments(page, 652, 594, 276,
+    window.showLayouts = A.Action(page, LEFT, 573, WIDTH, 41, "", function()
+        List(window, not window.allPresets)
+        Choices(window)
+    end)
+    local x, width = Gallery.PreviewX, Gallery.PreviewWidth
+    window.presetTitle = Label(page, 20, x, 76, 390, 32, "title")
+    window.presetText = A.Text(page, 14, x, 111, width, 40, "soft")
+    window.keepFrames = A.Switch(page, x, 551, width, Text("Keep my unit and group frames"), actions.keepFrames)
+    window.keepHint = A.Text(page, 13, x, 583, width, 36, "soft")
+    window.frameSources = A.Segments(page, x, 550, width,
         { Text("Preset"), Text("Current"), "MSUF" }, function(index)
             actions.frameSource(index == 1 and "preset" or index == 2 and "current" or "default")
         end)
+    BuildOptions(window, page, actions)
 end
 
--- state: layout, look, keepFrames, defaultFrames, raidEssentials, staged (three frame sources instead of one switch),
--- frames (whether the frames are a choice here at all).
+function Gallery.Reset(window, layout)
+    List(window, not STARTS[layout])
+    window.presetExtras:Hide()
+end
+
 function Gallery.Paint(window, state)
-    for _, tile in ipairs(window.layoutCards) do
-        local chosen = tile.layout == state.layout
-        tile.chosen = chosen
-        A.Style(tile, chosen)
-        A.Tone(tile.title, chosen and "text" or "soft")
-    end
-    for _, entry in ipairs(Picker.Layouts) do
-        if entry[1] == state.layout then
+    local layout = state.layout
+    if window.galleryLayout ~= layout and not STARTS[layout] then List(window, true) end
+    if window.galleryLayout ~= layout or window.shownView ~= state.page then window.presetExtras:Hide() end
+    window.galleryLayout, window.canInstall = layout, state.install
+    window.hasPalettes = Picker.HasPaletteChoice(layout)
+    for i, tile in ipairs(window.layoutCards) do
+        local chosen = tile.layout == layout
+        if tile.chosen ~= chosen then
+            tile.chosen = chosen
+            A.Style(tile, chosen)
+            A.Tone(tile.title, chosen and "text" or "soft")
+        end
+        if chosen then
+            local entry = Picker.Layouts[i]
             window.presetTitle:SetText(Text(entry[2]))
             window.presetText:SetText(Text(entry[3]))
         end
     end
-    PaintPalettes(window, state.layout, state.look or "authored")
-    local single = state.frames and not state.staged
-    window.keepFrames:SetShown(single)
-    window.keepHint:SetShown(single)
+    window.choiceHint:SetText(Text(layout == Picker.DefaultLayout and "The recommended preset is selected. You can continue."
+        or "Preview only. Nothing is saved."))
+    -- A cold preview finishes on a later frame. Only offer confirmation for the picture that has arrived.
+    A.Enable(window.directInstall, window.layoutPreview.known[layout] == true)
+    Confirm(window, false)
+    Choices(window)
+    PaintPalettes(window, layout, state.look or "authored")
+    window.keepFrames:SetShown(state.frames and not state.staged)
+    window.keepHint:SetText(Text(state.keepFrames and "With your current MSUF frames"
+        or state.defaultFrames and "MSUF Default" or "Use the preset's unit and group frames."))
     A.SetOn(window.keepFrames, state.keepFrames)
     for _, button in ipairs(window.frameSources) do button:SetShown(state.frames and state.staged) end
     A.Choose(window.frameSources, state.keepFrames and 2 or state.defaultFrames and 3 or 1)
-    -- WoW Forever has no spec cooldown profiles.
-    window.cooldowns:SetShown(not Suite.Client.isForever)
-    window.cooldownHint:SetShown(not Suite.Client.isForever)
     A.SetOn(window.cooldowns, state.raidEssentials)
 end

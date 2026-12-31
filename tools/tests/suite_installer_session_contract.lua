@@ -224,7 +224,8 @@ for _, forever in ipairs({false, true}) do
             end
             local f = MSUFSuiteInstallFrame
             H.Way(f, "full")
-            f[layout].scripts.OnClick()
+            H.Click(f.showLayouts)
+            H.Click(f[layout])
             H.RunTimers()
             for step = 1, 5 do f.next.scripts.OnClick() end
             assert(MSUF_ActiveProfile == previous and imports == before, "preview changed profile")
@@ -260,30 +261,80 @@ for _, forever in ipairs({ false, true }) do
         local name = Suite.Text(Suite.InstallerProfiles.LayoutName(layout))
         assert(f.status:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
             :format(name, "Default"), "the status announces something else than " .. name .. ": " .. f.status:GetText())
-        assert(f.cooldowns:IsShown() == not forever and f.cooldownHint:IsShown() == not forever)
+        assert(f.cooldowns:IsShown() and f.cooldownHint:IsShown())
         assert(f.colors[1]:IsShown() == (layout == "modernDark") and f.paletteName:IsShown() == (layout == "modernDark"),
             "palettes are offered for a preset with its own style")
         for _, card in ipairs(f.layoutCards) do assert(Apart(card, f.status), "preset covers status area") end
-        for _, button in ipairs({ f.close, f.fullScreen, f.install, f.back, f.next }) do
+        for _, button in ipairs({ f.close, f.fullScreen, f.showLayouts, f.presetOptions, f.back, f.next }) do
             assert(button:IsShown() and Apart(button, f.status), "a button covers the status area")
         end
         local _, _, _, bottom = Box(f.status)
         assert(f.status:GetHeight() >= 34 and bottom <= f:GetHeight(), "the status has no room for two lines")
     end
     CheckStatus("preMidnight")
+    assert(f.next.caption:GetText() == Suite.Text("Continue to bar colors"))
+    assert(f.wayfarer:IsVisible() and not f.deck:IsVisible() and not f.cooldowns:IsVisible())
+    local function CheckLayout(keys)
+        local previous
+        for _, key in ipairs(keys) do
+            local tile = f[key]
+            assert(tile:IsVisible() and Apart(tile, f.layoutPreview) and Apart(tile, f.showLayouts), key .. " touches the preview or button")
+            local _, top, _, bottom = Box(tile)
+            assert(not previous or previous < top, "presets overlap or are out of order: " .. key)
+            previous = bottom
+        end
+        assert(Apart(f.keepFrames, f.layoutPreview) and Apart(f.presetOptions, f.layoutPreview))
+    end
+    CheckLayout({ "preMidnight", "blizzard", "cinematic", "wayfarer" })
+    H.Click(f.wayfarer)
+    H.Click(f.presetOptions)
+    assert(not f.directInstall:IsEnabled(), "installation offered before the first preview arrived")
+    H.RunTimers()
+    assert(f.directInstall:IsEnabled() and f.directInstall:IsVisible(), "preview did not release installation")
+    H.Click(f.presetOptions)
+    H.Click(f.preMidnight)
+    H.RunTimers()
+    H.Click(f.presetOptions)
+    assert(f.cooldowns:IsVisible() and not f.preMidnight:IsVisible())
+    assert(f.directInstall:IsVisible() and not f.install:IsVisible())
+    H.Click(f.directInstall)
+    assert(f.install:IsVisible() and not f.directInstall:IsVisible())
+    H.Click(f.back)
+    assert(f.preMidnight:IsVisible() and not f.install:IsVisible() and f.pages[2]:IsVisible())
+    H.Click(f.presetOptions)
     f.keepFrames.scripts.OnClick()
+    assert(f.cooldowns:IsVisible() and not f.install:IsVisible() and not f.directInstall:IsVisible(),
+        "keeping frames should still offer the cooldown choice")
+    H.Click(f.presetOptions)
     assert(f.status:GetText() == Suite.Text('Install changes the modules and skin of "%s", not its frames.'):format("Default"))
     f.keepFrames.scripts.OnClick()
+    H.Click(f.showLayouts)
+    CheckLayout({ "preMidnight", "blizzard", "modernDark", "wayfarer", "nexus", "centered", "deck", "glow", "cinematic", "yulu" })
     for _, layout in ipairs({ "modernDark", "preMidnight" }) do
-        f[layout].scripts.OnClick()
+        H.Click(f[layout])
         CheckStatus(layout)
         H.RunTimers()
         CheckStatus(layout)
+        H.Click(f.presetOptions)
+        assert(f.colors[1]:IsVisible() == (layout == "modernDark"))
+        H.Click(f.presetOptions)
+        assert(f[layout]:IsVisible() and f[layout].chosen, "closing options lost the list or selection")
     end
     f.back.scripts.OnClick()
     assert(f.ways[1]:IsShown() and f.status:GetText() == "", "the first page kept the text of the presets")
     H.Way(f, "full")
     CheckStatus("preMidnight")
+    local original = MSUF_DB
+    H.Click(f.presetOptions)
+    H.Click(f.cooldowns)
+    H.Click(f.directInstall)
+    assert(MSUF_DB == original and MSUF_ActiveProfile == "Default", "opening confirmation applied the preset")
+    H.Click(f.install)
+    H.RunTimers()
+    assert(f.pages[8]:IsVisible() and Suite.RootDB.installation.profile == "preMidnight"
+        and MSUF_GlobalDB.profiles.Default == original, "confirmed installation lost the previous profile")
+    assert(Suite.RootDB.installation.raidEssentials == false and Suite.Suite.Config("cooldownManager").raidEssentials == false,
+        "confirmed installation lost the Blizzard choice")
     f:Hide()
 end
 

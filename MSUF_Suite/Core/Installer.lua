@@ -90,8 +90,7 @@ local function PreparedProfile(scale)
     return profile
 end
 
--- The profile Install writes and whether it is a new one (Profiles.lua: keeping the frames without colors
--- replaces the Suite settings of the active MSUF profile; every other choice creates a profile).
+-- Keeping frames without colors replaces the Suite part of the active profile.
 local function InstallTarget(preview)
     if not S.keepFrames then return Picker.NextFactoryName(Picker.LayoutName(S.selected), preview), true end
     if Colors.Choices() then return Picker.NextFactoryName("MSUF Suite Setup", preview), true end
@@ -185,8 +184,7 @@ function Installer.Apply()
     -- Suite settings yet. Keep the two owners separate for undo and receipts.
     local previousProfile, previousFrames = DB.GetActiveProfileName(), FrameProfileName()
     local target, created = InstallTarget()
-    -- The player read about the profile that was in use then. Another one can have become active since, and its frames
-    -- would be kept or its settings replaced.
+    -- Another profile may have become active since the player read the plan.
     if S.keepFrames and S.planned and S.planned ~= previousFrames then
         Installer.Refresh()
         return false, "Settings changed. Review again before applying."
@@ -238,7 +236,7 @@ function Installer.Apply()
         nexusRemindersRevision = layout == "nexus" and not S.keepFrames and 1 or nil,
         frameProfileName = FrameProfileName(),
         moduleOverrides = Choices(),
-        raidEssentials = not Suite.Client.isForever and S.raidEssentials,
+        raidEssentials = S.raidEssentials,
         uiScaleEnabled = S.useScale, uiScale = S.useScale and S.scale or nil,
         uiScalePreset = S.useScale and S.scalePreset or nil,
     }
@@ -330,9 +328,14 @@ end
 -- The pages of this setup in order. MSUF's own unit frame setup already chose the frames and their colors.
 local FULL, AFTER_FRAMES, QUICK = { PRESET, COLORS_STEP, SKIN_STEP, MODULES_STEP, SCALE_STEP, REVIEW_STEP },
     { PRESET, SKIN_STEP, MODULES_STEP, SCALE_STEP, REVIEW_STEP }, { PRESET, COLORS_STEP, SKIN_STEP }
+local QUICK_REVIEW = { PRESET, COLORS_STEP, SKIN_STEP, REVIEW_STEP }
 local STEP_NAMES = { [PRESET] = "Preset", [COLORS_STEP] = "Colors", [SKIN_STEP] = "Skin", [MODULES_STEP] = "Modules",
     [SCALE_STEP] = "UI scale", [REVIEW_STEP] = "Review" }
-local function Steps() return frame.quick and QUICK or backToUnitFrames and AFTER_FRAMES or FULL end
+local function Steps()
+    if not frame.quick then return backToUnitFrames and AFTER_FRAMES or FULL end
+    -- Keep review reachable when an adjustment changes the frame source.
+    return (S.keepFrames or S.page == REVIEW_STEP or S.origin == REVIEW_STEP) and QUICK_REVIEW or QUICK
+end
 
 local function StepIndex(page)
     for index, step in ipairs(Steps()) do if step == page then return index end end
@@ -390,6 +393,7 @@ local function OnNext(window)
 end
 
 local function OnBack(window)
+    if S.page == PRESET and not S.origin and Suite.InstallerGallery.Back(window) then return end
     if S.page == START then
         Start.Cancel(window)
         window.startView = "ways"
@@ -474,7 +478,6 @@ local function Navigate(module)
     frame.layoutPreview.selectedModule = module
     if module ~= "frames" then Modules.Focus(frame, module) end
     if target == S.page then return Installer.Refresh() end
-    -- Only the review and the quick setup, which has no such step, are returned to; the full setup goes on from there.
     Go(target, S.origin or (frame.quick or S.page == REVIEW_STEP) and S.page or nil)
 end
 
@@ -495,6 +498,7 @@ local function BuildPages(window)
     end, PreviewOptions, FramePreview, Navigate)
     Start.Build(window, window.pages[START], ChooseWay)
     Suite.InstallerGallery.Build(window, window.pages[PRESET], {
+        install = Install,
         chooseLayout = function(layout)
             S.selected = layout
             Installer.Refresh()
@@ -547,7 +551,6 @@ local function Build()
         next = function() OnNext(window) end,
         back = function() OnBack(window) end,
         close = function() OnClose(window) end,
-        install = function() Install(window) end,
         fullScreen = function() Suite.InstallerPreview.FullScreen(window, S.selected) end,
     })
     BuildPages(window)
@@ -579,7 +582,7 @@ local function PaintHeader(f, profile)
     for index, step in ipairs(steps) do
         local tab = f.steps[index]
         tab.caption:SetText(Text(STEP_NAMES[step]))
-        tab.detail:SetText(step == PRESET and Text(Picker.LayoutName(S.selected))
+        tab.detail:SetText(current == 1 and "" or step == PRESET and Text(Picker.LayoutName(S.selected))
             or step == COLORS_STEP and Text(Colors.Changed() and "Changed" or S.keepFrames and "As now" or "As in preset")
             or step == SKIN_STEP and Skins.Label(S.skin) or step == MODULES_STEP and ModuleSummary(f, profile, true)
             or step == SCALE_STEP and Pages.ScaleText(S) or Text("Check and install"))
@@ -596,23 +599,21 @@ local function PaintButtons(f)
     if page ~= START then
         A.Enable(f.next, not f.import.asking)
         f.next.caption:SetText(Text(complete and "Reload UI" or last and (f.quick and "Install and reload" or "Install")
-            or S.origin == REVIEW_STEP and "Back to review" or "Continue"))
+        or S.origin == REVIEW_STEP and "Back to review"
+        or page == PRESET and not S.origin and not backToUnitFrames and "Continue to bar colors" or "Continue"))
     end
     f.close:SetWidth(complete and 300 or 200)
     f.close.caption:SetWidth(complete and 300 or 200)
     local firstRun = previewSession and (previewSession.quick or previewSession.modeLabels ~= nil)
     f.close.caption:SetText(Text(complete and "Reload and open Dashboard" or firstRun and "Later"
         or not previewSession and Unanswered() and "Skip Suite Setup" or "Close without installing"))
-    -- The preset as it is. Settings of the profile in use are only replaced after the review.
-    local install = page == PRESET and not f.quick and select(2, InstallTarget(true))
-    f.install:SetShown(install)
     f.fullScreen:SetShown(f.layoutPreview:IsShown() and page ~= SKIN_STEP)
-    f.fullScreen:ClearAllPoints()
-    f.fullScreen:SetPoint("TOPLEFT", f, "TOPLEFT", install and 600 or 748, -652)
+    f.status:SetWidth(page == PRESET and 500 or 352)
 end
 
 local function PaintPreset(f)
     Suite.InstallerGallery.Paint(f, { layout = S.selected, look = Look(S.selected), keepFrames = S.keepFrames,
+        page = PRESET, install = not f.quick and select(2, InstallTarget(true)),
         defaultFrames = S.defaultFrames, raidEssentials = S.raidEssentials, frames = not backToUnitFrames,
         staged = previewSession ~= nil and previewSession.factory ~= nil })
     Pages.Status(f, f.frameNotice or not f.quick and InstallPlan() or "", f.frameNotice ~= false)
@@ -631,8 +632,7 @@ end
 
 local function PaintSkin(f)
     Pages.Dock(f, Skins.Paint(f, { skin = S.skin, layout = S.selected, look = Look(S.selected) }))
-    -- The quick setup has no review: its last step says what the button does.
-    if f.quick then Pages.Status(f, InstallPlan()) end
+    if f.quick and Steps() == QUICK then Pages.Status(f, InstallPlan()) end
     return Text("Window style"), Text("Character, bags, merchant, map and the windows of your addons.")
 end
 
@@ -655,13 +655,11 @@ local function PaintReview(f, profile)
             or Text("Unit frames") .. ": " .. Colors.Label("unit", S.keepFrames) .. "\n"
                 .. Text("Group frames") .. ": " .. Colors.Label("group", S.keepFrames), not backToUnitFrames and COLORS_STEP or nil } }
     rows[#rows + 1] = { Text("Window style"), Skins.Label(S.skin), SKIN_STEP }
-    if not Suite.Client.isForever then
-        local on = not profile or Modules.Enabled(profile, "cooldownManager", Choices()) ~= false
-        rows[#rows + 1] = { Text("Cooldowns"), Text(not on and "Off" or S.raidEssentials and "MSUF cooldowns for your spec"
-            or "Blizzard cooldowns"), on and PRESET or MODULES_STEP }
-    end
+    local on = not profile or Modules.Enabled(profile, "cooldownManager", Choices()) ~= false
+    rows[#rows + 1] = { Text("Cooldowns"), Text(not on and "Off" or S.raidEssentials and "MSUF cooldowns for your spec"
+        or "Blizzard cooldowns"), on and PRESET or MODULES_STEP, on }
     rows[#rows + 1] = { Text("Modules"), ModuleSummary(f, profile), MODULES_STEP }
-    rows[#rows + 1] = { Text("UI scale"), Pages.ScaleText(S), SCALE_STEP }
+    if not f.quick then rows[#rows + 1] = { Text("UI scale"), Pages.ScaleText(S), SCALE_STEP } end
     Pages.PaintReview(f, rows, { name = name, created = created, previous = FrameProfileName() })
     Pages.Dock(f, Text("Ready to install"), InstallPlan())
     return Text("Review"), Text("Check your choices. Click a row to change it.")
@@ -755,6 +753,7 @@ local function Begin(onBack, preserveFrames, presetKey, preview)
     window.frameNotice = preview and preview.frameNotice or false
     Modules.FindBlocked(window)
     Start.Reset(window)
+    Suite.InstallerGallery.Reset(window, S.selected)
     window.moduleTab, window.moduleFocus, window.layoutPreview.selectedModule = "modules", false, false
     window.moduleFilter:SetText("")
     window.moduleFilterText = ""
@@ -763,7 +762,6 @@ local function Begin(onBack, preserveFrames, presetKey, preview)
     return true
 end
 
--- presetKey: the preset picked in MSUF's first-run card (Picker.Find); nil or unknown keeps the default.
 function Installer.Open(onBack, preserveFrames, presetKey, preview)
     if Suite.InCombat() then return false, "combat" end
     if paused ~= nil and paused == preview then previewSession = preview
