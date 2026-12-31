@@ -154,7 +154,8 @@ local function OnValue(mod, key, record)
     return 2
 end
 
-local function SwitchValue(mod, key, record, on)
+function Impl.SwitchValue(mod, key, on)
+    local record = mod.registry.Setting(key)
     local off, profile = OffValue(record), P.Suite.DB
     local modules = modes[profile]
     local remembered = modules and modules[mod.id]
@@ -192,7 +193,7 @@ function Impl.SetPresence(mod, part, scope, on)
         if result ~= nil then return result end
     end
     local values = {}
-    for _, key in ipairs(keys) do values[key] = SwitchValue(mod, key, mod.registry.Setting(key), on) end
+    for _, key in ipairs(keys) do values[key] = Impl.SwitchValue(mod, key, on) end
     if not next(values) then return false end
     local gate = on and mod.rows.Gate(part, scope)
     if gate and not P.Get(mod.id, gate) then values[gate] = true end

@@ -10,7 +10,7 @@ local _, P = ...
 --   once per session (cold path); a client without one does not show its card.
 --   "Friendly players and NPCs": four bundles of the existing friendly name settings, one undo step each.
 --   "Size": the Nameplate size of every plate type at once (each type keeps its own under Whole nameplate).
---   "For all nameplates": the Whole nameplate part (size, font, distance, stacking) of the plate type shown last.
+--   The overview uses the same switches as the individual player panels.
 -- Cold path only: built on the tab's first show, pictures repaint after a write while the tab shows.
 local Looks = {}
 P.NameplatesLooks = Looks
@@ -307,6 +307,12 @@ local function WriteLook(label, values, key)
     end, "provider:MSUF_Suite")
 end
 
+local function SkinAvailable()
+    if P.Get(ID, "enemyLook") ~= 2 or P.Get(ID, "friendlyLook") ~= 2 then return true end
+    P.M.ShowStatusFeedback(P.Tr("Choose a nameplate look other than Blizzard under Look."), "warning", 3)
+    return false
+end
+
 -- "Size": a chip writes every plate type's Nameplate size in one undo step and is marked while all types hold it.
 -- The Blizzard look keeps the game's own size (NameplateStyle OwnSize).
 local function SizeChip(page, parent, item)
@@ -316,10 +322,7 @@ local function SizeChip(page, parent, item)
     chip.text:SetPoint("CENTER")
     P.SetTranslatedText(chip.text, P.Tr(item.name))
     chip:SetScript("OnClick", function()
-        if item.needsSkin and P.Get(ID, "enemyLook") == 2 and P.Get(ID, "friendlyLook") == 2 then
-            P.M.ShowStatusFeedback(P.Tr("Choose a nameplate look other than Blizzard under Look."), "warning", 3)
-            return
-        end
+        if item.needsSkin and not SkinAvailable() then return end
         P.LookPage.ApplyTile(page, item.row, item)
     end)
     return chip
@@ -336,12 +339,49 @@ local function SizeRow()
     return row
 end
 
+local function SwitchChip(page, parent, item)
+    local chip = P.LookPage.Surface(parent)
+    chip.item = item
+    chip.text = P.T.Font(chip, "GameFontHighlight", "", P.T.colors.text)
+    chip.text:SetPoint("LEFT", chip, "LEFT", 5, 0)
+    P.SetTranslatedText(chip.text, P.Tr(item.name))
+    local model = {}
+    function model.Presence() return item.name, item.get() == true end
+    function model.Locked() return nil end
+    function model.SetPresence(_, _, on)
+        if item.set(on) == false then return false end
+        page:Refresh(true)
+        return true
+    end
+    local holder = { model = model, texts = { presenceTitle = P.Tr(item.name), presenceHelp = "Turns this on or off." } }
+    chip.toggle = P.ElementList.Switch(holder, chip, item)
+    chip:SetScript("OnClick", chip.toggle:GetScript("OnClick"))
+    return chip
+end
+
+local function MarkChip(chip, on)
+    if chip.toggle then P.ElementList.PaintSwitch(chip.toggle, on) end
+    P.LookPage.SetSelected(chip, on)
+end
+
 local function ClassRow()
-    local row = { kind = "chips", title = "Class icon", make = SizeChip, items = {} }
-    for _, mode in ipairs({ 1, 2, 5, 6 }) do
+    local rows, label = P.NameplatesSettingRows, "Class icon"
+    local row = { kind = "chips", title = "With the name", make = SizeChip, mark = MarkChip, items = { {
+        name = label, make = SwitchChip,
+        get = function()
+            local enemy, friendly = rows.ClassOn("enemyIdentityIcons"), rows.ClassOn("friendlyIdentityIcons")
+            if enemy ~= friendly then return "mixed" end
+            return enemy
+        end,
+        set = function(on)
+            if on and not SkinAvailable() then return false end
+            return P.SetMany(ID, { enemyIdentityIcons = rows.ClassValue("enemyIdentityIcons", on),
+                friendlyIdentityIcons = rows.ClassValue("friendlyIdentityIcons", on) }, P.Tr(label))
+        end } } }
+    for _, mode in ipairs({ 2, 5, 6 }) do
         local values = { enemyIdentityIcons = mode, friendlyIdentityIcons = mode }
         local label = mode == 2 and "Blizzard" or P.Suite.NameplateExtensions.IdentityIcons[mode]
-        row.items[#row.items + 1] = { name = label, values = values, row = row, needsSkin = mode ~= 1,
+        row.items[#row.items + 1] = { name = label, values = values, row = row, needsSkin = true,
             get = function() return P.LookPage.Matches(ID, values) end }
     end
     return row
@@ -349,7 +389,7 @@ end
 
 local function RealmRow()
     local label = "Hide realm names"
-    return { kind = "chips", title = "Realm", items = { { name = label,
+    return { kind = "chips", title = "Realm", make = SwitchChip, mark = MarkChip, items = { { name = label,
         get = function()
             local friendly, enemy = P.Get(ID, "friendlyRealm") == 3, P.Get(ID, "enemyHideRealm")
             if friendly ~= enemy then return "mixed" end

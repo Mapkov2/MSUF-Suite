@@ -749,8 +749,9 @@ Check(table.concat(labels, ", ") == "Enemy, your target, Enemy, Enemy, another m
     "the plate labels are " .. table.concat(labels, ", "))
 do
     local icons = page.rows[4].items
-    for i, mode in ipairs({ 1, 2, 5, 6 }) do
-        Click(icons[i])
+    Check(icons[1].toggle and not icons[1].toggle.on, "missing class switch")
+    for i, mode in ipairs({ 2, 5, 6 }) do
+        Click(icons[i + 1])
         preview:Paint()
         Check(Workspace.Tab() == "all" and P.Get(ID, "friendlyIdentityIcons") == mode
             and P.Get(ID, "enemyIdentityIcons") == mode, "All class icon choice left the overview or missed a player side")
@@ -762,6 +763,7 @@ do
     end
     if flavor == "Mainline" then
         local hide = page.rows[5].items[1]
+        Check(hide.toggle ~= nil, "missing realm switch")
         local function CheckRealmPreview(suffix)
             preview:Paint()
             for _, index in ipairs({ 4, 6 }) do
@@ -781,7 +783,13 @@ do
     Click(group.samples[4].hit)
     Check(preview.enemyPlayer and preview.samplesByPrefix.enemy.identityHandle:IsVisible(), "enemy player opened an NPC")
     Workspace.Open("all")
+    Click(icons[1].toggle)
+    Check(not icons[1].toggle.on and P.Get(ID, "enemyIdentityIcons") == 1 and P.Get(ID, "friendlyIdentityIcons") == 1,
+        "class switch did not remove both icons")
     Click(icons[1])
+    Check(icons[1].toggle.on and P.Get(ID, "enemyIdentityIcons") == 6 and P.Get(ID, "friendlyIdentityIcons") == 6,
+        "class switch did not restore Rondo")
+    Click(icons[1].toggle)
 end
 Click(group.samples[1].hit)
 Check(preview.selectionDef and preview.selectionDef.key == "health" and (not preview.selection or

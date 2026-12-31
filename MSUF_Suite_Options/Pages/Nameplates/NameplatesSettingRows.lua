@@ -73,7 +73,21 @@ local function SkinScope(key)
     end
 end
 
+-- A faction-only badge is independent of the class switch.
+function Rows.ClassOn(key)
+    local mode = P.Get(ID, key)
+    return mode == 2 or mode >= 4
+end
+
+function Rows.ClassValue(key, on)
+    local mode = P.Get(ID, key)
+    if mode == 3 or mode == 4 then return on and 4 or 3 end
+    if Rows.ClassOn(key) == on then return mode end
+    return Rows.SwitchValue(key, on)
+end
+
 function A.PresenceOn(key, record)
+    if key == "friendlyIdentityIcons" or key == "enemyIdentityIcons" then return Rows.ClassOn(key) end
     if key == "friendlyTargetMarker" or key == "friendlyNpcTargetMarker" then
         local hide = P.Suite.NameplateKinds.Key(P.Suite.NameplateKinds.KindOf(key), "enemyTargetHideFriendly")
         return P.Get(ID, key) and not P.Get(ID, hide)
@@ -110,6 +124,7 @@ end
 function A.WritePresence(part, scope, on, keys)
     if AURA[part.key] and scope ~= "friendlyNpc" then return P.SetNameplateAuraFlags(keys, on) end
     if #keys ~= 1 then return nil end
+    if part.key == "identity" then return P.Set(ID, keys[1], Rows.ClassValue(keys[1], on)) end
     if keys[1] == "friendlyTargetMarker" or keys[1] == "friendlyNpcTargetMarker" then
         local values = { [keys[1]] = on }
         if on then values[P.Suite.NameplateKinds.Key(P.Suite.NameplateKinds.KindOf(keys[1]), "enemyTargetHideFriendly")] = false end

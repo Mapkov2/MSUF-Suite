@@ -657,6 +657,10 @@ end
 local function NativeAnchors(uf)
     local state = states[uf]
     if not state or restores[state] or not state.unit or not M.active or not plan.enabled then return end
+    -- Native anchors can resize the name span without changing the unit or its text.
+    if state.classIcon and state.classIcon.shown and M.activeUnits[state.unit] == uf and L.Mutable(state, uf) then
+        E.Identity(state)
+    end
     if not plan.castLayout and not state.raidMoved and not state.iconMoved and state.baseCastLevel == nil then return end
     state.raidMoved, state.iconMoved, state.layoutPlan = nil, nil, nil
     L.Anchors(state, true)

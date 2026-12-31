@@ -385,6 +385,7 @@ local function PaintIdentity(editor, s, m, player)
     local size = Get(m, key .. "Size")
     local x, y = Get(m, key .. "X"), Get(m, key .. "Y")
     local right = Get(m, key .. "Right")
+    if mode == 2 or mode >= 4 then x = X.IdentityOffset(s.nameText, right, x) end
     local edge, anchor = right and "LEFT" or "RIGHT", right and "RIGHT" or "LEFT"
     local handle = s.identityHandle
     if mode ~= 1 and not handle and not s.static then

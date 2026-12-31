@@ -291,6 +291,18 @@ function X.NameIdentity(mode)
     return mode == 4 and 2 or mode
 end
 
+-- Keep the offset relative to the rendered text, even within a wide name span.
+function X.IdentityOffset(label, right, x)
+    if not label.GetJustifyH or not label.GetStringWidth or not label.GetWidth then return x end
+    local align = label:GetJustifyH()
+    if NS.IsSecret(align) or not align or align == (right and "RIGHT" or "LEFT") then return x end
+    local span, text = label:GetWidth(), label:GetStringWidth()
+    if not NS.Finite(span) or not NS.Finite(text) or text <= 0 or text >= span then return x end
+    local inset = span - text
+    if align == "CENTER" then inset = inset * .5 end
+    return x + (right and -inset or inset)
+end
+
 -- Unit frames own the atlas and both Rondo packs. Missing media or a
 -- non-playable class leaves the native class atlas in place.
 function X.ClassArt(class, mode)

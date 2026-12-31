@@ -1296,6 +1296,30 @@ do
     end
 end
 
+-- A style choice keeps its dropdown, but the heading is a real on/off switch.
+do
+    for _, scope in ipairs({ "friendly", "enemy" }) do
+        local key = scope .. "IdentityIcons"
+        local saved = P.Get(ID, key)
+        P.SetMany(ID, { [scope .. "Look"] = 4, [key] = 6 })
+        Nav.SelectPart("name", { kind = scope, tab = "all" })
+        local function Toggle(expected, mode)
+            local group = assert(Current().groups["Class icon"])
+            P.EditorHomesList.PaintHeader(mod, group)
+            local switch = group.header.homeSwitch
+            assert(switch and switch:IsShown() and switch.on == expected, scope .. " class icon needs a heading switch")
+            switch:GetScript("OnClick")(switch, "LeftButton")
+            Check(P.Get(ID, key) == mode and switch.on ~= expected, scope .. " class switch lost the selected style")
+        end
+        Toggle(true, 1)
+        Toggle(false, 6)
+        P.Set(ID, key, 3)
+        Toggle(false, 4)
+        Toggle(true, 3)
+        P.Set(ID, key, saved)
+    end
+end
+
 -- A heading whose bar look follows MSUF shows what the plates draw, and its first click keeps MSUF's other values.
 do
     local general = assert(Suite.HostBridge.CurrentFrameProfile()).general

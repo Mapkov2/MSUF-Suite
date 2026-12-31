@@ -265,6 +265,29 @@ do
         assert(point[1] == "LEFT" and point[2] == name and point[3] == "RIGHT" and point[4] == 12 and point[5] == -7,
             "custom class icon anchor")
         assert(icon.width == 21, "custom icon size")
+        local width, justify = 84, "CENTER"
+        local getWidth, getStringWidth, getJustify = name.GetWidth, name.GetStringWidth, name.GetJustifyH
+        name.GetWidth = function() return 180 end
+        name.GetStringWidth = function() return width end
+        name.GetJustifyH = function() return justify end
+        local function AtText(right, align, textWidth, expected)
+            width, justify = textWidth, align
+            Setup({ friendlyIdentityIcons = 2, friendlyIdentityIconRight = right, friendlyIdentityIconX = right and 3 or -3 })
+            local point = icon.points[1]
+            assert(point[4] == expected, ("class icon anchored to the empty name span: %s vs %s"):format(point[4], expected))
+        end
+        AtText(false, "CENTER", 84, 45)
+        width = 112
+        private.Extensions.OnAnchors(uf)
+        assert(icon.points[1][4] == 31, "class icon ignored a native layout change")
+        AtText(false, "CENTER", "secret", -3)
+        AtText(true, "CENTER", 84, -45)
+        AtText(false, "RIGHT", 84, 93)
+        AtText(true, "LEFT", 84, -93)
+        AtText(false, "LEFT", 84, -3)
+        AtText(true, "RIGHT", 84, 3)
+        AtText(false, "CENTER", 240, -3)
+        name.GetWidth, name.GetStringWidth, name.GetJustifyH = getWidth, getStringWidth, getJustify
         Setup({ enemyContextEnabled = true, enemyPlayerOpacity = 40, enemyNameDuringCast = 3, enemyClickboxEnabled = true })
         assert(not icon:IsShown(), "reused frame kept its class")
         assert(not private.Extensions.names, "rules of other plates gave the names-only friendly players extra work")

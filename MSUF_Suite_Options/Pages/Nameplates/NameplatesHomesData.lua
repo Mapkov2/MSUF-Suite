@@ -202,9 +202,10 @@ Data.homes = {
         switches = { ["Aggro flash"] = "threatFlash" } },
     { key = "name", label = "Name", arrange = FriendlyPanel, titles = { friendly = "Friendly players" }, sub = "Level, guild, NPC title", switch = "name",
         parts = { "name", "identity", "StatusGroup", "level", "ExtraTextGuild", "ExtraTextTitle" },
-        sections = { "+Color", "~With the name", "Class icon", "Raid group", "PvP and group markers", "Place", "Realm", "Long names", "Font and outline", "Only on mouseover",
+        sections = { "+Color", "~With the name", "Class icon", "Raid group", "PvP and group markers", "Place", "Realm", "Hide realm names", "Long names", "Font and outline", "Only on mouseover",
             "While casting", "~Next to the name", "Level", "Guild name", "NPC title" },
-        switches = { ["Raid group"] = "friendlyStatusGroup", ["Only on mouseover"] = "*NameMouseover", ["Level"] = "*LevelEnabled", ["Guild name"] = "*ExtraTextGuild",
+        switches = { ["Class icon"] = "*IdentityIcons", ["Raid group"] = "friendlyStatusGroup",
+            ["Hide realm names"] = "enemyHideRealm", ["Only on mouseover"] = "*NameMouseover", ["Level"] = "*LevelEnabled", ["Guild name"] = "*ExtraTextGuild",
             ["NPC title"] = "*ExtraTextTitle" } },
     { key = "healthText", label = "Health text", sub = "Percent, value, absorb", switch = "healthText",
         parts = { "healthText", "ExtraTextAbsorb" },
@@ -310,7 +311,8 @@ rules.name = {
         .. " *ThreatNameColor nameplates.nameColorMode nameplates.nameClassColor nameplates.npcNameRed nameplates.nameNpcClassColor"
         .. " nameplates.nameColorR nameplates.nameColorG nameplates.nameColorB",
     ["Font and outline"] = "*TextEnabled *CustomFont *TextShadow *TextOutline *NameFont",
-    ["Realm"] = "friendlyRealm enemyHideRealm",
+    ["Realm"] = "friendlyRealm",
+    ["Hide realm names"] = "enemyHideRealm",
     ["Only on mouseover"] = "*NameMouseover *NameFadeIn *NameFadeOut",
     ["Long names"] = "*NameFormattingEnabled *NameTextUseCustomSettings *NameFormat *NameMaxChars *NameClipSide *NameNoEllipsis"
         .. " nameplates.nameFormat nameplates.shortenNameMaxChars nameplates.shortenNames",

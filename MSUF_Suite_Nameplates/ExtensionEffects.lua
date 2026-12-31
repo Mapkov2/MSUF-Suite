@@ -215,7 +215,7 @@ end
 local FACTION_RETAIL = { Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon", Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon" }
 local FACTION_FOREVER = { Horde = "UI-HUD-UnitFrame-SmallCircle-Horde", Alliance = "UI-HUD-UnitFrame-SmallCircle-Alliance" }
 
-local function IdentityIcon(state, key, atlas, index, name)
+local function IdentityIcon(state, key, atlas, index, name, x)
     local icon = state[key]
     if not atlas then
         if icon and icon.shown ~= false then icon.region:Hide() icon.shown = false end
@@ -226,7 +226,7 @@ local function IdentityIcon(state, key, atlas, index, name)
         state[key] = icon
     end
     local side = state.plan[state.scope]
-    local region, size, x, y = icon.region, side.identitySize, side.identityX, side.identityY
+    local region, size, y = icon.region, side.identitySize, side.identityY
     if icon.atlas ~= atlas then
         if type(atlas) == "table" then NS.NameplateExtensions.PaintClassArt(region, atlas) else region:SetAtlas(atlas) end
         icon.atlas = atlas
@@ -287,8 +287,11 @@ function E.Identity(state)
             end
         end
     end
-    IdentityIcon(state, "classIcon", classAtlas, 0, name)
-    IdentityIcon(state, "factionIcon", factionAtlas, classAtlas and 1 or 0, name)
+    local side = state.plan[state.scope]
+    local x = side.identityX
+    if classAtlas then x = NS.NameplateExtensions.IdentityOffset(name, side.identityRight, x) end
+    IdentityIcon(state, "classIcon", classAtlas, 0, name, x)
+    IdentityIcon(state, "factionIcon", factionAtlas, classAtlas and 1 or 0, name, x)
 end
 
 -- A visibility change is painted by Presentation. An unchanged visible plate needs its new kind's effects once.
