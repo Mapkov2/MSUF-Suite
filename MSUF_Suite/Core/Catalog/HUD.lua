@@ -6,7 +6,7 @@ local B = NS.CatalogBuild.ForAddon("MSUF_Suite_HUD")
 -- keeps the field: the module then reports "Managed by" instead of running.
 B.Module("objectives", {
     title = "Objective Tracker", page = "suite_hud", core = true,
-    conflicts = { "!KalielsTracker" },
+    conflicts = { "!KalielsTracker", "GW2_UI" },
     description = "An MSUF-owned objective tracker with grouped, readable entries.",
     summary = "width height entrySize objectiveSize colorStyle backgroundOpacity",
 })

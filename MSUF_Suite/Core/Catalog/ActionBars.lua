@@ -214,7 +214,8 @@ B.Module("actionbars", {
     core = true, defaultEnabled = true,
     cvars = { AutoPushSpellToActionBar = true },
     page = "suite_actionbars",
-    conflicts = { "ElvUI", "Bartender4", "Dominos", "EllesmereUIActionBars", "ConsolePort_Bar" },
+    conflicts = { "ElvUI", "Bartender4", "Dominos", "EllesmereUIActionBars", "ConsolePort_Bar",
+        "GW2_UI", "SpartanUI" },
     summary = "look barVisibility barButtons barRows barCooldownSize barKeybind barBackground"
         .. " barBackgroundAlpha pickupModifier cooldownNumbers rangeColoring iconZoom borderSize",
 })

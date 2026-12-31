@@ -201,12 +201,10 @@ function List.FindBlocked(window)
     local blocked, notices = {}, {}
     for _, row in ipairs(window.moduleRows) do
         local spec = Suite.SuiteCatalog[row.id]
-        for _, name in ipairs(spec and spec.conflicts or {}) do
-            if Suite.Client.IsAddOnLoaded(name) then
-                blocked[row.id] = name
-                notices[#notices + 1] = Text(spec.title) .. " - " .. Text("Managed by %s"):format(name)
-                break
-            end
+        local name = spec and Suite.ModuleConflict(spec)
+        if name then
+            blocked[row.id] = name
+            notices[#notices + 1] = Text(spec.title) .. " - " .. Text("Managed by %s"):format(name)
         end
     end
     window.quickBlocked, window.quickNotice = blocked, table.concat(notices, "  /  ")

@@ -6,7 +6,8 @@ B.Module("chat", {
     description = "Styles Blizzard's chat windows, tabs and input line.",
     page = "suite_chat", optIn = true,
     cvars = { showTimestamps = true, chatBubbles = true, chatBubblesParty = true, chatBubblesRaid = true },
-    conflicts = { "EllesmereUIChat", "ElvUI", "Glass", "Glassy", "Prat-3.0", "Chattynator", "Chatter", "DaylightUI_Chat" },
+    conflicts = { "EllesmereUIChat", "ElvUI", "Glass", "Glassy", "Prat-3.0", "Chattynator", "Chatter", "DaylightUI_Chat",
+        "GW2_UI", "SpartanUI" },
     summary = "look fontSize tabFontSize tabAccent panelAlpha sidebarPanel sidebarWidth inputPanel inputAlpha"
         .. " copyMessages",
 })

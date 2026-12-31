@@ -6,7 +6,7 @@ B.Module("lootRolls", {
     title = "Loot roll window",
     description = "Compact manual loot rolls with player counts, a countdown and results.",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife", editElement = "lootrolls",
-    conflicts = { "XLoot_Group" },
+    conflicts = { "XLoot_Group", "ElvUI", "GW2_UI" },
 })
 B.Section("lootRolls", "loot_rolls", "Loot roll window", {
     Number("width", "Window width", 380, 300, 600, 5),

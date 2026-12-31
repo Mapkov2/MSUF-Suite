@@ -98,7 +98,7 @@ B.Module("cooldownManager", {
     description = "Blizzard's cooldowns, buffs and buff bars on fast MSUF bars, with custom bars, glows and sounds.",
     core = true, page = "suite_cooldownManager", available = Available, prepareConfig = PrepareZoom,
     conflicts = { CENTERED, "EllesmereUICooldownManager", "Ayije_CDM", "SkironCooldownManager",
-        "QUI_CDM", "BetterCooldownManager", "MidnightCooldownManager" },
+        "QUI_CDM", "BetterCooldownManager", "MidnightCooldownManager", "ArcUI" },
     cvars = { cooldownViewerEnabled = true },
     -- Centered enables the viewer at login, even when our previous session already left it on.
     cvarTakenOver = function(key, entry)

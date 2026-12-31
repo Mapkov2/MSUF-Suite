@@ -23,6 +23,7 @@
    "reason": "The one settings schema and the module lifecycle: the menu, search, resets, profiles and migrations read every module's catalog before (or without) its runtime addon, and the controller loads each runtime from it. Key bindings must exist at login.",
    "files": [
     "Core/SuiteCatalog.lua",
+    "Core/AddonConflicts.lua",
     "Core/SuiteMigrations.lua",
     "Core/Suite.lua",
     "Core/MinimapDock.lua",

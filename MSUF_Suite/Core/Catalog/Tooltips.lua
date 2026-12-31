@@ -77,7 +77,7 @@ local id = "tooltipAppearance"
 Build.Module(id, {
     addon = "MSUF_Suite_Tooltips", page = "suite_tooltips", title = "Tooltips",
     description = "Show tooltips",
-    defaultEnabled = true, core = true,
+    defaultEnabled = true, core = true, conflicts = { "TipTac" },
 }).rules.enabled.label = "Suite tooltip look"
 Build.Add(id, { key = "tooltipLayout", default = {}, copy = CopyLayout, hidden = true })
 Build.Add(id, { key = "itemTooltipStyle", label = "Tooltip layout preset", default = "compact", maxLength = 16, hidden = true })

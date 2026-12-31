@@ -9,7 +9,7 @@ B.Module("minimap", {
     -- A dedicated minimap button collector (NS.MinimapButtonCollectors) owns
     -- addon buttons, not the map. The runtime lets it keep those buttons and
     -- leaves the Suite drawer dormant.
-    conflicts = { "SexyMap", "Chinchilla", "BasicMinimap", "EllesmereUIMinimap", "ElvUI" },
+    conflicts = { "SexyMap", "Chinchilla", "BasicMinimap", "EllesmereUIMinimap", "ElvUI", "GW2_UI", "SpartanUI" },
     cvars = { rotateMinimap = true },
     summary = "stylePreset size point hoverResize hoverWidth shape borderSize styleTexture styleScale styleGlow"
         .. " styleGlowAlpha styleBackdrop styleBackdropAlpha visibility rotate elementRow elementSize"

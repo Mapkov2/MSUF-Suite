@@ -9,7 +9,7 @@ B.Module("nameplates", {
     description = "The Mapko skin for Blizzard's nameplates.",
     page = "suite_nameplates", optIn = true, defaultEnabled = true, available = Available,
     conflicts = { "Plater", "Platynator", "ElvUI", "EllesmereUINameplates", "Kui_Nameplates",
-        "TidyPlates_ThreatPlates", "TidyPlatesContinued", "BetterBlizzPlates" },
+        "TidyPlates_ThreatPlates", "TidyPlatesContinued", "BetterBlizzPlates", "SpartanUI" },
     cvars = {
         nameplateStyle = true,
         nameplateSelectedScale = true,

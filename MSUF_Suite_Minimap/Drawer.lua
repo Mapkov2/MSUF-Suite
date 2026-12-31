@@ -88,9 +88,25 @@ local function ByLabel(a, b) return labels[a] < labels[b] end
 local function OwnerChanged(frame)
     if M.active and collected[frame] then MM.Queue("drawer") end
 end
+local function Library()
+    local stub = _G.LibStub
+    return type(stub) == "table" and type(stub.GetLibrary) == "function" and stub:GetLibrary("LibDBIcon-1.0", true) or
+        nil
+end
+-- LibDBIcon can hide icons until the pointer is on the map (some interfaces switch that on for every icon). In the
+-- drawer that leaves empty places, so a collected icon stays visible and gets the choice back when it leaves.
+local unfaded = setmetatable({}, weak)
+local function KeepVisible(button, keep)
+    if keep and button.showOnMouseover ~= true or not keep and not unfaded[button] then return end
+    local name, lib = button:GetName():match("^LibDBIcon10_(.+)"), Library()
+    if not name or not lib or not lib.ShowOnEnter then return end
+    unfaded[button] = keep or nil
+    lib:ShowOnEnter(name, not keep)
+end
 local function ReleaseButton(button)
     if detached[button] then detached[button]:Hide() end
     MM.Release(button)
+    KeepVisible(button, false)
     collected[button] = nil
 end
 -- Buttons the player now keeps on the map leave the drawer.
@@ -532,6 +548,7 @@ local function CollectVisible(c, level)
     for i = 1, #list do
         local button = list[i]
         if collected[button] and MM.Usable(button) then
+            KeepVisible(button, true)
             local shown = button:IsShown()
             local name = button:GetName()
             local position = not hidden[name] and positions and positions[name]
@@ -631,11 +648,6 @@ end
 local function ScheduleRescan()
     M.context:After(RESCAN_DELAY, Rescan)
 end
-local function Library()
-    local stub = _G.LibStub
-    return type(stub) == "table" and type(stub.GetLibrary) == "function" and stub:GetLibrary("LibDBIcon-1.0", true) or
-        nil
-end
 -- LibDBIcon lays its icons around the map's shape and size of that moment, so
 -- every change of the map asks again: for all icons without collection (or once
 -- the minimap stopped), only for the ones the player keeps on the map with it.
@@ -653,6 +665,8 @@ end
 function MM.RefreshIcons()
     -- Before the claim (Host.lua) the map still has Blizzard's size.
     if LoadedCollector() or M.active and not M.mapOwned then return end
+    -- FarmHud answers for the map meanwhile; the mask flusher asks again when it closes.
+    if MM.HeldByFarmHud(Minimap) then return end
     for button in pairs(onMap) do MM.Release(button) end
     RefreshLibrary()
     if not M.active or not MM.clip:DoesClipChildren() then return end

@@ -140,6 +140,7 @@ MM.flushers.mask = function()
         return
     end
     MM.ApplyMap(true)
+    MM.RefreshIcons()
 end
 MM.flushers.hoverSize = function()
     local width, height, active = MM.Dimensions()

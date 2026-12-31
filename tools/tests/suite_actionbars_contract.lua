@@ -1028,7 +1028,7 @@ MSUF_PixelLayoutRegion=function(frame) return frame end
 -- STYLE > Shapes (Core/Shape.lua) needs every module's catalog (Catalog/Shapes.lua); the bars read no shape here.
 Suite.Shape={Applying=function() end,Pass=function() end}
 -- HostBridge: the bars ask it for MSUF's icon skin (none here: no MSUF_HostAPI).
-for _,file in ipairs({"Platform","HUDVisibility","Database","SuiteCatalog","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
+for _,file in ipairs({"Platform","HUDVisibility","Database","SuiteCatalog","AddonConflicts","Catalog/ActionBars","Bindings","Catalog/ActionBarConditions","Catalog/ActionBarFlyouts",
     "Catalog/DataTexts","Catalog/Bags","NameplateStyle","SuiteMigrations","Suite","MinimizedWindows","HostBridge","HostBridgeRuntime","HostBridgeMenu","GlowBorder","SpellRange"}) do
     assert(loadfile(root.."/MSUF_Suite/Core/"..file..".lua"))("MSUF_Suite",Suite)
 end
