@@ -24,12 +24,10 @@ function Appearance.Paint(bar, thickness)
     local fade = style.backgroundEnabled and style.backgroundGradient
     background:SetShown(style.backgroundEnabled == true and not fade)
     bar.gradient:SetShown(fade == true)
-    if fade then
-        local r, g, b = S.RGB(style.backgroundColor)
-        local fr, fg, fb = S.RGB(style.backgroundFadeColor)
-        local alpha = style.backgroundOpacity / 100
-        bar.gradient:SetGradient("VERTICAL", CreateColor(fr, fg, fb, alpha), CreateColor(r, g, b, alpha))
-    elseif style.backgroundEnabled then
+    if fade or bar.gradient.surfaceBits then
+        P.NS.PaintDataTextGradient(bar.visual, bar.gradient, style, bar.shapeMask, fade)
+    end
+    if style.backgroundEnabled and not fade then
         local path = style.backgroundTexture ~= "" and S.ResolveTexture(style.backgroundTexture)
         local r, g, b = S.RGB(style.backgroundColor)
         if path then

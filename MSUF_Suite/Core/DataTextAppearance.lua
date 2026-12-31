@@ -270,6 +270,29 @@ local function Clip(holder, owner, shape, ...)
     return holder.shapeDrawn ~= nil
 end
 
+-- A single direction stays one native two-color gradient, including
+-- imported translucent bars. Multiple edges use the shared overlays.
+function NS.PaintDataTextGradient(host, fill, style, mask, fade)
+    if not fade then
+        if fill.surfaceBits then NS.HideSurfaceEdges(fill) end
+        return
+    end
+    local r, g, b = NS.RGB(style.backgroundColor)
+    local fr, fg, fb = NS.RGB(style.backgroundFadeColor)
+    local a, direction = style.backgroundOpacity / 100, style.surfaceDirection or 8
+    local strength = (style.surfaceGradient or 100) / 100
+    local base = CreateColor(r, g, b, a)
+    if direction == 1 or direction == 2 or direction == 4 or direction == 8 then
+        if fill.surfaceBits then NS.HideSurfaceEdges(fill) end
+        local tint = CreateColor(r + (fr - r) * strength, g + (fg - g) * strength, b + (fb - b) * strength, a)
+        local reverse = direction == 1 or direction == 8
+        fill:SetGradient(direction < 4 and "HORIZONTAL" or "VERTICAL", reverse and tint or base, reverse and base or tint)
+    else
+        fill:SetGradient("VERTICAL", base, base)
+        NS.PaintSurfaceGradient(host, fill, style, a, mask)
+    end
+end
+
 -- The strip of `holder` (a bar or its preview): `...` (background, gradient, accent line) take the bar's shape,
 -- kept as holder.barShape for its places, and an enabled border becomes an outline of it. True while shaped: the
 -- caller hides its straight border edges.

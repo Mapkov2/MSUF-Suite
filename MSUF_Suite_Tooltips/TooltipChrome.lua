@@ -78,7 +78,13 @@ function Palette.Fill(spec, alphaScale)
     local r, g, b, a = ReadColor(layout, "fillColor", "popup")
     local tr, tg, tb, ta = ReadColor(layout, "endColor", "ink")
     local scale = alphaScale or 1
-    local direction = layout.paletteDirection == "HORIZONTAL" and "HORIZONTAL" or "VERTICAL"
+    local edge = layout.paletteDirection
+    local direction = (edge == "HORIZONTAL" or edge == "LEFT") and "HORIZONTAL" or "VERTICAL"
+    -- Native two-stop fills use one axis. Reverse both color and alpha at
+    -- the source, preserving the original values and the non-gradient fill.
+    if layout.paletteGradient and (edge == "DOWN" or edge == "LEFT") then
+        r, g, b, a, tr, tg, tb, ta = tr, tg, tb, ta, r, g, b, a
+    end
     return r, g, b, spec.opaqueFill and 1 or a * scale,
         tr, tg, tb, spec.opaqueFill and 1 or ta * scale, layout.paletteGradient == true, direction
 end

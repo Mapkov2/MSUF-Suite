@@ -120,7 +120,7 @@ function Fields.LayerOptions(ui)
         candidates = function() return { sample } end,
         layer = function()
             local value = P.Get(ID, key)
-            return { key = key, value = value, auto = value < 0, base = 0, min = rule.min, max = rule.max }
+            return P.PreviewLayerMenu.Number(key, value or rule.default)
         end,
         label = function() return name end,
         scope = function() return name end,

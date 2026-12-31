@@ -214,12 +214,8 @@ local function PaintBackdrop(ui, style, inset, thickness)
     ui.fill:SetVertexColor(r, g, b, style.backgroundOpacity / 100)
     ui.fill:SetShown(style.backgroundEnabled and not fade)
     ui.gradient:SetShown(fade == true)
-    if fade then
-        local fr, fg, fb = P.RGB(style.backgroundFadeColor)
-        local opacity = style.backgroundOpacity / 100
-        ui.gradient:SetGradient("VERTICAL", CreateColor(fr, fg, fb, opacity), CreateColor(r, g, b, opacity))
-    end
     local shaped = Suite.ShapeDataTextStrip(ui, ui.sample, thickness, style, ui.fill, ui.gradient, ui.accent)
+    Suite.PaintDataTextGradient(ui.sample, ui.gradient, style, ui.shapeMask, fade)
     Border(ui.edges, style.borderColor, style.borderSize * ui.pixel, style.borderEnabled and not shaped, .85)
     ui.accent:SetShown(style.accentEnabled)
     ui.accent:ClearAllPoints()

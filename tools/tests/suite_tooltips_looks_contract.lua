@@ -480,6 +480,31 @@ end
 mod.adapter.SetScope("all")
 Check(LooksShown(), "back on All tooltips the looks do not show")
 -- A jump into the editor (search hit, link) leaves the looks.
+do
+    local card, skin = P.TooltipsKeys.Card()
+    local key = "skin:theme.tooltipLayout.paletteDirection"
+    local palette, gradient, direction = card.Setting("palette"), card.Setting("paletteGradient"), card.Setting("paletteDirection")
+    card.Set("palette", true)
+    card.Set("paletteGradient", true)
+    assert(mod.nav.Reveal(key, { quiet = true }))
+    local row = assert(mod.allSettings.Current(ui).rowByKey[key])
+    assert(#row.widgets == 4, "tooltip direction did not open a pad")
+    local initial
+    for i, wanted in ipairs({ "VERTICAL", "LEFT", "HORIZONTAL", "DOWN" }) do
+        Click(row.widgets[i])
+        assert(card.Setting("paletteDirection") == wanted, "tooltip axis did not change to " .. wanted)
+        local fill = { skin.TooltipPalette.Fill({}, .8) }
+        initial = initial or fill
+        local flipped = i == 2 or i == 4
+        assert(fill[10] == ((i == 1 or i == 4) and "VERTICAL" or "HORIZONTAL"))
+        for channel = 1, 4 do
+            assert(fill[channel] == initial[flipped and channel + 4 or channel], "tooltip lost color or opacity")
+        end
+    end
+    card.Set("paletteDirection", direction)
+    card.Set("paletteGradient", gradient)
+    card.Set("palette", palette)
+end
 Check(mod.nav.SelectPart("border"), "the border part did not open")
 Check(not page.frame:IsShown() and ui.inspector:IsShown(), "a jump to the border does not leave the looks")
 mod.adapter.SetScope("item")

@@ -531,7 +531,7 @@ local function RefreshBar(index, mapAnchor)
     Bars.EnsureSlots(bar, c)
     local frame, layer = bar.frame, c[bar.prefix .. "Layer"]
     -- An automatic full-screen strip sits underneath floating DataText bars.
-    local strata = (layer == nil or layer < 0) and c[bar.prefix .. "FullScreen"] and "LOW" or "MEDIUM"
+    local strata = (layer == nil or layer <= 0) and c[bar.prefix .. "FullScreen"] and "LOW" or "MEDIUM"
     if frame:GetFrameStrata() ~= strata then frame:SetFrameStrata(strata) end
     local restored = S.ApplyOwnedLayer(frame, layer)
     S.ApplyOwnedChildLayer(bar.visual, frame, layer, 1, restored)

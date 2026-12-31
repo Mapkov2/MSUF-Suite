@@ -38,7 +38,7 @@ local rules = {
             .. " bar*LoadCondHideOutOfCombatNoTarget bar*LoadCondHideResting bar*LoadCondHideSolo bar*LoadCondHideStealthed",
     },
     background = { ["Texture and color"] = "backgroundTexture backgroundClassColor backgroundColor backgroundOpacity",
-        Fade = "backgroundGradient backgroundFadeColor" },
+        Fade = "backgroundGradient surfaceGradient surfaceDirection backgroundFadeColor" },
     border = { ["Color and thickness"] = "borderClassColor borderColor borderSize" },
     accent = { ["Color and position"] = "accentClassColor accentColor accentPosition" },
     separators = { ["Color and thickness"] = "separatorClassColor separatorColor separatorSize separatorLength" },

@@ -136,7 +136,8 @@ local barStyle = {
     Choice("look", "MSUF style", initialLook, { "Midnight Blue", "Midnight Dark", "MSUF Forever", "Custom", "Clean Modern", "Class Style" }),
     Bool("backgroundEnabled", "Show background", true), Texture("backgroundTexture", "Background texture"),
     Number("backgroundOpacity", "Background opacity (%)", NS.Client.isForever and 94 or 82, 0, 100, 5),
-    Bool("backgroundGradient", "Fade background vertically", false), Color("backgroundFadeColor", "Background fade color", "10283a"),
+    Bool("backgroundGradient", "Gradient", false), Color("backgroundFadeColor", "Background fade color", "10283a"),
+    Number("surfaceDirection", "Gradient direction", 8, 1, 15), Number("surfaceGradient", "Gradient strength (%)", 100, 1, 100),
     Bool("borderEnabled", "Show border", true), Number("borderSize", "Border thickness", 1, 1, 4),
     Bool("accentEnabled", "Show accent line", true), Choice("accentPosition", "Accent position", 1, { "Bottom", "Top" }),
     Bool("separatorEnabled", "Separate places", false), Number("separatorSize", "Separator thickness", 1, 1, 3),
@@ -164,13 +165,12 @@ local textStyle = {
     Bool("valueClassColor", "Use class color for values", false), Color("warningColor", "Warning color", initial.warning),
 }
 local dependencies = {
-    backgroundTexture = "backgroundEnabled", backgroundOpacity = "backgroundEnabled",
-    backgroundFadeColor = "backgroundGradient", borderSize = "borderEnabled",
+    backgroundTexture = "backgroundEnabled", backgroundOpacity = "backgroundEnabled", borderSize = "borderEnabled",
+    backgroundFadeColor = "backgroundGradient", surfaceDirection = "backgroundGradient", surfaceGradient = "backgroundGradient",
     accentPosition = "accentEnabled", separatorSize = "separatorEnabled", separatorLength = "separatorEnabled",
     bagBadgeSize = "bagBadge",
 }
--- The look's palette field of each color the player can pick at any time; the first pick turns on
--- customColors and keeps the look's other colors (Options Menu/Bridge.lua).
+-- The first pick keeps the other look colors and enables customColors (Options Menu/Bridge.lua).
 NS.DataTextPaletteColors = { backgroundColor = "background", borderColor = "border", accentColor = "accent",
     separatorColor = "separator", labelColor = "label", valueColor = "value", warningColor = "warning" }
 -- Each class-color switch and the color it replaces with the player's class color (runtime BarStyle, preview).
@@ -317,7 +317,7 @@ local function InitBarTemplates()
     AddBar("Height", Number(prefix .. "Height", "Height", 26, 18, 100))
     AddBar("Layout", Choice(prefix .. "Layout", "Slot sizing", 1, { "Fixed width", "Fit text" }))
     AddBar("Visibility", Choice(prefix .. "Visibility", "Visibility", 1, { "Always", "Out of combat", "In combat", "Mouseover" }))
-    AddBar("Layer", B.Tooltip(Number(prefix .. "Layer", "MSUF layer", -1, -1, 30), "-1 = Auto."))
+    AddBar("Layer", B.Tooltip(Number(prefix .. "Layer", "MSUF layer", -1, -1, 30), "Auto or 1-30."))
     AddBar("Point", Choice(prefix .. "Point", "Anchor on screen", 8, NS.AnchorLabels))
     AddBar("X", Number(prefix .. "X", "Horizontal position", 0, -4000, 4000))
     AddBar("Y", Number(prefix .. "Y", "Vertical position", LegacyY(LEGACY_BARS), -3000, 3000))
@@ -777,6 +777,7 @@ function NS.DataTextEffectiveStyle(config, bar)
         backgroundEnabled = Value("backgroundEnabled"), backgroundTexture = Value("backgroundTexture"),
         backgroundOpacity = Value("backgroundOpacity"), backgroundColor = ColorValue("background"),
         backgroundGradient = Value("backgroundGradient"), backgroundFadeColor = Value("backgroundFadeColor"),
+        surfaceDirection = Value("surfaceDirection"), surfaceGradient = Value("surfaceGradient"),
         borderEnabled = Value("borderEnabled"), borderSize = Value("borderSize"), borderColor = ColorValue("border"),
         accentEnabled = Value("accentEnabled"), accentPosition = Value("accentPosition"),
         accentColor = ColorValue("accent"),

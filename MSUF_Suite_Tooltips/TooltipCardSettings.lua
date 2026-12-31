@@ -33,7 +33,7 @@ local types = { item = "itemStyle", spell = "spellStyle", unit = "unitStyle", qu
 local borderModes = { suite = true, title = true, custom = true, native = true }
 local surfaceModes = {
     cardSurface = { unified = true, split = true }, lootSurface = { auto = true, match = true, native = true },
-    paletteDirection = { VERTICAL = true, HORIZONTAL = true },
+    paletteDirection = { VERTICAL = true, HORIZONTAL = true, DOWN = true, LEFT = true },
     unitHealth = { native = true, show = true, hide = true },
     unitHealthTextFormat = { [""] = true, off = true, value = true, percent = true },
 }

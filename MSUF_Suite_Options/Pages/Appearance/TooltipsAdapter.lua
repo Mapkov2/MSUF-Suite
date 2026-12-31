@@ -232,6 +232,23 @@ function rows.HostRow(env, row, spec)
         if kind == "host" or kind == "card" then return MissingRow(env, row, key, kind) end
         return baseHost(env, row, spec)
     end
+    if kind == "card" and owner == "paletteDirection" then
+        local dirs = { vertical = 4, horizontal = 2, down = 8, left = 1 }
+        local names = { [4] = "vertical", [2] = "horizontal", [8] = "down", [1] = "left" }
+        local function Read() return dirs[data.get()] or 4 end
+        local function Write(bit) data.set(names[bit]) end
+        local function Enabled()
+            local card = Keys.Card()
+            return not P.Combat() and card and card.Setting("palette") and card.Setting("paletteGradient"), Tr("Shaded surfaces")
+        end
+        local function Meta(button, suffix)
+            if suffix == "Up" then M.RegisterControlMetadata(button, data, data.label, "button") end
+        end
+        local _, height = P.MergedRows.DirectionPad(env.ctx, row.frame, 16, -4, env.controlWidth, {
+            read = Read, write = Write, enabled = Enabled, meta = Meta, widgets = row.widgets, single = true,
+        })
+        return -10 - height
+    end
     if data.kind == "number" then
         local y = rows.NumberField(env, row, { label = data.label, get = data.get, set = data.set, min = data.min,
             max = data.max, step = data.step, enabled = function() return not P.Combat() end })

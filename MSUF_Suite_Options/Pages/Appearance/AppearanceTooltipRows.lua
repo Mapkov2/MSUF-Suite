@@ -179,7 +179,8 @@ local function CardRow(skin, field)
         return Kit.Row("dropdown", "Gradient direction", "theme.tooltipLayout." .. field, builderSection,
             function() return card.Setting(field):lower() end,
             function(value) return Rows.Edit(skin, "Gradient direction", field, value:upper()) end,
-            Kit.Values({ "vertical", "horizontal" }, { vertical = "Vertical", horizontal = "Horizontal" }))
+            Kit.Values({ "vertical", "horizontal", "down", "left" }, {
+                vertical = "Gradient up", horizontal = "Gradient right", down = "Gradient down", left = "Gradient left" }))
     end
     if field == "borderWidth" then
         local row = Kit.Row("number", "Tooltip frame thickness", "theme.tooltipLayout." .. field, builderSection, Get,
