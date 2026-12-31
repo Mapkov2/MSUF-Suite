@@ -1,5 +1,5 @@
 local _, P = ...
-local NS, S = P.NS, P.Suite
+local NS, S, Filters = P.NS, P.Suite, P.MerchantFilters
 
 -- The merchant's whole stock as one scrolling list on the merchant tab. The
 -- rows are Suite buttons that buy through the merchant API and ask before a
@@ -10,7 +10,7 @@ local M = { rows = {}, requests = S.QoLItemRequests(), offset = 0 }
 -- MerchantFrame.xml: the offers start 69 below the top. The page buttons
 -- reach x=326 and y=-364, just above the latest buyback slot.
 local LIST_TOP, LIST_WIDTH, LIST_HEIGHT = -64, 320, 300
-local ROW_WIDTH, ICON = 304, 36
+local ROW_WIDTH, ICON, HEADER = 304, 36, 28
 local MAX_COSTS = 3 -- MAX_ITEM_COST in MerchantFrame.lua
 local CONFIRM, QUANTITY, REFUND = "MSUF_SUITE_MERCHANT_BUY", "MSUF_SUITE_MERCHANT_QUANTITY", "MSUF_SUITE_MERCHANT_REFUND"
 local PAGE_CONTROLS = { "MerchantPrevPageButton", "MerchantNextPageButton", "MerchantPageText" }
@@ -39,7 +39,7 @@ end
 
 -- The row only queries extended costs when advertised. At purchase time
 -- verify both sources, and never present or accept a partial price.
-local function CostText(index, info, named, capture)
+local function CostText(index, info, named, capture, offer)
     local price, extended = info.price, info.hasExtendedCost
     if not S.Finite(price) or price < 0 or not S.Public(extended) or type(extended) ~= "boolean" then return end
     local count = 0
@@ -49,12 +49,16 @@ local function CostText(index, info, named, capture)
             -- Heirlooms, mounts and recipes can advertise an extended cost that is gold alone.
             or (count == 0 and extended and price == 0) or (count > 0 and not extended) then return end
     end
+    offer.costCount = count
     wipe(costParts)
     if price > 0 then costParts[1] = C_CurrencyInfo.GetCoinTextureString(price) end
     for i = 1, count do
         local texture, value, link, currency = GetMerchantItemCostItem(index, i)
         if not S.Public(texture) or not texture or texture == 0 or texture == ""
             or not S.Finite(value) or value <= 0 or value % 1 ~= 0 then return end
+        if not S.Public(currency) or not S.Public(link) then return end
+        local slot = (i - 1) * 4
+        offer[slot + 1], offer[slot + 2], offer[slot + 3], offer[slot + 4] = value, texture, link, currency
         local icon = CreateSimpleTextureMarkup(texture, 0, 0)
         local amount = string.format("%d %s", value, icon)
         local label = named and (S.PublicText(currency) or S.PublicText(link))
@@ -62,7 +66,6 @@ local function CostText(index, info, named, capture)
         if capture then
             local n = #capture
             capture[n + 1], capture[n + 2], capture[n + 3] = value, icon, label or false
-            if not S.Public(currency) or not S.Public(link) then return end
             if link and not currency then
                 local carried = C_Item.GetItemCount(link, false, false, true)
                 if not S.Finite(carried) then return end
@@ -74,21 +77,51 @@ local function CostText(index, info, named, capture)
 end
 
 ------------------------------------------------------------------ buying
--- Always validate the unit price and bundle size, even for a bulk purchase.
-local function Offer(index, capture)
+-- Reuse one snapshot per visible row. A priced dialog holds its own copy.
+-- Matching the cost tokens themselves catches currencies that share an icon.
+local function Snapshot(offer, index, info, link, itemID, named, capture)
+    local stack, available, currency, spell = info.stackCount, info.numAvailable, info.currencyID, info.spellID
+    offer.valid, offer.index, offer.link = false, index, link
+    if not S.Public(itemID) or not S.Public(currency) or not S.Public(spell) then return end
+    if not S.Finite(stack) or stack < 1 or stack % 1 ~= 0 or not S.Finite(available) then return end
+    local cost, count = CostText(index, info, named, capture, offer)
+    if not cost then return end
+    offer.name = S.PublicText(info.name)
+    offer.id, offer.currency, offer.spell = itemID, currency, spell
+    offer.stack, offer.available = stack, available
+    offer.gold, offer.extended, offer.cost = info.price, count > 0, cost
+    offer.valid = (available == -1 or available >= stack) and (link or offer.name or itemID or currency or spell) ~= nil
+    return cost
+end
+
+local function SameOffer(a, b)
+    if not a.valid or not b.valid or a.index ~= b.index or a.id ~= b.id or a.currency ~= b.currency
+        or a.spell ~= b.spell or a.name ~= b.name or a.link ~= b.link or a.stack ~= b.stack or a.gold ~= b.gold
+        or a.available ~= b.available or a.costCount ~= b.costCount then return false end
+    for i = 1, a.costCount * 4 do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+-- Validate the original merchant index against the rendered row, including
+-- before quantity selection and drag. Never silently substitute a new offer.
+local function Offer(index, capture, drawn)
     local info = C_MerchantFrame.GetItemInfo(index)
-    if not S.Public(info) or type(info) ~= "table" then return nil end
-    local stack, available = info.stackCount, info.numAvailable
-    if not S.Finite(stack) or stack < 1 or stack % 1 ~= 0 then return nil end
-    if not S.Finite(available) or (available ~= -1 and available < stack) then return nil end
-    local cost, count = CostText(index, info, true, capture)
-    if not cost then return nil end
-    return {
-        index = index, stack = stack, available = available,
-        link = S.PublicText(GetMerchantItemLink(index)), name = S.PublicText(info.name),
-        gold = info.price, extended = count > 0, cost = cost,
-        refundable = C_MerchantFrame.IsMerchantItemRefundable(index) == true,
-    }
+    if not S.Public(info) or type(info) ~= "table" or not canaccesstable(info) then return nil end
+    local offer = {}
+    Snapshot(offer, index, info, S.PublicText(GetMerchantItemLink(index)), GetMerchantItemID(index), true, capture)
+    if not offer.valid then return nil end
+    if drawn and not SameOffer(drawn, offer) then
+        NS.Print(S.Text("The merchant's offers changed; nothing was bought."))
+        M.offerCount = nil
+        M.repaint:Request()
+        return nil
+    end
+    local refundable = C_MerchantFrame.IsMerchantItemRefundable(index)
+    if not S.Public(refundable) then return nil end
+    offer.refundable = refundable == true
+    return offer
 end
 
 -- Scale only the verified offer, preserving the currency names for confirmation.
@@ -109,10 +142,7 @@ end
 local function StillOffered(offer)
     if not Showing(M) then return false end
     local current = Offer(offer.index)
-    local same = current and current.link == offer.link and current.name == offer.name
-        and current.stack == offer.stack and current.available == offer.available
-        and current.gold == offer.gold and current.cost == offer.cost
-        and current.extended == offer.extended and current.refundable == offer.refundable
+    local same = current and SameOffer(current, offer) and current.refundable == offer.refundable
     if not same then NS.Print(S.Text("The merchant's offers changed; nothing was bought.")) end
     return same
 end
@@ -207,11 +237,11 @@ local function QuantityHidden(dialog)
     edit:SetNumeric(false)
 end
 
-local function AskQuantity(index)
+local function AskQuantity(index, drawn)
     local most = GetMerchantItemMaxStack(index)
     if not S.Finite(most) or most <= 1 then return end
     local data = { limit = most }
-    local offer = Offer(index, data)
+    local offer = Offer(index, data, drawn)
     if not offer then return end
     local stack, limit = offer.stack, data.limit
     if offer.gold > 0 then limit = math.min(limit, math.floor(GetMoney() * stack / offer.gold)) end
@@ -320,12 +350,23 @@ end
 -- Right click buys, left click picks the offer up (and asks first where a
 -- purchase needs a confirmation), modified clicks link, preview or ask for a
 -- quantity. With an item on the cursor a click sells it (SellCursorItem).
+local function RowDown(row)
+    row.pressed = row.drawn
+end
+
 local function RowClick(row, button)
-    local index = row.index
-    if not index or not Showing(M) then return end
-    if IsModifiedClick() then
-        if row.link and HandleModifiedItemClick(row.link) then return end
-        if IsModifiedClick("SPLITSTACK") then AskQuantity(index) end
+    local index, pressed = row.index, row.pressed
+    row.pressed = nil
+    if not index or not Showing(M) or M.filters.dirty then return end
+    -- Linking and dressing-room previews do not depend on price or stock.
+    local modified = IsModifiedClick()
+    if modified and row.link then
+        if pressed and (pressed.index ~= index or pressed.link ~= row.link) then return end
+        if HandleModifiedItemClick(row.link) then return end
+    end
+    if pressed and pressed ~= row.drawn and not SameOffer(pressed, row.drawn) then return end
+    if modified then
+        if IsModifiedClick("SPLITSTACK") then AskQuantity(index, row.drawn) end
         return
     end
     local cursor = GetCursorInfo()
@@ -334,7 +375,7 @@ local function RowClick(row, button)
         SellCursorItem()
         return
     end
-    Purchase(Offer(index), button == "LeftButton")
+    Purchase(Offer(index, nil, row.drawn), button == "LeftButton")
 end
 
 local function RowDrag(row)
@@ -387,8 +428,8 @@ end
 -- merchant's gamepad navigation. So every frame here is created without a
 -- parent and parented afterwards (as Safety.CreateChildFrame in
 -- MSUF_Suite_Skin/Core/Safety.lua does).
-local function ChildFrame(kind, parent)
-    local frame = S.CreateFrame(kind)
+local function ChildFrame(kind, parent, template)
+    local frame = S.CreateFrame(kind, nil, nil, template)
     frame:SetParent(parent)
     return frame
 end
@@ -417,6 +458,8 @@ local function NewRow(panel)
     row.cost = Text(row, 10)
     row.cost:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 1)
     row.cost:SetPoint("RIGHT", row, "RIGHT", -6, 0)
+    row.drawn = {}
+    row:SetScript("OnMouseDown", RowDown)
     row:SetScript("OnClick", RowClick)
     row:SetScript("OnDragStart", RowDrag)
     row:SetScript("OnReceiveDrag", SellCursorItem)
@@ -458,11 +501,7 @@ end
 
 -- Fills one row; returns the item ID whose data the client still loads.
 local function Fill(row, index, info)
-    local name, texture, available = info.name, info.texture, info.numAvailable
-    if info.currencyID then
-        local entry = C_CurrencyInfo.GetCurrencyContainerInfo(info.currencyID, available)
-        if entry then name, texture, available = entry.name, entry.icon, entry.displayAmount end
-    end
+    local name, texture, available = Filters.Display(info)
     local link, itemID = S.PublicText(GetMerchantItemLink(index)), GetMerchantItemID(index)
     local changed = row.index ~= index or row.link ~= link
     row.index, row.link = index, link
@@ -473,7 +512,9 @@ local function Fill(row, index, info)
     local stack = S.Finite(info.stackCount) and info.stackCount or 1
     row.count:SetText(stack > 1 and stack or "")
     row.stock:SetText(S.Finite(available) and available > 0 and string.format("(%d)", available) or "")
-    row.cost:SetText(CostText(index, info, false) or "?")
+    -- Keep the pressed snapshot intact if a filter or scroll recycles this row mid-click.
+    if row.pressed == row.drawn then row.drawn, row.spare = row.spare or {}, row.drawn end
+    row.cost:SetText(Snapshot(row.drawn, index, info, link, itemID, false) or "?")
     local shade = CanAffordMerchantItem(index) == false and .6 or 1
     row.cost:SetTextColor(shade, shade, shade)
     row.quest:SetShown(info.isQuestStartItem == true)
@@ -493,8 +534,9 @@ end
 -- Item data that arrives in one frame repaints the list once (self.repaint).
 local function ItemLoaded(self, _, itemID)
     if not self.requests:Arrived(itemID) then return end
-    self.offerCount = nil
-    self.repaint:Request()
+    if self.filters.waiting or self.config.hideKnownOffers then self.offerCount = nil end
+    if self.panel:IsShown() then self.repaint:Request()
+    elseif self.requests.pending == 0 then self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED") end
 end
 
 local function Scroll(offset)
@@ -546,8 +588,8 @@ local function Build(self)
     local bar = S.CreateFrame("Slider")
     bar:SetParent(panel)
     bar:SetOrientation("VERTICAL")
-    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-    bar:SetSize(8, LIST_HEIGHT)
+    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, -HEADER)
+    bar:SetSize(8, LIST_HEIGHT - HEADER)
     local track = S.CreateTexture(bar, nil, "BACKGROUND")
     track:SetAllPoints()
     track:SetColorTexture(0, 0, 0, .35)
@@ -565,18 +607,19 @@ local function Build(self)
     panel:SetSize(LIST_WIDTH, LIST_HEIGHT)
     panel:SetFrameLevel(MerchantFrame:GetFrameLevel() + 20)
     self.panel = panel
+    Filters.Build(self, panel, ChildFrame)
     return panel
 end
 
 -- Rows for the current row height; returns how many fit.
 local function Layout(self, count)
     local height = self.config.rowHeight
-    local visible = math.floor(LIST_HEIGHT / height)
+    local visible = math.floor((LIST_HEIGHT - HEADER) / height)
     for i = #self.rows + 1, visible do self.rows[i] = NewRow(self.panel) end
     if self.laidOut ~= height then
         for i, row in ipairs(self.rows) do
             row:ClearAllPoints()
-            row:SetPoint("TOPLEFT", self.panel, "TOPLEFT", 0, -(i - 1) * height)
+            row:SetPoint("TOPLEFT", self.panel, "TOPLEFT", 0, -HEADER - (i - 1) * height)
             row:SetSize(ROW_WIDTH, height - 2)
         end
         self.laidOut = height
@@ -598,6 +641,39 @@ local function CollectionChanged(self)
     self.repaint:Request()
 end
 
+-- MerchantFrame_Update also runs for bag and money changes. Invalidate the
+-- index only on stock events or a change to Blizzard's own class filter.
+-- MERCHANT_UPDATE already schedules the native repaint watched by this list.
+local function StockChanged(self)
+    self.offerCount = nil
+end
+
+local function CheckNativeFilter(self)
+    local current = GetMerchantFilter()
+    if not S.Public(current) then
+        self.offerCount = nil
+    elseif current ~= self.nativeFilter then
+        self.offerCount, self.nativeFilter = nil, current
+    end
+end
+
+local function WatchStock(self, enabled)
+    if self.watchingStock == enabled then return end
+    self.watchingStock = enabled
+    if enabled then
+        local current = GetMerchantFilter()
+        self.nativeFilter = S.Public(current) and current or nil
+        self.context:Event("MERCHANT_UPDATE", StockChanged)
+        self.context:Event("MERCHANT_FILTER_ITEM_UPDATE", CollectionChanged)
+        self.context:Event("HEIRLOOMS_UPDATED", StockChanged)
+    else
+        self.context:RemoveEvent("MERCHANT_UPDATE")
+        self.context:RemoveEvent("MERCHANT_FILTER_ITEM_UPDATE")
+        self.context:RemoveEvent("HEIRLOOMS_UPDATED")
+        self.offerCount = nil
+    end
+end
+
 local function WatchCollection(self, enabled)
     if self.watchingCollection == enabled then return end
     self.watchingCollection = enabled
@@ -611,8 +687,14 @@ end
 
 local function Leave(self)
     WatchCollection(self, false)
+    WatchStock(self, false)
     Conceal(self, false)
-    if self.panel then self.panel:Hide() end
+    if self.panel then
+        if self.requests.pending == 0 then self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED") end
+        self.filters.search:ClearFocus()
+        S.CloseOwnedContextMenu(self.filters.category)
+        self.panel:Hide()
+    end
 end
 
 local function True(value)
@@ -636,9 +718,7 @@ local function KnownByTooltip(index, itemID)
     return false
 end
 
-local function KnownOffer(index)
-    local id = GetMerchantItemID(index)
-    if not S.Finite(id) or id < 1 then return false end
+local function KnownOffer(index, id)
     if True(C_Heirloom.PlayerHasHeirloom(id)) or True(PlayerHasToy(id)) then return true end
     local mount = C_MountJournal.GetMountFromItem(id)
     if S.Finite(mount) and mount > 0 and True(select(11, C_MountJournal.GetMountInfoByID(mount))) then return true end
@@ -648,19 +728,6 @@ local function KnownOffer(index)
         if S.Finite(count) and count > 0 then return true end
     end
     return KnownByTooltip(index, id)
-end
-
-local function FilteredOffers(self, count)
-    if not self.config.hideKnownOffers then return count end
-    local offers = self.offers or {}
-    if self.offerCount ~= count then
-        wipe(offers)
-        for index = 1, count do
-            if not KnownOffer(index) then offers[#offers + 1] = index end
-        end
-        self.offers, self.offerCount = offers, count
-    end
-    return #offers, offers
 end
 
 -- The list needs the faded offers; in combat it does not take them over.
@@ -674,23 +741,25 @@ function M:Paint()
     local panel = Build(self)
     Conceal(self, true)
     WatchCollection(self, self.config.hideKnownOffers == true)
-    local displayed, offers = FilteredOffers(self, count)
+    local displayed, offers, waiting = Filters.Offers(self, count, self.config.hideKnownOffers and KnownOffer)
+    WatchStock(self, self.offerCount ~= nil)
+    if displayed == 0 then self.filters.empty:SetText(waiting and S.Text("Loading item...") or S.Text("No matching items")) end
+    self.filters.empty:SetShown(displayed == 0)
     local visible = Layout(self, displayed)
-    local waiting = false
     for i, row in ipairs(self.rows) do
         local index = self.offset + i
         if offers then index = offers[index] end
         local info = i <= visible and index and index <= count and C_MerchantFrame.GetItemInfo(index)
-        if S.Public(info) and type(info) == "table" then
+        if S.Public(info) and type(info) == "table" and canaccesstable(info) then
             local loading = Fill(row, index, info)
-            -- Asked once per merchant visit; true while the answer is open.
-            if loading and self.requests:Request(loading) then waiting = true end
+            -- A filter change must not orphan requests for off-screen offers.
+            if loading then self.requests:Request(loading) end
         else
             row.index, row.link = nil, nil
             row:Hide()
         end
     end
-    if waiting then
+    if self.requests.pending > 0 then
         self.context:Event("GET_ITEM_INFO_RECEIVED", ItemLoaded)
     else
         self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED")
@@ -703,14 +772,14 @@ local function Closed(self)
     self.offerCount = nil
     self.repaint:Clear()
     self.requests:Reset()
-    self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED")
     HidePopups()
     Leave(self)
+    Filters.Reset(self)
 end
 
 local function OffersChanged(self)
     if quantityOffer and not StillOffered(quantityOffer) then S.HideQuestion(QUANTITY) end
-    self.offerCount = nil
+    if self.watchingStock then CheckNativeFilter(self) end
     self:Paint()
 end
 

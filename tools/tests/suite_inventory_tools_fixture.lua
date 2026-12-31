@@ -33,7 +33,12 @@ function F.New(root, forever)
     end
     for _, key in ipairs({ "SetPoint", "SetAllPoints", "SetJustifyH", "SetWordWrap", "SetTextColor", "SetAutoFocus", "SetMaxBytes",
         "RegisterForClicks", "ClearFocus", "SetFocus", "HighlightText", "SetMultiLine", "SetColorTexture",
-        "SetFrameStrata" }) do methods[key] = function() end end
+        "SetFrameStrata", "RegisterForDrag", "SetVertexColor", "SetDesaturated", "SetFrameLevel", "EnableMouse",
+        "EnableMouseWheel", "SetOrientation", "SetThumbTexture", "SetValueStep", "SetObeyStepOnDrag", "SetMinMaxValues",
+        "SetValue", "ClearAllPoints" }) do methods[key] = function() end end
+    function methods:SetParent(parent) self.parent = parent end
+    function methods:GetFrameLevel() return 1 end
+    function methods:UnregisterEvent(event) self.events[event] = nil end
     function methods:SetSize(w, h) self.width, self.height = w, h end
     function methods:SetWidth(w) self.width = w end
     function methods:SetHeight(h) self.height = h end
@@ -161,6 +166,7 @@ function F.New(root, forever)
     function E:Start(id, config)
         local module = assert(S.instances[id]); module.config, module.active = config, true
         module.context = { events = {} }
+        function module.context:HideControl() end
         function module.context:Event(event, fn) self.events[event] = fn end
         function module.context:RemoveEvent(event) self.events[event] = nil end
         function module.context:Callback(event, fn) self.events[event] = fn end
@@ -168,6 +174,7 @@ function F.New(root, forever)
         function module.context:Cancel(fn) E.timers[fn] = nil end
         function module.context:Coalesce(_, fn)
             local job = { Request = function() E.timers[fn] = module end, Cancel = function() E.timers[fn] = nil end }
+            job.Clear = job.Cancel
             return job
         end
         module:Enable()

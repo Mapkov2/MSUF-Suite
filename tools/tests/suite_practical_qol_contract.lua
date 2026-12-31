@@ -610,6 +610,212 @@ local function ProcAlertsHUDDormancy()
         "waking HUD above 0% replayed alert sound for previously active proc")
 end
 
+-- Run real list rows and callbacks against the shared inventory UI fixture.
+local function MerchantSetup(forever)
+    local env = inventory.New(root, forever)
+    local S = env.S
+    UseRuntimeSafety(env)
+    local bought, loaded, classes = {}, {}, 0
+    env.inspected, env.costToken = 0, "token1"
+    local stock = { "Cloak", "Water", "M\195\188nze [50%]", "Plan", "Steed", "Kite", "Plate", "Ring", "Blade", "Bag", "Boots" }
+    local items = { 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 }
+    env.price, env.available, env.items, env.stock = 100, -1, items, stock
+    GetMerchantFilter = function() return env.nativeFilter or 0 end
+    wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+    canaccesstable = function(t) return t ~= env.inaccessible end
+    MerchantFrame = S.CreateFrame("Frame")
+    MerchantFrame.selectedTab = 1
+    MERCHANT_ITEMS_PER_PAGE, MERCHANT_HIGH_PRICE_COST = 10, 1000
+    GetMerchantNumItems = function() return #items end
+    GetMerchantItemID = function(i) return items[i] end
+    GetMerchantItemLink = function(i) return "item:" .. items[i] end
+    GetMerchantItemCostInfo = function(i) return i == 4 and 1 or 0 end
+    GetMerchantItemCostItem = function() return 44, 2, nil, env.costToken end
+    CreateSimpleTextureMarkup = tostring
+    CanAffordMerchantItem = function() return true end
+    C_CurrencyInfo = { GetCoinTextureString = tostring }
+    C_Heirloom = { IsItemHeirloom = function() return false end, PlayerHasHeirloom = function() return false end }
+    C_MountJournal = { GetMountFromItem = function(id) if id == 15 then return 42 end end,
+        GetMountInfoByID = function() end }
+    C_PetJournal = { GetPetInfoByItemID = function() end }
+    PlayerHasToy = function(id) return env.known and id == 16 end
+    C_ToyBox = { GetToyInfo = function(id) if id == 16 then return id end end }
+    C_TooltipInfo = { GetMerchantItem = function() end }
+    Enum.ItemClass = { Armor = 4, Weapon = 2, Recipe = 9 }
+    Enum.ItemArmorSubclass = { Cloth = 1, Leather = 2, Mail = 3, Plate = 4 }
+    C_Item.IsCosmeticItem = function() return false end
+    C_Item.IsItemDataCachedByID = function(id) return not env.waiting or id ~= 20 end
+    C_Item.GetItemInfo = function() return nil, nil, 1 end
+    C_Item.GetItemInfoInstant = function(id)
+        classes = classes + 1
+        return id, nil, nil, nil, nil, id == 14 and 9 or id == 17 and 4 or 2, id == 17 and 4 or 1
+    end
+    C_Item.GetItemSubClassInfo = function(_, sub) return "Armor" .. sub end
+    C_Item.RequestLoadItemDataByID = function(id) loaded[id] = (loaded[id] or 0) + 1 end
+    C_MerchantFrame = { GetItemInfo = function(i)
+        env.inspected = env.inspected + 1
+        local name = stock[i]
+        if env.waiting and i == 10 then name = nil end
+        return { name = name, stackCount = 1, numAvailable = env.available, price = env.price, texture = 42, isPurchasable = true,
+            isUsable = true, hasExtendedCost = i == 4 }
+    end, IsMerchantItemRefundable = function() return true end }
+    ITEM_QUALITY_COLORS = {}
+    IsModifiedClick = function() return false end
+    BuyMerchantItem = function(i) assert(env.hardware); bought[#bought + 1] = i end
+    S.WatchMerchant = function(_, fn) env.update = fn end
+    S.UnwatchMerchant, S.HideQuestion, S.CloseOwnedContextMenu = function() end, function() end, function() end
+    S.MerchantQuestNeed = function() end
+    S.BlizzardText = function(_, value) return value end
+    S.Confirm = function(_, data) env.confirm = data end
+    local dir = "MSUF_Suite_QualityOfLife/Merchant/"
+    env:Load(dir .. "MerchantFilters.lua")
+    env:Load(dir .. "MerchantList.lua")
+    local m = env:Start("merchantList", { rowHeight = 42, hideKnownOffers = false })
+    assert(env.inspected == #m.rows and classes == 0, "inactive merchant filters scanned stock")
+    assert(m.filters and m.filters.search, "merchant name search missing")
+    return env, m, bought, loaded
+end
+
+local function MerchantFilters(forever)
+    local env, m, bought, loaded = MerchantSetup(forever)
+    local f, row = m.filters, m.rows[1]
+    local function Search(query) f.search:SetText(query); env:Flush() end
+    local function Choose(name)
+        f.category:Click()
+        for _, option in ipairs(env.menu) do
+            if option[1] == name then option[2](); env:Flush(); return end
+        end
+        error("missing merchant category " .. name)
+    end
+    m.panel.scripts.OnMouseWheel(m.panel, -1)
+    assert(row.index == 2, "scroll control")
+    Search("M\195\156NZE [50%]")
+    assert(row.index == 3 and not m.rows[2]:IsShown() and m.offset == 0, "literal localized merchant search")
+    local before = env.inspected
+    Search("nze")
+    assert(env.inspected == before + 1, "typing rescanned stock")
+    row:Click("RightButton")
+    assert(bought[1] == 3, "filtered purchase lost the merchant index")
+    env.price = 101
+    row:Click("RightButton")
+    env.price, env.available = 100, 0
+    row:Click("RightButton")
+    env.available, env.items[3] = -1, 23
+    row:Click("RightButton")
+    assert(#bought == 1, "stale price, stock or identity purchased")
+    env.items[3] = 13
+    row.scripts.OnMouseDown(row)
+    Search("water")
+    row:Click("RightButton")
+    assert(#bought == 1 and row.index == 2, "recycled row bought on release")
+    Search("missing")
+    assert(not row:IsShown() and f.empty:IsShown(), "no-result state")
+    Choose("Armor4")
+    assert(not row:IsShown(), "category ignored query")
+    Search("")
+    assert(row.index == 7 and not m.rows[2]:IsShown(), "armor subclass")
+    Choose("Recipes")
+    assert(row.index == 4, "recipe class")
+    env.costToken = "token2"
+    row:Click("RightButton")
+    assert(not env.confirm, "substituted currency shown as old offer")
+    env.update(m)
+    row:Click("RightButton")
+    assert(env.confirm, "extended price did not prompt")
+    env.costToken = "token3"
+    env:Click(m, env.confirm.callback)
+    assert(#bought == 1, "stale confirmation bought")
+    Choose("Mounts")
+    assert(row.index == 5, "mount category")
+    Choose("Toys")
+    assert(row.index == 6, "toy category")
+    env.known, m.config.hideKnownOffers = true, true
+    env.update(m)
+    assert(not row:IsShown(), "known offer leaked through filters")
+    f.clear:Click()
+    env:Flush()
+    assert(row.index == 1 and not f.clear:IsShown(), "clear did not restore all categories")
+    env.waiting = true
+    env.update(m)
+    Search("bag")
+    assert(loaded[20] == 1 and m.context.events.GET_ITEM_INFO_RECEIVED, "missing offscreen item not requested")
+    env.waiting = false
+    env:Emit(m, "GET_ITEM_INFO_RECEIVED", 20, true)
+    env:Flush()
+    assert(row.index == 10 and not m.rows[2]:IsShown(), "offscreen item name never resolved")
+    env:Emit(m, "MERCHANT_CLOSED")
+    assert(not m.panel:IsShown() and f.search:GetText() == "" and not next(env.timers), "merchant query survived close")
+    env.update(m)
+    assert(row.index == 1, "new merchant opened filtered")
+    env.waiting = true
+    Choose("Mounts")
+    env:Emit(m, "GET_ITEM_INFO_RECEIVED", 20, false)
+    env:Flush()
+    assert(row.index == 5 and not m.rows[2]:IsShown(), "an unresolved bag appeared in the mount category")
+end
+
+local function MerchantRefresh(forever)
+    local env, m, bought, loaded = MerchantSetup(forever)
+    local row = m.rows[1]
+    env.waiting = true
+    m.filters.search:SetText("missing")
+    env:Flush()
+    assert(loaded[20] == 1, "merchant name lookup not started")
+    m.filters.search:SetText("")
+    env:Flush()
+    assert(m.context.events.GET_ITEM_INFO_RECEIVED, "clearing a query orphaned an offscreen item request")
+    MerchantFrame.selectedTab = 2
+    env.update(m)
+    assert(m.context.events.GET_ITEM_INFO_RECEIVED, "the buyback tab lost an outstanding item request")
+    env:Emit(m, "GET_ITEM_INFO_RECEIVED", 20, false)
+    assert(not m.context.events.GET_ITEM_INFO_RECEIVED, "hidden list retained the completed request")
+    MerchantFrame.selectedTab = 1
+    env.update(m)
+    m.filters.search:SetText("missing")
+    env:Flush()
+    assert(m.filters.empty:GetText() == "No matching items", "a failed request left a permanent loading notice")
+    row:Click("RightButton")
+    local failed = not row:IsShown() and #bought == 0 and not m.context.events.GET_ITEM_INFO_RECEIVED
+    m.config.hideKnownOffers = true
+    m.filters.search:SetText("bag")
+    env:Flush()
+    assert(not row:IsShown(), "an unknown name matched a literal query")
+    m.filters.search.scripts.OnEscapePressed(m.filters.search)
+    env:Flush()
+    env.waiting = false
+    m.filters.search:SetText("bag")
+    env:Flush()
+    assert(row.index == 10 and row:IsShown() and loaded[20] == 1, "a late item name was permanently excluded after a failed lookup")
+    m.filters.search:SetText("water")
+    env:Flush()
+    local before = env.inspected
+    env.available = 0
+    env.update(m)
+    local cached = env.inspected == before + 1 and row.index == 2
+    IsModifiedClick = function() return true end
+    HandleModifiedItemClick = function(link) env.preview = link; return true end
+    row.scripts.OnMouseDown(row)
+    env.update(m)
+    row:Click("LeftButton")
+    local previewed = env.preview == "item:12"
+    env.preview = nil
+    row.scripts.OnMouseDown(row)
+    env.items[2], env.items[3], env.stock[2], env.stock[3] = 13, 12, "Other", "Water"
+    env:Emit(m, "MERCHANT_UPDATE")
+    env.update(m)
+    row:Click("LeftButton")
+    assert(row.index == 3 and not env.preview, "same-size merchant replacement reused a pressed link")
+    env.nativeFilter, env.stock[3], env.stock[5] = 1, "Other", "Water"
+    env.update(m)
+    assert(row.index == 5, "native merchant filter left the previous index cached")
+    assert(failed and cached and previewed, string.format("merchant failed-load=%s cached=%s preview=%s",
+        tostring(failed), tostring(cached), tostring(previewed)))
+end
+
+MerchantRefresh(false)
+MerchantRefresh(true)
+MerchantFilters(false)
+MerchantFilters(true)
 DialogKeys(false)
 DialogKeys(true)
 Restock(false)

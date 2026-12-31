@@ -165,6 +165,7 @@ Navigation\FlightTimer.lua
 GlimmerVisuals.lua
 Glimmer.lua
 Character\CharacterExtras.lua
+Merchant\MerchantFilters.lua
 Merchant\MerchantList.lua
 PopupAttention.lua
 BonusRollReminder.lua

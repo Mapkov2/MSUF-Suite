@@ -10408,3 +10408,5 @@ T("Saved font is inactive", "Сохранённый шрифт неактиве�
 T("Unit health text", "Текст здоровья существа")
 T("%d available", "В наличии — %d")
 T("Earned / season cap", "Получено / сезонный лимит")
+T("Mounts", "Транспорт")
+T("Toys", "Игрушки")

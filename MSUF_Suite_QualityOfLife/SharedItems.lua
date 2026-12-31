@@ -50,7 +50,7 @@ local Requests = {}
 Requests.__index = Requests
 
 function S.QoLItemRequests()
-    return setmetatable({ asked = {} }, Requests)
+    return setmetatable({ asked = {}, pending = 0 }, Requests)
 end
 
 function Requests:Request(itemID)
@@ -58,6 +58,7 @@ function Requests:Request(itemID)
     local asked = self.asked
     if not asked[itemID] then
         asked[itemID] = true
+        self.pending = self.pending + 1
         C_Item.RequestLoadItemDataByID(itemID)
     end
     return asked[itemID] == true
@@ -66,10 +67,12 @@ end
 function Requests:Arrived(itemID)
     if not S.Finite(itemID) or self.asked[itemID] ~= true then return false end
     self.asked[itemID] = "done"
+    self.pending = self.pending - 1
     return true
 end
 
 function Requests:Reset()
+    self.pending = 0
     local asked = self.asked
     for itemID in pairs(asked) do asked[itemID] = nil end
 end
