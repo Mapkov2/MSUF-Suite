@@ -422,7 +422,7 @@ function Kit.FontStatusLine(ctx, body, skin, y, width)
     return y - 30
 end
 
-local function BuildFonts(ctx, b, skin)
+function Kit.FontRows(skin)
     local fonts = {
         Row("toggle", "Override Blizzard fonts", "font.enabled", "fonts",
             function() return skin.DB.typography.enabled end,
@@ -456,7 +456,10 @@ local function BuildFonts(ctx, b, skin)
         function(value)
             Change(skin, "Custom font path", "font.path", function() return skin.Typography.SetCustomPath(value or "") end)
         end)
-    Section(ctx, b, "fonts", "Fonts", "Blizzard keeps its text sizes and outlines.", fonts, false)
+    return fonts
+end
+local function BuildFonts(ctx, b, skin)
+    Section(ctx, b, "fonts", "Fonts", "Blizzard keeps its text sizes and outlines.", Kit.FontRows(skin), false)
 end
 
 function Kit.WindowActionUnavailable(skin, key)

@@ -31,6 +31,7 @@ Pages\ActionBars\ActionBarsSnapshots.lua
 Menu\EditorsReady.lua
 Menu\Register.lua
 Menu\OutlineOverview.lua
+Menu\FontOverview.lua
 Menu\SearchActions.lua
 Menu\SearchProvider.lua
 Menu\SearchSpells.lua

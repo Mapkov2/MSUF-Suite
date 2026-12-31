@@ -66,11 +66,9 @@ local function Set(state, section, key, value)
     if key ~= "fontOverride" then
         enable = value ~= "" and Suite.HostBridge.HasNameplateFontSettings() and not Get(state, section, "fontOverride")
     end
-    if enable then
-        local shared = Capture(state)
-        local typography = Suite.CopyValue(shared.nameplates or {})
-        typography.fontOverride = true
-        typography[key] = value
+    if enable or section == "nameplates" and key == "fontSlug" and value then
+        local shared, exact = Capture(state)
+        local typography = Suite.NameplateHostSettings.FontEdit(shared.nameplates or {}, exact and exact.nameplates, { [key] = value })
         Apply(state, { version = 1, nameplates = typography })
     elseif value == "" then Apply(state, { version = 1, clear = { section .. "." .. key } })
     else Apply(state, { version = 1, [section] = { [key] = value } }) end

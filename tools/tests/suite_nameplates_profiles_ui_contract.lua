@@ -272,6 +272,201 @@ local function CheckTextSliderDrag(mw, MenuWorld, P, Suite)
     mw:RunTimers(1000)
 end
 
+local function CheckSlugOutline(mw, P)
+    assert(P.Set("nameplates", "enemyLook", 3) and P.NameplatesWorkspace.Open("enemy"))
+    mw:RunTimers(1000)
+    local db = mw.M.EnsureDB()
+    local slug, bold, none = db.general.fontSlug, db.general.boldText, db.general.noOutline
+    db.general.fontSlug, db.general.boldText, db.general.noOutline, db.nameplates = true, true, false, nil
+    local row = P.NameplateFonts.HostRows()[2]
+    local widget = HostControl(mw, P, "nameplates.noOutline")
+    local function Flags() return mw.core.UF.Config.ResolveNameplateFont({}).fontFlags end
+    local function Choose(value)
+        widget:SetValue(value)
+        widget._msuf2OnValueChanged(value)
+        mw:RunTimers(1000)
+    end
+    assert(widget:TextFor(1) and not widget:TextFor(2) and widget:TextFor(3) and row.get() == 1,
+        "an inherited Slug outline offers or shows Thick outline")
+    assert(row.previewValues(2).previewHostText.fontFlags == "OUTLINE,SLUG" and not db.nameplates,
+        "preview changed storage or showed an impossible Slug outline")
+    Choose(2)
+    assert(row.get() == 1 and widget:GetValue() == 1 and db.nameplates.boldText == false and Flags() == "OUTLINE,SLUG",
+        "a stale Thick outline callback saved an impossible Slug outline")
+    Choose(3)
+    assert(row.get() == 3 and widget:GetValue() == 3 and Flags() == "SLUG", "None changed its stored choice in Slug mode")
+    mw.M.GlobalPage.FontScopeSetFor("nameplates", "fontSlug", false)
+    assert(widget:TextFor(2) and row.previewValues(2).previewHostText.fontFlags == "THICKOUTLINE",
+        "the same widget did not regain Thick outline")
+    Choose(2)
+    assert(row.get() == 2 and Flags() == "THICKOUTLINE", "Thick outline without Slug")
+    local slugSwitch = assert(P.NameplatesHostOptions.HostRow("nameplates.fontSlug", {}))
+    slugSwitch.set(true)
+    mw:RunTimers(1000)
+    assert(not widget:TextFor(2) and row.get() == 1 and not db.nameplates.boldText and Flags() == "OUTLINE,SLUG"
+        and mw.M.GlobalPage.FontOutlineGetFor("nameplates") == "OUTLINE", "the Suite Slug switch kept Thick outline")
+    assert(mw.M.Undo(), "Slug change did not have a single Undo")
+    mw.world.widgets:ClearTimers()
+    db = mw.M.EnsureDB()
+    assert(row.get() == 2 and Flags() == "THICKOUTLINE", "Slug Undo did not restore Thick")
+    db.general.fontSlug, db.general.boldText, db.general.noOutline, db.nameplates = false, true, false, nil
+    slugSwitch.set(true)
+    assert(not db.nameplates.boldText and Flags() == "OUTLINE,SLUG", "first Slug edit copied an inherited Thick outline")
+    db.general.noOutline, db.nameplates = true, nil
+    slugSwitch.set(true)
+    assert(db.nameplates.noOutline and Flags() == "SLUG", "first Slug edit lost None")
+    for _, inheritNone in ipairs({ true, false }) do
+        db.general.noOutline = inheritNone
+        db.nameplates = { fontOverride = true, fontTextAlpha = 0.8 }
+        if not inheritNone then db.nameplates.noOutline = false end
+        mw.M.SyncExternalHistoryState()
+        slugSwitch.set(true)
+        local expected = inheritNone and "NONE" or "OUTLINE"
+        assert(Flags() == (inheritNone and "SLUG" or "OUTLINE,SLUG")
+            and row.get() == (inheritNone and 3 or 1), "sparse Slug changed effective outline")
+        assert(mw.M.GlobalPage.FontOutlineGetFor("nameplates") == expected, "sparse outline differs in Core")
+        assert(db.nameplates.boldText == nil and db.nameplates.fontTextAlpha == 0.8, "Slug claimed a missing outline")
+        assert(mw.M.Undo(), "sparse Slug could not undo")
+        mw.world.widgets:ClearTimers()
+        db = mw.M.EnsureDB()
+        assert(db.nameplates.boldText == nil and not db.nameplates.fontSlug and db.nameplates.fontTextAlpha == 0.8)
+        if inheritNone then assert(db.nameplates.noOutline == nil) else assert(db.nameplates.noOutline == false) end
+    end
+    db.general.fontSlug, db.general.boldText, db.general.noOutline, db.nameplates = slug, bold, none, nil
+    P.Refresh()
+    mw:RunTimers(1000)
+end
+
+local function CheckNameColorOwners(mw, P, Suite)
+    local db, fonts = mw.M.EnsureDB(), P.NameplateFonts
+    local function Text() return mw.core.UF.Config.ResolveNameplateFont({}).text end
+    db.nameplates = nil
+    assert(P.WithHistory("Test", "test", function() return mw.M.GlobalPage.FontOverrideSetFor("nameplates", true) end))
+    local prior = Suite.CopyValue(db.nameplates)
+    local player, npc = unpack(fonts.NameColorRows())
+    assert(player.set("CLASS") and Text().nameClassColor and mw.M.Undo(), "player edit cannot be undone")
+    mw.world.widgets:ClearTimers()
+    db = mw.M.EnsureDB()
+    assert(Equal(db.nameplates, prior), "menu Undo did not recover color ownership")
+    assert(player.set("CUSTOM") and fonts.NameColorTarget().set(0, 1, 0))
+    local text = Text()
+    assert(player.get() == "CUSTOM" and text.nameColor and text.nameColor.r == 0 and text.nameColor.g == 1
+        and text.nameColor.b == 0, "a Suite player edit after Own text style did not reach the nameplate")
+    assert(db.nameplates.fontStyle.npcNameRed == false and db.nameplates.fontStyle.nameNpcClassColor == false,
+        "the player edit claimed the NPC settings")
+    assert(P.WithHistory("Test", "test", function()
+        mw.M.GlobalPage.FontOverrideSetFor("nameplates", false)
+        return true
+    end))
+    assert(player.get() ~= "CUSTOM" and not Text().nameColor,
+        "Core disabled the style but its edited color still reached the plate")
+    assert(mw.M.Undo(), "disabling the edited plate style cannot be undone")
+    mw.world.widgets:ClearTimers()
+    db = mw.M.EnsureDB()
+    assert(player.get() == "CUSTOM" and Text().nameColor and Text().nameColor.g == 1, "Undo lost the custom plate color")
+    assert(player.set("DEFAULT") and npc.set("CLASS") and npc.get() == "CLASS" and Text().nameNpcClassColor,
+        "a Suite NPC edit after Own text style did not reach the nameplate")
+    db.nameplates = Suite.CopyValue(prior)
+    local snapshot = Suite.ProfileIO.CaptureNameplateUndo()
+    assert(npc.set("NPC") and Text().nameNpcColor and db.nameplates.fontStyle.nameClassColor == false)
+    assert(Suite.HostBridge.ApplyNameplateSettings(snapshot) and Equal(db.nameplates, prior),
+        "Suite undo did not recover the color mask")
+    db.nameplates = nil
+    assert(fonts.HostRows()[1].set("FRIZQT"))
+    local shared = db.general.nameNpcClassColor
+    db.general.nameNpcClassColor = true
+    assert(npc.get() == "CLASS" and Text().nameNpcClassColor, "the first font edit froze the inherited NPC color")
+    assert(mw.M.GlobalPage.FontTextColorModeGetFor("nameplates", "npc") == "CLASS",
+        "the Core nameplate selector read the saved NPC color instead of the inherited color")
+    db.general.nameNpcClassColor, db.nameplates = shared, nil
+    P.Refresh()
+    mw:RunTimers(1000)
+end
+
+-- Cancel in the picker of the custom player name color takes back everything its first pick stored.
+local function CheckNameColorCycles(mw, P, Suite)
+    local db, page, fonts = mw.M.EnsureDB(), mw.M.GlobalPage, P.NameplateFonts
+    local general = db.general
+    local prior, shared, red = db.nameplates, general.nameNpcClassColor, general.npcNameRed
+    local npc = fonts.NameColorRows()[2]
+    local function CheckClass(enabled, message)
+        local text = mw.core.UF.Config.ResolveNameplateFont({}).text
+        local mode = enabled and "CLASS" or "DEFAULT"
+        assert(npc.get() == mode and page.FontTextColorModeGetFor("nameplates", "npc") == mode
+            and text.nameNpcClassColor == enabled and Suite.ProfileIO.CaptureNameplateShared().nameplates.nameNpcClassColor == enabled, message)
+    end
+    local toggle = P.NameplatesHostOptions.HostRow("nameplates.fontOverride", {})
+    for path = 1, 4 do
+        local function Cycle()
+            if path <= 2 then page.FontOverrideSetFor("nameplates", false) else toggle.set(false) end
+            if path % 2 == 1 then assert(page.FontOverrideSetFor("nameplates", true)) else toggle.set(true) end
+        end
+        db.nameplates, general.nameNpcClassColor, general.npcNameRed = nil, true, false
+        assert(fonts.HostRows()[1].set("FRIZQT"))
+        general.nameNpcClassColor = false
+        CheckClass(false, "editing the face claimed NPC Class")
+        Cycle()
+        CheckClass(false, "switching the style off and on claimed an inherited NPC color")
+        general.nameNpcClassColor = true
+        CheckClass(true, "the cycled style stopped following the shared NPC color")
+        general.nameNpcClassColor = false
+        db.nameplates = { fontOverride = true, nameNpcClassColor = true, fontStyle = { nameNpcClassColor = false } }
+        Cycle()
+        CheckClass(false, "a dormant masked NPC color became explicit")
+        assert(npc.set("CLASS"))
+        Cycle()
+        CheckClass(true, "switching the style off and on lost the edited NPC color")
+        general.nameNpcClassColor = true
+        assert(npc.set("DEFAULT"))
+        CheckClass(false, "explicit NPC Default did not override shared Class")
+        Cycle()
+        CheckClass(false, "switching the style off and on lost explicit NPC Default")
+        assert(fonts.NameColorRows()[1].set("CUSTOM"))
+        assert(fonts.NameColorTarget().set(0, 1, 0))
+        P.NameplatesHostOptions.HostRow("nameplates.fontTextAlpha", {}).set(.8)
+        Cycle()
+        local spec = mw.core.UF.Config.ResolveNameplateFont({})
+        local color = spec.text.nameColor
+        assert(color and color.r == 0 and color.g == 1 and color.b == 0,
+            "custom green changed when reactivating nameplate text through path " .. path)
+        assert(spec.fontTextAlpha == .8, "reactivation replaced the saved alpha")
+    end
+    local before = general.nameColorMode
+    general.nameColorMode = "CUSTOM"
+    db.nameplates = { fontOverride = true, nameClassColor = true, fontStyle = { nameColorMode = false, nameClassColor = true } }
+    assert(page.FontTextColorModeGetFor("nameplates", "player") == "CLASS" and fonts.NameColorRows()[1].get() == "CLASS"
+        and mw.core.UF.Config.ResolveNameplateFont({}).text.nameClassColor, "shared Custom hid own plate Class")
+    general.nameColorMode = before
+    db.nameplates, general.nameNpcClassColor, general.npcNameRed = prior, shared, red
+end
+
+local function CheckCustomNameOwners(mw, P, Suite)
+    local db, page, fonts = mw.M.EnsureDB(), mw.M.GlobalPage, P.NameplateFonts
+    local player, npc = unpack(fonts.NameColorRows())
+    local function Text() return mw.core.UF.Config.ResolveNameplateFont({}).text end
+    local prior, shared = db.nameplates, db.general.nameNpcClassColor
+    db.nameplates, db.general.nameNpcClassColor = nil, true
+    assert(page.FontOverrideSetFor("nameplates", true) and player.set("CUSTOM"))
+    assert(npc.get() == "CLASS" and page.FontTextColorModeGetFor("nameplates", "npc") == "CLASS"
+        and Text().nameColor and not Text().nameNpcClassColor, "Custom hid the underlying inherited NPC choice")
+    assert(player.set("DEFAULT") and Text().nameNpcClassColor, "leaving Custom did not resume inherited NPC Class")
+    assert(player.set("CUSTOM"))
+    local target = assert(fonts.NameColorTarget())
+    local token = target.captureState()
+    assert(target.set(0, 1, 0) and Text().nameColor.g == 1)
+    page.FontOverrideSetFor("nameplates", false)
+    assert(target.restoreState(token) and not Text().nameColor and player.get() == "DEFAULT",
+        "Cancel after disabling the style reactivated the custom player color")
+    for _, mask in ipairs({ {}, { npcNameRed = false } }) do
+        assert(page.FontOverrideSetFor("nameplates", true) and player.set("CUSTOM"))
+        assert(Suite.HostBridge.ApplyNameplateSettings({ nameplates = { fontOverride = false, fontStyle = mask } }))
+        assert(not Text().nameColor and player.get() == "DEFAULT"
+            and Suite.ProfileIO.CaptureNameplateShared().nameplates.nameColorMode == "DEFAULT",
+            "a sparse mask bypassed switch-off in the live resolver")
+    end
+    db.nameplates, db.general.nameNpcClassColor = prior, shared
+end
+
 -- Cancel in the picker of the custom player name color takes back everything its first pick stored.
 local function CheckNameColorCancel(mw, P)
     local db, general = mw.M.EnsureDB(), mw.M.EnsureDB().general
@@ -287,7 +482,9 @@ local function CheckNameColorCancel(mw, P)
         return target, state
     end
     for _, stored in ipairs({ false, { fontOverride = false, noOutline = false, fontTextAlpha = .8 },
-        { fontOverride = true, nameColorMode = "CUSTOM", nameColorR = .1, noOutline = false } }) do
+        { fontOverride = true, nameColorMode = "CUSTOM", nameColorR = .1, noOutline = false },
+        { fontOverride = true, nameColorMode = "DEFAULT", nameColorR = .1,
+            fontStyle = { nameColorMode = false, nameClassColor = false, npcNameRed = false, fontSize = true } } }) do
         stored = stored or nil
         db.nameplates = P.Suite.CopyValue(stored)
         local before = P.Suite.CopyValue(Text().text.nameCustomColor)
@@ -304,6 +501,19 @@ local function CheckNameColorCancel(mw, P)
     local target, state = Pick({ fontOverride = true, nameColorMode = "CUSTOM" })
     db.nameplates.fontTextAlpha = .9
     assert(target.restoreState(state) and db.nameplates.fontTextAlpha == .9, "Cancel took back another text setting")
+    for _, active in ipairs({ true, false }) do
+        local masked = { fontOverride = true, fontTextAlpha = .8, fontStyle = { nameColorMode = false, nameClassColor = false } }
+        db.nameplates = active and masked or nil
+        local picker = assert(P.NameplateFonts.NameColorTarget())
+        local token = picker.captureState()
+        db.nameplates = not active and masked or nil
+        local prior = P.Suite.CopyValue(db.nameplates)
+        assert(picker.set(0, 1, 0) and picker.restoreState(token) and Equal(db.nameplates, prior),
+            "Cancel undid a scope change made before the first pick")
+    end
+    db.nameplates = nil
+    local _, _, enable = P.NameplateFonts.DefaultColorTarget()
+    assert(enable() and Text().text.nameCustomColor, "health shortcut replaced the inherited player color")
     Pick()
     assert(Text().text.nameCustomColor, "an accepted color did not stay")
     db.nameplates = nil
@@ -402,7 +612,341 @@ local function CheckResetPosition(mw, P, Suite, preview)
     mw:RunTimers(1000)
 end
 
+local function CheckFontList(host, flavor)
+    local mw, P, Suite, MenuWorld = Open(host, flavor)
+    local M = mw.M
+    assert(M.RegisterFontOverviewProvider, "Global Font provider missing on Core 8")
+    mw:Select("opt_fonts")
+    local ui = assert(M.cache.opt_fonts.fontList, "missing Global Font list")
+    local list = M.GlobalFontsParts.List
+    local function Show(row)
+        list.Select(ui, assert(row), true)
+        mw:RunTimers()
+        assert(ui.selected == row and ui.details:IsShown(), row.id)
+    end
+    local seen, count = {}, 0
+    for _, row in ipairs(ui.items) do
+        assert(not seen[row.id], row.id)
+        seen[row.id] = true
+    end
+    for _, id in ipairs(P.order) do
+        for key, rule in pairs(P.catalog[id].rules) do
+            if rule.font then
+                local row = assert(ui.byId[id .. "." .. key], id .. "." .. key)
+                assert(row.rule == rule and row.face and row.label ~= "", key)
+                if row.unavailable then
+                    assert(not row.top and (rule.hidden or not P.Available(id)), "unsupported text shown")
+                else
+                    Show(row)
+                    assert(row:values()[1] and row:values()[1].value == "", key)
+                end
+                count = count + 1
+            end
+        end
+    end
+    assert(count >= 78 and #ui.pool < 30, "catalog coverage or visible row budget")
+    for _, kind in ipairs(Suite.NameplateKinds.List) do
+        for _, part in ipairs({ "Name", "Cast", "Aura" }) do
+            local row = assert(ui.byId["nameplates." .. kind .. part .. "Font"])
+            assert(row.plate == kind and row.part == part, row.id .. " owns the wrong type")
+            local size = kind .. (part == "Aura" and "AuraTime" or part) .. "Size"
+            assert(row.sizeKey == size, row.id .. " controls " .. tostring(row.sizeKey))
+            for _, rules in ipairs({ row.style, row.swatches }) do
+                for _, other in ipairs(rules) do
+                    assert(Suite.NameplateKinds.KindOf(other.key) == kind, row.id .. " writes " .. other.key)
+                end
+            end
+        end
+    end
+    local plates = assert(ui.byId.nameplates)
+    Show(plates)
+    assert(not ui.cards.buttons[3]:IsShown() and not ui.side:IsShown(), "protected name exposed character controls")
+    do
+        local db = M.EnsureDB()
+        local g, old = db.general, db.nameplates
+        local hp, power = g.colorHealthTextByHealth, g.colorPowerTextByType
+        g.colorHealthTextByHealth, g.colorPowerTextByType = "HEALTH", true
+        db.nameplates = { fontOverride = true }
+        local targets = plates.invoke(list.CoreColors, plates)
+        assert(targets[1]._msuf2ContextColorId == "font.default.nameplates"
+            and not targets[1].label:find("Shared", 1, true), "local plate default mislabeled as shared")
+        for _, target in ipairs(targets) do
+            local key = target._msuf2ContextColorId or ""
+            assert(not key:match("^power%.") and not key:match("^health%."), "plate offered unrelated color " .. key)
+        end
+        assert(#ui.global.invoke(list.CoreColors, ui.global) >= 5, "shared color targets missing")
+        local playerMode = g.nameColorMode
+        g.nameColorMode = "CUSTOM"
+        db.nameplates = { fontOverride = false, fontStyle = { nameColorMode = true } }
+        list.Refresh(ui)
+        assert(plates.custom and plates.tint ~= "CUSTOM", "active sparse name color was not listed")
+        db.nameplates.fontStyle.nameColorMode = false
+        list.Refresh(ui)
+        assert(not plates.custom and plates.tint == "CUSTOM", "inactive sparse name color was listed")
+        g.nameColorMode = playerMode
+        g.colorHealthTextByHealth, g.colorPowerTextByType, db.nameplates = hp, power, old
+    end
+    local names, values = ui.byId["damageMeter.namesFont"], ui.byId["damageMeter.valuesFont"]
+    assert(names.names and not values.names, "name shortening on numeric values")
+    Show(names)
+    local config = Suite.Suite.Config("damageMeter")
+    local saved = config.nameMaxChars
+    local f = names:fields()[1]
+    if f.get() then f.set(false) end
+    assert(config.nameMaxChars == 0, "full name did not clear limit")
+    f.set(true)
+    assert(config.nameMaxChars == (saved > 0 and saved or 12), "name length not restored")
+    local custom = config.namesFontCustom
+    local before = config.namesFont
+    P.Set("damageMeter", "namesFontCustom", false)
+    list.Refresh(ui)
+    assert(not names.enabled, "inactive font is editable")
+    names:set("unreachable")
+    assert(config.namesFont == before, "disabled role accepted edit")
+    P.Set("damageMeter", "namesFontCustom", true)
+    list.Refresh(ui)
+    assert(names.custom and names.enabled, "role override did not activate")
+    names:set(names:values()[2].value)
+    list.Refresh(ui)
+    assert(config.namesFont == names.value and names.value ~= before, "role selection did not reach its owner")
+    P.SetMany("damageMeter", { namesFont = before, namesFontCustom = custom, nameMaxChars = saved })
+
+    local function ActiveSlot(pool, id)
+        for _, widget in ipairs(ui.slots[pool]) do
+            if widget:IsShown() and widget.field and widget.field.id == id then return widget end
+        end
+        error("Global Font control missing " .. id)
+    end
+    local function FontButton(row)
+        Show(row)
+        for _, view in ipairs(ui.pool) do if view.item == row then return view.drop end end
+        error("Global Font row missing " .. row.id)
+    end
+    local function SetSlider(field, value)
+        field:SetValue(value)
+        MenuWorld.FireScript(field, "OnValueChanged", value)
+    end
+    local plateConfig = Suite.Suite.Config("nameplates")
+    local npc = ui.byId["nameplates.friendlyNpcNameFont"]
+    Show(npc)
+    local friendly = plateConfig.friendlyNameSizeOverride
+    local size = ActiveSlot("slider", npc.id .. ".friendlyNpcNameSize")
+    SetSlider(size, 20)
+    mw:RunTimers()
+    assert(plateConfig.friendlyNpcNameSizeOverride == 20 and plateConfig.friendlyNameSizeOverride == friendly,
+        "NPC size changed a friendly player")
+    assert(npc.custom and npc.size == 20, "shared typography hid a local size")
+    SetSlider(size, 0)
+    mw:RunTimers()
+    assert(not npc.custom and npc.size ~= 20, "removing size did not release it")
+    assert(P.SetMany("nameplates", { enemyLook = 1, friendlyLook = 2, neutralLook = 2, friendlyNpcLook = 2 }))
+    list.Refresh(ui)
+    assert(plates.nameLock and ui.byId["nameplates.enemyNameFont"].names, "wrong width gate for mixed looks")
+    assert(P.SetMany("nameplates", { friendlyNpcLook = 3, friendlyNpcNameColorEnabled = true, friendlyNpcNameColor = "ff0000" }))
+    list.Refresh(ui)
+    assert(not plates.nameLock and npc.custom and npc.hasColors, "shared typography hid a local name color")
+    Show(npc)
+    assert(npc.r == 1 and npc.g == 0 and npc.b == 0, "name preview did not use active color")
+
+    local cast = ui.byId["nameplates.enemyCastFont"]
+    assert(P.SetMany("nameplates", { enemyLook = 3, enemyCastEnabled = 2,
+        enemyCastTimeEnabled = true, enemyCastSizeOverride = 0, enemyCastTimeSize = 17 }))
+    list.Refresh(ui)
+    assert(cast.shared and cast.custom, "local plate time size missing from Overrides")
+    assert(P.Set("nameplates", "enemyCastTimeEnabled", false))
+    list.Refresh(ui)
+    assert(not cast.custom, "disabled cast time counted as active")
+    assert(P.SetMany("nameplates", { enemyCastTimeEnabled = true, enemyCastTimeSize = 0 }))
+    list.Refresh(ui)
+    assert(not cast.custom, "inherited plate time size listed as own")
+    local bars = Suite.Suite.Config("dataTexts")
+    local shared = ui.byId["dataTexts.font"]
+    local font = shared:values()[2].value
+    for bar = 1, 3 do
+        local prefix = "bar" .. bar
+        local barRow = ui.byId["dataTexts." .. prefix .. "Font"]
+        if not bars[prefix .. "Enabled"] then
+            Show(barRow)
+            assert(not ActiveSlot("toggle", barRow.id .. "." .. prefix .. "StyleOverride"):IsEnabled(), "disabled bar gate")
+        end
+        assert(P.SetMany("dataTexts", { font = font, fontSize = 17, [prefix .. "Enabled"] = true, [prefix .. "StyleOverride"] = false,
+            [prefix .. "Font"] = "", [prefix .. "FontSize"] = 9 }))
+        Show(barRow)
+        local toggle = ActiveSlot("toggle", barRow.id .. "." .. prefix .. "StyleOverride")
+        MenuWorld.FireScript(toggle, "OnClick", "LeftButton")
+        mw:RunTimers()
+        assert(bars[prefix .. "Enabled"] == true and bars[prefix .. "StyleOverride"]
+            and bars[prefix .. "FontSize"] == 17 and bars[prefix .. "Font"] == font, "bar did not copy the shared style")
+    end
+
+    local chat = ui.byId["chat.font"]
+    local testFont = chat:values()[2].value
+    local button = FontButton(chat)
+    MenuWorld.FireScript(button, "OnClick", "LeftButton")
+    assert(P.W.IsDropdownOpen(button))
+    local original = P.Get("chat", "font")
+    Suite.Registry.profiles = Suite.Registry.profiles + 1
+    button._msuf2OnValueChanged(testFont)
+    P.W.CloseDropdown()
+    assert(P.Get("chat", "font") == original, "font dropdown wrote across profiles")
+
+    Show(names)
+    assert(P.Set("damageMeter", "nameMaxChars", 16))
+    mw:RunTimers()
+    local slider = ActiveSlot("slider", "damageMeter.namesFont.nameMaxChars")
+    slider._msuf2SliderActive = true
+    SetSlider(slider, 27)
+    assert(config.nameMaxChars == 16, "slider wrote before release")
+    Suite.Registry.profiles = Suite.Registry.profiles + 1
+    MenuWorld.FireScript(slider, "OnMouseUp", "LeftButton")
+    assert(config.nameMaxChars == 16, "slider wrote across profiles")
+    slider._msuf2SliderActive = nil
+    list.Refresh(ui)
+    local box = slider.editBox
+    MenuWorld.FireScript(box, "OnEditFocusGained")
+    box:SetText("19")
+    MenuWorld.FireScript(box, "OnEnterPressed")
+    assert(slider:GetValue() == 19, "valid typed length rejected")
+    MenuWorld.FireScript(box, "OnEditFocusLost")
+    SetSlider(slider, 16)
+    for _, action in ipairs({ "OnEnterPressed", "OnEditFocusLost" }) do
+        list.Refresh(ui)
+        local box = slider.editBox
+        MenuWorld.FireScript(box, "OnEditFocusGained")
+        box:SetText("27")
+        Suite.Registry.profiles = Suite.Registry.profiles + 1
+        MenuWorld.FireScript(box, action)
+        if action == "OnEnterPressed" then MenuWorld.FireScript(box, "OnEditFocusLost") end
+        assert(slider:GetValue() == 16 and config.nameMaxChars == 16, "typed length survived a profile switch " .. action)
+    end
+    assert(P.Set("damageMeter", "nameMaxChars", 0))
+    Suite.Registry.profiles = Suite.Registry.profiles + 1
+    list.Refresh(ui)
+    names:fields()[1].set(true)
+    assert(config.nameMaxChars == 12, "remembered another profile's length")
+    assert(P.SetMany("actionbars", { font = font, countFont = "", countFontOverride = true,
+        countFontOutline = 2, fontRendering = 1, countColor = "ff0000" }))
+    mw:RunTimers()
+    local countRow = ui.byId["actionbars.countFont"]
+    Show(countRow)
+    assert(countRow.face == font and countRow.flags:find("THICKOUTLINE", 1, true) and countRow.r == 1
+        and countRow.g == 0 and countRow.b == 0, "inherited face lost own color or outline")
+    local xp = ui.byId["xpBar.xpTextFont"]
+    if not xp.unavailable then
+        assert(P.SetMany("xpBar", { look = 4, separateTextColor = false }))
+        local targets = xp:colors()
+        assert(#targets == 1 and targets[1].settingKey == "msufsuite.xpBar.customBorder", "shared XP color missing")
+        assert(P.Set("xpBar", "separateTextColor", true))
+        targets = xp:colors()
+        assert(#targets == 1 and targets[1].settingKey == "msufsuite.xpBar.customText", "separate XP color missing")
+        assert(P.SetMany("xpBar", { look = 1, separateTextColor = false }))
+        list.Refresh(ui)
+        assert(not xp.hasColors and #xp:colors() == 0, "inactive XP color offered")
+        for _, field in ipairs(xp:fields()) do
+            if field.id == xp.id .. ".separateTextColor" then assert(not field.enabled(), "inactive XP toggle enabled") end
+        end
+    end
+
+    local action = Suite.Suite.Config("actionbars")
+    action.font, action.countFont, action.countFontOverride = "Expressway", "FRIZQT", false
+    list.Refresh(ui)
+    ui.search:SetText("Friz Quadrata")
+    MenuWorld.FireScript(ui.search, "OnTextChanged", true)
+    assert(countRow.top and countRow.face == "Expressway", "search missed inactive saved font")
+    list.Clear(ui)
+
+    local chatConfig = Suite.Suite.Config("chat")
+    for _, alias in ipairs({ "FRIZQT", "Friz Quadrata TT", testFont, "Fonts\\Missing-Font-A1.ttf" }) do
+        chatConfig.font = alias
+        list.Refresh(ui)
+        local missing = alias:find("Missing", 1, true) ~= nil
+        local choice
+        for _, option in ipairs(chat:values()) do if option.value == alias then choice = option end end
+        assert(choice and (choice.text:find("Unavailable", 1, true) ~= nil) == missing, "alias dropdown " .. alias)
+        assert(chatConfig.font == alias and (chat.fontText:find("Unavailable", 1, true) ~= nil) == missing, "alias read " .. alias)
+    end
+    chatConfig.font = original
+
+    local spec = ui.byId["characterPanel.headerSpecializationFont"]
+    assert((spec.top == nil) == (flavor == "Forever" or not P.Available("characterPanel")), "profile-only specialization shown")
+    assert(P.SetMany("dataTexts", Suite.DataTextBarCreationValues(bars, 4)))
+    assert(P.SetMany("dataTexts", { bar4Enabled = true, bar4StyleOverride = true, bar4Font = font, bar4Name = "Raid clock" }))
+    mw:RunTimers()
+    list.Refresh(ui)
+    local added = ui.byId["dataTexts.bar4Font"]
+    assert(added and added.enabled and added.face == font and added.top and added.label:find("Raid clock", 1, true),
+        "added Data Bar missing")
+    Show(added)
+    assert(P.SetMany("dataTexts", Suite.DataTextBarRemovalValues(bars, 2)))
+    list.Refresh(ui)
+    assert(not ui.byId["dataTexts.bar2Font"] and ui.selected == ui.byId[added.id], "Data Bar deletion broke selection")
+    assert(P.SetMany("dataTexts", Suite.DataTextBarRemovalValues(bars, 4)))
+    list.Refresh(ui)
+    assert(not ui.byId[added.id] and not ui.selected and not ui.details:IsShown(), "deleted bar left a live editor")
+    chat = ui.byId["chat.font"]
+
+    Load(root, mw.world, "MSUF_Suite_Modules", {})
+    Load(root, mw.world, "MSUF_Suite_Tooltips", {})
+    local tips = ui.byId["tooltips.health"]
+    Show(tips)
+    assert(tips.enabled and not Suite.Skin.LoadedEngine() and #tips:colors() == 1, "wrong tooltip owner")
+    local card = Suite.Tooltips.ItemTooltipCard
+    assert(card.Set("unitHealth", "show") and card.Set("unitHealthTextFormat", "percent"))
+    local saved = card.CaptureColor("unitHealthTextColor")
+    assert(card.SetUnitBarColor("unitHealthTextColor", .2, .4, .9, .25))
+    list.Refresh(ui)
+    assert(tips.custom and tips.value == "" and tips.caption, "custom tooltip color missing from Overrides")
+    for _, view in ipairs(ui.pool) do
+        if view.item == tips then
+            local _, _, _, alpha = view.example:GetTextColor()
+            assert(alpha == .25, "tooltip example lost text alpha")
+        end
+    end
+    card.RestoreColor(saved)
+    local tipSize = ActiveSlot("slider", tips.id .. ".unitHealthTextSize")
+    SetSlider(tipSize, 17)
+    mw:RunTimers()
+    assert(tips.custom and tips.size == 17 and card.Setting("unitHealthTextSize") == 17,
+        "local tooltip size missing from Overrides")
+    assert(card.Set("unitHealth", "native"))
+    list.Refresh(ui)
+    assert(not tips.custom and tips.size == nil and not tipSize:IsShown(), "native health used custom typography")
+    assert(card.Set("unitHealth", "show"))
+    list.Refresh(ui)
+    assert(tips.custom and tips.size == 17, "saved tooltip size was lost")
+    assert(card.Set("unitHealthTextFormat", "off"))
+    list.Refresh(ui)
+    assert(not tips.custom and tips.size == nil and not tipSize:IsShown(), "inactive tooltip size marked as live")
+    assert(card.Set("unitHealthTextFormat", "percent"))
+    list.Refresh(ui)
+    SetSlider(ActiveSlot("slider", tips.id .. ".unitHealthTextSize"), 0)
+    list.Refresh(ui)
+    assert(not tips.custom, "tooltip still marked after restoring size and color")
+    local tipButton = FontButton(tips)
+    MenuWorld.FireScript(tipButton, "OnClick", "LeftButton")
+    tipButton._msuf2OnValueChanged(testFont)
+    P.W.CloseDropdown()
+    mw:RunTimers()
+    assert(Suite.Tooltips.ItemTooltipCard.Setting("unitHealthTextFont") == testFont and not Suite.Skin.LoadedEngine(),
+        "tooltip font selected through the skin engine")
+
+    -- The synthetic host opens a history session before loading Suite. Capture the now registered roots.
+    M.SyncExternalHistoryState()
+    button = FontButton(chat)
+    local refresh, runs = list.Refresh, 0
+    list.Refresh = function(...) runs = runs + 1 return refresh(...) end
+    MenuWorld.FireScript(button, "OnClick", "LeftButton")
+    button._msuf2OnValueChanged(testFont)
+    P.W.CloseDropdown()
+    mw:RunTimers()
+    list.Refresh = refresh
+    assert(P.Get("chat", "font") == testFont and runs == 1, "list refreshed " .. runs .. " times")
+    assert(M.Undo() and P.Get("chat", "font") == original, "chat font did not undo")
+    print("PASS Global Font " .. flavor .. " " .. count .. " Suite texts, " .. #ui.pool .. " visible buttons")
+end
+
 local function Verify(host, flavor)
+    CheckFontList(host, flavor)
     local mw, P, Suite, MenuWorld = Open(host, flavor)
     local env, M = mw.env, mw.M
     local rows, controls, buttons, dropdowns, preview = {}, {}, {}, {}
@@ -501,6 +1045,10 @@ local function Verify(host, flavor)
         CheckNameColorCancel(mw, P)
         CheckDotSamples(mw, P, Suite, preview)
         CheckResetPosition(mw, P, Suite, preview)
+        CheckNameColorOwners(mw, P, Suite)
+        CheckNameColorCycles(mw, P, Suite)
+        CheckCustomNameOwners(mw, P, Suite)
+        CheckSlugOutline(mw, P)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))

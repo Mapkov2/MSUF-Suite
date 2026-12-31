@@ -228,22 +228,16 @@ end
 
 local function HostText()
     local settings = HostSettings()
-    local payload, _, snapshot
-    if settings then payload, _, snapshot = settings.Capture() end
-    return payload and payload.nameplates or {}, snapshot and snapshot.nameplates
+    local payload, _, snapshot, npcMode
+    if settings then payload, _, snapshot, npcMode = settings.Capture() end
+    return payload and payload.nameplates or {}, snapshot and snapshot.nameplates, npcMode
 end
 
-local function HostValues(changes, trial)
+local function HostValues(changes, trial, before)
     local current, stored = HostText()
-    local values = { fontOverride = true }
-    if not (stored and stored.fontOverride == true) then
-        for key, value in pairs(current) do values[key] = value end
-        values.fontOverride = true
-    elseif trial then
-        for key, value in pairs(stored) do values[key] = value end
-    end
-    for key, value in pairs(changes) do values[key] = value end
-    return values
+    if before then before(current, stored) end
+    if current.fontSlug and changes.boldText then changes.boldText = false end
+    return P.Suite.NameplateHostSettings.FontEdit(current, stored, changes, trial)
 end
 
 local colorRevision = 0
@@ -304,6 +298,7 @@ function Fonts.HostRows()
     if not NativeScope() or not HostSettings() then return nil end
     local outlines = {}
     for index, label in ipairs(OUTLINE_CHOICES) do outlines[index] = { value = index, text = P.Tr(label) } end
+    local slugOutlines = { outlines[1], outlines[3] }
     local function Faces()
         local faces = {}
         for _, entry in ipairs(P.FontValues(HostText().fontKey)) do
@@ -316,10 +311,11 @@ function Fonts.HostRows()
             get = function() return HostText().fontKey end }, function(value)
                 if type(value) == "string" and value ~= "" then return { fontKey = value } end
             end),
-        HostDropdown({ id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), values = outlines,
+        HostDropdown({ id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), dynamicChoices = true,
+            values = function() return HostText().fontSlug and slugOutlines or outlines end,
             get = function()
                 local text = HostText()
-                return text.noOutline and 3 or text.boldText and 2 or 1
+                return text.noOutline and 3 or not text.fontSlug and text.boldText and 2 or 1
             end }, function(value)
                 value = tonumber(value)
                 return { noOutline = value == 3, boldText = value == 2 }
@@ -335,12 +331,13 @@ local NAME_MODES = {
 }
 
 local function NameMode(kind)
-    local text, stored = HostText()
+    local text, stored, npcMode = HostText()
     if kind == "player" then
         if text.nameColorMode == "CUSTOM" then return "CUSTOM" end
         return text.nameClassColor and "CLASS" or "DEFAULT"
     end
-    -- A custom player color blanks both NPC flags in the captured values; the Fonts page reads the stored ones.
+    if npcMode then return npcMode end
+    -- Older hosts suppress both NPC flags under Custom without returning the underlying choice.
     if text.nameColorMode == "CUSTOM" and stored and stored.fontOverride == true then text = stored end
     if text.nameNpcClassColor then return "CLASS" end
     return text.npcNameRed and "NPC" or "DEFAULT"
@@ -371,18 +368,37 @@ function Fonts.NameColorRows()
 end
 
 -- A first edit seeds every inherited field. Cancel must also remove fields absent before that edit.
-local function CaptureColor(fields)
-    local current, _, exact = Bridge.CaptureNameplateSettings()
-    if not exact then return end
-    local values, clear, stored = {}, {}, exact.nameplates or {}
+local function CaptureColor(fields, current, stored)
+    local values, clear = {}, {}
+    stored = stored or {}
     local function Save(field)
         if stored[field] == nil then clear[#clear + 1] = "nameplates." .. field else values[field] = stored[field] end
     end
     if stored.fontOverride ~= true then
-        for field in pairs(current.nameplates) do if not fields[field] then Save(field) end end
+        for field in pairs(current) do if not fields[field] then Save(field) end end
+        values.fontStyle = stored.fontStyle
+    elseif fields.nameColorMode and stored.fontStyle and stored.fontStyle.nameColorMode == false then
+        -- Only a previously inherited marker can change on a color pick.
+        values.fontStyle = { nameColorMode = false }
     end
     for field in pairs(fields) do Save(field) end
     return { values = values, clear = clear }
+end
+-- Another editor can change the scope between opening a picker and its first write.
+-- Use that write's existing snapshot, and never widen the rollback on later drag ticks.
+local function ColorRollback(fields)
+    local pending
+    local function Capture()
+        pending = {}
+        return pending
+    end
+    local function Before(current, stored)
+        if not pending then return end
+        local state = CaptureColor(fields, current, stored)
+        pending.values, pending.clear = state.values, state.clear
+        pending = nil
+    end
+    return Capture, Before
 end
 local NAME_COLOR_FIELDS = { nameColorMode = true, nameColorR = true, nameColorG = true, nameColorB = true }
 
@@ -391,6 +407,7 @@ local NAME_COLOR_FIELDS = { nameColorMode = true, nameColorR = true, nameColorG 
 function Fonts.NameColorTarget()
     if not (NativeScope() and HostSettings()) then return end
     if NameMode("player") ~= "CUSTOM" then return nil, P.Tr("Choose Custom Color for player names first.") end
+    local capture, before = ColorRollback(NAME_COLOR_FIELDS)
     return {
         label = P.Tr("Custom name color"), settingKey = "nameplates.nameColorR", openPicker = OpenPalette,
         get = function()
@@ -398,12 +415,12 @@ function Fonts.NameColorTarget()
             return text.nameColorR or 1, text.nameColorG or 1, text.nameColorB or 1
         end,
         set = function(r, g, b)
-            return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }), true)
+            return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }, false, before), true)
         end,
-        captureState = function() return CaptureColor(NAME_COLOR_FIELDS) end,
+        captureState = capture,
         restoreState = function(saved)
             if P.Combat() then return false end
-            return ApplyColor(saved.values, saved.clear)
+            return not saved.values or ApplyColor(saved.values, saved.clear)
         end,
     }
 end
@@ -454,6 +471,7 @@ local HOST_COLOR_FIELDS = { fontColorR = true, fontColorG = true, fontColorB = t
 
 local function DefaultColorTarget()
     if not Bridge.HasNameplateFontSettings() then return end
+    local capture, before = ColorRollback(HOST_COLOR_FIELDS)
     local profile, suiteProfile = Bridge.CurrentFrameProfile(), P.Suite.DB
     local provider = Bridge.NameFormatter()
     local _, _, state = Bridge.CaptureNameplateSettings()
@@ -471,12 +489,12 @@ local function DefaultColorTarget()
             return color.r, color.g, color.b
         end,
         set = function(r, g, b)
-            return Apply(HostValues({ fontColorR = r, fontColorG = g, fontColorB = b }))
+            return Apply(HostValues({ fontColorR = r, fontColorG = g, fontColorB = b }, false, before))
         end,
-        captureState = function() return CaptureColor(HOST_COLOR_FIELDS) end,
-        restoreState = function(saved) return Apply(saved.values, saved.clear) end,
+        captureState = capture,
+        restoreState = function(saved) return not saved.values or Apply(saved.values, saved.clear) end,
     }, enabled, function()
-        return P.WithHistory("Use custom settings for this scope", "suite:nameplates.fontOverride", function() return Apply({ fontOverride = true }) end)
+        return P.WithHistory("Use custom settings for this scope", "suite:nameplates.fontOverride", function() return Apply(HostValues({})) end)
     end
 end
 

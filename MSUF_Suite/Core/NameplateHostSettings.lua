@@ -5,6 +5,7 @@ local IsSecret = Suite.IsSecret
 
 -- Portable settings are restricted to the two owners that draw nameplate text
 -- and interrupt readiness. A missing section leaves that owner unchanged.
+local NAME_COLOR_KEYS = { nameColorMode = true, nameClassColor = true, npcNameRed = true, nameNpcClassColor = true }
 local SCHEMA = {
     general = {
         kickReadyShowNameplates = { "boolean" },
@@ -36,6 +37,7 @@ local SCHEMA = {
     },
     nameplates = {
         fontOverride = { "boolean" },
+        fontStyle = { "owners" },
         fontKey = { "string", 256 },
         fontSize = { "number", 1, 200 },
         nameFontSize = { "number", 1, 200 },
@@ -110,6 +112,13 @@ local function NormalizeField(value, spec)
         if type(value) == "string" and #value > 0 and #value <= spec[2] and not value:find("%c") then return value end
     elseif kind == "enum" then
         if type(value) == "string" and spec[2][value] then return value end
+    elseif kind == "owners" and PlainTable(value) then
+        local owners = {}
+        for key, own in pairs(value) do
+            if IsSecret(key) or not NAME_COLOR_KEYS[key] or IsSecret(own) or type(own) ~= "boolean" then return nil end
+            owners[key] = own
+        end
+        return owners
     elseif kind == "color" then
         return NormalizeColor(value)
     end
@@ -261,6 +270,40 @@ function HostBridge.ApplyNameplateSettings(payload, transition)
     local report = type(result) == "table" and result or {}
     report.fontFallback = fallback
     return true, report
+end
+
+-- Seeding a new scope copies the visible style without claiming untouched name colors.
+function Settings.FontEdit(current, stored, changes, trial)
+    local first = not (stored and stored.fontOverride == true)
+    local values = { fontOverride = true }
+    if first or trial then
+        -- Switching the saved style back on restores it in place. Copying today's
+        -- shared look here would replace the user's face, colors, size and shadow.
+        local restore = first and changes.fontOverride == true and stored and stored.fontStyle
+        if not restore then
+            for key, value in pairs(first and current or stored) do values[key] = value end
+            values.fontOverride = true
+        end
+        if stored and stored.fontStyle then
+            local owners = {}
+            for key in pairs(NAME_COLOR_KEYS) do
+                if changes[key] ~= nil then owners[key] = true
+                elseif first then
+                    local owner = stored.fontStyle[key]
+                    if restore then
+                        owners[key] = owner == true or (owner == nil and stored[key] ~= nil)
+                    else
+                        owners[key] = owner == true
+                        values[key] = stored[key]
+                    end
+                else owners[key] = stored.fontStyle[key] end
+            end
+            values.fontStyle = owners
+        end
+    end
+    for key, value in pairs(changes) do values[key] = value end
+    if changes.fontSlug and current.boldText and (first or not current.noOutline) then values.boldText = false end
+    return values
 end
 
 -- Cold editors enumerate this schema instead of maintaining another field list.
