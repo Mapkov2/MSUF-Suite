@@ -28,11 +28,13 @@ local Kinds, Style = P.Suite.NameplateKinds, P.Suite.NameplateStyle
 
 -- The states a selected part needs to be drawn as the game draws it.
 local NOT_TARGET = { target = false, focus = false, aggro = false, mouseover = false }
+local MOUSEOVER = { mouseover = true, target = false, focus = false }
 local BY_PART = {
     border = NOT_TARGET, backdrop = NOT_TARGET,
     targetBorder = { target = true }, targetScale = { target = true }, target = { target = true },
     focusBorder = { focus = true, target = false },
-    mouseoverBorder = { mouseover = true, target = false, focus = false },
+    mouseoverBorder = MOUSEOVER, mouseoverTexture = MOUSEOVER, mouseoverGlow = MOUSEOVER,
+    mouseoverPattern = MOUSEOVER, mouseoverExtras = MOUSEOVER, mouseoverMarker = MOUSEOVER,
     aggroBorder = { aggro = true, target = false, focus = false },
     threatFlash = { aggro = true }, threatHighlight = { aggro = true },
     classResource = { target = true },

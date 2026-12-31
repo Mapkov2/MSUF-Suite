@@ -371,7 +371,7 @@ local function ConfigureLook(look, bars, scope, skin)
     local alpha = skin and Style.Decor.DimAlpha(bars, scope) or 1
     look.dimAlpha = (look.dim ~= KEEP or alpha ~= 1) and alpha or nil
     look.nativeOff, look.off, look.hideAll = nativeOff, off, bars.hideHealthBarBorders == true
-    look.plan = skin and not off and Style.CompileHighlights(bars) or nil
+    look.plan = skin and Style.CompileHighlights(bars, nil, off) or nil
     look.aggro = side == "enemy" and bars.enemy == true and look.plan and look.plan.aggro and true or false
     look.hideBackground = skin and bars[side] and Style.HideNativeOutline(bars, side)
     -- Profiles saved before these settings existed have no colors yet.
@@ -436,7 +436,7 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
         state.mode = off and HIDE or look.border
         state.levelBadge = NS.Client.isForever and uf and uf.PlayerLevelDiffFrame
         local plan = look.plan
-        local highlight = not off and styled and outline ~= nil and plan ~= nil
+        local highlight = styled and outline ~= nil and plan ~= nil
         if state.highlight and not highlight and outline then
             Style.PaintBorder(outline, health, off and 0 or size, color)
         end

@@ -380,19 +380,38 @@ local function PaintIdentity(editor, s, m, player)
         mode = 1
     end
     if mode == 1 and editor.statusOffsetSample == "identity" and player then mode = 4 end
+    if m.namesOnly then mode = X.NameIdentity(mode) end
     if mode == 1 and not s.identitySamples then return end
+    local size = Get(m, key .. "Size")
+    local x, y = Get(m, key .. "X"), Get(m, key .. "Y")
+    local right = Get(m, key .. "Right")
+    local edge, anchor = right and "LEFT" or "RIGHT", right and "RIGHT" or "LEFT"
+    local handle = s.identityHandle
+    if mode ~= 1 and not handle and not s.static then
+        handle = CreateFrame("Button", nil, s.cell)
+        s.identityHandle = handle
+        editor:Bind(handle, s.prefix .. ".identity", P.Tr("Player identity icons"), key .. "X", key .. "Y",
+            s.prefix .. "Markers")
+    end
+    if handle then
+        handle:SetShown(mode ~= 1)
+        handle:ClearAllPoints()
+        handle:SetPoint(edge, s.name, anchor, x, y)
+        handle:SetSize(mode == 4 and size * 2 + 2 or size, size)
+    end
     if not s.identitySamples then
-        s.identitySamples = { PixelLayoutRegion(s.cell:CreateTexture(nil, "OVERLAY")),
-            PixelLayoutRegion(s.cell:CreateTexture(nil, "OVERLAY")) }
+        local owner = handle or s.cell
+        s.identitySamples = { PixelLayoutRegion(owner:CreateTexture(nil, "OVERLAY")),
+            PixelLayoutRegion(owner:CreateTexture(nil, "OVERLAY")) }
         s.identitySamples[2]:SetAtlas(P.Suite.Client.isForever and "UI-HUD-UnitFrame-SmallCircle-Horde"
             or "UI-HUD-UnitFrame-Player-PVP-HordeIcon")
     end
-    local size = Get(m, key .. "Size")
-    local x, y = Get(m, key .. "X"), Get(m, key .. "Y")
     local class, faction = s.identitySamples[1], s.identitySamples[2]
     for i, icon in ipairs(s.identitySamples) do
         icon:ClearAllPoints()
-        icon:SetPoint("RIGHT", s.name, "LEFT", x - (i == 2 and mode == 4 and size + 2 or 0), y)
+        local gap = i == 2 and mode == 4 and size + 2 or 0
+        if handle then icon:SetPoint(edge, handle, edge, right and gap or -gap, 0)
+        else icon:SetPoint(edge, s.name, anchor, x + (right and gap or -gap), y) end
         icon:SetSize(size, size)
     end
     local showClass = mode == 2 or mode >= 4
@@ -402,42 +421,28 @@ local function PaintIdentity(editor, s, m, player)
     end
     class:SetShown(showClass)
     faction:SetShown(mode == 3 or mode == 4)
-    if mode ~= 1 and not s.identityHandle and not s.static then
-        s.identityHandle = CreateFrame("Button", nil, s.cell)
-        editor:Bind(s.identityHandle, s.prefix .. ".identity", P.Tr("Player identity icons"), key .. "X", key .. "Y",
-            s.prefix .. "Markers")
-    end
-    local handle = s.identityHandle
-    if not handle then return end
-    handle:SetShown(mode ~= 1)
-    if mode ~= 1 then
-        handle:ClearAllPoints()
-        handle:SetPoint("RIGHT", mode == 3 and faction or class, "RIGHT")
-        handle:SetSize(mode == 4 and size * 2 + 2 or size, size)
-    end
 end
 
 function Preview.PaintPattern(editor, s, m, mouseover, order)
     local view = m.view
     s.hoverPatternOrder = nil
-    if not m.skinDisabled and not m.namesOnly and view.look ~= 2 and view[s.prefix]
-        and editor:LayerOn("health") and editor:LayerOn("highlightBorders") then
+    if not m.skinDisabled and not m.namesOnly and view.look ~= 2 and view[s.prefix] and editor:LayerOn("health") then
         order = order or X.PatternOrder(view)
         for _, signal in ipairs(order) do
             local active = signal == "target" and s.state.target or signal == "focus" and s.state.focus
             local hover = signal == "mouseover"
-            if (active or hover) and editor:LayerOn(signal .. "Border") then
+            if hover and editor:LayerOn("mouseoverPattern")
+                or active and editor:LayerOn("highlightBorders") and editor:LayerOn(signal .. "Border") then
                 local kind = hover and "hover" or signal
                 for _, pattern in ipairs(X.Patterns) do
                     if pattern.kind == kind then
-                        local key, alpha = X.PatternSettings(view, m.scope, pattern)
+                        local texture, alpha = X.PatternSettings(view, m.scope, pattern, P.Suite.ResolveTexture)
                         -- Only a configured hover above the winning pattern can change the result between paints.
-                        if hover and key and key ~= "" then
+                        if hover and texture then
                             active = mouseover
                             s.hoverPatternOrder, s.patternMouseover = order, active
                         end
-                        local texture = active and P.Suite.ResolveTexture(key)
-                        if texture then
+                        if active and texture then
                             s.pattern:SetTexture(texture)
                             s.pattern:SetAlpha(alpha / 100 * (m.opacity and m.opacity.health or 1))
                             s.pattern:Show()
@@ -452,8 +457,7 @@ function Preview.PaintPattern(editor, s, m, mouseover, order)
 end
 
 function Preview.PaintStatus(editor, s, m)
-    if m.skinDisabled or not editor:LayerOn("status") or s.prefix ~= editor.sampleKind or not Styled(s.prefix, m.scope)
-        or m.namesOnly then -- a names-only plate shows its name only (FriendlyNames.PaintPlain)
+    if m.skinDisabled or not editor:LayerOn("status") or s.prefix ~= editor.sampleKind or not Styled(s.prefix, m.scope) then
         for _, visual in pairs(s.statusSamples or {}) do visual.frame:Hide() end
         for _, icon in ipairs(s.identitySamples or {}) do icon:Hide() end
         if s.identityHandle then s.identityHandle:Hide() end
@@ -462,13 +466,18 @@ function Preview.PaintStatus(editor, s, m)
     local player = s.prefix == "friendly" and not m.friendlyNPC or s.prefix == "enemy" and editor.enemyPlayer == true
     local playerScope = m.scope ~= "neutral" and m.scope ~= "friendlyNpc"
     local forcePlayers = (editor.allStatusSamples or editor.showAll) and playerScope
-    PaintIdentity(editor, s, m, editor:LayerOn("identity")
+    PaintIdentity(editor, s, m, editor:LayerOn("identity") and s.name:IsShown()
         and (player or forcePlayers or playerScope and editor.statusSample == "identity"))
+    if m.namesOnly and (m.scope ~= "friendly" or not s.name:IsShown() or not (Get(m, "friendlyStatusGroup") or editor.statusOffsetSample == "StatusGroup")) then
+        for _, visual in pairs(s.statusSamples or {}) do visual.frame:Hide() end
+        return
+    end
     for _, item in ipairs(Style.Status) do
         local key = s.prefix .. item.key
         local available = Style.StatusSupported(item, s.prefix)
         local selected = editor.statusSample == item.key
-        local placed = available and (editor.showAll or not editor.statusSample or selected) and editor:LayerOn(item.key)
+        local placed = available and (not m.namesOnly or item.key == "StatusGroup")
+            and (editor.showAll or not editor.statusSample or selected) and editor:LayerOn(item.key)
             and (not item.player or player or forcePlayers or playerScope and selected)
         local visible = placed and (Get(m, key) or editor.statusOffsetSample == item.key)
         if visible then
@@ -476,7 +485,7 @@ function Preview.PaintStatus(editor, s, m)
             local visual = StatusSample(editor, s, item)
             local point = Style.StatusAnchor(Get(m, key .. "Anchor")) or "TOP"
             visual.frame:ClearAllPoints()
-            visual.frame:SetPoint("CENTER", s.bar, point, Get(m, key .. "OffsetX"), Get(m, key .. "OffsetY"))
+            visual.frame:SetPoint("CENTER", m.namesOnly and s.name or s.bar, point, Get(m, key .. "OffsetX"), Get(m, key .. "OffsetY"))
             -- The runtime base (Status.lua: the unit frame + layer), as custom aura groups use theirs.
             visual.frame:SetFrameLevel(s.cell:GetFrameLevel() + Get(m, key .. "Layer"))
             local width = size

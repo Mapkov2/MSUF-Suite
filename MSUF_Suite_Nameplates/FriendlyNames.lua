@@ -117,11 +117,12 @@ function Names.PaintPlain(uf, checked)
         text.Restore(label)
     end
     local hover, names = private.Mouseover, private.NameText
-    if hover.textInUse or names.inUse or extensions.names then
+    if hover.textInUse or names.inUse or extensions.names or private.Status.inUse then
         local health = uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         if hover.textInUse then hover.Apply(uf, health, "friendly", styled) end
         if names.inUse then names.Apply(uf, "friendly", health and M.units[health], "friendlyPlayer") end
         if extensions.names then extensions.Apply(uf, health, nil, "friendly", health and M.units[health], styled, "friendlyName") end
+        if private.Status.inUse then private.Status.Apply(uf, "friendly", health and M.units[health], true) end
     end
     if private.Status.Paint then private.Status.Raid(uf, "friendly") end -- Blizzard keeps the raid marker; its switch and size stay
     private.Layout.Apply(uf, "friendly", "friendly") -- the name keeps its place; free unless the plate's layout settings are changed

@@ -1,6 +1,6 @@
 -- What a player sets for a whole friendly plate and for its name also holds while Blizzard shows only the name, the
 -- shipped display: where it shows, opacity, scale, the casting rules, range and click area. The same plate with its bar
--- is the control. Bars, icons and extra texts stay off, and without such a rule a names-only plate gets no extra work.
+-- is the control. Bar decorations and extra texts stay off, and without such a rule a names-only plate gets no extra work.
 -- Client stubs and load order: suite_nameplates_contract.lua up to module:Enable().
 local root = assert(arg[1], "usage: lua5.1 suite_nameplate_player_names_contract.lua <suite-root>")
 local file = assert(io.open(root .. "/tools/tests/suite_nameplates_contract.lua", "rb"))
@@ -25,6 +25,8 @@ do
         UnitIsFriend = function() return on end
         badgeUnit.player, uf.isFriend, uf.isPlayer = on, on, on
     end
+    RAID_CLASS_COLORS = { MAGE = { r = .25, g = .78, b = .92 } }
+    GetClassAtlas = function(token) return "classicon-" .. token end
     UnitClass, GetGuildInfo = function() return "Mage", "MAGE" end, function() return "Guild" end
     canaccesstable = function() return true end
     local inRange = true
@@ -62,7 +64,7 @@ do
         module:Refresh()
         Remove()
         Add()
-        assert(private.UnitKinds[uf] == "friendlyPlayer" and (plain[uf] == true) == names, "the stub is not the wanted plate")
+        assert(private.UnitKinds[uf] == "friendlyPlayer" and (plain[uf] == true) == names, "expected friendly player, got " .. tostring(private.UnitKinds[uf]) .. " names=" .. tostring(names) .. " plain=" .. tostring(plain[uf]))
     end
     local function Expect(what, alpha, scale, label)
         local got = ("%g %g %g"):format(uf:GetAlpha(), uf:GetScale(), name:GetAlpha())
@@ -211,17 +213,125 @@ do
         Remove()
         Friendly(true)
     end
-    -- The menu lists arrows, guild texts and class icons as off while only the name shows.
+    local function GroupIndicators()
+        local raid, roster = UnitInRaid, GetRaidRosterInfo
+        UnitInRaid = function() return 2 end
+        GetRaidRosterInfo = function(index) assert(index == 2) return "Player", 0, 4 end
+        local function Upvalue(fn, key)
+            for i = 1, 60 do
+                local k, v = debug.getupvalue(fn, i)
+                if k == key then return v end
+                if not k then break end
+            end
+            error("missing " .. key)
+        end
+        Setup({ friendlyStatusGroup = true, friendlyStatusGroupLayer = 3, friendlyStatusGroupSize = 12,
+            friendlyStatusGroupColor = "FFFFFF", nameplateGroupPointer = true, friendlyNameplateMarkerX = 12,
+            friendlyNameplateMarkerY = -7 })
+        local group = Upvalue(private.Status.Apply, "plates")[uf].active.StatusGroup
+        assert(group.frame:IsShown() and group.frame.points[1][2] == name and group.content.text == 4, "raid group on plain name")
+        local marker = Upvalue(private.Extensions.Apply, "states")[uf].unitMarker
+        assert(marker.groupShown and marker.x == 12 and marker.y == -7, "group pointer on plain name")
+        UnitInRaid, GetRaidRosterInfo = raid, roster
+        Setup({})
+        assert(not group.frame:IsShown() and not marker.frame:IsShown(), "orphan group indicators")
+    end
+    -- Class icons follow the name. Other plate decorations stay off.
     local function OnlyTheName()
         local before, created = labels, uf.created
         grouped = true
         Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, nameplateGroupPointer = true,
             friendlyExtraTextGuild = true, friendlyIdentityIcons = 2 })
-        grouped = false
         Expect("opacity beside icons and texts", .4)
-        assert(labels == before and uf.created == created, "a names-only friendly player got an icon or an extra text")
+        assert(labels == before and (uf.created or 0) <= (created or 0) + 1, "unexpected names-only decorations")
+        local icon = uf.textures[#uf.textures]
+        assert(icon.atlas == "classicon-MAGE" and icon:IsShown(), "missing class on player name")
+        local reads, class = 0, UnitClass
+        UnitClass = function(...) reads = reads + 1 return class(...) end
+        for i = 1, 10 do private.FriendlyNames.PaintPlain(uf) end
+        grouped = false
+        assert(reads == 0, "unchanged player re-read its class")
+        UnitClass = class
+        local secret = C_Secrets.ShouldUnitIdentityBeSecret
+        C_Secrets.ShouldUnitIdentityBeSecret = function() return true end
+        Fire("UNIT_NAME_UPDATE", "nameplate1")
+        assert(not icon:IsShown(), "class leaked after identity became restricted")
+        C_Secrets.ShouldUnitIdentityBeSecret = secret
+        Fire("UNIT_NAME_UPDATE", "nameplate1")
+        assert(icon:IsShown(), "class did not recover")
+        Setup({ friendlyIdentityIcons = 2, friendlyIdentityIconRight = true, friendlyIdentityIconX = 12,
+            friendlyIdentityIconY = -7, friendlyIdentityIconSize = 21 })
+        local point = icon.points[1]
+        assert(point[1] == "LEFT" and point[2] == name and point[3] == "RIGHT" and point[4] == 12 and point[5] == -7,
+            "custom class icon anchor")
+        assert(icon.width == 21, "custom icon size")
         Setup({ enemyContextEnabled = true, enemyPlayerOpacity = 40, enemyNameDuringCast = 3, enemyClickboxEnabled = true })
+        assert(not icon:IsShown(), "reused frame kept its class")
         assert(not private.Extensions.names, "rules of other plates gave the names-only friendly players extra work")
+    end
+    local nativeHook, updateName = hooksecurefunc
+    hooksecurefunc = function(frame, ...)
+        if frame == "CompactUnitFrame_UpdateName" then updateName = ... return end
+        return nativeHook(frame, ...)
+    end
+    local function Realm()
+        local native = UnitName
+        function name:GetText() return self.text end
+        UnitName = function() return "Player", "Realm" end
+        for _, suffix in ipairs({ " (*)", "-Realm", " (Realm)" }) do
+            Remove()
+            name:SetText("Player" .. suffix)
+            Setup({ friendlyRealm = 3 })
+            assert(name:GetText() == (NS.Client.isForever and "Player" .. suffix or "Player"), "realm suffix " .. suffix)
+            if not NS.Client.isForever then
+                local saved = UnitName
+                UnitName = function() error("re-read the same player on native repaint") end
+                name:SetText("Player" .. suffix)
+                updateName(uf)
+                UnitName = saved
+                assert(name:GetText() == "Player", "native update lost the bare player name")
+            end
+            module.config.friendlyRealm = 2
+            module:Refresh()
+            assert(name:GetText() == "Player" .. suffix, "native realm not restored")
+        end
+        UnitName = native
+    end
+    local function EnemyPlayer()
+        local visual = NS.HostBridge.ClassVisual
+        local box = uf.CastBarsContainer
+        box.GetAlpha, box.SetAlpha, box.IsProtected = bar.GetAlpha, bar.SetAlpha, bar.IsProtected
+        NamePlateSetupOptions.healthBarToNameAboveSpacing = 2
+        name.GetJustifyH = function(self) return self.justify or "CENTER" end
+        NS.HostBridge.ClassVisual = function(class, pack)
+            assert(class == "MAGE", "wrong cached class")
+            return { texture = pack, left = 0, right = 1, top = 0, bottom = 1 }
+        end
+        for _, only in ipairs({ false, true }) do
+            Setup({ enemyIdentityIcons = 5, enemyHideRealm = true, enemyPlateNameOnly = only })
+            Remove()
+            Friendly(false)
+            badgeUnit.player, uf.isPlayer, uf.showOnlyName = true, true, false
+            name:SetText("Player (*)")
+            Add()
+            assert(private.UnitKinds[uf] == "enemyPlayer", "expected enemy player")
+            local icon
+            for _, texture in ipairs(uf.textures) do
+                if texture.texture == "RONDO_COLOR" and texture:IsShown() then icon = texture end
+            end
+            assert(icon and name:GetText() == (NS.Client.isForever and "Player (*)" or "Player"), "enemy icon and realm")
+            module.config.enemyIdentityIcons = 6
+            module:Refresh()
+            assert(icon:IsShown() and icon.texture == "RONDO_WOW", "icon pack not updated on the pooled player")
+            Remove()
+            badgeUnit.player, uf.isPlayer = false, false
+            name:SetText("Player (NPC)")
+            Add()
+            assert(not icon:IsShown() and name:GetText() == "Player (NPC)", "recycled NPC lost subtitle or inherited class")
+            Remove()
+            Friendly(true)
+        end
+        NS.HostBridge.ClassVisual = visual
     end
     local function RestrictedName()
         Setup({ friendlyNameDuringCast = 3 })
@@ -316,6 +426,7 @@ do
         GroupNames()
         for _, only in ipairs({ false, true }) do
             names = only
+            Realm()
             Places()
             Casting()
             OtherCasts()
@@ -325,6 +436,8 @@ do
         RestrictedName()
         Switches()
         OnlyTheName()
+        GroupIndicators()
+        EnemyPlayer()
         Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, friendlyPlayerScale = 150 })
         module.active = false
         module:Disable()

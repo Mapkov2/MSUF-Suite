@@ -108,6 +108,8 @@ function Text.Compile(config, prefix, scope)
     -- Length-limited modes use the native nameplate width.
     return { enabled = formatting and (mode == MODE_CUT or mode == "ABBREV_CUT"),
         displayName = nativeScope and shared and shared.characterNameParts and provider.DisplayName,
+        hideRealm = not NS.Client.isForever and (scope == "friendly" and config.friendlyRealm == 3
+            or scope == "enemy" and config.enemyHideRealm == true),
         max = maxChars,
         customColor = color, r = r, g = g, b = b, shared = shared, colorPainter = shared and (shared.portable and NS.NameplatePortableText or provider),
         -- NPC names as the MSUF unit frames color them (enemyUnitFrameColors). MSUF's

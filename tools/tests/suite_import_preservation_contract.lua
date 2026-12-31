@@ -87,6 +87,30 @@ if scenario == "all" then
         and not payload.moduleState and not payload.resetPreset, "module export lost the switch or exposed edit history")
     print("legacy XP edits: local preparation, inactive export and module round trip passed")
 
+    -- Before the independent switch, choosing a texture turned it on and clearing the picker turned it off.
+    do
+        local partial = IO.modulePrefix .. MSUF_EncodeCompactTable({ addon = "MSUF_Suite", format = 2, module = "nameplates",
+            revision = S.MigrationRevision, nameplateSections = { colors = true, layout = true }, settings = {
+                enemyMouseoverTexture = "Smooth", neutralMouseoverTexture = "",
+                friendlyMouseoverTexture = "Solid", friendlyMouseoverTextureEnabled = false,
+                friendlyNpcMouseoverTexture = "", friendlyNpcMouseoverTextureEnabled = true,
+                enemyMouseoverMarkerStyle = 3, neutralMouseoverMarkerStyle = 1,
+                friendlyHoverPatternTexture = "Solid", friendlyNpcHoverPatternTexture = "",
+            } }, "MSUF3")
+        local moduleId, plates = IO.PrepareModuleProfile(partial, true)
+        assert(moduleId == "nameplates" and plates.enemyMouseoverTexture == "Smooth" and plates.neutralMouseoverTexture == "")
+        assert(plates.enemyMouseoverTextureEnabled == true and plates.neutralMouseoverTextureEnabled == false,
+            "partial nameplate import dropped the switch implied by a legacy texture")
+        assert(plates.friendlyMouseoverTextureEnabled == false and plates.friendlyNpcMouseoverTextureEnabled == true,
+            "partial nameplate import replaced an explicit texture switch")
+        assert(plates.enemyMouseoverMarkerEnabled == true and plates.neutralMouseoverMarkerEnabled == false
+            and plates.friendlyHoverPatternEnabled == true and plates.friendlyNpcHoverPatternEnabled == false,
+            "partial nameplate import dropped the switches implied by older marker and pattern choices")
+        assert(plates.friendlyMouseoverMarkerEnabled == nil and plates.enemyHoverPatternEnabled == nil,
+            "partial nameplate import touched effects it did not include")
+        assert(plates.enemyMouseoverGlow == nil and plates.enemyHighlightMouseover == nil, "partial texture import changed other effects")
+    end
+
     -- Hide item/spell/unit tooltips with their reveal key (1 None, 2 Shift, 3 Ctrl, 4 Alt) are one choice per kind now
     -- (1 Always, 4 Only while holding a key, 5 Never) and the key (1 Alt, 2 Shift, 3 Ctrl).
     revision = Support.MigrationStep(root, "NS.MigrateTooltipVisibility") - 1

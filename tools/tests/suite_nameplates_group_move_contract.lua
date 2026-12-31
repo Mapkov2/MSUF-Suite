@@ -110,6 +110,73 @@ local function CheckScope(mw, P, input, flavor, scope)
     Case("both dragged diagonally by the bar", true, s.bar, s.name, By(-20, 10), { -20, 10 }, { -20, 10 })
     Case("both with an arrow key", true, s.name, s.bar, Arrow(1, 0), { 1, 0 }, { 1, 0 })
 
+    if scope == "enemy" or scope == "friendly" then
+        local key = scope .. "IdentityIcon"
+        local only = scope == "friendly" and "friendlyNamesOnly" or "enemyPlateNameOnly"
+        local previous = P.Get(ID, only)
+        kit:Ungroup()
+        ui.enemyPlayer = scope == "enemy"
+        assert(P.SetMany(ID, { [key .. "s"] = 2, [key .. "X"] = -3, [key .. "Y"] = 0, [scope .. "CenterName"] = false }))
+        Settle()
+        for _, nameOnly in ipairs({ false, true }) do
+            local display = scope == "friendly" and (nameOnly and 2 or 4) or nameOnly
+            assert(P.SetMany(ID, { [only] = display, [key .. "Right"] = nameOnly }))
+            Settle()
+            local handle = assert(s.identityHandle, "missing " .. key)
+            assert(handle:IsVisible() and s.identitySamples[1]:IsVisible() and not s.identitySamples[2]:IsShown()
+                and s.name:IsVisible() and s.bar:IsVisible() ~= nameOnly, "class and name missing on " .. scope)
+            local x, y = P.Get(ID, key .. "X"), P.Get(ID, key .. "Y")
+            local function Position(region)
+                local x, y = region:GetCenter()
+                local a, b = s.cell:GetCenter()
+                return x - a, y - b
+            end
+            local nx, ny = Position(s.name)
+            local ix, iy = Position(s.identitySamples[1])
+            Click(handle)
+            Drag(handle, 11, -7)
+            Settle()
+            local function Moved(region, a, b, dx, dy)
+                local left, top = Position(region)
+                assert(math.abs(left - a - dx) < .51 and math.abs(top - b - dy) < .51,
+                    ("%s %s moved by %g %g, wanted %g %g"):format(scope, key, left - a, top - b, dx, dy))
+            end
+            Moved(s.name, nx, ny, 0, 0)
+            Moved(s.identitySamples[1], ix, iy, 11, -7)
+            assert(P.Get(ID, key .. "X") == x + 11 and P.Get(ID, key .. "Y") == y - 7, "icon drag changed wrong settings")
+            Click(s.name)
+            Click(handle, true)
+            assert(kit:Grouped(handle) and kit:Grouped(s.name), "class icon cannot join the name group")
+            Drag(s.name, 9, 6)
+            Settle()
+            Moved(s.name, nx, ny, 9, 6)
+            Moved(s.identitySamples[1], ix, iy, 20, -1)
+            kit:Ungroup()
+            if scope == "friendly" then
+                assert(P.SetMany(ID, { friendlyStatusGroup = true, nameplateGroupPointer = true }))
+                Settle()
+                local group = assert(s.statusSamples.StatusGroup, "missing raid group").frame
+                local arrow = assert(s.pvpMarker, "missing group pointer")
+                assert(group:IsVisible() and arrow:IsVisible(), "group marker hidden beside the name")
+                for _, marker in ipairs({ group, arrow }) do
+                    local gx, gy = Position(marker)
+                    Click(marker)
+                    Drag(marker, 5, -4)
+                    Settle()
+                    Moved(marker, gx, gy, 5, -4)
+                    Moved(s.name, nx, ny, 9, 6)
+                    Moved(s.identitySamples[1], ix, iy, 20, -1)
+                end
+                assert(P.SetMany(ID, { friendlyStatusGroup = false, nameplateGroupPointer = false }))
+                Settle()
+            end
+        end
+        ui.enemyPlayer = false
+        assert(P.SetMany(ID, { [only] = previous, [key .. "s"] = 1 }))
+        Settle()
+        assert(not s.identityHandle:IsShown(), "class icon handle still active after disabling")
+    end
+
     -- The health threshold line moves in percent of the bar: it takes no part in a group of parts that move in pixels.
     if s.prefix ~= "enemy" then return end
     local title, percent = flavor .. " " .. scope .. ", threshold line: ", scope .. "ThresholdPercent"

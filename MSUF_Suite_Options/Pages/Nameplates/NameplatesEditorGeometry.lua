@@ -25,10 +25,9 @@ P.NameplatesEditorGeometry = Geometry
 local ID = "nameplates"
 local Tr = P.Tr
 local Style, Auras, X = P.Suite.NameplateStyle, P.Suite.NameplateAuraDisplay, P.Suite.NameplateExtensions
--- The runtime bases a layer value adds to (critic B4): status items and the
--- threat text on the unit frame, custom aura groups on their wrapper (uf + 5),
--- native aura rows on their own level, the castbar foreground at uf + 10.
-local BASE = { status = 0, text = 0, native = 1, custom = 5, power = 0 }
+-- Owned surfaces share the plate's base. Native aura rows retain their own
+-- relative offset for the legacy overlap menu only.
+local BASE = { status = 0, text = 0, native = 1, custom = 0, power = 0 }
 local CAST_FOREGROUND = 10
 Geometry.BASE = BASE
 
@@ -41,9 +40,10 @@ local function Parts(handle)
 end
 
 local function Number(key, base)
-    if not Rule(key) then return nil end
-    return { key = key, value = tonumber(P.Get(ID, key)) or 0, base = base, min = Rule(key).min or 0,
-        max = Rule(key).max or 30 }
+    local rule = Rule(key)
+    if not rule then return nil end
+    local value = tonumber(P.Get(ID, key)) or rule.default
+    return { key = key, value = value, base = base, min = 1, max = rule.max or 30, auto = value == 0, autoValue = 0 }
 end
 
 Geometry.Number = Number

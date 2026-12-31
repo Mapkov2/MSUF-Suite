@@ -315,8 +315,7 @@ local function CompilePatterns(config)
     for _, scope in ipairs(StyleScopes.OpacityScopes) do
         local plan = {}
         for _, entry in ipairs(StyleScopes.Patterns) do
-            local key, alpha = StyleScopes.PatternSettings(config, scope, entry)
-            local texture = NS.ResolveTexture(key)
+            local texture, alpha = StyleScopes.PatternSettings(config, scope, entry, NS.ResolveTexture)
             if texture then
                 plan[entry.kind] = { texture = texture, alpha = alpha / 100 }
                 patternEvents[entry.kind] = true

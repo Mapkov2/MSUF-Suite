@@ -733,6 +733,12 @@ do
     config.auraEnemyDotsDisplay = 2
     Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and dots.groups.auras.candidate.includeSpellIDs[589] and dots.slots.slot1.enabled == false)
+    for _, layer in ipairs({ 1, 30, 5 }) do
+        config.auraEnemyDotsLayer = layer
+        Configure(config)
+        assert(D.Apply(uf, "nameplate2", true) and dots.level == uf:GetFrameLevel() + layer,
+            "custom auras did not share the plate's status layer " .. layer)
+    end
     -- Blizzard hides its aura frame: ours follows
     local wrapper
     for _, f in ipairs(frames) do if f.template == "DisableUntrustedLayoutScriptsTemplate" then wrapper = f end end
@@ -1553,7 +1559,8 @@ do
     function methods:SetTexture(texture) self.texture = texture end
     function methods:CreateFontString() return Frame("FontString", self) end
     CreateFrame = function(kind, _, parent) return Frame(kind, parent) end
-    C_Spell = { GetSpellIDForSpellIdentifier = function() return nil end, GetSpellName = function(id) return "Spell" .. id end,
+    C_Spell = { GetSpellIDForSpellIdentifier = function(name) if name == "Shadow Word: Pain" then return 589 end end,
+        GetSpellName = function(id) if id ~= 999 then return "Spell" .. id end end,
         GetSpellTexture = function(id) return id end }
     UnitClass = function() return "Mage", "MAGE" end
     local NS = { Client = { isForever = false } }
@@ -1602,6 +1609,8 @@ do
         P = { Suite = NS, Tr = function(s) return s end, catalog = NS.SuiteCatalog, refreshes = 0, finished = {}, grids = grids, config = config }
         P.Meta = function(_, _, key) return { settingKey = key } end
         P.T = { colors = {}, Panel = function(parent) return Frame("Panel", parent) end }
+        P.T.Button = function(parent) return Frame("Button", parent) end
+        P.ArrowIcon = function() end
         function P.T.EditorRole(_, fallback) return fallback end
         P.Text = function(parent, text) local f = Frame("FontString", parent) f.text = text return f end
         P.Button = function(_, _, label, _, _, _, onClick)
@@ -1631,6 +1640,8 @@ do
         P.M = { cache = {}, TrackRefresh = function(_, fn) refreshers[#refreshers + 1] = fn end,
             BindTextInputAt = function(_, parent, _, _, _, _, _, set)
                 local i = Frame("EditBox", parent)
+                function i:SetText(text) self.text = text end
+                function i:GetText() return self.text end
                 i.set, P.input = set, i
                 return i
             end,
@@ -1639,6 +1650,7 @@ do
                 P.gridKeys[row.settingKey] = true
                 return Frame("Switch", parent)
             end }
+        P.M.AddTooltip, P.M.HideOwnedTooltip = function() end, function() end
         P.RuleRow = function(_, _, rule) return { settingKey = rule.key, label = rule.label } end
         P.GateControls = function() end
         P.W = { SettingsRows = function(_, parent, s)
@@ -1788,15 +1800,26 @@ do
         SetTool(P, "custom", "whitelist")
         local listGrid = P.grids[#P.grids]
         assert(listGrid.rows[1].label == "Add allowed aura" and #listGrid.rows[1].values() == 2)
-        P.input.SetOnValueCommittedArgs[1]("589")
+        local panel = P.input.parent
+        assert(rawget(panel, "spellAdd"), "the custom aura field has no direct Add button")
+        P.input:SetText(" Shadow Word: Pain ")
+        panel.spellAdd.click()
+        assert(config.auraEnemyCustom1SpellsRetail == "589" and P.input:GetText() == "")
         listGrid.rows[1].set(172)
-        listGrid.rows[1].set(589)
+        P.input.SetOnValueCommittedArgs[1]("589")
+        P.Refresh()
         assert(config.auraEnemyCustom1SpellsRetail == "589,172" and config.auraEnemyCustom1SpellsForever == "999")
-        listGrid.rows[4].set(589)
+        local rows = panel.spellRows
+        assert(rows[1].id == 589 and rows[2].id == 172 and rows[1].label.text:find("589", 1, true))
+        rows[1].down.SetScriptArgs[2]()
+        P.Refresh()
         assert(config.auraEnemyCustom1SpellsRetail == "172,589")
-        listGrid.rows[3].set(589)
+        rows[2].up.SetScriptArgs[2]()
+        P.Refresh()
         assert(config.auraEnemyCustom1SpellsRetail == "589,172")
-        listGrid.rows[2].set(589)
+        rows[1].remove.SetScriptArgs[2]()
+        P.Refresh()
+        assert(rows[1].id == 172 and not rows[2].frame.shown)
         assert(config.auraEnemyCustom1SpellsRetail == "172")
         -- a custom DoT selects the custom list as source
         sections[1].prepare("auraEnemyDotsSource")
@@ -1857,6 +1880,48 @@ do
         assert(last and last.frame.shown and last.icon.texture == 10040, "fixed DoT preview stopped before slot 40")
 
     end
+    -- Both aura types share the same direct editor. A scope, row or client change never edits another list.
+    local model = NS.NameplateAuraDisplay
+    for _, client in ipairs({ "Retail", "Forever" }) do
+        model.Client = client
+        for i = 1, 3 do
+            for kind = 1, 2 do
+                local P, config = NewP(true)
+                local scope, container = model.Scope("enemy"), model.Container("custom" .. i)
+                local key, panel = model.ListKey(scope, container), Frame("Frame")
+                local other = model.ListKey(scope, container, client == "Retail" and "Forever" or "Retail")
+                config[other], config[model.Prefix(scope, container) .. "Type"] = "34914", kind
+                local bottom
+                P.NameplatesAdvancedAuras.SpellList({}, panel, 0, 660, scope, container, "enemy", function(y) bottom = y end)
+                local commit = P.input.SetOnValueCommittedArgs[1]
+                commit("unknown name")
+                assert(not config[key])
+                commit("172")
+                P.input:SetText("Shadow Word: Pain")
+                panel.spellAdd.click()
+                P.Refresh()
+                assert(config[key] == "172,589" and config[other] == "34914" and panel.spellRows[2].id == 589)
+                P.Combat = function() return true end
+                panel.spellRows[1].remove.SetScriptArgs[2]()
+                commit("999")
+                assert(config[key] == "172,589", "the spell list changed in combat")
+                P.Combat = function() return false end
+                commit("999")
+                P.Refresh()
+                assert(config[key] == "172,589,999" and panel.spellRows[3].label.text:find("999", 1, true))
+                local before = bottom
+                config[key] = AuraList(40)
+                P.Refresh()
+                assert(bottom < before and panel.spellRows[40].id == 10040, "the last spell is outside the scroll range")
+                commit("172")
+                assert(config[key] == AuraList(40), "list limit lost")
+                panel.spellRows[40].remove.SetScriptArgs[2]()
+                P.Refresh()
+                assert(config[key] == AuraList(39) and not panel.spellRows[40].frame.shown and config[other] == "34914")
+            end
+        end
+    end
+    model.Client = "Retail"
     -- short labels reach the grid, the catalog keeps the full ones
     local P, settings = NewP(true)
     local UI = P.NameplatesAdvancedAuras

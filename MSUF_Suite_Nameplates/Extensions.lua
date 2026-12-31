@@ -205,11 +205,20 @@ function Extensions.Restore(uf, releasing)
     end
 end
 
-function Extensions.BeforeNameFilter(uf) local state = states[uf] if state then L.RestoreName(state) end end
+function Extensions.BeforeNameFilter(uf)
+    local state = states[uf]
+    if state then
+        L.RestoreName(state)
+        E.HideIdentity(state)
+    end
+end
 
 function Extensions.ResumeName(uf)
     local state = states[uf]
-    if state and state.unit and M.activeUnits[state.unit] == uf and not restores[state] then L.Name(state) end
+    if state and state.unit and M.activeUnits[state.unit] == uf and not restores[state] then
+        L.Name(state)
+        if plan.identity and L.Mutable(state, uf) then E.Identity(state) end
+    end
 end
 
 local function CastPresent(unit)
@@ -295,6 +304,13 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
         return
     end
     if not Safe(uf) or not Safe(health) then return end
+    if plan.identityOnly then
+        local player = kind or P.UnitKinds[uf]
+        if plan[prefix].identity == 1 or player and player ~= "friendlyName" and player ~= "friendlyPlayer" and player ~= "enemyPlayer" then
+            if states[uf] then Extensions.Restore(uf) end
+            return
+        end
+    end
     local state = states[uf]
     if state and state.unit and (state.unit ~= unit or restores[state]) then
         Extensions.Restore(uf)
@@ -333,7 +349,8 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
     if mutable then
         local names = P.FriendlyNames
         T.Apply(state)
-        if names.nameOnlyEnabled and names.IsNameOnly(uf) then E.Hide(state) else E.HealthVisuals(state) E.Identity(state) end
+        if names.nameOnlyEnabled and names.IsNameOnly(uf) then E.HideBar(state) else E.HealthVisuals(state) end
+        if plan.identity or state.classIcon or state.factionIcon then E.Identity(state) end
     end
 end
 
@@ -410,7 +427,10 @@ local function DataEvent(_, event, unit, powerToken)
             or not plan.neutralQuestText and (not scope or #scope.slots == 0 and not scope.titleSlot) then return end
     end
     if not L.Mutable(state, uf) then return end
-    if event == "UNIT_NAME_UPDATE" then state.metadataReady = nil E.Identity(state) end
+    if event == "UNIT_NAME_UPDATE" then
+        state.metadataReady = nil
+        if plan.identity then E.Identity(state) end
+    end
     T.Apply(state, event, powerToken)
 end
 
@@ -755,6 +775,7 @@ function Extensions.Configure(module)
     local hadInterrupt = plan and plan.enabled and plan.interrupt
     plan = X.Plan(module.config)
     if Markers then Markers.Extend(plan, module.config) end
+    if plan.markers then plan.identityOnly = false end
     plan.enabled = plan.enabled and Skinned.any
     if plan.enabled and plan.range then
         for _, scope in pairs(plan.interaction) do

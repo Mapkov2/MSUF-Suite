@@ -9,6 +9,7 @@ local _, P = ...
 --   enemies and neutrals. Current look restores the same set. The two setup presets come through the preset reader
 --   once per session (cold path); a client without one does not show its card.
 --   "Friendly players and NPCs": four bundles of the existing friendly name settings, one undo step each.
+--   "Size": the Nameplate size of every plate type at once (each type keeps its own under Whole nameplate).
 --   "For all nameplates": the Whole nameplate part (size, font, distance, stacking) of the plate type shown last.
 -- Cold path only: built on the tab's first show, pictures repaint after a write while the tab shows.
 local Looks = {}
@@ -53,7 +54,7 @@ local LOOK_NAMES = { "Look$", "Colors?$", "Texture$", "Font$", "CustomFont$", "O
     "ShadowEnabled$", "Style$", "ColorEnabled$", "Backdrop%u%l+$", "Border%u?%l*$", "OuterFrame%u?%l*$",
     "Glow%u?%l*$", "RoundedHealth$", "SlantedHealth$", "SlantedDirection$", "HighlightBorderSize$",
     "LevelAppearance$", "BaseFillEnabled$" }
-local NOT_LOOK = { "Offset[XY]$", "%l[XY]$", "Saved$", "Anchor$", "Point$", "Width", "Height", "Delta$", "PlateSize$" }
+local NOT_LOOK = { "Offset[XY]$", "%l[XY]$", "Saved$", "Anchor$", "Point$", "Width", "Height", "Delta$", "PlateSize$", "GlowSize$" }
 local CLASSIC_PLACEMENT = { enemyCenterName = true, neutralCenterName = true,
     enemyLevelEnabled = true, neutralLevelEnabled = true, enemyLevelAnchor = true, neutralLevelAnchor = true,
     enemyLevelOffsetX = true, neutralLevelOffsetX = true, enemyLevelOffsetY = true, neutralLevelOffsetY = true }
@@ -306,6 +307,59 @@ local function WriteLook(label, values, key)
     end, "provider:MSUF_Suite")
 end
 
+-- "Size": a chip writes every plate type's Nameplate size in one undo step and is marked while all types hold it.
+-- The Blizzard look keeps the game's own size (NameplateStyle OwnSize).
+local function SizeChip(page, parent, item)
+    local chip = P.LookPage.Surface(parent)
+    chip.item, chip.choice = item, true
+    chip.text = P.T.Font(chip, "GameFontHighlight", "", P.T.colors.text)
+    chip.text:SetPoint("CENTER")
+    P.SetTranslatedText(chip.text, P.Tr(item.name))
+    chip:SetScript("OnClick", function()
+        if item.needsSkin and P.Get(ID, "enemyLook") == 2 and P.Get(ID, "friendlyLook") == 2 then
+            P.M.ShowStatusFeedback(P.Tr("Choose a nameplate look other than Blizzard under Look."), "warning", 3)
+            return
+        end
+        P.LookPage.ApplyTile(page, item.row, item)
+    end)
+    return chip
+end
+
+local function SizeRow()
+    local row = { kind = "chips", title = "Size", make = SizeChip, items = {} }
+    for choice, name in ipairs(P.catalog[ID].rules.enemyPlateSize.choices) do
+        local values = {}
+        for _, kind in ipairs(KINDS) do values[kind .. "PlateSize"] = choice end
+        row.items[choice] = { name = name, values = values, row = row,
+            get = function() return P.LookPage.Matches(ID, values) end }
+    end
+    return row
+end
+
+local function ClassRow()
+    local row = { kind = "chips", title = "Class icon", make = SizeChip, items = {} }
+    for _, mode in ipairs({ 1, 2, 5, 6 }) do
+        local values = { enemyIdentityIcons = mode, friendlyIdentityIcons = mode }
+        local label = mode == 2 and "Blizzard" or P.Suite.NameplateExtensions.IdentityIcons[mode]
+        row.items[#row.items + 1] = { name = label, values = values, row = row, needsSkin = mode ~= 1,
+            get = function() return P.LookPage.Matches(ID, values) end }
+    end
+    return row
+end
+
+local function RealmRow()
+    local label = "Hide realm names"
+    return { kind = "chips", title = "Realm", items = { { name = label,
+        get = function()
+            local friendly, enemy = P.Get(ID, "friendlyRealm") == 3, P.Get(ID, "enemyHideRealm")
+            if friendly ~= enemy then return "mixed" end
+            return friendly
+        end,
+        set = function(on)
+            P.SetMany(ID, { friendlyRealm = on and 3 or 2, enemyHideRealm = on }, P.Tr(label))
+        end } } }
+end
+
 local function Spec(ui)
     local forever, tiles = P.Suite.Client.isForever, {}
     for index, item in ipairs(FRIENDLY) do
@@ -323,9 +377,10 @@ local function Spec(ui)
             PaintCard(ui, picture, forever and Leaving(values, card.key) or values)
         end,
         rows = { { kind = "tiles", title = "Friendly players and NPCs", caption = "most players only want the name here",
-            columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile }, P.ShapeRow(ID) },
-        wide = { title = "For all nameplates", caption = "size, font, distance, stacking",
-            click = function() P.NameplatesNav.SelectPart(nil, { view = true }) end } }
+            columns = 4, minWidth = 96, height = 84, items = tiles, paint = PaintTile }, SizeRow(), P.ShapeRow(ID), ClassRow(),
+            not forever and RealmRow() or nil },
+        wide = { title = "For all nameplates", caption = "Distance and stacking",
+            click = function() P.NameplatesOverlay.OpenAll(ui) end } }
 end
 
 -- The look column of the editor ui, built on its first use (NameplatesPreviewLayout places it).
@@ -333,7 +388,10 @@ function Looks.Page(ui)
     local page = ui.looksPage
     if not page then
         page = P.LookPage.New(ui.body, Spec(ui))
-        ui.looksPage = page
+        -- EditorNav records the overview itself, including its scroll position.
+        ui.lookPage, ui.looksPage = page, page
+        page.OpenLooks = function() P.NameplatesWorkspace.Open("all") end
     end
+    page.active = true
     return page
 end

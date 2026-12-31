@@ -116,9 +116,13 @@ function X.PatternOrder(view)
     return DEFAULT_PATTERN_ORDER
 end
 
-function X.PatternSettings(config, scope, pattern)
+function X.PatternSettings(config, scope, pattern, resolve)
     local key = scope .. pattern.field
-    return config[key .. "Texture"], config[key .. "Alpha"] or 35
+    local hover = pattern.kind == "hover"
+    if hover and not config[key .. "Enabled"] then return end
+    local texture = resolve(config[key .. "Texture"])
+    if hover and not texture then texture = "Interface\\TargetingFrame\\UI-StatusBar" end
+    return texture, config[key .. "Alpha"] or 35
 end
 
 -- What recolors a hostile health bar, highest first: the topmost active color shows, and the pattern of the target,
@@ -280,6 +284,12 @@ end
 X.RaidAnchors = { "Blizzard anchor", "Left of name", "Right of name", "Above name", "Inside health bar" }
 X.CastIconAnchors = { "Blizzard anchor", "Left of castbar", "Right of castbar", "Left of health bar", "Right of health bar" }
 X.IdentityIcons = { "Off", "Class icon", "Faction icon", "Class and faction icons", "Rondo Colored Border", "Rondo WoW Icon Border" }
+
+-- A name-only plate may keep the class, never the faction badge.
+function X.NameIdentity(mode)
+    if mode == 3 then return 1 end
+    return mode == 4 and 2 or mode
+end
 
 -- Unit frames own the atlas and both Rondo packs. Missing media or a
 -- non-playable class leaves the native class atlas in place.
@@ -443,6 +453,7 @@ local function ScopePlan(c, scope)
         foreground = Side("CastForeground") == true,
         smoothHealth = Own("healthChange") == 2,
         identity = Player("IdentityIcons", 1, 1, #X.IdentityIcons),
+        identityRight = players and c[prefix .. "IdentityIconRight"] == true,
         identitySize = Player("IdentityIconSize", 14, 8, 40),
         identityX = Player("IdentityIconX", -3, -2048, 2048),
         identityY = Player("IdentityIconY", 0, -2048, 2048),
@@ -530,18 +541,20 @@ local function AddScopes(c, plan)
 end
 
 -- A friendly player Blizzard shows as a name only ("friendlyName") takes the rules of its whole plate and of its name.
--- What belongs to the bar, the castbar, icons and texts stays off, and without such a rule the plate gets no extension work.
+-- The class icon and group arrow follow the name. Bar decorations stay off.
 local function AddNames(c, plan)
     local rule, side, own = plan.kinds.friendlyPlayer, plan.friendly, plan.interaction.friendly
     local fade = plan.opacity and plan.opacity.friendly
     if fade and fade.ooc == 1 and fade.text == 1 then fade = nil end
     local casts = side.nameCast > 1 or side.castScale ~= 1 or rule.castVisibility > 1
-    local wanted = fade or casts or side.focusScale ~= 1 or own.clickbox or own.range or rule.alpha ~= 1 or rule.scale ~= 1
+    local identity = X.NameIdentity(side.identity)
+    local wanted = c.nameplateGroupPointer or identity > 1 or fade or casts or side.focusScale ~= 1 or own.clickbox or own.range or rule.alpha ~= 1 or rule.scale ~= 1
     for _, context in ipairs(X.Contexts) do wanted = wanted or rule[context.key] == false end
     if not wanted or not c.friendly then return end
     plan.names, plan.nameCasts, plan.kinds.friendlyName = true, casts, rule
     plan.friendlyName = { nameCast = side.nameCast, nameAlpha = side.nameAlpha, focusScale = side.focusScale, castScale = side.castScale,
-        raidAnchor = 1, iconAnchor = 1, identity = 1 }
+        raidAnchor = 1, iconAnchor = 1, identity = identity, identitySize = side.identitySize,
+        identityRight = side.identityRight, identityX = side.identityX, identityY = side.identityY }
     local entry = { slots = {}, sources = {} }
     for key, value in pairs(own) do if entry[key] == nil then entry[key] = value end end
     entry.rangeText, entry.questSlot, entry.titleSlot = false, nil, nil
@@ -585,8 +598,10 @@ function X.Plan(c)
         or opacity and (opacity.enemy or opacity.neutral)) and true or false
     plan.enabled = plan.contextEnabled or plan.opacity ~= nil or plan.enemyLoad ~= nil or plan.interrupt or plan.focusReminder
         or plan.execute or plan.focusScaled or plan.castScaled or plan.scoped or plan.hideIncomingHeals
-        or plan.castLayout or plan.identity or plan.smoothHealth
+        or plan.castLayout or plan.smoothHealth
     plan.neutralQuestText = X.NeutralNameSplit(c) == X.NEUTRAL_BARS_ATTACKABLE
+    plan.identityOnly = plan.identity and not plan.enabled and not plan.neutralQuestText
+    plan.enabled = plan.enabled or plan.identity
     plan.questTextOnly = plan.neutralQuestText and not plan.enabled
     plan.enabled = plan.enabled or plan.neutralQuestText
     return plan

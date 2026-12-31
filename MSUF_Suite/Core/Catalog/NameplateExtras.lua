@@ -82,6 +82,11 @@ for _, pattern in ipairs(NS.NameplateExtensions.Patterns) do
     B.Section(id, "plateExtras", "Extra nameplate features", PatternRules(pattern.kind .. "Pattern", label), { hidden = true })
     for _, scope in ipairs(NS.NameplateExtensions.OpacityScopes) do
         local scoped = PatternRules(scope .. pattern.field, label)
+        if pattern.kind == "hover" then
+            local key = scope .. "HoverPatternEnabled"
+            for _, rule in ipairs(scoped) do rule.enableKey = key end
+            table.insert(scoped, 1, B.Bool(key, "Pattern", false))
+        end
         B.Section(id, "plateHighlightPatterns", "Frame and highlights", scoped)
         for _, rule in ipairs(scoped) do AddToLooks(rule) end
     end

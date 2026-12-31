@@ -17,9 +17,9 @@ local Text = P.Suite.NameplateText
 
 Rows.OVERLAY_TITLES = {
     visibilityRules = "Visibility rules", stackingDistance = "Stacking and distance",
-    clickAndRange = "Click area and range", textStyle = "Text style", spellList = "Spell list",
+    clickAndRange = "Click area and range", textStyle = "Text style", spellList = "Find aura by name or ID",
     spellEmphasis = "Spell emphasis", personalDisplay = "Personal resource display",
-    dotColors = "DoT health colors",
+    dotColors = "DoT health colors", allPlates = "For all nameplates",
 }
 -- Host settings without a catalog rule: their row label.
 A.LinkLabels = {
@@ -43,6 +43,8 @@ function A.SuiteFont() return not P.NameplateFonts.UsesSharedFont() end
 -- An aura row's label without the plate type and part the inspector already names (rule.short).
 function A.Proxy(proxy, rule)
     if P.NameplateFonts.TurnsOnItself(rule.key) then proxy.enableKey = false end
+    -- Pick the list and its type before enabling a row. A blank flow list otherwise shows every matching aura.
+    if rule.key:match("^aura%a+Custom%dType$") then proxy.enableKey = false end
     if rule.short then proxy.label = rule.short end
     if rule.key == "nativeSize" then proxy.label = "Blizzard base size" end
     if rule.key:match("MinibossColor$") then proxy.label = "Miniboss" end

@@ -113,8 +113,13 @@ function Multi.Render(editor, sample)
     P.NameplatesPreview.Render(editor, sample)
 end
 
-local function Open(scope)
-    if not P.Combat() then P.NameplatesWorkspace.PickTab(scope) end
+local function Open(ui, info)
+    if P.Combat() then return end
+    P.NameplatesWorkspace.PickTab(info.scope)
+    if info.scope == "enemy" and ui.enemyPlayer ~= (info.player == true) then
+        ui.enemyPlayer = info.player == true
+        ui:Paint()
+    end
 end
 
 local function Build(ui)
@@ -147,6 +152,7 @@ function Multi.Set(ui, enabled)
     end
     ui.groupAnimating = false
     ui.groupPreviewEnabled = enabled
+    if ui.looksPage then ui.looksPage.active = enabled end
     if not enabled then ui:EnsureSample(ui.sampleKind) end
     ui:Layout()
     ui:Paint()
@@ -174,7 +180,9 @@ local function PaintPlate(ui, record)
         end
     elseif record.editor.sampleKind == "friendly" then
         local sample = record.sample
-        sample.name:SetScale(sample.metrics.namesOnly and 1.65 or 1)
+        local scale = sample.metrics.namesOnly and 1.65 or 1
+        sample.name:SetScale(scale)
+        for _, icon in ipairs(sample.identitySamples or {}) do icon:SetScale(scale) end
     end
 end
 
@@ -185,12 +193,12 @@ local function AddPlate(ui, group)
     local sample = Multi.Plate(editor, info, info.x, info.y)
     local label = P.T.Button(frame, info.label, 150, 22)
     label:SetPoint("BOTTOM", sample.cell, "TOP", 0, info.target and -4 or 0)
-    label:SetScript("OnClick", function() Open(info.scope) end)
+    label:SetScript("OnClick", function() Open(ui, info) end)
     -- The whole plate opens its tab too.
     local hit = CreateFrame("Button", nil, frame)
     hit:SetAllPoints(sample.cell)
     hit:SetFrameLevel(sample.cell:GetFrameLevel() + 20)
-    hit:SetScript("OnClick", function() Open(info.scope) end)
+    hit:SetScript("OnClick", function() Open(ui, info) end)
     group.samples[index] = { editor = editor, sample = sample, button = label, hit = hit }
     P.NameplatesPreviewState.PaintWith(P.PreviewConfig("nameplates"), PaintPlate, ui, group.samples[index])
     if index == 1 and ui.groupAnimating then P.NameplatesPreviewMotion.Refresh(ui) end

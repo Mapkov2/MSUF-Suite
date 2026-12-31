@@ -71,19 +71,27 @@ local function NameOnly(uf, look)
     return names and (names.plain[uf] or names.IsNameOnly(uf)) or nil
 end
 
+local function Writable(region)
+    if not Safe(region) then return false end
+    local allowed = region:CanBeAccessedInContext()
+    return NS.Public(allowed) and allowed == true
+end
+
 local function Show(uf, look)
     local health = HealthBar(uf)
     if not health then return end
     if look.texture or look.glow then
         if NS.InCombat() and (not private.Geometry.CombatWritable(uf) or not private.Geometry.CombatWritable(health)) then
             Hover.retry = uf
-            return
+            -- A previously created wash can still be writable when its owner cannot accept new effects.
+            if not look.highlight or not Writable(highlights[health]) then return end
+        else
+            if look.texture then
+                local overlay = Acquire(uf, health, textures, "mouseTexture", Style.Decor.CreateMouseTexture)
+                if overlay then Style.Decor.PaintMouseTexture(overlay, look.texture, look.tint, look.opacity) end
+            end
+            if look.glow then glows[health] = Style.Decor.MouseGlow(glows[health], health, look.glow) end
         end
-        if look.texture then
-            local overlay = Acquire(uf, health, textures, "mouseTexture", Style.Decor.CreateMouseTexture)
-            if overlay then Style.Decor.PaintMouseTexture(overlay, look.texture, look.tint, look.opacity) end
-        end
-        if look.glow then glows[health] = Style.Decor.MouseGlow(glows[health], health, look.glow) end
     end
     if not look.highlight then return end
     local texture = Acquire(uf, health, highlights, "mouseHighlight", Style.CreateHighlight)
@@ -105,12 +113,6 @@ end
 local function Styled(uf)
     local prefix = Safe(uf) and Prefix(uf)
     return prefix and M.config[prefix] and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf))
-end
-
-local function Writable(region)
-    if not Safe(region) then return false end
-    local allowed = region:CanBeAccessedInContext()
-    return NS.Public(allowed) and allowed == true
 end
 
 local function SetWritableAlpha(region, record, target, duration)
@@ -551,13 +553,13 @@ function Hover.Configure(hasPatterns)
         look.color = view.mouseoverHighlightColor or "ffffff"
         look.alpha = (view[scope .. "FadeHealth"] or 100) / 100
         look.brightness = view.mouseoverHighlightAlpha
-        look.texture = styled and view.mouseoverTexture and view.mouseoverTexture ~= "" and NS.ResolveTexture(view.mouseoverTexture)
+        look.texture = styled and Style.Decor.MouseTexturePath(view, NS.ResolveTexture)
         look.tint = view.mouseoverTextureColor or "ffffff"
         look.opacity = (view.mouseoverTextureAlpha or 35) / 100 * look.alpha
-        look.glow = styled and view.mouseoverGlow and not bars.hideHealthBarBorders and view
+        look.glow = styled and view.mouseoverGlow and view
         look.effects = look.highlight or look.glow or look.texture
         look.marker = nil
-        if view.look ~= LOOK_BLIZZARD and (view.mouseoverMarkerStyle or 1) > 1 then
+        if styled and view.mouseoverMarkerEnabled then
             look.marker = { mouseoverMarkerStyle = view.mouseoverMarkerStyle, mouseoverMarkerSize = view.mouseoverMarkerSize,
                 mouseoverMarkerPosition = view.mouseoverMarkerPosition, mouseoverMarkerColor = view.mouseoverMarkerColor,
                 mouseoverExcludeTarget = view.mouseoverExcludeTarget }

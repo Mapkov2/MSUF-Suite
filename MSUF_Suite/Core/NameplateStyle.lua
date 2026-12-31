@@ -398,7 +398,8 @@ for i = 16, #Style.TargetLabels do
     Style.MarkerLabels[i - 11] = Style.TargetLabels[i]
 end
 Style.MarkerLabels[15] = "MSUF cross"
-Style.HoverLabels = { "Off" }
+-- Keep the saved shape indices. The old Off slot now uses the default shape when enabled.
+Style.HoverLabels = { "Default" }
 for i, label in ipairs(Style.MarkerLabels) do Style.HoverLabels[i + 1] = label end
 
 local TARGET_SHAPES = { [1] = "DOUBLE_ARROW", [9] = "BORDER", [10] = "ARROW", [11] = "TRIPLE_ARROW",
@@ -692,12 +693,12 @@ function Style.AggroHighlightEnabled(config)
     return config.highlightAggro == true
 end
 
-function Style.CompileHighlights(config, sample)
-    local target = (config.highlightTarget or sample == "target") and (config.selectionTargetColor or "ffffff")
-    local focus = (config.highlightFocus or sample == "focus") and (config.selectionFocusColor or "ff66ff")
-    local aggro = (sample == "aggro" or Style.AggroHighlightEnabled(config)) and (config.highlightAggroColor or "ff5252")
+function Style.CompileHighlights(config, sample, outlineOff)
+    local target = not outlineOff and (config.highlightTarget or sample == "target") and (config.selectionTargetColor or "ffffff")
+    local focus = not outlineOff and (config.highlightFocus or sample == "focus") and (config.selectionFocusColor or "ff66ff")
+    local aggro = not outlineOff and (sample == "aggro" or Style.AggroHighlightEnabled(config)) and (config.highlightAggroColor or "ff5252")
     local mouseover = (config.highlightMouseover or sample == "mouseover") and (config.highlightMouseoverColor or "ffffff")
-    local hideTarget = config.hideTargetBorder and not target and config.selectionBorder ~= 3
+    local hideTarget = not outlineOff and config.hideTargetBorder and not target and config.selectionBorder ~= 3
     if target or focus or aggro or mouseover or hideTarget then
         return { target = target, focus = focus, aggro = aggro, mouseover = mouseover, hideTarget = hideTarget,
             size = config.highlightBorderSize or 2, mouseoverSize = (config.mouseoverBorderSize or 0) > 0 and config.mouseoverBorderSize or nil,

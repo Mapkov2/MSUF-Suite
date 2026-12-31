@@ -73,6 +73,7 @@ for _, prefix in ipairs({ "enemy", "friendly" }) do
         prefix == "enemy" and "Enemy player icons" or "Friendly player icons", 1, X.IdentityIcons)
     identity[#identity + 1] = B.Number(prefix .. "IdentityIconSize",
         prefix == "enemy" and "Enemy player icon size" or "Friendly player icon size", 14, 8, 40)
+    identity[#identity + 1] = B.Bool(prefix .. "IdentityIconRight", "Right of name", false)
     identity[#identity + 1] = B.Number(prefix .. "IdentityIconX",
         prefix == "enemy" and "Enemy player icon X" or "Friendly player icon X", -3, -2048, 2048)
     identity[#identity + 1] = B.Number(prefix .. "IdentityIconY",
@@ -87,6 +88,8 @@ local nameDisplay = {
 }
 if NS.Client.isForever then
     nameDisplay[#nameDisplay + 1] = B.Bool("nameplateFirstNameOnly", "Show only player first names", false)
+else
+    nameDisplay[#nameDisplay + 1] = B.Bool("enemyHideRealm", "Hide realm names", false)
 end
 B.Section(id, "plateNameDisplay", "Name display", nameDisplay)
 -- Preserve imported keys while nameplates only offer shortening of protected names.
@@ -103,6 +106,7 @@ B.Section(id, "platePvpMarkers", "PvP and group markers", {
     B.Tooltip(B.Bool("nameplateObjectives", "Show missing battleground objective icons", false),
         "Adds an icon for flag and orb carriers when Blizzard's own icon is hidden."),
     B.Number("nameplateMarkerSize", "Nameplate marker size", 18, 10, 44),
+    B.Number("nameplateMarkerX", "Horizontal offset", 0, -2048, 2048),
     B.Number("nameplateMarkerY", "Nameplate marker Y", 4, -50, 80),
 })
 
@@ -260,14 +264,34 @@ for _, scope in ipairs(X.OpacityScopes) do
     end
 end
 
--- Added after the legacy looks were captured. Every look must include the
--- neutral defaults so switching back to a preset also clears extensions.
+-- Older profiles used the texture or marker style as the switch. Partial imports
+-- carry the inferred switch only when they carry its source setting.
+local mouseoverSources = {}
+for _, scope in ipairs(X.OpacityScopes) do
+    mouseoverSources[scope .. "MouseoverTextureEnabled"] = scope .. "MouseoverTexture"
+    mouseoverSources[scope .. "HoverPatternEnabled"] = scope .. "HoverPatternTexture"
+    mouseoverSources[scope .. "MouseoverMarkerEnabled"] = scope .. "MouseoverMarkerStyle"
+end
+X.MouseoverSwitchSources = mouseoverSources
 local spec = NS.SuiteCatalog[id]
 local prepare = spec.prepareConfig
 spec.prepareConfig = function(config, carried, currentPartial)
     if prepare then prepare(config) end
     X.SeparateContexts(config, carried, currentPartial)
+    for enabled, source in pairs(mouseoverSources) do
+        local value = config[source]
+        if config[enabled] == nil and value ~= nil then
+            if source:sub(-5) == "Style" then
+                config[enabled] = type(value) == "number" and value > 1
+            else
+                config[enabled] = type(value) == "string" and value ~= ""
+            end
+            if carried and carried[source] then carried[enabled] = true end
+        end
+    end
 end
+-- Added after the legacy looks were captured. Every look must include the
+-- neutral defaults so switching back to a preset also clears extensions.
 local look = spec.look
 for _, rule in ipairs(spec.controls) do
     if rule.section == "barGradients" then

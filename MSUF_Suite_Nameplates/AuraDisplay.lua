@@ -585,7 +585,7 @@ local function New(uf, health)
     local wrapper = CreateFrame("Frame", nil, uf, "DisableUntrustedLayoutScriptsTemplate")
     wrapper:SetIgnoringChildrenForBounds(true)
     wrapper:SetAllPoints(uf)
-    wrapper:SetFrameLevel(uf:GetFrameLevel() + 5)
+    wrapper:SetFrameLevel(uf:GetFrameLevel())
     wrapper:Hide()
     local state = { uf = uf, wrapper = wrapper, health = health, visible = false, sides = {} }
     for _, kind in ipairs(Kinds.List) do state.sides[kind] = { records = {} } end

@@ -19,10 +19,13 @@ local Layers = {}
 P.NameplatesEditorLayers = Layers
 local DECOR_LAYERS = {
     outerFrame = "OuterFrame", shadow = "ShadowEnabled", glow = "GlowEnabled",
+    mouseoverTexture = "mouseoverTextureEnabled", mouseoverGlow = "mouseoverGlow",
+    mouseoverMarker = "mouseoverMarkerEnabled", mouseoverExtras = "mouseoverHighlight",
     focusMarker = "enemyFocusMarker", threshold = "enemyThresholdEnabled",
     targetScale = "targetScaleEnabled",
 }
 function Layers.DecorSetting(ui, key)
+    if key == "mouseoverPattern" then return State().Scope(ui) .. "HoverPatternEnabled" end
     local name = DECOR_LAYERS[key]
     if name and name:match("^[A-Z]") then name = ui.sampleKind .. name end
     return name and Key(ui, name)
@@ -174,10 +177,12 @@ end
 -- Name-only plates (FriendlyNames.lua) hide these Blizzard parts; the preview
 -- does the same until a full-plate element is edited.
 local NAME_ONLY_HIDDEN = { raidIcon = true, classification = true, target = true, eliteMarker = true, questMarker = true }
+local MOUSEOVER = { mouseoverBorder = true, mouseoverTexture = true, mouseoverGlow = true,
+    mouseoverPattern = true, mouseoverExtras = true, mouseoverMarker = true }
 local NAME_ONLY_SETTING = { enemy = "enemyPlateNameOnly", neutral = "neutralPlateNameOnly", friendlyNpc = "friendlyNPCs" }
 
 local function NameOnlySetting(ui, key)
-    local hidden = NAME_ONLY_HIDDEN[key] or CHILD[key] and not CHILD[key].nameOnly
+    local hidden = NAME_ONLY_HIDDEN[key] or MOUSEOVER[key] or CHILD[key] and not CHILD[key].nameOnly
     if not hidden or ui.editFullPlate or P.Get(ID, "enabled") == false then return nil end
     local scope = State().SampleScope(ui, ui.sampleKind)
     if P.Suite.NameplateExtensions.CustomNameOnly(P.S.Config(ID), scope, true) then return NAME_ONLY_SETTING[scope] end
@@ -189,7 +194,7 @@ function Layers.Available(ui, key)
     if NameOnlySetting(ui, key) then return false end
     local skinned = Value(ui, "look") ~= 2
     local child = CHILD[key]
-    if HIGHLIGHT_SAMPLES[key] or child then
+    if HIGHLIGHT_SAMPLES[key] or MOUSEOVER[key] or child then
         -- Status samples ignore the friendly names-only mode; aura groups do not.
         local namesOnly = (not child or child.parent == "auras") and FriendlyNamesOnly(ui)
         return skinned and not namesOnly and P.Get(ID, "enabled") ~= false and P.Get(ID, ui.sampleKind) ~= false

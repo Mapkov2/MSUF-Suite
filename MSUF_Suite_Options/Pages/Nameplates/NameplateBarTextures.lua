@@ -55,17 +55,15 @@ local health = { page = "opt_bars", section = "suite_nameplate_health_textures",
 local cast = { page = "opt_castbar", section = "suite_nameplate_cast_textures", title = "Nameplate castbar textures",
     legacy = { "nativeCastFillTexture", "nativeCastBackgroundTexture", "nativeCastFillColor", "nativeCastLockedColor" } }
 local barKinds = { "health", "power" }
-local gradientDirections = {
-    { "^", "DirUp", 41, -7 }, { "<", "DirLeft", 18, -30 },
-    { ">", "DirRight", 64, -30 }, { "v", "DirDown", 41, -53 },
-}
 local barFinish = {}
 for _, kind in ipairs(barKinds) do
     for _, suffix in ipairs({ "GradientEnabled", "GradientStrength", "GradientColor",
         "GlossEnabled", "GlossStrength" }) do
         barFinish[#barFinish + 1] = kind .. suffix
     end
-    for _, direction in ipairs(gradientDirections) do barFinish[#barFinish + 1] = kind .. "Gradient" .. direction[2] end
+    for _, direction in ipairs({ "Up", "Left", "Right", "Down" }) do
+        barFinish[#barFinish + 1] = kind .. "GradientDir" .. direction
+    end
 end
 for _, legacy in ipairs(barFinish) do health.legacy[#health.legacy + 1] = legacy end
 local outline = { page = "opt_bars", section = "suite_nameplate_outline", title = "Frame Outline", legacy = {
@@ -415,60 +413,10 @@ function Textures.LinkAbsorbs(ctx, body, y, width, section)
 end
 
 -- prefix: the stored key of a gradient up to its direction ("neutralHealthGradient").
-local function ToggleGradientDirection(prefix, key)
-    local count = 0
-    for _, direction in ipairs(gradientDirections) do
-        if Value(prefix .. direction[2]) then count = count + 1 end
-    end
-    local active = Value(key) == true
-    if active and count == 1 or count == 0 and key == prefix .. "DirRight" then return end
-    P.Set(ID, key, not active)
-end
-
-local function GradientDirections(ctx, body, prefix, x, y, page, section)
-    local theme = P.T
-    local pad = theme.Panel(body, nil, theme.colors.panel2, theme.colors.borderSoft)
-    pad:SetPoint("TOPLEFT", body, "TOPLEFT", x, y)
-    pad:SetSize(104, 78)
-    local center = pad:CreateTexture(nil, "ARTWORK")
-    center:SetPoint("CENTER")
-    center:SetSize(10, 10)
-    local rim = theme.colors.coreRim or { .043, .096, .150 }
-    center:SetColorTexture(rim[1], rim[2], rim[3], .95)
-    local buttons = {}
-    for i, direction in ipairs(gradientDirections) do
-        local key = prefix .. direction[2]
-        local rule = P.catalog[ID].rules[key]
-        local button = theme.Button(pad, direction[1], 22, 18)
-        button:SetPoint("TOPLEFT", direction[3], direction[4])
-        if theme.CenterButtonLabel then theme.CenterButtonLabel(button) end
-        button:SetScript("OnClick", function()
-            if P.RuleEnabled(ID, rule) then ToggleGradientDirection(prefix, key) end
-        end)
-        if P.W.SetControlDisabledReason then
-            P.W.SetControlDisabledReason(button, function() return select(2, P.RuleEnabled(ID, rule, nil, true)) end)
-        end
-        if P.M.RegisterControlMetadata then
-            P.M.RegisterControlMetadata(button, P.Meta(page or health.page, ID, key, "setting", section or health.section),
-                rule.label, "button")
-        end
-        if P.M.AddTooltip then P.M.AddTooltip(button, P.Tr(rule.label),
-            P.Tr("Select one or more edges. At least one direction stays active."), { hook = true }) end
-        buttons[i] = { button = button, rule = rule }
-    end
-    local function Refresh()
-        local any = false
-        for _, entry in ipairs(buttons) do
-            if Value(entry.rule.key) then any = true end
-        end
-        pad:SetAlpha(P.RuleEnabled(ID, buttons[1].rule) and 1 or .45)
-        for _, entry in ipairs(buttons) do
-            entry.button:SetActive(Value(entry.rule.key) == true or not any and entry.rule.key == prefix .. "DirRight")
-            P.W.SetControlEnabled(entry.button, P.RuleEnabled(ID, entry.rule))
-        end
-    end
-    P.M.TrackRefresh(ctx, Refresh)
-    Refresh()
+local function GradientDirections(ctx, body, prefix, x, y, page, section, width, widgets)
+    return P.MergedRows.BarDirections(ctx, body, x, y, width or 260, {
+        id = ID, page = page or health.page, section = section or health.section, prefix = prefix, value = Value, widgets = widgets,
+    })
 end
 
 -- label and the legacy color key, resolved for the current type.

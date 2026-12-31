@@ -21,8 +21,9 @@ NS.NameplateKindData = {
         "enemyTargetMarkerSize enemyTargetOffsetX enemyTargetOffsetY enemyTargetPrimaryOffsetX " ..
         "enemyTargetPrimaryOffsetY enemyTargetMirrorOffsetX enemyTargetMirrorOffsetY enemyTargetStyle enemyTargetLayout " ..
         "enemyTargetLockRatio enemyTargetHeight enemyTargetGap enemyTargetOutline enemyTargetOutlineColor enemyTargetOpacity " ..
-        "mouseoverMarkerStyle mouseoverMarkerPosition mouseoverMarkerSize mouseoverMarkerColor mouseoverExcludeTarget " ..
-        "mouseoverHighlightAlpha mouseoverTexture mouseoverTextureColor mouseoverTextureAlpha mouseoverBorderSize mouseoverBorderHideTarget " ..
+        "mouseoverMarkerEnabled mouseoverMarkerStyle mouseoverMarkerPosition mouseoverMarkerSize mouseoverMarkerColor mouseoverExcludeTarget " ..
+        "mouseoverHighlightAlpha mouseoverTextureEnabled mouseoverTexture mouseoverTextureColor mouseoverTextureAlpha " ..
+        "mouseoverBorderSize mouseoverBorderHideTarget " ..
         "mouseoverGlow mouseoverGlowColor mouseoverGlowSize mouseoverGlowAlpha " ..
         "enemyTargetDirection enemyTargetColor targetClassResource targetClassResourceWidth targetClassResourceHeight " ..
         "targetClassResourceY highlightBorderSize selectionBorder highlightPriority highlightOrder selectionTargetColor " ..
@@ -210,5 +211,5 @@ NS.NameplateKindData = {
         "friendlyEliteOffsetX friendlyEliteOffsetY friendlyEliteMarker friendlyQuestMarkerAnchor friendlyQuestMarkerSize " ..
         "friendlyQuestOffsetX friendlyQuestOffsetY friendlyQuestMarker" },
     { 5,
-        "nameplateObjectives nameplateMarkerSize nameplateMarkerY" },
+        "nameplateObjectives nameplateMarkerSize nameplateMarkerX nameplateMarkerY" },
 }

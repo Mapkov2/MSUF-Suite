@@ -197,15 +197,14 @@ local function Region(uf, plate, spec)
     return item
 end
 
-local function Place(item, uf, plan)
+local function Place(item, uf, plan, anchor)
     local frame = item.frame
     local base = uf:GetFrameLevel()
     local level = S.Finite(base) and base + plan.layer
-    if item.plan == plan and item.level == level then return end
-    item.plan, item.level = plan, level
+    if item.plan == plan and item.level == level and item.anchor == anchor then return end
+    item.plan, item.level, item.anchor = plan, level, anchor
     frame:ClearAllPoints()
-    local health = uf.HealthBarsContainer.healthBar
-    frame:SetPoint("CENTER", health, plan.point, plan.x, plan.y)
+    frame:SetPoint("CENTER", anchor, plan.point, plan.x, plan.y)
     frame:SetSize(plan.spec.sample and plan.size * 10 or plan.size, plan.size)
     if level then frame:SetFrameLevel(level) end
     if plan.spec.sample then
@@ -214,15 +213,18 @@ local function Place(item, uf, plan)
     end
 end
 
-function Status.Apply(uf, prefix, unit)
+function Status.Apply(uf, prefix, unit, plain)
     local plan = prefix and plans[PlateScope(uf)]
+    if plain and plan then plan = plan.nameOnly end
     if not plan or not next(plan.items) or not unit or not Mutable(uf, uf) then
         Status.Release(uf)
         return
     end
     local widgets = uf.widgetsOnlyMode
     local bars = uf.HealthBarsContainer
-    if not S.Public(widgets) or widgets == true or not Safe(bars) or not Mutable(uf, bars.healthBar) then
+    local anchor
+    if plain then anchor = uf.name elseif Safe(bars) then anchor = bars.healthBar end
+    if not S.Public(widgets) or widgets == true or not Mutable(uf, anchor) then
         Status.Release(uf)
         return
     end
@@ -250,7 +252,7 @@ function Status.Apply(uf, prefix, unit)
             local item = plate.items[key] or Region(uf, plate, value.spec)
             plate.active[key] = item
             item.player = isPlayer
-            Place(item, uf, value)
+            Place(item, uf, value, anchor)
             PaintValue(item, unit)
         end
     end
@@ -332,7 +334,7 @@ local function OnEvent(_, event, unit)
                 local styled = active and (not P.IsSkinSuppressed or not P.IsSkinSuppressed(uf))
                 local prefix = styled and P.PlatePrefix(uf)
                 Status.Raid(uf, prefix)
-                if active and Status.inUse and not P.FriendlyNames.plain[uf] then Status.Apply(uf, prefix, token) end
+                if active and Status.inUse then Status.Apply(uf, prefix, token, P.FriendlyNames.plain[uf]) end
             end
         end
         Status.EndRefresh()
@@ -411,6 +413,9 @@ local function Compile(config, prefix, scope)
                 plan.events[event], wanted[event] = entries, true
             end
         end
+    end
+    if plan.items.StatusGroup then
+        plan.nameOnly = { items = { StatusGroup = plan.items.StatusGroup }, events = plan.events, player = true }
     end
     return plan
 end

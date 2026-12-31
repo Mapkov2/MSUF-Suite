@@ -28,7 +28,7 @@ end
 local function Compile(config)
     return {
         objectives = config.nameplateObjectives == true,
-        size = config.nameplateMarkerSize or 18, y = config.nameplateMarkerY or 4,
+        size = config.nameplateMarkerSize or 18, x = config.nameplateMarkerX or 0, y = config.nameplateMarkerY or 4,
     }
 end
 
@@ -109,8 +109,8 @@ local function GroupPointer(state, marker, show, size)
         pointer:SetSize(size, size)
         marker.groupSize = size
     end
-    local _, token = UnitClass(state.unit)
-    local key = Text(token) or ""
+    local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
+    local key = NS.Public(restricted) and restricted == false and private.ExtensionEffects.PlayerClass(state) or ""
     if marker.groupClass ~= key then
         local color = key ~= "" and RAID_CLASS_COLORS[key]
         if color then pointer:SetVertexColor(color.r, color.g, color.b) else pointer:SetVertexColor(1, 1, 1) end
@@ -165,14 +165,15 @@ end
 -- plan: the markers plan of the nameplates plan (Markers.Extend), own: the rules of the plate's type in it.
 function Markers.Paint(state, plan)
     local own = plan and plan.types[PlateScope(state.uf)]
-    local player = state.kind == "friendlyPlayer" or state.kind == "enemyPlayer"
+    local player = state.kind == "friendlyPlayer" or state.kind == "enemyPlayer" or state.kind == "friendlyName" and plan and plan.group
     if not own or state.visible == false or not player then
         if state.unitMarker and Layout.Mutable(state, state.uf) then Markers.Release(state) end
         return
     end
     local group = state.prefix == "friendly" and plan.group and GroupMember(state.unit)
     local arena = state.prefix == "enemy" and plan.arena and plan.inArena
-    local atlas = ObjectiveAtlas(state, plan, own)
+    local atlas
+    if state.kind ~= "friendlyName" then atlas = ObjectiveAtlas(state, plan, own) end
     local marker = state.unitMarker
     if not group and not arena and not atlas then
         if marker and marker.frameShown ~= false and Layout.Mutable(state, state.uf) then
@@ -184,12 +185,12 @@ function Markers.Paint(state, plan)
     if not Layout.Mutable(state, state.uf) then return end
     marker = marker or NewMarker(state.uf)
     state.unitMarker = marker
-    if marker.y ~= own.y then
+    if marker.x ~= own.x or marker.y ~= own.y then
         marker.frame:ClearAllPoints()
         local label = state.uf.name
         local anchor = Safe(label) and label or state.uf
-        marker.frame:SetPoint("BOTTOM", anchor, "TOP", 0, own.y)
-        marker.y = own.y
+        marker.frame:SetPoint("BOTTOM", anchor, "TOP", own.x, own.y)
+        marker.x, marker.y = own.x, own.y
     end
     GroupPointer(state, marker, group, own.size)
     if arena or marker.arena then ArenaLabels(state, marker, plan, arena, own.size) end
@@ -254,7 +255,7 @@ function Markers.Refresh(plan, event, unit, states, activeUnits, restores, paint
     if not roster then Markers.Context(plan) end
     local wantedKind = roster and "friendlyPlayer" or "enemyPlayer"
     for _, state in pairs(states) do
-        if state.unit and state.kind == wantedKind and not restores[state]
+        if state.unit and (state.kind == wantedKind or roster and state.kind == "friendlyName") and not restores[state]
             and Safe(state.uf) then
             Markers.Paint(state, plan)
         end

@@ -30,7 +30,7 @@ end
 local function Regions()
     local list, methods, moves = {}, {}, { count = 0 }
     methods.__index = methods
-    for _, name in ipairs({ "ClearAllPoints", "SetTexCoord", "SetTextColor", "SetIgnoringChildrenForBounds",
+    for _, name in ipairs({ "ClearAllPoints", "SetTexCoord", "SetRotation", "SetTextColor", "SetIgnoringChildrenForBounds",
         "SetMouseClickEnabled", "SetMouseMotionEnabled" }) do methods[name] = function() end end
     function methods:CanBeAccessedInContext() return true end
     function methods:IsProtected() return false end
@@ -362,7 +362,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         config[Key("mouseoverHighlight")] = false
         config[Key("enemyBaseFillEnabled")], config[Key("enemyAggroFillEnabled")], config[Key("auraColorsEnabled")] = false, false, false
         config[kind .. "HoverPatternTexture"] = "hover-stripes"
-        config[Key("mouseoverTexture")], config[Key("mouseoverTextureAlpha")] = "smooth", 60
+        config[kind .. "HoverPatternEnabled"] = true
+        config[Key("mouseoverTextureEnabled")], config[Key("mouseoverTexture")], config[Key("mouseoverTextureAlpha")] = true, "smooth", 60
         config[Key("mouseoverGlow")], config[Key("mouseoverGlowSize")], config[Key("mouseoverGlowAlpha")] = true, 6, 40
         Kinds.Resolve(config)
         Plate.Configure()
@@ -391,9 +392,13 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Plate.NameOnly(false)
         check(glow.glow.host:IsShown() and texture.shown, kind .. " a bar revealed in combat lost a stationary pointer")
         Plate.Hover(false)
+        config[Key("mouseoverHighlight")] = true
+        Kinds.Resolve(config)
+        Plate.Configure()
         state.combat, state.blocked = true, true
         Plate.Hover(true)
         check(not glow.glow.host:IsShown() and not texture.shown and Plate.private.Mouseover.retry, kind .. " protected hover was painted")
+        check(Plate.overlays.mouseHighlight.shown, kind .. " blocked texture and glow suppressed an available highlight")
         Plate.private.Mouseover.Restore({})
         state.combat, state.blocked = false, false
         Plate.private.Mouseover.RetryEffects()
@@ -405,13 +410,58 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         state.combat, state.blocked = false, false
         Plate.private.Mouseover.RetryEffects()
         check(not glow.glow.host:IsShown() and not texture.shown, kind .. " repainted a stale hover")
+        config[Key("mouseoverHighlight")] = false
         Plate.Hover(true)
         config[Key("highlightPriority")], config[Key("highlightOrder")] = true, "1234"
-        config[Key("mouseoverTexture")], config[Key("mouseoverGlow")] = "", false
+        config[Key("mouseoverTextureEnabled")], config[Key("mouseoverGlow")] = false, false
         Kinds.Resolve(config)
         Plate.Configure()
-        check(pattern and pattern.texture == "stripes" and (not texture or not texture.shown), kind .. " ignored custom priority or clear")
+        check(pattern and pattern.texture == "stripes" and not texture.shown, kind .. " ignored custom priority or texture switch")
         check(not glow.glow.host:IsShown(), kind .. " disabling glow failed")
+        local oldHide, border = config.hideHealthBarBorders
+        config[Key("highlightPriority")] = false
+        config[kind .. "HoverPatternEnabled"], config[Key("mouseoverMarkerEnabled")] = false, true
+        Kinds.Resolve(config)
+        Plate.Configure()
+        local marker
+        for _, region in ipairs(Plate.textures) do if region._markerView then marker = region end end
+        assert(marker and marker.shown and marker.texture and pattern.texture == "stripes",
+            kind .. " default marker invisible or disabled pattern covered the target")
+        config[Key("mouseoverMarkerStyle")] = 4
+        config[kind .. "HoverPatternEnabled"] = true
+        Kinds.Resolve(config)
+        Plate.Configure()
+        check(marker.shown and marker.texture:find("ChevronDouble", 1, true) and pattern.texture == "hover-stripes",
+            kind .. " failed to restore the pattern alongside the selected marker")
+        Plate.Hover(false)
+        check(not marker.shown and pattern.texture == "stripes", kind .. " did not clear the two effects on leave")
+        Plate.Hover(true)
+        config[Key("mouseoverMarkerEnabled")], config[kind .. "HoverPatternTexture"] = false, ""
+        Kinds.Resolve(config)
+        Plate.Configure()
+        check(not marker.shown and pattern.shown and pattern.texture ~= "stripes" and pattern.texture ~= "hover-stripes",
+            kind .. " default pattern invisible or switched-off marker still painted")
+        config[kind .. "HoverPatternEnabled"] = false
+        Plate.private.Selection.HighlightMouseover = function(_, on) border = on end
+        for mask = 0, 7 do
+            local rim, overlay, light = mask % 2 == 1, mask % 4 >= 2, mask >= 4
+            config[Key("highlightMouseover")], config[Key("mouseoverTextureEnabled")], config[Key("mouseoverGlow")] = rim, overlay, light
+            config.hideHealthBarBorders = not rim
+            Kinds.Resolve(config)
+            border = false
+            Plate.Configure()
+            check(border == rim and texture.shown == overlay and glow.glow.host:IsShown() == light,
+                kind .. " coupled border, texture or glow at combination " .. mask)
+            check(config[Key("mouseoverTexture")] == "smooth", kind .. " lost the stored texture")
+            Plate.Hover(false)
+            check(not border and not texture.shown and not glow.glow.host:IsShown(), kind .. " left an effect on mouse-out")
+            Plate.Hover(true)
+        end
+        config.hideHealthBarBorders = oldHide
+        config[Key("highlightMouseover")], config[Key("mouseoverGlow")] = false, false
+        config[Key("mouseoverTextureEnabled")], config[Key("mouseoverTexture")] = false, ""
+        Kinds.Resolve(config)
+        Plate.Configure()
         Plate.Hover(false)
         config[kind .. "HoverPatternTexture"], config[Key("highlightPriority")] = "", false
         state.away = false

@@ -472,7 +472,7 @@ function Workspace.Header(ctx, builder)
     local result = P.EditorTopBar.Header(ctx, builder, P.EditorShell.Module(ID), {
         ui = ui, values = values, title = "Nameplates",
         room = function() return TopBar and TopBar.Room() or 24 end,
-        get = function() return Workspace.Tab() end, set = Workspace.PickTab,
+        get = function() return Workspace.Tab() end, set = PickTab,
         meta = P.Meta(PAGE, ID, "view.area", "ephemeral"),
         actions = function(head, shell)
             if not (P.T.Button and TopBar) then return end

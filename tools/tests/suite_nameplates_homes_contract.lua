@@ -381,6 +381,93 @@ do
     P.SetMany(ID, { enemyExtraTextForces = active, enemyExtraTextForcesFormat = old })
     Nav.SelectPart("health", { kind = "enemy" })
 end
+local function AuraHeading(part, scope)
+    Nav.SelectPart(part, { kind = scope, tab = "all" })
+    ui:Paint()
+    local current = AllSettings.Current(ui)
+    local group = current.groups["show:" .. part]
+    return group and group.header.homeSwitch
+end
+do
+    local config = P.S.Config(ID)
+    local saved = { auraEnemyCustom1Type = config.auraEnemyCustom1Type, auraEnemyCustom1Visible = config.auraEnemyCustom1Visible }
+    P.SetMany(ID, { auraEnemyCustom1Type = 2, auraEnemyCustom1Visible = false })
+    local toggle = AuraHeading("CustomOne", "enemy")
+    assert(toggle and not toggle.on, "disabled Custom 1 needs its own switch under the tabs")
+    local current = AllSettings.Current(ui)
+    local spells = current.order[3]
+    assert(current.part.home.key == "auras" and spells.registry.id == "Spells" and spells.open
+        and not (spells.offCover and spells.offCover:IsShown()), "Custom debuff spell selection is buried or blocked")
+    local typeKey = "auraEnemyCustom1Type"
+    assert(P.RuleEnabled(ID, mod.rows.Proxy(mod.rows.Rule(typeKey))), "inactive Custom 1 cannot be prepared as a buff")
+    local row = spells.shown[1]
+    assert(row.overlayButton and row.spec.part.key == "CustomOne", "Custom debuff lost the list editor")
+    row.overlayButton:GetScript("OnClick")(row.overlayButton, "LeftButton")
+    local content = assert(mod.overlay.Current())
+    assert(content.part.key == "CustomOne" and content.kind == "enemy", "wrong spell list")
+    local plate = content.special
+    local listKey = "auraEnemyCustom1Spells" .. Suite.NameplateAuraDisplay.Client
+    local oldList = P.Get(ID, listKey)
+    plate.spellInput:SetText("589")
+    plate.spellAdd:GetScript("OnClick")(plate.spellAdd, "LeftButton")
+    assert(P.Get(ID, listKey) == "589" and not config.auraEnemyCustom1Visible, "Add failed on an inactive row")
+    mod.overlay.Refresh()
+    local remove = assert(plate.spellRows[1]).remove
+    remove:GetScript("OnClick")(remove, "LeftButton")
+    assert(P.Get(ID, listKey) == oldList, "Remove did not restore the list")
+    mod.overlay.Close()
+    for _, query in ipairs({ "custom debuff spell", "spell id", "zauber id", "spell list" }) do
+        local hit
+        for _, result in ipairs(P.NameplatesSearch.Query(query, "enemy", 10).settings) do
+            if result.key == listKey then hit = result end
+        end
+        assert(hit and P.NameplatesSearch.Open(hit) and mod.overlay.Current().part.key == "CustomOne", query .. " missed Custom 1")
+        mod.overlay.Close()
+    end
+    for _, kind in ipairs({ 1, 2 }) do
+        P.SetMany(ID, { auraEnemyCustom1Type = kind })
+        ui:Paint()
+        local key = kind == 1 and "buffs" or "auras"
+        local shown = AllSettings.Current(ui)
+        assert(shown.part.home.key == key and shown.focus.key == "CustomOne", "type change did not follow Custom 1 to " .. key)
+        local found = 0
+        for _, tile in ipairs(shown.groups.picker.shown[1].widgets) do
+            assert(not tile.tick and tile.part.key ~= "auraStacks" and tile.part.key ~= "auraCountdown", "unexpected switch or text tab")
+            if tile.part.key == "CustomOne" then found = found + 1 end
+        end
+        assert(found == 1 and not config.auraEnemyCustom1Visible, "custom tab missing, duplicated or changed visibility")
+    end
+    -- Old favorites use the stored ID even after the visible list label changes.
+    for _, scope in ipairs(Suite.NameplateAuraDisplay.Scopes) do
+        for _, container in ipairs(Suite.NameplateAuraDisplay.Containers) do
+            local field = Suite.NameplateAuraDisplay.ListKey(scope, container)
+            local target = { settingKey = "msufsuite.nameplates." .. field,
+                sectionId = PAGE .. "_" .. container.element .. "_content" }
+            local host = P.NameplatesSearchHost
+            local _, link = host.ResolveTarget(PAGE, target)
+            assert(host.ResolveSection((link or target).sectionId), field .. " missing from saved targets")
+            local open = mod.overlay.Current()
+            assert(open and open.kind == scope.key and open.part.key == container.element and open.special.spellInput,
+                field .. " opened the wrong plate or list")
+            mod.overlay.Close()
+        end
+    end
+    local old = config.personalAuras
+    for _, key in ipairs({ "buffs", "auras" }) do
+        AuraHeading(key, "enemy")
+        local group = AllSettings.Current(ui).groups["Personal auras"]
+        assert(group and group.frame:IsShown(), key .. " lacks the shared Blizzard filter")
+        local choice = group.shown[1]
+        assert(#choice.widgets == 3 and choice.hint, "native filter misses the shared-scope notice or choices")
+        for _, mode in ipairs({ 3, 2, 1 }) do
+            local tile = choice.widgets[mode]
+            tile:GetScript("OnClick")(tile, "LeftButton")
+            assert(config.personalAuras == mode, "native aura filter did not write the selected mode")
+        end
+    end
+    saved.personalAuras = old
+    P.SetMany(ID, saved)
+end
 local castRow = ByHome(rows, "cast")
 Check(castRow.switch:IsShown(), "Castbar lacks its visibility switch")
 P.ElementList.Place(castRow, castRow:GetParent(), castRow.listY, 152)
@@ -397,14 +484,6 @@ do
     for _, group in ipairs({ "enemyNpc", "enemyPlayer" }) do
         for _, suffix in ipairs({ "AuraMode", "Buffs", "Debuffs", "Control" }) do
             saved[group .. suffix] = config[group .. suffix]
-        end
-    end
-    local function PickerTick(part, kind)
-        Nav.SelectPart("auras", { kind = kind, tab = "all" })
-        ui:Paint()
-        local picker = AllSettings.Current(ui).groups.picker
-        for _, tile in ipairs(picker.shown[1].widgets) do
-            if tile.part.key == part then return tile.tick end
         end
     end
     local function Shows(group, kind) return Suite.NameplateAuraDisplay.NativeShown(config, group, kind) end
@@ -451,15 +530,15 @@ do
     end
     for _, mode in ipairs({ 1, 2 }) do
         P.SetMany(ID, { enemyNpcAuraMode = 1, enemyPlayerAuraMode = mode, enemyPlayerDebuffs = false })
-        local tick = PickerTick("auras", "enemy")
-        if Check(tick and tick.enabled and tick.on and ByHome(rows, "auras").switch.on, "Debuffs picker missed inherited NPC flags, mode " .. mode) then
+        local tick = AuraHeading("auras", "enemy")
+        if Check(tick and tick.enabled and tick.on and not ByHome(rows, "auras").switch:IsShown(), "Debuffs picker missed inherited NPC flags, mode " .. mode) then
             tick:GetScript("OnClick")(tick, "LeftButton")
             Check(config.enemyNpcAuraMode == 2 and config.enemyPlayerAuraMode == 2 and Shows("enemyNpc", "Buffs")
                 and Shows("enemyNpc", "Control") and not config.enemyNpcDebuffs and not config.enemyPlayerDebuffs,
                 "Debuffs picker missed a group or overwrote inherited siblings")
         end
         P.SetMany(ID, { enemyNpcAuraMode = 1, enemyPlayerAuraMode = mode, enemyPlayerControl = true })
-        local control = PickerTick("controlAura", "enemy")
+        local control = AuraHeading("controlAura", "enemy")
         if Check(control and control.enabled and control.on, "Control effects missed inherited flags, mode " .. mode) then
             control:GetScript("OnClick")(control, "LeftButton")
             Check(config.enemyNpcAuraMode == 2 and config.enemyPlayerAuraMode == 2 and Shows("enemyNpc", "Buffs")
@@ -483,10 +562,10 @@ do
     Check(P.RuleEnabled(ID, rules.enemyTextMode) and not P.RuleEnabled(ID, rules.enemyCastHeight),
         "Neutral look should unlock hostile health text and leave Enemy cast height locked")
     P.SetMany(ID, { enemyLook = 2, neutralLook = 4, enemyNpcAuraMode = 1 })
-    local neutral = PickerTick("auras", "neutral")
+    local neutral = AuraHeading("auras", "neutral")
     Check(neutral and neutral.enabled, "Enemy look locked Neutral's shared NPC debuffs")
     P.Set(ID, "neutralLook", 2)
-    Check(not PickerTick("auras", "neutral").enabled, "NPC debuffs unlocked with both looks unstyled")
+    Check(not AuraHeading("auras", "neutral").enabled, "NPC debuffs unlocked with both looks unstyled")
     -- Settings of every plate type (CVars.lua): open on each tab while a plate type they act on is styled.
     local everyPlate = { "auraScaleMode", "auraDebuffPadding", "softTargetEnemy", "softTargetFriend", "softTargetInteract", "softTargetIconGate" }
     local hostilePlates = { "threatSignalMode" }
@@ -517,14 +596,7 @@ do
     local switches = Suite.ProfileWorkbenchBridge.partSwitches
     local previous = switches[Suite.DB]
     local function ClickAura(part, scope)
-        local tick
-        if part == "buffs" then
-            Nav.SelectPart(part, { kind = scope, tab = "all" })
-            ui:Paint()
-            tick = ByHome(ui.elementPanel.order, part).switch
-        else
-            tick = PickerTick(part, scope)
-        end
+        local tick = AuraHeading(part, scope)
         assert(tick:IsShown() and tick.enabled ~= false, scope .. " " .. part .. " switch unavailable")
         tick:GetScript("OnClick")(tick, "LeftButton")
     end
@@ -550,15 +622,27 @@ do
 end
 for _, home in ipairs({ "auras", "buffs" }) do
     local row = ByHome(rows, home)
-    Check(row.switch:IsShown(), row.label .. " has no switch with inherited settings")
+    if home == "buffs" then
+        local saved = P.Get(ID, "auraEnemyCustom1Type")
+        P.Set(ID, "auraEnemyCustom1Type", 1)
+        ui:Paint()
+        Check(not row.switch:IsShown(), "multiple Buff tabs offer a misleading master switch")
+        P.Set(ID, "auraEnemyCustom1Type", saved)
+        ui:Paint()
+        Check(row.switch:IsShown() and row.def.base.key == "buffs", "single Buff display lacks its switch")
+    else
+        Check(not row.switch:IsShown(), row.label .. " offers a misleading master switch")
+    end
     local kind = home == "auras" and "Debuffs" or "Buffs"
-    local _, on = model.Presence(ui, row.def)
-    Check(model.SetPresence(ui, row.def, not on), row.label .. " could not change inherited visibility")
+    local tick = AuraHeading(home, "enemy")
+    local on = tick.on
+    tick:GetScript("OnClick")(tick, "LeftButton")
     for _, group in ipairs({ "enemyNpc", "enemyPlayer" }) do
         Check(P.Get("nameplates", group .. "AuraMode") == 2 and P.Get("nameplates", group .. kind) == not on,
             row.label .. " missed " .. group)
     end
-    Check(model.SetPresence(ui, row.def, on), row.label .. " could not switch back")
+    tick:GetScript("OnClick")(tick, "LeftButton")
+    Check(tick.on == on, row.label .. " could not switch back")
 end
 Check(ByHome(rows, "health").def.sub == "Mob colors, absorbs, shape" and ByHome(rows, "name").def.sub == "Level, guild, NPC title"
     and Shown("friendly")[2].def.sub == "Color, font, realm", "Friendly needs its own name subtitle")
@@ -592,7 +676,13 @@ Check(not (panel.headers.homes and panel.headers.homes:IsShown()), "the homes li
 for _, row in ipairs(rows) do
     local home = row.def.home
     Check((home.sub == nil) == (row.sub == nil and row.detail == nil), "sub-line missing on " .. row.label)
-    if home.switch == nil and home.def.listSwitch == nil then
+    if home.def.auraTabs then
+        if row.switch:IsShown() then
+            Check(row.status:GetText() == "" and row.def.base.key == home.key, "single display overlaps its summary")
+        else
+            Check(row.status:GetText():match("^%d+/%d+$") or row.status:GetText() == "Off" or row.status:GetText() == "On", "wrong aura summary")
+        end
+    elseif home.switch == nil and home.def.listSwitch == nil then
         Check((row.status:GetText() or ""):find("on$") ~= nil, "no count on " .. row.label .. ": " .. tostring(row.status:GetText()))
     end
 end
@@ -760,7 +850,7 @@ do
     local sample = ui.samplesByPrefix.enemy
     local key = "enemyMouseoverTexture"
     local path = "Interface\\Buttons\\WHITE8X8"
-    assert(P.SetMany(ID, { [key] = path, enemyMouseoverTextureAlpha = 65, enemyMouseoverHighlight = false,
+    assert(P.SetMany(ID, { [key] = path, enemyMouseoverTextureEnabled = true, enemyMouseoverTextureAlpha = 65, enemyMouseoverHighlight = false,
         enemyHighlightMouseover = false, enemyMouseoverGlow = true, enemyMouseoverGlowSize = 7, enemyMouseoverGlowColor = "12abcd" }))
     assert(Nav.Reveal(key, { kind = "enemy", quiet = true }))
     mw:RunTimers(1000)
@@ -769,13 +859,82 @@ do
     assert(texture and texture:IsShown() and texture:GetAlpha() == .65 * .35 and texture._npPath == Suite.ResolveTexture(path),
         "the texture picker did not paint the whole-bar mouseover texture")
     assert(glow and glow.glow.host:IsShown() and glow.glow.size == 7 and glow.glow.color == "12abcd", "wrong preview glow")
-    local toggle = Current().groups["Mouseover glow"].header.homeSwitch
-    toggle:Click("LeftButton")
+    local function Toggle(section)
+        local toggle = assert(Current().groups[section].header.homeSwitch, "missing switch for " .. section)
+        assert(toggle:IsShown(), "hidden switch for " .. section)
+        toggle:Click("LeftButton")
+        mw:RunTimers(1000)
+    end
+    Toggle("Mouseover texture")
+    assert(not texture:IsShown() and glow.glow.host:IsShown() and P.Get(ID, key) == path, "texture switch cleared the choice or changed glow")
+    local layers = P.NameplatesEditorLayers
+    assert(not ui:LayerActive("mouseoverTexture") and ui:LayerActive("mouseoverGlow"), "wrong mouseover element state")
+    local blocked = 0
+    P.NameplatesPreviewState.PaintWith({ enemyLook = 2 }, function()
+        for _, part in ipairs({ "mouseoverTexture", "mouseoverGlow", "mouseoverExtras", "mouseoverMarker", "mouseoverPattern" }) do
+            if not ui:LayerAvailable(part) and layers.Blocked(ui, part) == "enemyLook" then blocked = blocked + 1 end
+        end
+    end)
+    assert(blocked == 5, "the Blizzard look offered a custom mouseover effect")
+    local mode = P.Get(ID, "enemyOutlineMode")
+    assert(P.Set(ID, "enemyOutlineMode", 4))
     mw:RunTimers(1000)
+    Toggle("Mouseover border")
+    assert(P.Get(ID, "enemyHighlightMouseover") and not texture:IsShown() and glow.glow.host:IsShown(), "border switch changed another effect")
+    assert(sample.highlightColor and sample.border.borderShown, "preview hid the mouseover border with the base outline off")
+    Toggle("Mouseover border")
+    assert(P.Set(ID, "enemyOutlineMode", mode))
+    mw:RunTimers(1000)
+    Toggle("Mouseover texture")
+    assert(texture:IsShown() and texture._npPath == Suite.ResolveTexture(path), "texture did not return with the border off")
+    Toggle("Mouseover glow")
     assert(not glow.glow.host:IsShown() and texture:IsShown(), "glow toggle changed the texture")
     assert(P.Set(ID, key, ""))
     mw:RunTimers(1000)
-    assert(not texture:IsShown(), "clearing the mouseover texture left it on screen")
+    assert(texture:IsShown() and texture._npPath == "Interface\\TargetingFrame\\UI-StatusBar", "the default texture is invisible")
+    Toggle("Mouseover texture")
+    assert(not texture:IsShown() and not glow.glow.host:IsShown(), "turning all effects off left an overlay")
+    -- Neither a blank texture nor the old Off style may leave an enabled switch invisible.
+    local marker, pattern = "Mouseover marker", "Pattern"
+    Toggle(pattern)
+    assert(P.Get(ID, "enemyHoverPatternEnabled") and sample.pattern:IsShown() and sample.pattern:GetAlpha() > 0,
+        "the pattern switch needs a visible default without a border or texture")
+    Toggle(marker)
+    local icon = assert(sample.hoverMarker, "the marker switch needs a visible default")
+    assert(P.Get(ID, "enemyMouseoverMarkerEnabled") and icon:IsShown() and sample.pattern:IsShown(),
+        "turning on the marker suppressed the pattern")
+    assert(P.SetMany(ID, { enemyHoverPatternTexture = path, enemyHoverPatternAlpha = 60, enemyMouseoverMarkerStyle = 4 }))
+    mw:RunTimers(1000)
+    Toggle(pattern)
+    assert(not sample.pattern:IsShown() and icon:IsShown() and P.Get(ID, "enemyHoverPatternTexture") == path,
+        "pattern switch lost the texture or hid the marker")
+    Toggle(marker)
+    assert(not icon:IsShown() and P.Get(ID, "enemyMouseoverMarkerStyle") == 4, "marker switch forgot the style")
+    Toggle(marker)
+    Toggle(pattern)
+    assert(icon:IsShown() and sample.pattern:IsShown() and sample.pattern:GetAlpha() == .60 * .35,
+        "restoring the two switches did not restore the preview")
+    assert(ui:LayerActive("mouseoverPattern") and ui:LayerActive("mouseoverMarker"), "hover parts reported off")
+    local previous = ui.layers.mouseoverBorder
+    ui.layers.mouseoverBorder = false
+    ui:Paint()
+    assert(sample.pattern:IsShown() and icon:IsShown(), "hiding the preview border also hid another hover effect")
+    ui.layers.mouseoverBorder = previous
+    Toggle(marker)
+    Toggle(pattern)
+    assert(not icon:IsShown() and not sample.pattern:IsShown() and not ui:LayerActive("mouseoverPattern")
+        and not ui:LayerActive("mouseoverMarker"), "disabled hover parts remained visible")
+    local host = P.NameplatesSearchHost
+    local function OpenSaved(field, oldGroup, section)
+        local target = { settingKey = "msufsuite.nameplates.enemy" .. field, sectionId = "suite_nameplates_" .. oldGroup }
+        local _, focus = host.ResolveTarget("suite_nameplates", target)
+        assert(host.ResolveSection((focus or target).sectionId) and Current().groups[section].open,
+            field .. " did not land in " .. section)
+    end
+    OpenSaved("HoverPatternTexture", "mouseoverExtras_look", pattern)
+    OpenSaved("MouseoverMarkerStyle", "mouseoverExtras_look", marker)
+    OpenSaved("HoverPatternEnabled", "mouseoverPattern_shown", pattern)
+    OpenSaved("MouseoverMarkerEnabled", "mouseoverMarker_shown", marker)
     local width = "enemyMouseoverBorderSize"
     local saved = P.Get(ID, "enemySlantedHealth")
     assert(P.Set(ID, "enemySlantedHealth", true))
@@ -893,7 +1052,7 @@ for _, scope in ipairs(Registry.KINDS) do
         if home.picker then
             focuses = {}
             for _, part in ipairs(homes.PartsOn(home, scope)) do
-                if homes.HomeOf(part) == home then focuses[#focuses + 1] = part end
+                if homes.HomeOf(part, scope) == home then focuses[#focuses + 1] = part end
             end
         end
         for _, focus in ipairs(focuses) do
@@ -1097,7 +1256,7 @@ for _, scope in ipairs(Registry.KINDS) do
         if home.picker then
             focuses = {}
             for _, part in ipairs(homes.PartsOn(home, scope)) do
-                if homes.HomeOf(part) == home then focuses[#focuses + 1] = part end
+                if homes.HomeOf(part, scope) == home then focuses[#focuses + 1] = part end
             end
         end
         for _, focus in ipairs(focuses) do

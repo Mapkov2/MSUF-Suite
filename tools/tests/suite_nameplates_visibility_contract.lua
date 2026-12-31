@@ -385,6 +385,18 @@ do
     bar.isTarget = false
     bar:UpdateSelectionBorder()
     assert(outline.borderShown, "clearing the target did not reveal the mouseover border")
+    for _, options in ipairs({ { enemyOutlineMode = 4 }, { hideHealthBarBorders = true } }) do
+        options.highlightMouseover, options.mouseoverBorderSize, options.highlightTarget = true, 5, true
+        Selection.Configure(Views(Config(options)))
+        Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
+        assert(outline.borderShown and outline.borderSize == 5, "a disabled base outline blocked the independent hover border")
+        Selection.HighlightMouseover(unit, false)
+        assert(not outline.borderShown, "leaving the plate restored its disabled base outline")
+        bar.isTarget = true
+        bar:UpdateSelectionBorder()
+        assert(not outline.borderShown and bar.selectedBorder.alpha == 0, "a mouseover-only outline enabled target borders")
+        bar.isTarget = false
+    end
 end
 -- The target switch suppresses the native border even with the mouse over the target. Focus remains independent.
 do
@@ -449,7 +461,7 @@ do
     bar.isTarget = true
     bar:UpdateSelectionBorder()
     assert(edge.color[2] == 1 and #bar.created == 4, "target must win over focus using the same four edges")
-    c.enemyOutlineMode, c.enemyGlowEnabled, c.enemyGlowMode = 4, true, 1
+    c.enemyOutlineMode, c.enemyGlowEnabled, c.enemyGlowMode, c.highlightMouseover = 4, true, 1, false
     Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     bar:UpdateSelectionBorder()
@@ -464,7 +476,7 @@ do
     assert(not edge.shown and bar.selectedBorder.alpha == 0 and bar.bgTexture.alpha == 0,
         "mouseover brought back the disabled rim on a glowing plate")
     bar.isTarget, bar.isFocus = true, true
-    c.enemyOutlineMode = 3
+    c.enemyOutlineMode, c.highlightMouseover = 3, true
     Selection.Configure(Views(c))
     Selection.Apply(bar, true, unit, "enemy", outline, 0, "000000")
     assert(edge.shown and bar.selectedBorder.alpha == 0, "re-enabling the outline did not restore the selected highlight")

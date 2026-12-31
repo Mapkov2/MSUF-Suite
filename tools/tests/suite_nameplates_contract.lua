@@ -1035,8 +1035,8 @@ do
     local debuffs = Region()
     aura.DebuffListFrame = debuffs
     local restorePointer = StationaryPointer()
-    local oldLook, oldTexture = module.config.friendlyLook, module.config.friendlyMouseoverTexture
-    module.config.friendlyLook, module.config.friendlyMouseoverTexture = 3, "hover-test"
+    local oldLook, oldTexture, oldEnabled = module.config.friendlyLook, module.config.friendlyMouseoverTexture, module.config.friendlyMouseoverTextureEnabled
+    module.config.friendlyLook, module.config.friendlyMouseoverTexture, module.config.friendlyMouseoverTextureEnabled = 3, "hover-test", true
     module.config.friendlyNameOffsetY, module.config.friendlyAurasOffsetX, module.config.friendlyCastOffsetY = 3, 6, -4
     module:Refresh()
     Readd()
@@ -1048,7 +1048,7 @@ do
     fontHook(uf)
     assert(HoverTextureVisible(), "a friendly player regained its bar without its mouseover texture")
     restorePointer()
-    module.config.friendlyLook, module.config.friendlyMouseoverTexture = oldLook, oldTexture
+    module.config.friendlyLook, module.config.friendlyMouseoverTexture, module.config.friendlyMouseoverTextureEnabled = oldLook, oldTexture, oldEnabled
     assert(not plain[uf] and name.offsetY == nameY and debuffs.points[2] and debuffs.points[2][2] == uf.HealthBarsContainer
         and cast.offsetY == -4, "a friendly player shown with its bar again kept the names-only layout")
     module.config.friendlyNameOffsetY, module.config.friendlyAurasOffsetX, module.config.friendlyCastOffsetY = nil, nil, nil
@@ -4314,7 +4314,7 @@ do
     uf.name.GetJustifyH = function(self) return self.justify or "CENTER" end
     local saved, fighting = {}, false
     for key, value in pairs({ neutralSkinEnabled = true, enemySkinEnabled = true, neutralPlateNameOnly = true,
-        neutralNameOnlyMode = 3, neutralLook = 3, neutralMouseoverTexture = "hover-test" }) do
+        neutralNameOnlyMode = 3, neutralLook = 3, neutralMouseoverTexture = "hover-test", neutralMouseoverTextureEnabled = true }) do
         saved[key], config[key] = { config[key] }, value
     end
     UnitReaction, UnitAffectingCombat = function() return 4 end, function() return fighting end

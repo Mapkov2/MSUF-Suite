@@ -81,7 +81,7 @@ local function RightClick(mw, P, flavor)
         mw:RunTimers(1000)
         ui:Paint()
         local expected = { [scope .. ".classResource"] = Stored(scope, "targetClassResourceY"),
-            [scope .. ".pvpMarker"] = Stored(scope, "nameplateMarkerY"),
+            [scope .. ".pvpMarker"] = Stored(scope, "nameplateMarkerX"),
             [element] = aura .. "OffsetX", [element .. "DurationBar"] = aura .. "DurationBarHeight" }
         for _, handle in ipairs(ui.handles) do
             if handle:IsVisible() and handle._key:find(scope, 1, true) == 1 then

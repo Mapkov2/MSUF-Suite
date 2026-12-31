@@ -92,8 +92,10 @@ function Decor.HoverMarker(icon, health, view)
     end
     if not icon then icon = health:CreateTexture(nil, "OVERLAY", nil, 7) end
     if icon._markerView ~= view then
-        Decor.PlaceMarker(icon, health, view.mouseoverMarkerPosition or 1, view.mouseoverMarkerSize or 14, nil, view.mouseoverMarkerStyle == 2)
-        icon:SetTexture(shapes[view.mouseoverMarkerStyle - 1])
+        local shape = (view.mouseoverMarkerStyle or 1) - 1
+        if shape == 0 then shape = 1 end
+        Decor.PlaceMarker(icon, health, view.mouseoverMarkerPosition or 1, view.mouseoverMarkerSize or 14, nil, shape == 1)
+        icon:SetTexture(shapes[shape])
         icon:SetVertexColor(NS.RGB(view.mouseoverMarkerColor or "ffffff"))
         icon._markerView = view
     end
@@ -250,6 +252,13 @@ function Decor.CreateMouseTexture(owner)
     texture:SetAllPoints(owner)
     texture:Hide()
     return texture
+end
+
+-- The picker's module default is a native bar texture, also available before SharedMedia loads.
+function Decor.MouseTexturePath(view, resolve)
+    if not view.mouseoverTextureEnabled then return end
+    local key = view.mouseoverTexture
+    return key and key ~= "" and resolve(key) or "Interface\\TargetingFrame\\UI-StatusBar"
 end
 
 function Decor.PaintMouseTexture(texture, path, color, alpha)

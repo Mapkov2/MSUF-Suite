@@ -1,4 +1,5 @@
 local _, P = ...
+local SPELL_LIST = "custom debuff buff spell id name track dot aura zauber zauberliste verfolgen"
 local SWIPE = { { "Off", false }, { "Reversed", true, 1 }, { "Normal", true, 2 } }
 -- Nameplates registry data, part 2 of 3 (format: NameplatesRegistry.lua). Data only:
 -- each function runs once, on the first registry lookup, and returns rows in
@@ -132,9 +133,9 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "aura*Custom1HidePermanent", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*Custom1MaxDuration", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*Custom1SpellsRetail", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace",
-            hidden = true, client = "retail", editor = "overlay:spellList" },
+            hidden = true, client = "retail", editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
         { "aura*Custom1SpellsForever", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace",
-            hidden = true, client = "forever", editor = "overlay:spellList" },
+            hidden = true, client = "forever", editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
     },
     { "durationBar",
         { "aura*Custom1DurationBar", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
@@ -233,9 +234,9 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "aura*Custom2HidePermanent", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*Custom2MaxDuration", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*Custom2SpellsRetail", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace",
-            hidden = true, client = "retail", editor = "overlay:spellList" },
+            hidden = true, client = "retail", editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
         { "aura*Custom2SpellsForever", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace",
-            hidden = true, client = "forever", editor = "overlay:spellList" },
+            hidden = true, client = "forever", editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
     },
     { "durationBar",
         { "aura*Custom2DurationBar", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
@@ -313,9 +314,9 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "aura*Custom3HidePermanent", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*Custom3MaxDuration", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*Custom3SpellsRetail", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace",
-            hidden = true, client = "retail", editor = "overlay:spellList" },
+            hidden = true, client = "retail", editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
         { "aura*Custom3SpellsForever", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace",
-            hidden = true, client = "forever", editor = "overlay:spellList" },
+            hidden = true, client = "forever", editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
     },
     { "durationBar",
         { "aura*Custom3DurationBar", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
@@ -391,9 +392,9 @@ Data[#Data + 1] = function(E, N, F, FN, ALL)
         { "aura*DotsHidePermanent", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*DotsMaxDuration", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace" },
         { "aura*DotsIDsRetail", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace", hidden = true, client = "retail",
-            editor = "overlay:spellList" },
+            editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
         { "aura*DotsIDsForever", { "Enemy", E, "Neutral", N, "Friendly", F, "FriendlyNpc", FN }, "auraWorkspace", hidden = true, client = "forever",
-            editor = "overlay:spellList" },
+            editor = "overlay:spellList", label = "Spell list", first = "Spell ID", searchWords = SPELL_LIST },
         { "*AuraSunder", { "enemy", E, "neutral", N }, "auraWorkspace", client = "forever" },
     },
     { "durationBar",

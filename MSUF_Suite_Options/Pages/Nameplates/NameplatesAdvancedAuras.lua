@@ -8,9 +8,9 @@ local SECTION = PAGE .. "_auraWorkspace"
 -- The DoT health color settings of a plate type, by the names they had before every type got its own copy.
 local DOT_COLOR_NAMES = { "auraColorsEnabled", "auraColorsNoneEnabled", "auraColorsIndividual", "auraColorsAll", "auraColorsNone" }
 local LIST_LABELS = {
-    custom = { add = "Add allowed aura", remove = "Remove allowed aura",
+    custom = { add = "Add allowed aura",
         empty = "No spells tracked. Add up to 40 exact SpellIDs." },
-    dots = { add = "Add custom tracked aura", remove = "Remove custom tracked aura",
+    dots = { add = "Add custom tracked aura",
         empty = "No DoT selected. Choose one above or add a custom Spell ID." },
 }
 local catalogRules = P.catalog[ID].rules
@@ -82,26 +82,23 @@ function UI.Append(sections)
 end
 
 function UI.Lookup(query)
-    if type(query) ~= "string" or query == "" or #query > 128 then return end
-    local id = tonumber(query) or C_Spell.GetSpellIDForSpellIdentifier(query)
+    if not P.Suite.Public(query) or type(query) ~= "string" or #query > 128 then return end
+    query = query:match("^%s*(.-)%s*$")
+    if query == "" then return end
+    local id = tonumber(query)
+    if id and not query:match("^%d+$") then return end
+    id = id or C_Spell.GetSpellIDForSpellIdentifier(query)
     if not P.Suite.Public(id) or type(id) ~= "number" or id < 1 or id >= 2147483648 or id ~= math.floor(id) then return end
     local name, icon = C_Spell.GetSpellName(id), C_Spell.GetSpellTexture(id)
-    if not P.Suite.Public(name) or type(name) ~= "string" then return end
+    if not P.Suite.Public(name) or type(name) ~= "string" then
+        -- Exact aura IDs may have no spellbook entry on this client.
+        return { value = id, text = string.format(Tr("Manual aura ID (unconfirmed): %d"), id), icon = 134400 }
+    end
     return { value = id, text = string.format(Tr("%s (Aura %d)"), name, id), icon = P.Suite.Public(icon) and icon or 134400 }
 end
 
-local function SpellValues(ids)
-    local values = {}
-    for _, id in ipairs(ids) do
-        values[#values + 1] = UI.Lookup(tostring(id)) or {
-            value = id, text = string.format(Tr("Check the ID for unknown aura %d"), id), icon = 134400 }
-    end
-    return values
-end
-
-local function Suggestions(lookup)
+local function Suggestions()
     local values, seen = {}, {}
-    if lookup and lookup.value then values[1], seen[lookup.value] = lookup, true end
     -- The same curated/native DoT suggestions as the aura-color picker.
     for _, row in ipairs(P.Suite.NameplateAuraColors.Suggestions()) do
         if not seen[row.id] then
@@ -124,9 +121,11 @@ local function ChangeList(scope, container, id, action)
     local key = Model.ListKey(scope, container)
     local ids, set = Model.IDs(P.Get(ID, key))
     if action == "add" then
-        if set[id] or #ids >= Model.MAX_ICONS then return end
+        if set[id] then return false, "duplicate" end
+        if #ids >= Model.MAX_ICONS then return false, "full" end
         ids[#ids + 1] = id
     else
+        if not set[id] then return end
         for index, spell in ipairs(ids) do
             if spell == id then
                 if action == "remove" then
@@ -146,80 +145,141 @@ local function ChangeList(scope, container, id, action)
     return P.Set(ID, key, value)
 end
 
-local function ListRow(scope, container, label, action, lookup)
+local function AddChoice(scope, container, label)
     local key = Model.ListKey(scope, container)
-    local row = P.Meta(PAGE, ID, "action." .. key .. action, "action", SECTION)
-    row.id, row.label, row.kind = key .. action, Tr(label), "dropdown"
+    local row = P.Meta(PAGE, ID, "action." .. key .. "add", "action", SECTION)
+    row.id, row.label, row.kind = key .. "add", Tr(label), "dropdown"
     row.get = function() return nil end
-    row.values = function()
-        if action ~= "add" then return SpellValues(Model.IDs(P.Get(ID, key))) end
-        return Suggestions(lookup.match)
-    end
+    row.values = Suggestions
     row.set = function(id)
         if P.Suite.Public(id) and type(id) == "number" and #Model.IDs(tostring(id), 1) == 1 then
-            ChangeList(scope, container, id, action)
+            ChangeList(scope, container, id, "add")
         end
     end
     return row
 end
 
-local function ListSummary(container, stored, display)
-    local ids = Model.IDs(stored)
-    if #ids == 0 then
-        if container.kind == "custom" and display == 2 and stored == "" then
-            return Tr("An empty list shows all active auras that match the filters. Add spell IDs to hide verified duplicates.")
+local function SpellEntry(panel, width, scope, container)
+    local frame = CreateFrame("Frame", nil, panel)
+    frame:SetWidth(width)
+    local entry = { frame = frame }
+    entry.icon = frame:CreateTexture(nil, "ARTWORK")
+    entry.icon:SetSize(22, 22)
+    entry.icon:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -4)
+    local x = width - 170
+    entry.label = P.Text(frame, "", 30, -7, x - 38)
+    local function Action(action, label, left, size)
+        local move = action ~= "remove"
+        local button = P.T.Button(frame, move and "" or Tr(label), size, 24, { history = false, noSearch = true })
+        button:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -3)
+        if move then
+            P.ArrowIcon(button, action)
+            P.M.AddTooltip(button, Tr(label), nil, { hook = true })
+            button:HookScript("OnHide", P.M.HideOwnedTooltip)
         end
-        return Tr(LIST_LABELS[container.kind].empty)
+        button:SetScript("OnClick", function()
+            if entry.id then ChangeList(scope, container, entry.id, action) end
+        end)
+        entry[action] = button
     end
-    local names = {}
-    for index, value in ipairs(SpellValues(ids)) do names[index] = value.text end
-    return table.concat(names, ", ")
+    Action("up", "Move aura up", x, 26)
+    Action("down", "Move aura down", x + 32, 26)
+    Action("remove", "Remove", x + 64, 106)
+    return entry
 end
 
--- The aura list of one container on this client: find by name or ID, add and
--- remove through the host's dropdown rows, and the list in stored order. plate: the plate type, when the scope
--- is not already the type's own.
-local function SpellList(ctx, panel, y, width, scope, container, plate)
+-- Keep every stored ID reachable, including unknown spells. Reuse rows and resize the scroll range when the list changes.
+local function SpellRows(panel, width, y, scope, container, resize)
+    local key, displayKey = Model.ListKey(scope, container), Model.Prefix(scope, container) .. "Display"
+    local title = P.Text(panel, "", 16, y, width)
+    local pool, shown, shownDisplay, wasEnabled, bottom = {}, nil, nil, nil, nil
+    panel.spellRows = pool
+    return function(enabled)
+        local stored, display = P.Get(ID, key), P.Get(ID, displayKey)
+        if shown == stored and shownDisplay == display and wasEnabled == enabled then return bottom end
+        if P.Combat() then return bottom end
+        shown, shownDisplay, wasEnabled = stored, display, enabled
+        local ids = Model.IDs(stored)
+        local text = Tr("Spell list") .. "  " .. #ids .. "/" .. Model.MAX_ICONS
+        if #ids == 0 then
+            text = container.kind == "custom" and display == 2 and stored == ""
+                and Tr("An empty list shows all active auras that match the filters. Add spell IDs to hide verified duplicates.")
+                or Tr(LIST_LABELS[container.kind].empty)
+        end
+        P.SetTranslatedText(title, text)
+        local nextY = y - math.max(24, math.ceil(title:GetStringHeight()) + 8)
+        for i, id in ipairs(ids) do
+            local row = pool[i] or SpellEntry(panel, width, scope, container)
+            pool[i], row.id = row, id
+            local spell = UI.Lookup(tostring(id))
+            row.icon:SetTexture(spell.icon)
+            P.SetTranslatedText(row.label, spell.text)
+            local height = math.max(32, math.ceil(row.label:GetStringHeight()) + 14)
+            row.frame:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, nextY)
+            row.frame:SetHeight(height)
+            row.up:SetEnabled(enabled and i > 1)
+            row.down:SetEnabled(enabled and i < #ids)
+            row.remove:SetEnabled(enabled)
+            row.frame:Show()
+            nextY = nextY - height
+        end
+        for i = #ids + 1, #pool do
+            pool[i].id = nil
+            pool[i].frame:Hide()
+        end
+        local previous = bottom
+        bottom = nextY - 8
+        if previous and bottom ~= previous and resize then resize(bottom) end
+        return bottom
+    end
+end
+
+-- Enter and the Add button use the typed name or ID. The dropdown is only a shortcut to the curated suggestions.
+local function SpellList(ctx, panel, y, width, scope, container, plate, resize)
     scope = plate and Model.Scope(plate) or scope
-    local key, labels, lookup, query = Model.ListKey(scope, container), LIST_LABELS[container.kind], {}, ""
+    local key, query = Model.ListKey(scope, container), ""
     local icon = panel:CreateTexture(nil, "ARTWORK")
     icon:SetSize(20, 20)
     icon:SetPoint("TOPLEFT", panel, "TOPLEFT", 16, y - 60)
     icon:SetTexture(134400)
-    local found = P.Text(panel, "", 42, y - 63, width - 28)
-    local function Lookup(value)
-        query = value or ""
-        lookup.match = UI.Lookup(query)
-        icon:SetTexture(lookup.match and lookup.match.icon or 134400)
-        P.SetTranslatedText(found, lookup.match and lookup.match.text or Tr("Enter a spell name or valid aura ID."))
-        P.Refresh()
-    end
-    local input = P.M.BindTextInputAt(ctx, panel, Tr("Find aura by name or ID"), 16, y, width,
-        function() return query end, Lookup, false, P.Meta(PAGE, ID, "action." .. key .. "Lookup", "action", SECTION))
-    input:SetOnValueCommitted(function(value)
-        Lookup(value)
-        if lookup.match then ChangeList(scope, container, lookup.match.value, "add") end
-    end)
-    input:SetMaxLetters(128)
-    P.SetTranslatedText(found, Tr("Enter a spell name or valid aura ID."))
-    local rows = {
-        ListRow(scope, container, labels.add, "add", lookup), ListRow(scope, container, labels.remove, "remove", lookup),
-        ListRow(scope, container, "Move aura up", "up", lookup), ListRow(scope, container, "Move aura down", "down", lookup),
-    }
-    local grid = P.W.SettingsRows(ctx, panel, { x = 16, y = y - 92, width = width, columns = 2, rows = rows })
-    local summary = P.Text(panel, "", 16, grid.bottomY - 8, width)
-    local shown, shownDisplay
-    local displayKey = Model.Prefix(scope, container) .. "Display"
-    P.M.TrackRefresh(ctx, function()
-        local enabled = CanEditList(scope)
-        for _, row in ipairs(rows) do grid.controls[row.id]:SetEnabled(enabled) end
-        local stored, display = P.Get(ID, key), P.Get(ID, displayKey)
-        if stored ~= shown or display ~= shownDisplay then
-            shown, shownDisplay = stored, display
-            P.SetTranslatedText(summary, ListSummary(container, stored, display))
+    local found = P.Text(panel, "Enter a spell name or valid aura ID.", 42, y - 63, width - 28)
+    local input
+    local function Commit(value)
+        if not CanEditList(scope) or not P.Suite.Public(value) or type(value) ~= "string" then return end
+        query = value
+        local match = UI.Lookup(query)
+        icon:SetTexture(match and match.icon or 134400)
+        local text = Tr("No results")
+        if match then
+            local ok, reason = ChangeList(scope, container, match.value, "add")
+            text = match.text
+            if reason == "duplicate" then text = string.format(Tr("%s - Already added"), text)
+            elseif reason == "full" then text = Tr("Spell list") .. "  " .. Model.MAX_ICONS .. "/" .. Model.MAX_ICONS end
+            if ok then
+                query = ""
+                input:SetText("")
+            end
         end
-    end)
-    return grid.bottomY - 64
+        P.SetTranslatedText(found, text)
+    end
+    input = P.M.BindTextInputAt(ctx, panel, Tr("Find aura by name or ID"), 16, y, width - 128,
+        function() return query end, Commit, false, P.Meta(PAGE, ID, "action." .. key .. "Lookup", "action", SECTION))
+    input:SetOnValueCommitted(Commit)
+    input:SetMaxLetters(128)
+    panel.spellInput = input
+    panel.spellAdd = P.Button(ctx, panel, "Add", 16 + width - 120, y - 22, 120, function() Commit(input:GetText()) end,
+        function() return CanEditList(scope) end, P.Meta(PAGE, ID, "action." .. key .. "Insert", "action", SECTION))
+    local choice = AddChoice(scope, container, LIST_LABELS[container.kind].add)
+    local grid = P.W.SettingsRows(ctx, panel, { x = 16, y = y - 98, width = width, columns = 1, rows = { choice } })
+    local paint = SpellRows(panel, width, grid.bottomY - 8, scope, container, resize)
+    local function Refresh()
+        local enabled = CanEditList(scope)
+        input:SetEnabled(enabled)
+        grid.controls[choice.id]:SetEnabled(enabled)
+        return paint(enabled)
+    end
+    P.M.TrackRefresh(ctx, Refresh)
+    return Refresh()
 end
 UI.SpellList = SpellList
 local function Short(rule)
@@ -274,7 +334,7 @@ local function AddStyle(parts, prefix)
     end
 end
 
-local function BuildTool(ctx, panel, width, scope, container, tool)
+local function BuildTool(ctx, panel, width, scope, container, tool, resize)
     local prefix = Model.Prefix(scope, container)
     local keys = Model.ToolKeys(scope, container, tool, true)
     local fallback, suffix = Tr(container.label), " - " .. Tr(Model.ToolLabels[tool])
@@ -304,7 +364,7 @@ local function BuildTool(ctx, panel, width, scope, container, tool)
         if container.kind == "dots" and not scope.helpful then
             y = Grid(ctx, panel, { prefix .. "Source", Model.Own(scope, "auraSunder") }, y, width, 2)
         end
-        return SpellList(ctx, panel, y - 6, width, scope, container)
+        return SpellList(ctx, panel, y - 6, width, scope, container, nil, resize)
     end
     return Grid(ctx, panel, keys, y, width)
 end
@@ -361,8 +421,8 @@ local function Parts(scope, container, tool)
     elseif tool == "style" then
         AddStyle(parts, prefix)
     else
-        parts[#parts + 1] = { key = prefix .. tool, build = function(ctx, panel, width)
-            return BuildTool(ctx, panel, width, scope, container, tool)
+        parts[#parts + 1] = { key = prefix .. tool, build = function(ctx, panel, width, resize)
+            return BuildTool(ctx, panel, width, scope, container, tool, resize)
         end }
     end
     return parts
@@ -508,7 +568,8 @@ local function Content(ctx, builder, body)
                 local entry = built[part.key]
                 if entry then
                     entry.height = -bottom
-                    if view.dotColors then select() end
+                    if view.dotColors then select()
+                    elseif frame:IsShown() then P.FinishBody(builder, body, select(true)) end
                 end
             end)
             frame:SetHeight(height)

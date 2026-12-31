@@ -14,6 +14,24 @@ P.NameplatesOverlay = Overlay
 local Rows = P.NameplatesSettingRows
 local A = mod.adapter
 
+-- The overview has no active plate type. Use the same controls as the detail
+-- panels, including both stacking switches, without selecting the last plate.
+local OverlayKeys = Rows.OverlayKeys
+function Rows.OverlayKeys(part, overlay, scope)
+    if overlay ~= "allPlates" then return OverlayKeys(part, overlay, scope) end
+    local keys = { "nativeSize", "nameplates.fontOverride", "nameplates.fontKey" }
+    for _, key in ipairs(OverlayKeys(part, "stackingDistance", "enemy")) do
+        keys[#keys + 1] = key
+        if key == "plateStackEnemy" then keys[#keys + 1] = "plateStackFriendly" end
+    end
+    return keys
+end
+
+function Overlay.OpenAll(ui)
+    local content = Overlay.Open(ui, "allPlates", "plate")
+    if content then P.SetTranslatedText(Overlay.frame.title, P.Tr("For all nameplates")) end
+end
+
 -- A custom aura row's spell list on one plate type (NameplatesAdvancedAuras.lua; the type is the last argument).
 local function SpellList(ui, content, plate, y, width)
     local Model = P.Suite.NameplateAuraDisplay
@@ -23,7 +41,11 @@ local function SpellList(ui, content, plate, y, width)
     end
     local scope = Model.Scope(plate)
     if not (container and scope and P.NameplatesAdvancedAuras.SpellList) then return y end
-    return P.NameplatesAdvancedAuras.SpellList(ui.ctx, content.frame, y, width, scope, container, plate)
+    local function Resize(bottom)
+        content.frame:SetHeight(math.max(40, -bottom + 8))
+        content.layout()
+    end
+    return P.NameplatesAdvancedAuras.SpellList(ui.ctx, content.frame, y, width, scope, container, plate, Resize)
 end
 
 -- DoT health colors (NameplatesAuraColors.lua); it grows with its list.
@@ -59,6 +81,8 @@ function A.OverlayRowSpec(key, spec)
     if keys then
         spec.id, spec.keys, spec.editor, spec.mode = keys[2], keys, "sliderOff", true
         spec.record = P.NameplatesRegistry.Setting(keys[2])
+    elseif key == "nameplates.fontKey" then
+        spec.editor = "hostNameplateFont"
     elseif key:find("RangeSpell$") then
         spec.editor = "rangeSpell"
     end

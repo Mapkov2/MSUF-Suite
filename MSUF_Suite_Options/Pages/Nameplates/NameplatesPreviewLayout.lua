@@ -297,6 +297,7 @@ function Layout.PrioritizeHandles(s)
     local barLevel = s.bar:GetFrameLevel()
     s.name:SetFrameLevel(barLevel + 1)
     s.healthText:SetFrameLevel(barLevel + 2)
+    if s.identityHandle then s.identityHandle:SetFrameLevel(barLevel + 3) end
     local castLevel = s.castProgress:GetFrameLevel()
     s.castName:SetFrameLevel(castLevel + 1)
     s.castTime:SetFrameLevel(castLevel + 2)
@@ -458,6 +459,7 @@ function Layout.Apply(self, geometryOnly)
     local looks = self.groupPreviewEnabled and not compact and P.NameplatesLooks.Page(self) or nil
     local looksPreviewX = looks and select(3, looks:Place(columns, 0, columns.stacked and bottom or 0)) or nil
     if self.looksPage then self.looksPage.frame:SetShown(looks ~= nil) end
+    self.overlayColumn = looks and looks.frame
     local previewWidth = (editing or looks) and columns.preview or width
     self.centerWidth = previewWidth
     self.inspector:SetShown(editing and not overlayOpen)

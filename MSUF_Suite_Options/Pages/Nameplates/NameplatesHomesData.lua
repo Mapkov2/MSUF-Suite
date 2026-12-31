@@ -30,7 +30,7 @@ local function FriendlyPicture(button, _, _, def)
     end
 end
 
-local function FriendlyTiles(id, tiles)
+local function ChoiceTiles(id, tiles)
     local values = {}
     for i, tile in ipairs(tiles) do values[i] = tile.set end
     return { id = id, editor = "homeTiles", columns = 2, keys = {}, record = {}, tiles = tiles, values = values }
@@ -38,7 +38,7 @@ end
 
 local function FriendlyPanel(list, scope, mod)
     if scope ~= "friendly" then return end
-    local looks = FriendlyTiles("friendlyLooks", {
+    local looks = ChoiceTiles("friendlyLooks", {
         { label = "Just the name", paint = FriendlyPicture, set = { friendlyNamesOnly = 2, friendlyNameClassColor = 2,
             friendlyNameColorEnabled = false } },
         { label = "Quiet name", paint = FriendlyPicture, set = { friendlyNamesOnly = 2, friendlyNameClassColor = 3,
@@ -46,7 +46,7 @@ local function FriendlyPanel(list, scope, mod)
         { label = "Name and bar", paint = FriendlyPicture, set = { friendlyNamesOnly = 4 } },
         { label = "Bars, names in my group", paint = FriendlyPicture, set = { friendlyNamesOnly = 5 } },
     })
-    local colors = FriendlyTiles("friendlyColors", {
+    local colors = ChoiceTiles("friendlyColors", {
         { label = "Class color", colors = { { .25, .78, .92 }, { .96, .55, .73 }, { .67, .83, .45 }, { .78, .61, .43 } },
             set = { friendlyNameClassColor = 2, friendlyNameColorEnabled = false } },
         { label = "One color", colors = { { 1, 1, 1 } }, set = { friendlyNameClassColor = 3, friendlyNameColorEnabled = true } },
@@ -90,8 +90,89 @@ local function HealthPanel(list, scope)
     end
 end
 
-local AURA_SECTIONS = { "+Which ones", "+Rows and place", "Icon look", "Countdown and stacks", "Duration bar", "Mouse",
-    "Every aura row" }
+-- A custom row belongs to one plate type and follows its saved aura type, including on Undo.
+local Display = P.Suite.NameplateAuraDisplay
+local CUSTOM, BUFF_PARTS = {}, { "buffs" }
+for _, row in ipairs(Display.Containers) do
+    if row.kind == "custom" then
+        CUSTOM[row.element] = row
+        BUFF_PARTS[#BUFF_PARTS + 1] = row.element
+    end
+end
+local function AuraHome(key, scope)
+    local row = CUSTOM[key]
+    local plate = row and Display.Scope(scope)
+    if plate then return P.Get("nameplates", Display.Prefix(plate, row) .. "Type") == 1 and "buffs" or "auras" end
+end
+
+-- Cache a different picker for each of the eight possible assignments of the three rows.
+local function AuraSignature(scope)
+    local mask = 0
+    for i = 2, #BUFF_PARTS do mask = 2 * mask + (AuraHome(BUFF_PARTS[i], scope) == "buffs" and 1 or 0) end
+    return ":" .. mask
+end
+local AUX = { auraCountdown = true, auraStacks = true }
+local MAIN, EMPTY = { "auras", "auraCountdown", "auraStacks" }, {}
+local function AuraParts(home, focus)
+    if not focus then return home.key == "buffs" and BUFF_PARTS or home.parts end
+    if focus.key == "auras" or AUX[focus.key] then return MAIN end
+    return EMPTY
+end
+
+-- Both native tabs edit the same Blizzard setting. Keep its one search and reset destination on Debuffs.
+local function FilterBlocked()
+    local enabled, reason = P.RuleEnabled("nameplates", P.catalog.nameplates.rules.personalAuras, nil, true)
+    if not enabled then return reason end
+end
+local PERSONAL = {
+    { label = "Default", set = { personalAuras = 1 }, blocked = FilterBlocked },
+    { label = "Show all", set = { personalAuras = 2 }, blocked = FilterBlocked },
+    { label = "Filtered", set = { personalAuras = 3 }, blocked = FilterBlocked },
+}
+local function PersonalFilters(mod, part)
+    local spec = ChoiceTiles("personalAuras", PERSONAL)
+    spec.heading, spec.columns, spec.keys = "Personal auras", 3, { "personalAuras" }
+    spec.record, spec.part = mod.registry.Setting("personalAuras"), part
+    spec.registryGroup = spec.record.group
+    return { id = "Personal auras", title = "Personal auras", style = "title", editWhileOff = true,
+        plan = { spec }, keys = part.key == "auras" and spec.keys or EMPTY }
+end
+
+local function AuraSections(groups, scope, mod, focus)
+    if not focus then return end
+    local part = AUX[focus.key] and mod.registry.Part("auras") or focus
+    local keys = mod.registry.PresenceFor(part, scope)
+    local label = CUSTOM[part.key] and CUSTOM[part.key].label or part.label
+    local id = "show:" .. part.key
+    -- Native rows keep their individual NPC/player controls below the joint visibility switch.
+    if keys[1] then
+        table.insert(groups, 2, { id = id, title = P.Tr("Show %s"):format(P.Tr(label)), style = "title",
+            section = {}, headed = true, switchKey = keys[1], keys = mod.registry.SwitchOnly(mod.registry.Setting(keys[1]), keys[1])
+                and keys or EMPTY, plan = EMPTY })
+    end
+    if part.key == "auras" or part.key == "buffs" then
+        for index, group in ipairs(groups) do
+            if group.id == "Personal auras" then table.remove(groups, index) break end
+        end
+        table.insert(groups, 3, PersonalFilters(mod, part))
+    end
+    for _, group in ipairs(groups) do
+        if group.id == "Aura countdown" or group.id == "Aura stacks" then
+            group.editWhileOff = true
+        elseif group.id == "Spells" then
+            group.editWhileOff = true
+            for index, spec in ipairs(group.plan) do
+                if spec.overlay == "spellList" then
+                    table.insert(group.plan, 1, table.remove(group.plan, index))
+                    break
+                end
+            end
+        end
+    end
+end
+
+local AURA_SECTIONS = { "+Spells", "+Personal auras", "+Filter by", "+Which ones", "+Which buffs", "+Rows and place", "Icon look",
+    "Aura countdown", "Aura stacks", "Countdown and stacks", "Duration bar", "Mouse", "Every aura row" }
 Data.homes = {
     { key = "plate", label = "Whole nameplate", sub = "Size, distance, when shown", switch = "plate",
         parts = { "plate", "visibility", "opacity" },
@@ -120,10 +201,10 @@ Data.homes = {
         sections = { "+Health bar", "Tank colors", "Aggro border", "Aggro flash", "Aggro highlight", "Threat percentage", "Threat to the tank" },
         switches = { ["Aggro flash"] = "threatFlash" } },
     { key = "name", label = "Name", arrange = FriendlyPanel, titles = { friendly = "Friendly players" }, sub = "Level, guild, NPC title", switch = "name",
-        parts = { "name", "level", "ExtraTextGuild", "ExtraTextTitle" },
-        sections = { "+Color", "~With the name", "Place", "Realm", "Long names", "Font and outline", "Only on mouseover",
+        parts = { "name", "identity", "StatusGroup", "level", "ExtraTextGuild", "ExtraTextTitle" },
+        sections = { "+Color", "~With the name", "Class icon", "Raid group", "PvP and group markers", "Place", "Realm", "Long names", "Font and outline", "Only on mouseover",
             "While casting", "~Next to the name", "Level", "Guild name", "NPC title" },
-        switches = { ["Only on mouseover"] = "*NameMouseover", ["Level"] = "*LevelEnabled", ["Guild name"] = "*ExtraTextGuild",
+        switches = { ["Raid group"] = "friendlyStatusGroup", ["Only on mouseover"] = "*NameMouseover", ["Level"] = "*LevelEnabled", ["Guild name"] = "*ExtraTextGuild",
             ["NPC title"] = "*ExtraTextTitle" } },
     { key = "healthText", label = "Health text", sub = "Percent, value, absorb", switch = "healthText",
         parts = { "healthText", "ExtraTextAbsorb" },
@@ -142,19 +223,24 @@ Data.homes = {
         sections = { "+What it shows", "+Color", "Cast markers", "Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
             "Spell name", "Cast time", "Spell icon" },
         switches = { ["Interrupted"] = "*InterruptFeedbackEnabled", ["Cast time"] = "*CastTimeEnabled" } },
-    { key = "auras", label = "Debuffs", sub = "My DoTs, control, own rows", switch = "auras", picker = true,
+    { key = "auras", label = "Debuffs", sub = "My DoTs, control, own rows", picker = true,
         parts = { "auras", "controlAura", "Tracked", "CustomOne", "CustomTwo", "CustomThree", "auraCountdown", "auraStacks" },
-        sections = AURA_SECTIONS },
-    { key = "buffs", label = "Buffs", switch = "buffs", parts = { "buffs" },
-        sections = { "+Which buffs", "+How they look", "Mouse" } },
+        auraTabs = true, auxiliary = AUX, resolve = AuraHome, signature = AuraSignature, partsFor = AuraParts,
+        sections = AURA_SECTIONS, arrange = AuraSections,
+        switches = { ["Aura countdown"] = "*AuraTimeText", ["Aura stacks"] = "*AuraStackText" } },
+    { key = "buffs", label = "Buffs", picker = true, parts = { "buffs" },
+        auraTabs = true, resolve = AuraHome, signature = AuraSignature, partsFor = AuraParts,
+        sections = AURA_SECTIONS, arrange = AuraSections },
     { key = "targetArrows", label = "Target arrows", listSwitch = "target", parts = { "target" },
         sections = { "Target arrows" }, styles = { ["Target arrows"] = "open" }, switches = { ["Target arrows"] = "*TargetMarker" } },
     { key = "focusMarker", label = "Focus marker", listSwitch = "focusMarker", parts = { "focusMarker" },
         sections = { "Focus marker" }, styles = { ["Focus marker"] = "open" }, switches = { ["Focus marker"] = "*FocusMarker" } },
-    { key = "mouseover", label = "Mouseover", parts = { "mouseoverBorder" },
+    { key = "mouseover", label = "Mouseover",
+        parts = { "mouseoverBorder", "mouseoverTexture", "mouseoverGlow", "mouseoverPattern", "mouseoverExtras", "mouseoverMarker" },
         sections = { "+Mouseover border", "+Mouseover texture", "Mouseover glow", "Pattern", "Brighten the health bar under the mouse",
             "Mouseover marker" },
-        switches = { ["Mouseover border"] = "*HighlightMouseover", ["Mouseover glow"] = "*MouseoverGlow",
+        switches = { ["Mouseover border"] = "*HighlightMouseover", ["Mouseover texture"] = "*MouseoverTextureEnabled",
+            ["Mouseover glow"] = "*MouseoverGlow", Pattern = "*HoverPatternEnabled", ["Mouseover marker"] = "*MouseoverMarkerEnabled",
             ["Brighten the health bar under the mouse"] = "*MouseoverHighlight" } },
     { key = "targetFocus", label = "Target and focus",
         parts = { "targetBorder", "focusBorder", "highlightBorders", "targetScale", "softTarget" },
@@ -163,8 +249,8 @@ Data.homes = {
             ["Bigger plates"] = "targetScaleEnabled", ["Dim the others"] = "*SelectionDim" } },
     { key = "icons", label = "Icons and texts", sub = "Raid marker, elite, quest, dead, AFK", picker = true,
         parts = { "raidIcon", "classification", "eliteMarker", "questMarker", "StatusLeader", "StatusAssist", "StatusRace",
-            "StatusClass", "StatusGroup", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
-            "StatusCombat", "StatusRez", "StatusPvP", "StatusBossNumber", "identity", "ExtraTextTarget" },
+            "StatusClass", "StatusDead", "StatusGhost", "StatusAFK", "StatusAFKTimer", "StatusDND",
+            "StatusCombat", "StatusRez", "StatusPvP", "StatusBossNumber", "ExtraTextTarget" },
         sections = { "+Place", "+Color", "+What it shows" } },
     { key = "frame", label = "Border and shadow", switch = "border", sub = "Backdrop, outer frame, glow",
         parts = { "border", "backdrop", "outerFrame", "shadow", "glow" },
@@ -224,7 +310,7 @@ rules.name = {
         .. " *ThreatNameColor nameplates.nameColorMode nameplates.nameClassColor nameplates.npcNameRed nameplates.nameNpcClassColor"
         .. " nameplates.nameColorR nameplates.nameColorG nameplates.nameColorB",
     ["Font and outline"] = "*TextEnabled *CustomFont *TextShadow *TextOutline *NameFont",
-    ["Realm"] = "friendlyRealm",
+    ["Realm"] = "friendlyRealm enemyHideRealm",
     ["Only on mouseover"] = "*NameMouseover *NameFadeIn *NameFadeOut",
     ["Long names"] = "*NameFormattingEnabled *NameTextUseCustomSettings *NameFormat *NameMaxChars *NameClipSide *NameNoEllipsis"
         .. " nameplates.nameFormat nameplates.shortenNameMaxChars nameplates.shortenNames",
@@ -277,11 +363,12 @@ rules.powerText = {
 rules.auras = {
     ["Rows and place"] = "auraScaleMode auraScalePercent auraDebuffPadding",
     ["Icon look"] = "aura*DebuffAlpha",
-    ["Which ones"] = "personalAuras *AuraMode enemyNpcDebuffs enemyPlayerDebuffs friendlyPlayerDebuffs friendlyNpcDebuffs",
+    ["Personal auras"] = "personalAuras",
+    ["Which ones"] = "*AuraMode enemyNpcDebuffs enemyPlayerDebuffs friendlyPlayerDebuffs friendlyNpcDebuffs",
     ["Mouse"] = "*AuraClickthrough aura*DebuffClickthrough",
 }
 rules.buffs = {
-    ["How they look"] = "aura*BuffAlpha",
+    ["Icon look"] = "aura*BuffAlpha",
     ["Which buffs"] = "enemyNpcBuffs enemyPlayerBuffs friendlyPlayerBuffs",
     ["Mouse"] = "aura*BuffClickthrough",
 }
@@ -297,9 +384,10 @@ rules.CustomOne = {
     ["Duration bar"] = "aura*Custom1DurationBarColor aura*Custom1DurationBar aura*Custom1DurationBarDisplay aura*Custom1DurationBarPosition"
         .. " aura*Custom1DurationBarDirection",
     ["Countdown and stacks"] = "aura*Custom1StackText aura*Custom1StackPoint aura*Custom1TimeText aura*Custom1TimeDecimals aura*Custom1TimePoint",
-    ["Which ones"] = "aura*Custom1Visible aura*Custom1Missing aura*Custom1MissingAlpha aura*Custom1Name aura*Custom1Type aura*Custom1Display"
-        .. " aura*Custom1HideDuplicates aura*Custom1Sort aura*Custom1Order aura*Custom1OnlyMine aura*Custom1HidePermanent aura*Custom1MaxDuration"
-        .. " aura*Custom1SpellsRetail aura*Custom1SpellsForever",
+    ["Spells"] = "aura*Custom1SpellsRetail aura*Custom1SpellsForever aura*Custom1Type",
+    ["Which ones"] = "aura*Custom1Visible aura*Custom1Missing aura*Custom1MissingAlpha aura*Custom1Name aura*Custom1Display"
+        .. " aura*Custom1HideDuplicates aura*Custom1Sort aura*Custom1Order",
+    ["Filter by"] = "aura*Custom1OnlyMine aura*Custom1HidePermanent aura*Custom1MaxDuration",
     ["Mouse"] = "aura*Custom1Tooltip aura*Custom1Clickthrough",
     ["Every aura row"] = "*AuraFont *AuraTextOutline *AuraSwipe *AuraSwipeAlpha *AuraDispelHighlight *AuraEnrageHighlight *AuraPandemicHighlight"
         .. " *AuraPandemicColor *AuraHighlightSize *AuraLargeSpellsRetail *AuraLargeSpellsForever *AuraGlowSpellsRetail *AuraGlowSpellsForever"
@@ -312,9 +400,10 @@ rules.CustomTwo = {
     ["Duration bar"] = "aura*Custom2DurationBarColor aura*Custom2DurationBar aura*Custom2DurationBarDisplay aura*Custom2DurationBarPosition"
         .. " aura*Custom2DurationBarDirection",
     ["Countdown and stacks"] = "aura*Custom2StackText aura*Custom2StackPoint aura*Custom2TimeText aura*Custom2TimeDecimals aura*Custom2TimePoint",
-    ["Which ones"] = "aura*Custom2Visible aura*Custom2Missing aura*Custom2MissingAlpha aura*Custom2Name aura*Custom2Type aura*Custom2Display"
-        .. " aura*Custom2HideDuplicates aura*Custom2Sort aura*Custom2Order aura*Custom2OnlyMine aura*Custom2HidePermanent aura*Custom2MaxDuration"
-        .. " aura*Custom2SpellsRetail aura*Custom2SpellsForever",
+    ["Spells"] = "aura*Custom2SpellsRetail aura*Custom2SpellsForever aura*Custom2Type",
+    ["Which ones"] = "aura*Custom2Visible aura*Custom2Missing aura*Custom2MissingAlpha aura*Custom2Name aura*Custom2Display"
+        .. " aura*Custom2HideDuplicates aura*Custom2Sort aura*Custom2Order",
+    ["Filter by"] = "aura*Custom2OnlyMine aura*Custom2HidePermanent aura*Custom2MaxDuration",
     ["Mouse"] = "aura*Custom2Tooltip aura*Custom2Clickthrough",
 }
 rules.CustomThree = {
@@ -324,9 +413,10 @@ rules.CustomThree = {
     ["Duration bar"] = "aura*Custom3DurationBarColor aura*Custom3DurationBar aura*Custom3DurationBarDisplay aura*Custom3DurationBarPosition"
         .. " aura*Custom3DurationBarDirection",
     ["Countdown and stacks"] = "aura*Custom3StackText aura*Custom3StackPoint aura*Custom3TimeText aura*Custom3TimeDecimals aura*Custom3TimePoint",
-    ["Which ones"] = "aura*Custom3Visible aura*Custom3Missing aura*Custom3MissingAlpha aura*Custom3Name aura*Custom3Type aura*Custom3Display"
-        .. " aura*Custom3HideDuplicates aura*Custom3Sort aura*Custom3Order aura*Custom3OnlyMine aura*Custom3HidePermanent aura*Custom3MaxDuration"
-        .. " aura*Custom3SpellsRetail aura*Custom3SpellsForever",
+    ["Spells"] = "aura*Custom3SpellsRetail aura*Custom3SpellsForever aura*Custom3Type",
+    ["Which ones"] = "aura*Custom3Visible aura*Custom3Missing aura*Custom3MissingAlpha aura*Custom3Name aura*Custom3Display"
+        .. " aura*Custom3HideDuplicates aura*Custom3Sort aura*Custom3Order",
+    ["Filter by"] = "aura*Custom3OnlyMine aura*Custom3HidePermanent aura*Custom3MaxDuration",
     ["Mouse"] = "aura*Custom3Tooltip aura*Custom3Clickthrough",
 }
 rules.Tracked = {
@@ -335,18 +425,17 @@ rules.Tracked = {
     ["Duration bar"] = "aura*DotsDurationBarColor aura*DotsDurationBar aura*DotsDurationBarDisplay aura*DotsDurationBarPosition"
         .. " aura*DotsDurationBarDirection",
     ["Countdown and stacks"] = "aura*DotsStackText aura*DotsStackPoint aura*DotsTimeText aura*DotsTimeDecimals aura*DotsTimePoint",
-    ["Which ones"] = "aura*DotsVisible aura*DotsMissing aura*DotsMissingAlpha aura*DotsType aura*DotsDisplay aura*DotsSource"
-        .. " aura*DotsHideDuplicates aura*DotsSort aura*DotsOrder aura*DotsOnlyMine aura*DotsHidePermanent aura*DotsMaxDuration aura*DotsIDsRetail"
-        .. " aura*DotsIDsForever *AuraSunder",
+    ["Spells"] = "aura*DotsIDsRetail aura*DotsIDsForever aura*DotsSource aura*DotsType",
+    ["Which ones"] = "aura*DotsVisible aura*DotsMissing aura*DotsMissingAlpha aura*DotsDisplay"
+        .. " aura*DotsHideDuplicates aura*DotsSort aura*DotsOrder *AuraSunder",
+    ["Filter by"] = "aura*DotsOnlyMine aura*DotsHidePermanent aura*DotsMaxDuration",
     ["Mouse"] = "aura*DotsTooltip aura*DotsClickthrough",
 }
 rules.auraCountdown = {
-    ["Countdown and stacks"] = "*AuraTimePoint *AuraTimeColor",
-    ["Which ones"] = "*AuraTimeText",
+    ["Aura countdown"] = "*AuraTimePoint *AuraTimeColor *AuraTimeText",
 }
 rules.auraStacks = {
-    ["Countdown and stacks"] = "*AuraStackPoint *AuraStackColor",
-    ["Which ones"] = "*AuraStackText",
+    ["Aura stacks"] = "*AuraStackPoint *AuraStackColor *AuraStackText",
 }
 rules.raidIcon = {
     ["Place"] = "*RaidRelativeAnchor",
@@ -399,9 +488,7 @@ rules.StatusClass = {
     ["What it shows"] = "*StatusClass",
 }
 rules.StatusGroup = {
-    ["Place"] = "friendlyStatusGroupAnchor",
-    ["Color"] = "friendlyStatusGroupColor",
-    ["What it shows"] = "friendlyStatusGroup",
+    ["Raid group"] = "friendlyStatusGroup friendlyStatusGroupAnchor friendlyStatusGroupColor",
 }
 rules.StatusDead = {
     ["Place"] = "*StatusDeadAnchor",
@@ -446,7 +533,8 @@ rules.StatusBossNumber = {
     ["What it shows"] = "*StatusBossNumber",
 }
 rules.identity = {
-    ["What it shows"] = "*IdentityIcons nameplateArenaNumbers nameplateArenaSpecs nameplateGroupPointer *NameplateObjectives",
+    ["Class icon"] = "*IdentityIcons *IdentityIconRight",
+    ["PvP and group markers"] = "nameplateArenaNumbers nameplateArenaSpecs nameplateGroupPointer *NameplateObjectives",
 }
 rules.ExtraTextTarget = {
     ["Place"] = "*ExtraTextTargetAnchor",
@@ -507,11 +595,21 @@ rules.focusBorder = {
     ["Focus border"] = "*FocusPatternTexture *FocusPatternAlpha *SelectionFocusColor *HighlightFocus",
 }
 rules.mouseoverBorder = {
-    ["Mouseover marker"] = "*MouseoverMarkerStyle *MouseoverMarkerPosition *MouseoverMarkerSize *MouseoverMarkerColor *MouseoverExcludeTarget",
     ["Mouseover border"] = "*HighlightMouseover *HighlightMouseoverColor *MouseoverBorderSize *MouseoverBorderHideTarget",
-    ["Mouseover texture"] = "*MouseoverTexture *MouseoverTextureColor *MouseoverTextureAlpha",
+}
+rules.mouseoverTexture = {
+    ["Mouseover texture"] = "*MouseoverTextureEnabled *MouseoverTexture *MouseoverTextureColor *MouseoverTextureAlpha",
+}
+rules.mouseoverGlow = {
     ["Mouseover glow"] = "*MouseoverGlow *MouseoverGlowColor *MouseoverGlowSize *MouseoverGlowAlpha",
-    ["Pattern"] = "*HoverPatternTexture *HoverPatternAlpha",
+}
+rules.mouseoverMarker = {
+    ["Mouseover marker"] = "*MouseoverMarkerEnabled *MouseoverMarkerStyle *MouseoverMarkerPosition *MouseoverMarkerSize *MouseoverMarkerColor *MouseoverExcludeTarget",
+}
+rules.mouseoverPattern = {
+    ["Pattern"] = "*HoverPatternEnabled *HoverPatternTexture *HoverPatternAlpha",
+}
+rules.mouseoverExtras = {
     ["Brighten the health bar under the mouse"] = "*MouseoverHighlight *MouseoverHighlightColor *MouseoverHighlightAlpha",
 }
 rules.aggroBorder = {

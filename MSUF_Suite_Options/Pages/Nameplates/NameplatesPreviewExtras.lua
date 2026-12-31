@@ -29,7 +29,6 @@ local SOFT_ART = { Enemy = "Interface\\Cursor\\Attack", Friend = "Interface\\Cur
     Interact = "Interface\\Cursor\\Interact" }
 local PIPS, PIP_GAP, PIPS_FILLED = 5, 2, 3
 local MARKER_ART = { enemy = "nameplates-icon-flag-horde", friendly = "nameplates-icon-flag-alliance" }
-local AURA_GROUP_BASE = 5
 
 local State = P.NameplatesPreviewState
 -- A setting of the plate type a sample draws as (m: the sample's metrics).
@@ -77,8 +76,8 @@ local function CoverPattern(s) if s.patternCovered then s.pattern:Hide() end end
 
 ------------------------------------------------------------------ rings
 local function RingPlan(config, side)
-    if config.look ~= 2 and config[side] and not Style.OutlineOff(config, side) then
-        return Style.CompileHighlights(config)
+    if config.look ~= 2 and config[side] then
+        return Style.CompileHighlights(config, nil, Style.OutlineOff(config, side))
     end
 end
 
@@ -125,8 +124,7 @@ end
 
 -- The full-bar texture and glow work independently of the border, wash and fill pattern.
 local function MouseEffects(sample, view, m)
-    local path = view and view.mouseoverTexture
-    local resolved = path and path ~= "" and P.Suite.ResolveTexture(path)
+    local resolved = view and Style.Decor.MouseTexturePath(view, P.Suite.ResolveTexture)
     local overlay = sample.mouseTexture
     if resolved then
         if not overlay then
@@ -137,7 +135,7 @@ local function MouseEffects(sample, view, m)
         local alpha = (view.mouseoverTextureAlpha or 35) / 100 * (m.opacity and m.opacity.health or 1)
         Style.Decor.PaintMouseTexture(overlay, resolved, view.mouseoverTextureColor or "ffffff", alpha)
     elseif overlay then overlay:Hide() end
-    local glow = view and view.mouseoverGlow and not m.barSettings.hideHealthBarBorders
+    local glow = view and view.mouseoverGlow
     if glow or sample.mouseGlow then
         sample.mouseGlow = Style.Decor.MouseGlow(sample.mouseGlow, sample.bar, glow and view)
     end
@@ -149,7 +147,7 @@ local function Wash(sample, editor, on)
     if view and view.look ~= 2 and view[sample.prefix] and editor:LayerOn("health") then
         MouseEffects(sample, view, m)
     elseif sample.mouseTexture or sample.mouseGlow then MouseEffects(sample, nil, m) end
-    local show = view and view.look ~= 2 and view[sample.prefix] and (view.mouseoverMarkerStyle or 1) > 1
+    local show = view and view.look ~= 2 and view[sample.prefix] and view.mouseoverMarkerEnabled and editor:LayerOn("mouseoverMarker")
         and not (view.mouseoverExcludeTarget and State.Get(editor, "target"))
     if show or sample.hoverMarker then
         local marker = sample.hoverMarker
@@ -325,7 +323,7 @@ end
 -- UnitMarkers.Paint only draws markers on player plates: arena options on enemy,
 -- group pointer on friendly, and each player scope's own objective flag.
 local function MarkerOn(m)
-    if m.namesOnly and not m.nameOnlyScope then return false end
+    if m.namesOnly and not m.nameOnlyScope then return m.scope == "friendly" and Get(m, "nameplateGroupPointer") == true end
     if m.scope == "enemy" then
         return Get(m, "nameplateArenaNumbers") == true or Get(m, "nameplateArenaSpecs") == true
             or Get(m, "nameplateObjectives") == true
@@ -340,6 +338,8 @@ end
 -- whenever a feature that draws it is on.
 function Extras.PvPMarker(editor, s, m)
     local on = Placed(editor, s, m) and editor:LayerOn("status") and MarkerOn(m)
+    local group = m.scope == "friendly" and Get(m, "nameplateGroupPointer") == true
+    if group and (editor.friendlyOutsider or not s.name:IsShown()) then on = false end
     local handle = s.pvpMarker
     if not on then
         if handle then handle:Hide() end
@@ -349,14 +349,15 @@ function Extras.PvPMarker(editor, s, m)
         handle = PixelLayoutRegion(CreateFrame("Button", nil, s.cell))
         handle.icon = PixelLayoutRegion(handle:CreateTexture(nil, "ARTWORK"))
         handle.icon:SetAllPoints(handle)
-        handle.icon:SetAtlas(MARKER_ART[s.prefix] or MARKER_ART.enemy)
-        editor:Bind(handle, s.prefix .. ".pvpMarker", P.Tr("PvP and group marker"), nil, "nameplateMarkerY", s.prefix .. "Markers")
+        editor:Bind(handle, s.prefix .. ".pvpMarker", P.Tr("PvP and group marker"), "nameplateMarkerX", "nameplateMarkerY", s.prefix .. "Markers")
         s.pvpMarker = handle
     end
+    if group then handle.icon:SetTexture("Interface\\AddOns\\MidnightSimpleUnitFrames\\Media\\msuf_dropdown_chevron_down.tga")
+    else handle.icon:SetAtlas(MARKER_ART[s.prefix] or MARKER_ART.enemy) end
     local size = Get(m, "nameplateMarkerSize") or 18
     handle:SetSize(size, size)
     handle:ClearAllPoints()
-    handle:SetPoint("BOTTOM", s.name, "TOP", 0, Get(m, "nameplateMarkerY") or 4)
+    handle:SetPoint("BOTTOM", s.name, "TOP", Get(m, "nameplateMarkerX") or 0, Get(m, "nameplateMarkerY") or 4)
     handle:SetFrameLevel(s.bar:GetFrameLevel() + 3)
     handle:Show()
 end
@@ -466,13 +467,12 @@ local function FilterAuras(sample)
     FilterAuraRow(sample.buffs, AURA_SAMPLE_IDS.buff, excluded and excluded.buff, true)
 end
 
--- Custom aura groups at their runtime layer: on their wrapper, uf + 5 + layer
--- (critic B4), as status items draw at cell + layer.
+-- Custom auras and status items share their plate's layer origin.
 local function AuraLayers(editor, s)
     local state, Auras = s.auraPreviewState, P.Suite.NameplateAuraDisplay
     local scope = state and Auras.Scope(s.prefix)
     if not scope then return end
-    local base = s.cell:GetFrameLevel() + AURA_GROUP_BASE
+    local base = s.cell:GetFrameLevel()
     local edit = not s.static and not editor.isGroupSample and editor.sampleKind == s.prefix
     for _, container in ipairs(Auras.Containers) do
         local record = state.containers[container.key]

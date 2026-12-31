@@ -671,6 +671,10 @@ local function RenderNameText(editor, s, m)
     local enemyPlayer = s.prefix == "enemy" and editor.enemyPlayer
     s.nameFormatState.sampleNPC = s.prefix == "enemy" and not enemyPlayer
     local look, scope = Text.Compile(view, s.prefix, m.scope), m.nameOnlyScope
+    -- Show the cross-realm example only on player samples, including the overview.
+    if m.player and not P.Suite.Client.isForever and not look.hideRealm then
+        s.nameText:SetText(s.nameText:GetText() .. " (*)")
+    end
     if m.scope == "friendly" and not s.static then
         m.nameHasColor = (look.customColor or look.shared and look.colorPainter.NameColor)
             and Text.PaintColor(s.nameText, s.nameFormatState, look)

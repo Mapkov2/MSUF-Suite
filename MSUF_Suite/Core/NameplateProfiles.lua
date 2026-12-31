@@ -67,6 +67,8 @@ end
 
 local function CarriedSetting(source, key, revision, selected)
     if not source or source[key] ~= nil then return true end
+    local impliedBy = selected and NS.NameplateExtensions.MouseoverSwitchSources[key]
+    if impliedBy then return source[impliedBy] ~= nil end
     -- Before revision 40 the enemy switch also supplied both friendly arrows, even for full imports.
     if key == "friendlyTargetMarker" or key == "friendlyNpcTargetMarker" then
         return (revision or 0) < 40 and source.enemyTargetMarker ~= nil

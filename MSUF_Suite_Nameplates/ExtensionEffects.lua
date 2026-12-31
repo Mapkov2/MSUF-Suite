@@ -215,7 +215,7 @@ end
 local FACTION_RETAIL = { Horde = "UI-HUD-UnitFrame-Player-PVP-HordeIcon", Alliance = "UI-HUD-UnitFrame-Player-PVP-AllianceIcon" }
 local FACTION_FOREVER = { Horde = "UI-HUD-UnitFrame-SmallCircle-Horde", Alliance = "UI-HUD-UnitFrame-SmallCircle-Alliance" }
 
-local function IdentityIcon(state, key, atlas, index)
+local function IdentityIcon(state, key, atlas, index, name)
     local icon = state[key]
     if not atlas then
         if icon and icon.shown ~= false then icon.region:Hide() icon.shown = false end
@@ -232,25 +232,51 @@ local function IdentityIcon(state, key, atlas, index)
         icon.atlas = atlas
     end
     if icon.size ~= size then region:SetSize(size, size) icon.size = size end
-    if icon.x ~= x or icon.y ~= y or icon.index ~= index or icon.sizePos ~= size then
+    local right = side.identityRight
+    if icon.x ~= x or icon.y ~= y or icon.index ~= index or icon.sizePos ~= size or icon.right ~= right or icon.name ~= name then
         region:ClearAllPoints()
-        region:SetPoint("RIGHT", state.uf.name, "LEFT", x - index * (size + 2), y)
+        region:SetPoint(right and "LEFT" or "RIGHT", name, right and "RIGHT" or "LEFT", x + (right and index or -index) * (size + 2), y)
+        icon.right, icon.name = right, name
         icon.x, icon.y, icon.index, icon.sizePos = x, y, index, size
     end
     if icon.shown ~= true then region:Show() icon.shown = true end
 end
 
+-- The class is stable until Retire. Both callers check current identity access first.
+function E.PlayerClass(state)
+    if state.classToken then return state.classToken end
+    local _, token = UnitClass(state.unit)
+    if not NS.IsSecret(token) and type(token) == "string" and token ~= "" then
+        state.classToken = token
+        return token
+    end
+end
+
 function E.Identity(state)
     local mode = state.plan[state.scope].identity
-    if NameOnly(state) then mode = 1 end
+    if mode == 1 or (state.kind ~= "enemyPlayer" and state.kind ~= "friendlyPlayer" and state.kind ~= "friendlyName") then
+        return E.HideIdentity(state)
+    end
+    if NameOnly(state) then mode = NS.NameplateExtensions.NameIdentity(mode) end
+    local name = state.uf.name
     local classAtlas, factionAtlas
-    if mode > 1 and (state.kind == "enemyPlayer" or state.kind == "friendlyPlayer") then
+    if not P.CanAccessContext(name) then
+        if NS.IsCombatLocked() then state.owner.pendingPlates[state.uf] = true end
+        return E.HideIdentity(state)
+    end
+    if mode > 1 and not state.owner.friendlyNames[name] then
         local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
         if not NS.IsSecret(restricted) and restricted == false then
             if mode == 2 or mode >= 4 then
-                local _, class = UnitClass(state.unit)
-                if not NS.IsSecret(class) and type(class) == "string" and class ~= "" then
-                    classAtlas = NS.NameplateExtensions.ClassArt(class, mode) or GetClassAtlas(class)
+                classAtlas = state.classArt
+                if not classAtlas or state.classMode ~= mode then
+                    local class = E.PlayerClass(state)
+                    if class then
+                        classAtlas = NS.NameplateExtensions.ClassArt(class, mode) or GetClassAtlas(class)
+                        state.classArt, state.classMode = classAtlas, mode
+                    else
+                        classAtlas = nil
+                    end
                 end
             end
             if mode == 3 or mode == 4 then
@@ -261,8 +287,8 @@ function E.Identity(state)
             end
         end
     end
-    IdentityIcon(state, "classIcon", classAtlas, 0)
-    IdentityIcon(state, "factionIcon", factionAtlas, classAtlas and 1 or 0)
+    IdentityIcon(state, "classIcon", classAtlas, 0, name)
+    IdentityIcon(state, "factionIcon", factionAtlas, classAtlas and 1 or 0, name)
 end
 
 -- A visibility change is painted by Presentation. An unchanged visible plate needs its new kind's effects once.
@@ -338,15 +364,24 @@ function E.HealthChange(state)
     if show then bar:Show() end
 end
 
-function E.Hide(state)
+function E.HideBar(state)
     HideTrail(state)
     E.EndInterrupt(state)
     local visual = state.executeVisual
     if visual then visual.animation:Stop() visual.gate:Hide() visual.playing, visual.shown = false, false end
     if state.focusLabel then state.focusLabel:Hide() state.focusShown = false end
     if state.rangeLabel then state.rangeLabel:Hide() state.rangeShown = false end
-    if state.classIcon then state.classIcon.region:Hide() state.classIcon.shown = false end
-    if state.factionIcon then state.factionIcon.region:Hide() state.factionIcon.shown = false end
+end
+
+function E.HideIdentity(state)
+    if state.classIcon and state.classIcon.shown then state.classIcon.region:Hide() state.classIcon.shown = false end
+    if state.factionIcon and state.factionIcon.shown then state.factionIcon.region:Hide() state.factionIcon.shown = false end
+end
+
+function E.Hide(state)
+    E.HideBar(state)
+    E.HideIdentity(state)
+    state.classArt, state.classMode, state.classToken = nil, nil, nil
 end
 
 local function OwnedAlpha(state, alpha)

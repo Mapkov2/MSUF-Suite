@@ -34,6 +34,140 @@ end
 local function Kind(ui) return P.NameplatesInspector.Kind(ui) end
 local KIND_BITS = { enemy = 1, neutral = 2, friendly = 4, friendlyNpc = 8 }
 
+-- A tab is one independently enabled display. Shared timer and stack settings belong to the native Debuffs tab.
+local plates, T = P.EditorRegistry.Module(ID), P.T
+local function AuraTab(home, part, scope)
+    local auxiliary = home.def.auxiliary
+    return not (auxiliary and auxiliary[part.key]) and plates.homes.HomeOf(part, scope) == home
+end
+local function AuraLabel(part, scope)
+    local def = Elements.BY_KEY[part.key]
+    return Registry.CustomName(part, scope) or Tr(def and def.auraContainer and def.auraContainer.label or part.label)
+end
+local function AuraSummary(home, scope, lines)
+    local count, total, partial = 0, 0, false
+    for _, part in ipairs(plates.homes.PartsOn(home, scope)) do
+        if AuraTab(home, part, scope) then
+            local _, on, mixed = plates.rows.Presence(part, scope)
+            partial = partial or mixed
+            total = total + 1
+            if on then count = count + 1 end
+            if lines then
+                local state = mixed and plates.spec.differText or (on and "On" or "Off")
+                lines[#lines + 1] = AuraLabel(part, scope) .. "  ·  " .. Tr(state)
+            end
+        end
+    end
+    if count == 0 then return Tr("Off"), false end
+    -- One mixed native tab means exactly one of Enemy NPC and Enemy Player is on.
+    if partial and count == total then return total == 1 and "1/2" or Tr("Mixed"), true end
+    return count == total and Tr("On") or ("%d/%d"):format(count, total), true
+end
+function plates.adapter.HomeSummary(home, scope)
+    if home.def.auraTabs then return AuraSummary(home, scope) end
+end
+function plates.adapter.HomeHelp(ui, def)
+    if not (def.home and def.home.def.auraTabs) then return end
+    local lines = {}
+    AuraSummary(def.home, Kind(ui), lines)
+    return table.concat(lines, "\n")
+end
+
+local function AuraTabTitle(button) return button.auraLabel end
+local function AuraTabHelp(button)
+    return Tr(button.auraMixed and plates.spec.differText or (button.auraOn and "On" or "Off"))
+end
+local function PickAuraTab(button)
+    if not P.Combat() then plates.nav.SelectPart(button.part.key, { view = true }) end
+end
+local function NewAuraTab(parent, part)
+    local button = T.Button(parent, "", 44, T.controlHeights.tab, { tab = true, history = false, noSearch = true })
+    button.part = part
+    button:SetScript("OnClick", PickAuraTab)
+    local text = P.HM.GetControlLabel(button)
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", button, "LEFT", 15, 0)
+    text:SetPoint("RIGHT", button, "RIGHT", -5, 0)
+    text:SetWordWrap(false)
+    local mark = button:CreateTexture(nil, "OVERLAY")
+    mark:SetSize(7, 7)
+    mark:SetPoint("LEFT", button, "LEFT", 5, 0)
+    local hole = button:CreateTexture(nil, "OVERLAY", nil, 1)
+    hole:SetSize(5, 5)
+    hole:SetPoint("CENTER", mark, "CENTER")
+    local color = T.colors.coreShadow or T.colors.panel
+    hole:SetColorTexture(color[1], color[2], color[3], 1)
+    button.auraMark, button.auraHole = mark, hole
+    M.AddTooltip(button, AuraTabTitle, AuraTabHelp, { hook = true })
+    button:HookScript("OnHide", P.Suite.Safety.HideOwnedTooltip)
+    return button
+end
+local function PaintAuraTab(button, scope, focus)
+    local _, on, mixed = plates.rows.Presence(button.part, scope)
+    local color = on and T.colors.accent or T.colors.muted
+    button.auraOn, button.auraMixed = on == true, mixed
+    button.auraMark:SetColorTexture(color[1], color[2], color[3], 1)
+    button.auraHole:SetHeight(mixed and 1 or 5)
+    button.auraHole:SetShown(not on or mixed == true)
+    button.auraFocused = button.part == focus
+    T.SelectTab(button, button.auraFocused)
+end
+
+-- A click only navigates. The selected display's heading owns its switch. Wrap localized or renamed tabs at the available width.
+function plates.adapter.PickerRow(mod, env, row, spec)
+    local home, scope = spec.home, env.scope
+    if not home.def.auraTabs then return P.EditorHomesList.PickerRow(mod, env, row, spec) end
+    local buttons, room, gap, height = row.widgets, env.controlWidth, T.spacing.xs, T.controlHeights.tab
+    for _, part in ipairs(mod.homes.PartsOn(home, scope)) do
+        if AuraTab(home, part, scope) then buttons[#buttons + 1] = NewAuraTab(row.frame, part) end
+    end
+    local used, face, size, flags
+    local function Layout()
+        local x, y = 0, 0
+        for _, button in ipairs(buttons) do
+            local text = P.HM.GetControlLabel(button)
+            local measure = text.GetUnboundedStringWidth or text.GetStringWidth
+            local width = math.min(room, math.max(44, math.ceil(measure(text)) + 24))
+            if x > 0 and x + width > room then x, y = 0, y + height + gap end
+            button:SetWidth(width)
+            button:SetPoint("TOPLEFT", row.frame, "TOPLEFT", T.indent + x, -y)
+            x = x + width + gap
+        end
+        local needed = y + height + gap
+        if row.height and used ~= needed then
+            row.height = row.height + needed - used
+            row.frame:SetHeight(row.height)
+        end
+        used = needed
+    end
+    local function Paint()
+        local focus = env.ui and mod.inspector.Part(env.ui)
+        if focus and home.def.auxiliary and home.def.auxiliary[focus.key] then focus = Registry.Part("auras") end
+        for _, button in ipairs(buttons) do PaintAuraTab(button, scope, focus) end
+    end
+    local function Refresh()
+        local labelFont = buttons[1] and P.HM.GetControlLabel(buttons[1])
+        if not labelFont then return end
+        local file, points, style = labelFont:GetFont()
+        local changed = not used or file ~= face or size ~= points or style ~= flags
+        face, size, flags = file, points, style
+        for _, button in ipairs(buttons) do
+            local label = AuraLabel(button.part, scope)
+            if button.auraLabel ~= label then
+                button.auraLabel, changed = label, true
+                P.SetButtonText(button, label)
+            end
+        end
+        if changed then Layout() end
+        Paint()
+    end
+    if not buttons[1] then return 0 end
+    Refresh()
+    M.TrackRefresh(env.ctx, Refresh)
+    row.repaint = Paint
+    return -used
+end
+
 -- A row shows where its element does and the registry lists its part on this
 -- plate kind (the dropped Mythic+, guild, title and threat texts leave the
 -- kinds they never appear on).
@@ -215,6 +349,17 @@ local Model = {
 Panel.Model = Model
 local byKey = {}
 for _, def in ipairs(Elements.LIST) do byKey[def.key] = def end
+-- Moving custom tabs can leave a single native display. A split NPC/player state still needs its count.
+function plates.adapter.SingleAura(home, scope)
+    local single
+    for _, part in ipairs(plates.homes.PartsOn(home, scope)) do
+        if AuraTab(home, part, scope) then
+            if single then return end
+            single = part
+        end
+    end
+    if single and not select(3, plates.rows.Presence(single, scope)) then return byKey[single.key] end
+end
 P.PreviewGroup.List(Model, function(ui, partKey)
     local def = byKey[partKey]
     local entry = def and (def.handle or def.status)

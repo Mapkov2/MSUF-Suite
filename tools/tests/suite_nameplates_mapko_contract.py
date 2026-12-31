@@ -178,7 +178,8 @@ for _, forever in ipairs({ false, true }) do
     newer.mouseoverMarkerColor, newer.mouseoverExcludeTarget = "ffffff", false
     -- Older profiles keep their shared border width, original wash and no extra texture or glow.
     for suffix, default in pairs({ BorderSize = 0, BorderHideTarget = false, HighlightAlpha = 25,
-        Texture = "", TextureColor = "ffffff", TextureAlpha = 35, Glow = false, GlowColor = "ffffff", GlowAlpha = 25, GlowSize = 4 }) do
+        MarkerEnabled = false, TextureEnabled = false, Texture = "", TextureColor = "ffffff", TextureAlpha = 35,
+        Glow = false, GlowColor = "ffffff", GlowAlpha = 25, GlowSize = 4 }) do
         newer["mouseover" .. suffix] = default
         for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
             local key = scope .. "Mouseover" .. suffix
@@ -186,6 +187,24 @@ for _, forever in ipairs({ false, true }) do
                 flavor .. " changed mouseover default: " .. key)
         end
     end
+    local prior = { enemyMouseoverTexture = "Smooth", neutralMouseoverTexture = "", friendlyMouseoverTexture = "Solid",
+        friendlyMouseoverTextureEnabled = false, friendlyNpcMouseoverTextureEnabled = true,
+        enemyMouseoverMarkerStyle = 4, neutralMouseoverMarkerStyle = 1, friendlyMouseoverMarkerStyle = 3,
+        friendlyMouseoverMarkerEnabled = false, friendlyNpcMouseoverMarkerEnabled = true,
+        enemyHoverPatternTexture = "Smooth", neutralHoverPatternTexture = "", friendlyHoverPatternTexture = "Solid",
+        friendlyHoverPatternEnabled = false, friendlyNpcHoverPatternEnabled = true }
+    local previous = { suite = { schema = 1, revision = full.Suite.MigrationRevision, modules = { nameplates = prior } } }
+    full.Suite.Normalize(previous)
+    full.Suite.Normalize(previous)
+    assert(prior.enemyMouseoverTextureEnabled and not prior.neutralMouseoverTextureEnabled
+        and not prior.friendlyMouseoverTextureEnabled and prior.friendlyMouseoverTexture == "Solid"
+        and prior.friendlyNpcMouseoverTextureEnabled, flavor .. " failed to preserve independent mouseover texture choices")
+    assert(prior.enemyMouseoverMarkerEnabled and not prior.neutralMouseoverMarkerEnabled
+        and not prior.friendlyMouseoverMarkerEnabled and prior.friendlyMouseoverMarkerStyle == 3
+        and prior.friendlyNpcMouseoverMarkerEnabled, flavor .. " changed the marker switches on reload")
+    assert(prior.enemyHoverPatternEnabled and not prior.neutralHoverPatternEnabled and not prior.friendlyHoverPatternEnabled
+        and prior.friendlyHoverPatternTexture == "Solid" and prior.friendlyNpcHoverPatternEnabled,
+        flavor .. " changed the pattern switches on reload")
     newer.enemyCastImportantMarker, newer.enemyCastImportantMarkerColor = 1, "ffbc32"
     newer.enemyCastImportantMarkerSize, newer.enemyCastImportantMarkerPosition = 14, 1
     newer.enemyCastOnYouMarker, newer.enemyCastOnYouMarkerColor = 1, "ff4738"

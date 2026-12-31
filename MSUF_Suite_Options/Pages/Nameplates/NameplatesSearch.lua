@@ -40,6 +40,12 @@ end
 
 function A.Searchable(_, key) return not P.NameplateBarTextures.LegacyRule(key) end
 
+-- Spell IDs use a dedicated list editor. Include that editor in Find in <plate> as well as the global search.
+function A.SearchHidden(_, key)
+    local record = P.NameplatesRegistry.Setting(key)
+    return record and record.editor == "overlay:spellList"
+end
+
 function A.Words(partKey) return P.NameplatesElements.WORDS[partKey] end
 
 -- The page's search box asks P.NameplatesSearch when it searches (contracts replace it).

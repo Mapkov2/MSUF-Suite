@@ -98,9 +98,9 @@ function UI.Append(sections, help)
         keys = ByType({ "enemyThreatTransitionEnabled" }), colors = ByType({ "enemyThreatTransitionColor" }) }
     sections[#sections + 1] = { key = "plateIdentity", area = "enemies", title = "Player identity icons", tabs = {
         { id = "enemy", label = "Enemy", help = "plateIdentity", keys = {
-            "enemyIdentityIcons", "enemyIdentityIconSize", "enemyIdentityIconX", "enemyIdentityIconY" } },
+            "enemyIdentityIcons", "enemyIdentityIconRight", "enemyIdentityIconSize", "enemyIdentityIconX", "enemyIdentityIconY" } },
         { id = "friendly", label = "Friendly", help = "plateIdentity", keys = {
-            "friendlyIdentityIcons", "friendlyIdentityIconSize", "friendlyIdentityIconX", "friendlyIdentityIconY" } },
+            "friendlyIdentityIcons", "friendlyIdentityIconRight", "friendlyIdentityIconSize", "friendlyIdentityIconX", "friendlyIdentityIconY" } },
     } }
     sections[#sections + 1] = EnemyVisibility()
     for catalog, scopes in pairs(DISPLAY_SECTIONS) do

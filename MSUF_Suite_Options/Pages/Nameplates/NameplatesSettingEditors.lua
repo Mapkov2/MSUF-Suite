@@ -129,14 +129,8 @@ function Editors.gradientDirection(env, row, spec)
     row.label = P.Text(row.frame, "Gradient direction", 16, -2, env.controlWidth)
     local editors = Textures()
     if not editors then return -20 end
-    local before = select("#", row.frame:GetChildren())
-    editors.gradient(env.ctx, row.frame, prefix, 16, -20, PAGE, env.sectionId)
-    for index, child in ipairs({ row.frame:GetChildren() }) do
-        if index > before then
-            for _, button in ipairs({ child:GetChildren() }) do row.widgets[#row.widgets + 1] = button end
-        end
-    end
-    return -102
+    local _, height = editors.gradient(env.ctx, row.frame, prefix, 16, -20, PAGE, env.sectionId, env.controlWidth, row.widgets)
+    return -26 - height
 end
 
 -- Shared / On / Off for the aggro border (NameplateBarTextures AggroModeRow).

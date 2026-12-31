@@ -275,9 +275,33 @@ local function ColorOnly(uf, state, label, look, locked)
     PaintTint(state, label, look, true, locked)
 end
 
+-- GetUnitName can leave a cross-realm marker even with Blizzard's realm CVar off.
+-- Only shorten the native player name. Keep overrides and NPC subtitles intact.
+local function WithoutRealm(uf, state)
+    local raw = state.raw
+    if state.realmRaw == raw then return state.realmOutput end
+    local kind = private.UnitKinds[uf]
+    if (kind ~= "friendlyPlayer" and kind ~= "enemyPlayer") or type(raw) ~= "string" then return raw end
+    local output = raw
+    if raw:find("-", 1, true) or raw:find("(", 1, true) then
+        local query = IdentitySecretQuery()
+        if not query then return raw end
+        local restricted = query(state.unit)
+        if IsSecret(restricted) or restricted ~= false then return raw end
+        -- Work only on the already public native label. Preserve surrounding titles.
+        output = raw:gsub("%s*%(%*%)", "", 1)
+        if output == raw then
+            output = raw:match("^([^%s%-]+)%s*%-.+$") or raw:match("^([^%s%(]+)%s*%(.+%)$") or raw
+        end
+    end
+    state.realmRaw, state.realmOutput = raw, output
+    return output
+end
+
 local function Paint(uf, state, label, look, freshNativeColor)
-    if look.displayName then
-        local output = Text.Format(state, state.raw, look)
+    if look.displayName or look.hideRealm then
+        local output = look.hideRealm and WithoutRealm(uf, state) or state.raw
+        if look.displayName then output = Text.Format(state, output, look) end
         if IsSecret(output) then output = state.raw end
         local changed = output ~= state.raw
         if changed or state.formatted then
@@ -430,8 +454,9 @@ function Names.FlushRestores()
 end
 
 local function Owning(look, side)
-    if not (look.displayName or look.customColor or look.shared ~= nil or look.npcNames) then return end
+    if not (look.displayName or look.hideRealm or look.customColor or look.shared ~= nil or look.npcNames) then return end
     look.colors = look.customColor or look.shared or look.npcNames
+    look.realmOnly = look.hideRealm and not look.colors and not look.displayName
     look.visualSide = side
     return look
 end
@@ -490,16 +515,17 @@ function Names.Configure()
     SyncRestriction()
 end
 
-function Names.Apply(uf, prefix, unit, _, scope)
+function Names.Apply(uf, prefix, unit, kind, scope)
     local state = states[uf]
     scope = scope or PlateScope(uf)
     local look = scope and looks and looks[scope]
     local enabled = Names.inUse and look and unit and M.config[prefix]
+    if enabled and look.realmOnly and kind ~= "friendlyPlayer" and kind ~= "enemyPlayer" then enabled = false end
     -- Other skin events do no native text/color work on an unchanged look.
     if enabled and state and state.unit == unit and state.look == look then return end
     secretEpochs[uf] = nil
     if not enabled and (not state or not state.formatted and not state.tinted) then
-        if state and state.scope ~= scope then state.unit, state.scope, state.look = nil, nil, nil end
+        if state and state.unit then state.unit, state.scope, state.look = nil, nil, nil end
         return
     end
     local label = Safe(uf)

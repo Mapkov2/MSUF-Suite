@@ -354,7 +354,7 @@ local function IconSample(card, width, side)
         local caption = item.textSource and P.NameplatesPreviewDecor.ExtraTextSample(item.textSource, P.NameplatesWorkspace.Kind(), item.key)
             or data and data.sample or (element == "Level" and "90") or nil
         local texture, rotation = data and data.texture, 0
-        local atlas = data and data.atlas
+        local atlas, art = data and data.atlas
         local identity = element == "identity" and P.Get(ID, side .. "IdentityIcons")
         if element == "RaidIcon" then texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
         elseif element == "quest" then atlas = Style.Markers.quest.atlas
@@ -363,7 +363,7 @@ local function IconSample(card, width, side)
         elseif element == "Aggro" then caption = Tr("Aggro")
         elseif element == "Threshold" then caption = Tr("Threshold")
         elseif identity then
-            local art = X.ClassArt("WARRIOR", identity)
+            art = X.ClassArt("WARRIOR", identity)
             if art then texture = art.texture else atlas = identity == 3 and factionAtlas or "classicon-warrior" end
         elseif element == "focusMarker" then
             texture, rotation = Style.Decor.FocusArt(P.NameplatesPreviewState.View(P.NameplatesWorkspace.Kind()))
@@ -384,7 +384,9 @@ local function IconSample(card, width, side)
             Style.PaintTarget(targetVisual, targetSample, true, target, targetSample)
             targetSample:SetAlpha(alpha)
         end
-        if atlas then
+        if art then
+            X.PaintClassArt(icon, art)
+        elseif atlas then
             icon:SetAtlas(atlas)
         elseif texture then
             icon:SetTexture(texture)
@@ -427,7 +429,7 @@ function Status.More(ctx, parent, y, width, sectionId, spec)
         end, function(value)
             local rule = LayerRule()
             if rule and P.RuleEnabled(ID, rule) then P.Set(ID, rule.key, value) end
-        end, { step = 1, roundStep = true })
+        end, { step = 1, roundStep = true, format = P.FormatLayer })
         local reset = P.Button(ctx, card, "Reset selected", width - layerWidth - 16, -58, math.min(150, layerWidth),
             function() ResetItem(Current()) end, Current)
         HM.SkipHistoryCheckpoint(reset)

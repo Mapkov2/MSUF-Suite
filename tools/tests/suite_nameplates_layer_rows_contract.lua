@@ -6,15 +6,16 @@ local H = dofile(root .. "/tools/tests/suite_installer_harness.lua")
 local function Provider(ns)
     local db, rules = ns.Suite.Config("nameplates"), ns.Suite.catalog.nameplates.rules
     local p = { Suite = ns, S = ns.Suite, catalog = ns.Suite.catalog, HM = {}, Tr = function(text) return text end,
-        LoadEditors = function() return true end, DamageMeterPreviewGeometry = { AUTO = {} },
+        LoadEditors = function() return true end, DamageMeterWindow = { Selected = function() return 1 end },
         MinimapPreviewMeta = { HANDLES = { ornament = { layer = { "ornamentPlacement", front = 1, back = 2 } } } } }
     function p.Get(id, key) return ns.Suite.Config(id)[key] end
+    p.SetMany = ns.Suite.SetMany
     for _, file in ipairs({ "Menu/EditorRegistry", "Menu/EditorHomes", "Pages/Nameplates/NameplatesEditorLayers",
         "Pages/Nameplates/NameplatesRegistryData", "Pages/Nameplates/NameplatesRegistryData2",
         "Pages/Nameplates/NameplatesRegistryData3", "Pages/Nameplates/NameplatesHomesData",
         "Pages/Nameplates/NameplatesRegistry", "Pages/Nameplates/NameplatesElements",
         "Pages/Nameplates/NameplatesPreviewState", "Pages/Nameplates/NameplatesEditorGeometry",
-        "Pages/Nameplates/NameplatesLayerRows", "Menu/PreviewLayerMenu", "Menu/LayerProvider" }) do
+        "Pages/Nameplates/NameplatesLayerRows", "Pages/DamageMeter/DamageMeterPreviewGeometry", "Menu/PreviewLayerMenu", "Menu/LayerProvider" }) do
         assert(loadfile(root .. "/MSUF_Suite_Options/" .. file .. ".lua"))("MSUF_Suite_Options", p)
     end
     return p, db, rules
@@ -27,11 +28,25 @@ for _, forever in ipairs({ false, true }) do
     -- Enemy and Friendly draw with the Suite and show player items; Neutral and Friendly NPC keep Blizzard's look.
     db.enabled, db.enemyLook, db.friendlyLook, db.neutralLook, db.friendlyNpcLook = true, 4, 4, 2, 2
     db.enemyStatusRace, db.friendlyStatusLeader, db.enemyStatusDead, db.neutralStatusDead = true, true, true, true
+    for key, rule in pairs(rules) do
+        if key:match("Layer$") and rule.max == 30 then db[key] = 30 end
+    end
     local rows = {}
     p.LayerProvider.Rows({ Layer = function(_, row)
         assert(not rows[row.id], client .. row.id .. " is listed under " .. (rows[row.id] or row).scope .. " and " .. row.scope)
         rows[row.id] = row
     end })
+    for key, rule in pairs(rules) do
+        if key:match("Layer$") and rule.max == 30 then
+            local row = assert(rows["suite.nameplates." .. key], client .. key)
+            assert(row.value == 30 and not row.automatic, client .. key .. " did not show 30")
+            row.edit:set(row.value)
+            assert(db[key] == 30, client .. key .. " changed on Enter at 30")
+            for value = 1, 30 do
+                assert(row.edit:set(value) and db[key] == value, client .. key .. " did not store " .. value)
+            end
+        end
+    end
     for _, side in ipairs({ "enemy", "friendly" }) do
         for _, item in ipairs(ns.NameplateStyle.Status) do
             local key = side .. item.key .. "Layer"

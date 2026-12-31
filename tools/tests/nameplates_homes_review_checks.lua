@@ -87,20 +87,41 @@ if Check(picked, "(9) Icons and texts has one tile") then
     end
 end
 
--- (7)
--- Inherited aura flags are writable. Give the raid icon a closed gate for this check.
+-- Aura tabs show the main switch and only navigate, including when a shared text row was revealed.
+do
+    local control, normal
+    for _, tile in ipairs(Tiles("auras", "enemy")) do
+        local key = tile.part.key
+        Check(key ~= "auraCountdown" and key ~= "auraStacks", "shared aura text got its own tab")
+        local _, on, mixed = Rows.Presence(tile.part, "enemy")
+        Check(not tile.tick and tile.auraOn == (on == true) and tile.auraHole and tile.auraHole:IsShown() == (not on or mixed == true),
+            "wrong aura status on " .. key)
+        if key == "controlAura" then control = tile elseif key == "auras" then normal = tile end
+    end
+    if Check(control and normal, "missing control or debuff tab") then
+        local before = select(2, Rows.Presence(control.part, "enemy"))
+        Press(control)
+        Check(mod.inspector.Part(ui) == control.part and before == select(2, Rows.Presence(control.part, "enemy")),
+            "selecting the control tab wrote its switch")
+        local selected
+        for _, tile in ipairs(Tiles("auraCountdown", "enemy")) do
+            if tile.auraFocused then selected = tile.part.key end
+        end
+        Check(selected == "auras", "countdown lost its Debuffs tab")
+    end
+end
+
+-- (7) Give the raid icon a closed gate for this check.
 local raidSetting = Registry.Setting(enemyKey)
 local previousGate = raidSetting.gate
 raidSetting.gate = "enabled=false"
 local idle = 0
 for _, scope in ipairs(Registry.KINDS) do
-    for _, partKey in ipairs({ "auras", "raidIcon" }) do
-        for _, tile in ipairs(Tiles(partKey, scope)) do
-            local keys = Rows.Presence(tile.part, scope)
-            if #keys == 0 and tile.tick:IsShown() then
-                idle = idle + 1
-                Check(tile.tick.enabled == false, ("(7) %s %s: a tick with nothing to write takes clicks"):format(scope, tile.part.key))
-            end
+    for _, tile in ipairs(Tiles("raidIcon", scope)) do
+        local keys = Rows.Presence(tile.part, scope)
+        if #keys == 0 and tile.tick:IsShown() then
+            idle = idle + 1
+            Check(tile.tick.enabled == false, ("(7) %s %s: a tick with nothing to write takes clicks"):format(scope, tile.part.key))
         end
     end
 end

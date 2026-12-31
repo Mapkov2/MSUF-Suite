@@ -105,6 +105,11 @@ Elements.LIST = {
     { key = "targetBorder", group = "frame", highlight = "target", presence = Bool("enemyHighlightTarget") },
     { key = "focusBorder", group = "frame", highlight = "focus", presence = Bool("enemyHighlightFocus") },
     { key = "mouseoverBorder", group = "frame", highlight = "mouseover", presence = Bool("enemyHighlightMouseover") },
+    { key = "mouseoverTexture", group = "frame", highlight = "mouseover", presence = Bool("enemyMouseoverTextureEnabled") },
+    { key = "mouseoverGlow", group = "frame", highlight = "mouseover", presence = Bool("enemyMouseoverGlow") },
+    { key = "mouseoverPattern", group = "frame", highlight = "mouseover", presence = Decor("mouseoverPattern") },
+    { key = "mouseoverExtras", group = "frame", highlight = "mouseover" },
+    { key = "mouseoverMarker", group = "frame", highlight = "mouseover", presence = Bool("enemyMouseoverMarkerEnabled") },
     { key = "aggroBorder", group = "frame", highlight = "aggro", side = "enemy" },
     { key = "threatFlash", group = "frame", side = "enemy", status = "Aggro", presence = Threat("threatFlash") },
     { key = "threatHighlight", group = "frame", side = "enemy", status = "Aggro", presence = Threat("threatHighlight") },
@@ -127,8 +132,8 @@ local function AddStatus(element, label, nameOnly, group)
             off = function(ui) local item = StatusItem(ui, element) return item and not item.toggle and 1 or false end,
         } }
 end
-for _, item in ipairs(Style.Status or {}) do AddStatus(item.key, item.label) end
-AddStatus("identity", "Player identity icons")
+for _, item in ipairs(Style.Status or {}) do AddStatus(item.key, item.label, item.key == "StatusGroup") end
+AddStatus("identity", "Player identity icons", true)
 Layers.AddChild("classResource", "target", "Class resource")
 Layers.AddChild("powerText", "enemyPower", "Power text")
 local texts = X.TextIndicators or {}

@@ -166,7 +166,8 @@ P.NameplatesEditor.Paint = function(editor)
     if not editor.groupPreviewEnabled then singlePaints = singlePaints + 1 end
     return paint(editor)
 end
-Check(P.NameplatesWorkspace.Open("all"), "the All nameplates tab did not open")
+Click(P.NameplatesWorkspace.ui.selector.buttons[1])
+Check(P.NameplatesWorkspace.Tab() == "all" and opening.groupPreviewEnabled, "All jumped back to Enemy on click")
 P.NameplatesEditor.Paint = paint
 Check(singlePaints == 0, "opening All rendered an outgoing single plate")
 Check(layoutReads == 0, "opening All decoded setup profiles during the click")
@@ -243,8 +244,9 @@ do
     Check(Workspace.Tab() == "personal" and personal.frame:IsVisible(), "search did not reopen personal")
     assert(P.NameplatesNav.Reveal("enemyCastHeight"))
     Check(Workspace.Tab() == "enemy" and not personal.frame:IsShown(), "ordinary search did not exit personal")
-    Workspace.PickTab("all")
+    Click(ui.selector.buttons[1])
     mw:RunTimers(1000)
+    Check(Workspace.Tab() == "all" and preview.groupPreviewEnabled, "All jumped back after the host refreshed")
     assert(M.SyncExternalHistoryState())
 end
 -- 1. the first visit.
@@ -717,6 +719,27 @@ for _, tile in ipairs(tiles) do Check(not tile.selected, "a tile stays marked af
 M.Undo()
 M.Undo()
 
+-- 4b. the Size chips: every plate type's Nameplate size in one named undo step, one chip marked.
+do
+    local row = page.rows[2]
+    local chips, sizeKeys = row.items, { "enemyPlateSize", "neutralPlateSize", "friendlyPlateSize", "friendlyNpcPlateSize" }
+    Check(row.row.title == "Size" and #chips == 6 and chips[5].text:GetText() == Tr("Extra large"),
+        "the Size row does not offer the six nameplate sizes")
+    Check(chips[1].selected and not chips[5].selected, "Keep Blizzard setting is not marked on a fresh profile")
+    local steps = #M.historyUndo
+    Click(chips[5])
+    for _, key in ipairs(sizeKeys) do Check(P.Get(ID, key) == 5, key .. " did not take Extra large") end
+    Check(#M.historyUndo == steps + 1 and M.historyUndo[#M.historyUndo].label == Tr("%s: %s"):format(Tr("Size"), Tr("Extra large")),
+        "Extra large is not one named undo step")
+    Check(chips[5].selected and not chips[1].selected, "Extra large is not the one chip marked")
+    P.Set(ID, "friendlyPlateSize", 2)
+    page:Refresh()
+    for _, chip in ipairs(chips) do Check(not chip.selected, "a size chip stays marked while the types differ") end
+    Check(M.Undo() and M.Undo() and P.Get(ID, "enemyPlateSize") == 1, "the size pick did not undo")
+    page:Refresh()
+    Check(chips[1].selected, "Keep Blizzard setting is not marked after Undo")
+end
+
 -- 5. the preview of every plate type, its clicks, the wide button, a jump.
 local group = assert(preview.groupPreview, "All nameplates has no preview of every plate type")
 Check(#group.samples == 7, "the preview shows " .. #group.samples .. " plates")
@@ -724,6 +747,42 @@ local labels = {}
 for _, record in ipairs(group.samples) do labels[#labels + 1] = P.HM.GetControlLabel(record.button):GetText() end
 Check(table.concat(labels, ", ") == "Enemy, your target, Enemy, Enemy, another mob, Enemy player, Neutral, Friendly, Friendly NPC",
     "the plate labels are " .. table.concat(labels, ", "))
+do
+    local icons = page.rows[4].items
+    for i, mode in ipairs({ 1, 2, 5, 6 }) do
+        Click(icons[i])
+        preview:Paint()
+        Check(Workspace.Tab() == "all" and P.Get(ID, "friendlyIdentityIcons") == mode
+            and P.Get(ID, "enemyIdentityIcons") == mode, "All class icon choice left the overview or missed a player side")
+        for _, index in ipairs({ 4, 6 }) do
+            local sample = group.samples[index].sample
+            Check((sample.identitySamples and sample.identitySamples[1]:IsShown() or false) == (mode ~= 1),
+                "All lacks the class on player sample " .. index)
+        end
+    end
+    if flavor == "Mainline" then
+        local hide = page.rows[5].items[1]
+        local function CheckRealmPreview(suffix)
+            preview:Paint()
+            for _, index in ipairs({ 4, 6 }) do
+                local label = group.samples[index].sample.nameText
+                Check(label:GetText() == Suite.NameplateText.Sample("friendly") .. suffix, "wrong realm on sample " .. index)
+            end
+        end
+        Click(hide)
+        CheckRealmPreview("")
+        Check(P.Get(ID, "friendlyRealm") == 3 and P.Get(ID, "enemyHideRealm"), "realm toggle missed one side")
+        Click(hide)
+        CheckRealmPreview(" (*)")
+        Check(P.Get(ID, "friendlyRealm") == 2 and not P.Get(ID, "enemyHideRealm"), "realm toggle did not reset")
+    else
+        Check(not page.rows[5], "Retail realm option leaked onto Forever")
+    end
+    Click(group.samples[4].hit)
+    Check(preview.enemyPlayer and preview.samplesByPrefix.enemy.identityHandle:IsVisible(), "enemy player opened an NPC")
+    Workspace.Open("all")
+    Click(icons[1])
+end
 Click(group.samples[1].hit)
 Check(preview.selectionDef and preview.selectionDef.key == "health" and (not preview.selection or
     preview.sizeBar.resetSize:IsShown() and preview.selection.label:GetText() == Tr("Size")
@@ -747,7 +806,8 @@ do
     local function CheckAll(...)
         preview:Paint()
         Check(friend.name:IsShown() and friend.metrics.namesOnly, "expected four visible friendly names")
-        Check(friend.nameText:GetText() == Suite.NameplateText.Sample("friendly"), "friendly sample name changed")
+        local suffix = flavor == "Mainline" and config.friendlyRealm ~= 3 and " (*)" or ""
+        Check(friend.nameText:GetText() == Suite.NameplateText.Sample("friendly") .. suffix, "friendly sample name changed")
         CheckColor(friend.nameText, ...)
         for _, peer in ipairs(friend.peers) do CheckColor(peer, ...) end
     end
@@ -837,12 +897,21 @@ Click(group.samples[7].button)
 Check(Workspace.Tab() == "friendlyNpc", "a click on the Friendly NPC label did not open its tab")
 Workspace.Open("all")
 Click(page.wide)
-Check(Workspace.Tab() == "friendlyNpc" and not preview.groupPreviewEnabled and preview.inspectedKey == nil,
-    "For all nameplates did not open the Whole nameplate part")
--- Its size, font, distance and stacking apply to every plate type, its look to the one shown: "Applies to" says so.
-local applies = preview.inspector.chip and preview.inspector.chip.text:GetText()
-Check(applies == Tr("Applies to: %s plates, some settings to every type"):format(Tr("Friendly NPC")),
-    "the Whole nameplate says it applies to " .. tostring(applies))
+Check(Workspace.Tab() == "all" and preview.groupPreviewEnabled and P.NameplatesOverlay.IsOpen(),
+    "For all nameplates jumped back to a single type")
+do
+    local nav = P.HM.PageNavigation(preview.ctx.entry)
+    local view, offset = nav:Capture()
+    Check(view.looks and view.area == "all" and not view.part, "history captured a hidden single plate")
+    local global = P.NameplatesOverlay.Current().rowByKey
+    Check(global.nativeSize and global.plateStackEnemy and global.plateStackFriendly and global.plateMaxDistance,
+        "All must offer shared settings for both sides")
+    P.NameplatesOverlay.Close()
+    Check(Workspace.Tab() == "all" and page.frame:IsShown(), "closing shared settings left All")
+    Workspace.Open("enemy")
+    nav:Restore(view, offset)
+    Check(Workspace.Tab() == "all" and preview.groupPreviewEnabled and page.frame:IsShown(), "history did not restore All")
+end
 Workspace.Open("all")
 Check(P.NameplatesNav.Reveal("enemyCastHeight") and Workspace.Tab() == "enemy" and not preview.groupPreviewEnabled,
     "a jump did not leave All nameplates")
