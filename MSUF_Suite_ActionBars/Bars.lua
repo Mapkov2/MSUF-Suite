@@ -176,31 +176,27 @@ if action and IsPressHoldReleaseSpell then
     if hold~=nil and self:GetAttribute("pressAndHoldAction")~=hold then self:SetAttribute("pressAndHoldAction",hold) end
 end
 ]]
--- Header visibility from its "vis" driver state, with placement previews and
--- optional secure mouseover hiding (HoverHide.lua). Bars without a hover sensor
--- execute only the plain show/hide path.
+-- Each protected header owns the visibility decision, including combat
+-- transitions. A sibling sensor can still receive motion while it is hidden.
 AB.SNIPPET.VIS = [[
 local vis=self:GetAttribute("state-vis")
 local forced=self:GetAttribute("forceshow")
 local sensor=self:GetFrameRef("hoverSensor")
+local shared=self:GetAttribute("msuf-sharehover") and self:GetFrameRef("hoverGroup")
+local watch=sensor and self:GetAttribute("msuf-watchhover") and not forced and (vis=="fade" or vis=="context")
+if sensor then
+    self:UnregisterAutoHide()
+    if watch then sensor:Show() else sensor:Hide() end
+end
 if vis=="hide" and not forced then
-    if sensor then self:UnregisterAutoHide(); sensor:Hide() end
     self:Hide()
-elseif forced or vis~="fade" or not self:GetAttribute("msuf-hidehover") then
-    if sensor then self:UnregisterAutoHide(); sensor:Hide() end
+elseif not watch or vis~="fade" or not self:GetAttribute("msuf-hidehover") then
     if self:GetAttribute("msuf-hidehover-grid") then self:ChildUpdate("grid") end
     self:Show()
-else
-    if sensor then sensor:Show() end
-    if self:IsUnderMouse() or (sensor and sensor:IsUnderMouse()) then
-        self:ChildUpdate("grid")
-        self:Show()
-        self:RegisterAutoHide(0.05)
-    else
-        self:UnregisterAutoHide()
-        self:Hide()
-    end
+elseif not shared then
+    self:RunAttribute("msuf-hover",sensor:IsUnderMouse(),true)
 end
+if shared then shared:RunAttribute("msuf-share",true) end
 ]]
 -- Grid controller: sets or clears one reveal bit on every owned bar. The
 -- restricted environment has no bit library, so bits use division.

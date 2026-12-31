@@ -1,9 +1,8 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
 -- Bar visibility. Each header owns one "vis" state driver (show / hide /
--- fade); the restricted VIS snippet shows or hides the header, also in
--- combat. "fade" keeps the header shown and lets Lua pick the alpha from
--- hover state (alpha writes are allowed in combat, no cursor polling).
+-- fade). At zero resting opacity the secure hover sensor owns visibility.
+-- Partial fades and combat-sensitive context rules use alpha transitions.
 -- Implicit prefixes mirror Blizzard: pet battles hide every bar; vehicles
 -- with a vehicle UI hide bars 1-11, where Blizzard's OverrideActionBar owns
 -- the screen (ActionBarController hides the main bar, stance bar and all
@@ -186,7 +185,9 @@ end
 -- between those two takes that long. Custom bars can also fade back to
 -- idle when their show conditions end. Entering combat stays immediate.
 function AB.UpdateAlpha(bar, instant, sharedHover, skipWakePaint)
-    if bar.hideHoverActive then return AB.UpdateHoverHideAlpha(bar, skipWakePaint) end
+    if bar.hideHoverActive and (not bar.fade or bar.fade.seconds == 0) then
+        return AB.UpdateHoverHideAlpha(bar, skipWakePaint)
+    end
     local config, keys = M.config, bar.key
     local alpha = config[keys.Alpha] / 100
     local textAlpha = 1
@@ -206,30 +207,25 @@ function AB.UpdateAlpha(bar, instant, sharedHover, skipWakePaint)
     if faded then
         local fadeAlpha = allowHover and config[keys.FadeAlpha] / 100 or 0
         textAlpha = fadeAlpha == 0 and 0 or 1
-        -- Zero-alpha secure frames do not reliably take hover in Forever.
-        -- Keep the hit target, but fully fade the template's separate text
-        -- overlay so count updates cannot leave ghost stack/key text.
-        alpha = math.max(0.01, fadeAlpha)
+        -- A separate motion sensor handles zero opacity, even when a native
+        -- popup needs a shown parent or a Lua context changes during combat.
+        alpha = fadeAlpha
     end
-    -- Adopted and custom buttons share Suite headers. Scale the header only,
-    -- preserving button feedback and the hit target of fully faded bars.
     if hud and not S.editMode and textAlpha ~= 0 then alpha = alpha * hud.Factor("actionBars", bar.hover) end
     local leavingShow = state == "fade" and bar.driverShown and faded
         and NS.ActionBarVisibilityMode(config, bar.index) == VIS.CUSTOM
     bar.driverShown = state == "show"
     local fading = not instant and bar.alpha ~= alpha and inFade and (bar.inFade or leavingShow) and bar.faded ~= faded
         and bar.fade ~= nil and bar.fade.seconds > 0
-    -- A zero fade is still a shown secure hit target. Park visual walks and
-    -- catch up before revealing it; Blizzard continues owning its buttons.
     -- A bar fading out is still on screen and keeps painting until its fade
     -- has ended (FadeFinished runs this pass again).
     local wasDormant = bar.paintDormant
-    local dormant = textAlpha == 0 or (state == "hide"
+    local dormant = textAlpha == 0 or bar.hideHoverActive and not bar.header:IsShown() or (state == "hide"
         and not bar.header:GetAttribute("forceshow"))
     local deferText = textAlpha == 0 and (fading or (bar.fade and bar.fade.startedAt and bar.alpha == alpha and not instant))
     if instant then StopFade(bar) end
     if deferText then dormant = wasDormant == true end
-    if AB.SetBarDormant(bar, dormant) and not skipWakePaint and M.active then
+    if AB.SetBarDormant(bar, dormant) and not skipWakePaint and M.active and bar.owned then
         S.Dispatch(bar.native and AB.RefreshNativeBar or AB.Painter.PaintBar, bar)
     end
     bar.inFade, bar.faded = inFade, faded
@@ -326,7 +322,13 @@ local function Enter(frame)
     local rec = AB.records[frame]
     local bar = rec and rec.bar or AB.headers[frame]
     if not bar then return end
-    SetHover(bar, true)
+    -- A secure reveal can run OnShow before this post-hook. Its own
+    -- header is already current but shared partial fades still need the edge.
+    if frame == bar.hoverSensor and bar.hover and M.config.mouseoverShowAll then
+        UpdateSharedHover()
+    else
+        SetHover(bar, true)
+    end
     if rec then ButtonTooltip(rec) end
 end
 local function Leave(frame)
@@ -338,7 +340,14 @@ local function Leave(frame)
     -- Only a mouseover bar needs to stay open for its flyout, also while the
     -- pointer crosses the gap to it (FlyoutClosed ends that). Always-visible
     -- bars get no further leave event when the pointer exits a gap or popup.
-    SetHover(bar, bar.tracksHeaderHover and (bar.header:IsMouseOver() or SpellFlyout:IsShown() and FlyoutBar() == bar) or false)
+    SetHover(bar, bar.tracksHeaderHover and bar.header:IsShown()
+        and (bar.header:IsMouseOver() or SpellFlyout:IsShown() and FlyoutBar() == bar) or false)
+end
+-- A key can open the Blizzard popup without ever entering its launcher.
+-- The popup inherits its parent button's opacity.
+local function FlyoutOpened()
+    local bar = M.active and FlyoutBar()
+    if bar and bar.hoverHideBlockerSlot and bar.inFade and bar.header:IsVisible() then SetHover(bar, true) end
 end
 local function FlyoutClosed()
     local bar = M.active and FlyoutBar()
@@ -349,6 +358,7 @@ end
 function AB.HookHover(frame)
     if not AB.hovered then
         AB.hovered = {}
+        NS.Safety.HookScript(SpellFlyout, "OnShow", FlyoutOpened)
         NS.Safety.HookScript(SpellFlyout, "OnHide", FlyoutClosed)
     end
     if AB.hovered[frame] then return end

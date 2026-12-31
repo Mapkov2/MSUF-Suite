@@ -1,33 +1,75 @@
 local _, P = ...
 local NS, S = P.NS, P.Suite
--- Secure mouseover hiding for eligible Retail native action bars (bars 1-8).
--- An unprotected alpha-0.01 bar stays visible to WoW's C++ renderer and keeps
--- Blizzard's action range/usable watchers active. A bare sibling sensor under
--- UIParent catches pointer entry in restricted code while the bar header itself
--- stays truly hidden (:Hide()), repairing its native button grid before reveal
--- and releasing AutoHide on every driver transition.
+-- Zero-opacity mouseover uses a motion-only sibling. Hiding the header
+-- unregisters the native buttons' range/usable checks on both clients.
 local AB = P.ActionBars
 local M = AB.M
 local VIS = AB.ENUM.VISIBILITY
-local max, floor = math.max, math.floor
 
-local AUTOHIDE_DELAY = 0.05
-local HOVER_ENTER = [[
-local h=self:GetFrameRef("header")
-if not h or not h:GetAttribute("msuf-hidehover")
-    or h:GetAttribute("state-vis")~="fade" or h:GetAttribute("forceshow")
-    or not h:IsUnderMouse() then return end
-h:ChildUpdate("grid")
-h:Show()
-h:RegisterAutoHide(]] .. AUTOHIDE_DELAY .. [[)
+-- Run only on a motion edge or a visibility change. The native hover
+-- driver covers a missed leave and finishes timed fades during combat.
+-- RunAttribute scrubs userdata arguments. Only pass flags and indices
+-- between snippets, and resolve the sensor handle where it is used.
+local HOVER = [[
+local over,reset=...
+local delay=self:GetAttribute("msuf-hover-delay")
+if over then
+    if not self:IsShown() then
+        if self:GetAttribute("msuf-hidehover-grid") then self:ChildUpdate("grid") end
+        self:Show()
+    end
+    self:RegisterAutoHide(delay or 0.05)
+elseif self:IsShown() and (reset or not delay) then
+    self:UnregisterAutoHide()
+    self:Hide()
+end
 ]]
-local HOVER_LEAVE = [[
+-- The same decision is used on sensor entry, exit and driver transitions.
+-- Only linked mouseover bars participate. Never open a driver-hidden header.
+local SHARED = [[
+local reset,entered=...
+local owner,source
+if entered then
+    owner=self:GetFrameRef("bar"..entered)
+    if owner then source=owner:GetFrameRef("hoverSensor") end
+else
+    for i=1,12 do
+        local h=self:GetFrameRef("bar"..i)
+        if h and h:GetAttribute("msuf-sharehover") and h:GetAttribute("state-vis")=="fade"
+            and not h:GetAttribute("forceshow") then
+            local sensor=h:GetFrameRef("hoverSensor")
+            if sensor and sensor:IsUnderMouse() then owner,source=h,sensor break end
+        end
+    end
+end
+for i=1,12 do
+    local h=self:GetFrameRef("bar"..i)
+    if h and h:GetAttribute("msuf-sharehover") and h:GetAttribute("msuf-hidehover")
+        and h:GetAttribute("state-vis")=="fade" and not h:GetAttribute("forceshow") then
+        h:RunAttribute("msuf-hover",source~=nil,reset)
+        if source and h~=owner then h:AddToAutoHide(source) end
+    end
+end
+]]
+-- SecureHandlerEnterLeaveTemplate already verified a real pointer entry.
+-- Do not veto it with a second coordinate hit test while the bar is hidden.
+local MOTION = [[
 local h=self:GetFrameRef("header")
-if not h or not h:GetAttribute("msuf-hidehover")
-    or h:GetAttribute("state-vis")~="fade" or h:GetAttribute("forceshow")
-    or not h:IsShown() or h:IsUnderMouse() or self:IsUnderMouse() then return end
-h:UnregisterAutoHide()
-h:Hide()
+if not h or h:GetAttribute("state-vis")~="fade" or h:GetAttribute("forceshow") then return end
+]]
+local ENTER = MOTION .. [[
+if h:GetAttribute("msuf-sharehover") then
+    h:GetFrameRef("hoverGroup"):RunAttribute("msuf-share",false,self:GetAttribute("msuf-index"))
+elseif h:GetAttribute("msuf-hidehover") then
+    h:RunAttribute("msuf-hover",true)
+end
+]]
+local LEAVE = MOTION .. [[
+if h:GetAttribute("msuf-sharehover") then
+    h:GetFrameRef("hoverGroup"):RunAttribute("msuf-share")
+elseif h:GetAttribute("msuf-hidehover") then
+    h:RunAttribute("msuf-hover",self:IsUnderMouse())
+end
 ]]
 
 local pendingSync = {}
@@ -54,104 +96,35 @@ function AB.SetBarDormant(bar, dormant)
     return wasDormant == true and not dormant
 end
 
-local function SlotInfoEligible(slot, kind, id, sub)
-    if not S.Public(kind) or type(kind) ~= "string" or kind == "" then return false end
-    if kind == "flyout" then return false end
-    if kind == "macro" then
-        if not S.Public(id) or not S.Finite(id) or not S.Public(sub) then return false end
-        if AB.IsFlyoutSlot(slot) then return false end
-        if sub == "spell" or sub == "item" then return true end
-        local _, _, body = GetMacroInfo(id)
-        local text = S.PublicText(body)
-        if not text then return false end
-        local flyouts = AB.Flyouts
-        if text:sub(1, #flyouts.MARKER) == flyouts.MARKER or flyouts.flyoutOfMacro[id] ~= nil then return false end
-    end
-    return true
-end
-
-local function SlotEligible(slot, kind, id, sub, hasInfo)
+-- Blizzard parents its spell popup to the action button. Its keyboard
+-- launcher must remain available, unlike Suite flyouts parented to UIParent.
+local function SlotEligible(slot, kind, hasInfo)
     if not slot then return false end
     local has = C_ActionBar.HasAction(slot)
     if not S.Public(has) then return false end
     if has ~= true then return true end
-    if not hasInfo then kind, id, sub = GetActionInfo(slot) end
-    return SlotInfoEligible(slot, kind, id, sub)
+    if not hasInfo then kind = GetActionInfo(slot) end
+    return S.Public(kind) and type(kind) == "string" and kind ~= "" and kind ~= "flyout"
 end
 
-local function MainBarCustomHasPage(config, page)
-    local text = config.bar1Paging
-    if type(text) ~= "string" or not text:find("%S") then return false end
-    local parsed = NS.ActionBarPaging(config, 1)
-    if not parsed or not parsed.pages then return false end
-    for i = 1, #parsed.pages do
-        if parsed.pages[i] == page then return true end
-    end
-    return false
-end
-
-local function MainBarPageReachable(config, page)
-    if page == 1 then return true end
-    if page >= 2 and page <= 6 then return not AB.ReservedPage(config, page) end
-    if page >= 7 and page <= 9 and not config.disableFormPaging then return true end
-    if page == 10 and not config.disableFormPaging and not config.disableMoonkinPaging then return true end
-    if page == 11 and not config.disableSkyridingPaging then return true end
-    return MainBarCustomHasPage(config, page)
-end
-
-local function MainBarOwnsSlot(bar, config, slot)
-    if not slot or slot < 1 or slot > 132 then return false end
-    local page = floor((slot - 1) / 12) + 1
-    local ordinal = (slot - 1) % 12 + 1
-    if ordinal > AB.Count(bar, config) then return false end
-    return MainBarPageReachable(config, page)
-end
-
-local function ConfigEligible(bar, config, mode)
-    if NS.Client.isForever or not bar or not bar.native or bar.customPage then return false end
-    if bar.index < 1 or bar.index > 8 then return false end
-    config = config or M.config
-    if not config or config.mouseoverShowAll then return false end
-    local keys = bar.key
-    mode = mode or NS.ActionBarVisibilityMode(config, bar.index)
-    if mode ~= VIS.MOUSEOVER and mode ~= VIS.MOUSEOVER_OR_COMBAT then return false end
-    return (config[keys.FadeAlpha] or 0) == 0 and (config[keys.FadeDuration] or 0) == 0
+local function ZeroHover(bar, config, mode)
+    return (config[bar.key.FadeAlpha] or 0) == 0 and NS.ActionBarHoverFade(config, bar.index, mode)
 end
 
 function AB.IsHoverHideEligible(bar, config, mode)
     config = config or M.config
-    if not ConfigEligible(bar, config, mode) then
+    if not bar or not config or not ZeroHover(bar, config, mode) then
         if bar then bar.hoverHideBlockerSlot = nil end
         return false
     end
-    local count = AB.Count(bar, config)
-    if bar.index == 1 then
-        for page = 1, 11 do
-            if MainBarPageReachable(config, page) then
-                local base = (page - 1) * 12
-                for i = 1, count do
-                    local slot = base + i
-                    if not SlotEligible(slot) then
-                        bar.hoverHideBlockerSlot = slot
-                        return false
-                    end
-                end
-            end
-        end
-        for i = 1, count do
-            local rec = bar.buttons[i]
-            if not rec then
-                bar.hoverHideBlockerSlot = true
-                return false
-            end
-            if not MainBarOwnsSlot(bar, config, rec.slot) and not SlotEligible(rec.slot) then
-                bar.hoverHideBlockerSlot = rec.slot
-                return false
-            end
-        end
+    -- A context state is resolved from Lua events, not a protected macro
+    -- condition. Its header must still be revealable in combat.
+    if mode == VIS.CUSTOM and NS.ActionBarHasContext(config, bar.index) then
         bar.hoverHideBlockerSlot = nil
-        return true
+        return false
     end
+    if not bar.owned or bar.index == AB.ENUM.BAR.INDEPENDENT then return true end
+    local count = AB.Count(bar, config)
     for i = 1, count do
         local rec = bar.buttons[i]
         if not rec or not SlotEligible(rec.slot) then
@@ -171,7 +144,7 @@ function AB.SyncHoverSensorLayer(bar)
         local strata = header:GetFrameStrata()
         if strata then sensor:SetFrameStrata(strata) end
     end
-    if header.GetFrameLevel then sensor:SetFrameLevel(max(0, header:GetFrameLevel() - 1)) end
+    if header.GetFrameLevel then sensor:SetFrameLevel(header:GetFrameLevel() + 10) end
 end
 
 local function EnsureSensor(bar)
@@ -179,11 +152,18 @@ local function EnsureSensor(bar)
     if sensor then return sensor end
     sensor = S.CreateFrame("Frame", "MSUFSuiteBar" .. bar.index .. "HoverSensor", UIParent, "SecureHandlerEnterLeaveTemplate")
     sensor:SetAllPoints(bar.header)
-    AB.SyncHoverSensorLayer(bar)
-    if sensor.SetMouseClickEnabled then sensor:SetMouseClickEnabled(false) else sensor:EnableMouse(false) end
-    if sensor.SetMouseMotionEnabled then sensor:SetMouseMotionEnabled(true) else sensor:EnableMouseMotion(true) end
-    sensor:SetAttribute("_onenter", HOVER_ENTER)
-    sensor:SetAttribute("_onleave", HOVER_LEAVE)
+    -- Keep receiving motion when the buttons reappear under the pointer.
+    -- The empty sensor passes motion through to the buttons and never clicks.
+    sensor:SetMouseClickEnabled(false)
+    sensor:SetMouseMotionEnabled(true)
+    sensor:SetPropagateMouseMotion(true)
+    sensor:SetAttribute("msuf-index", bar.index)
+    sensor:SetAttribute("_onenter", ENTER)
+    sensor:SetAttribute("_onleave", LEAVE)
+    bar.header:SetAttribute("msuf-hover", HOVER)
+    bar.header:SetAttribute("msuf-restorevis", AB.SNIPPET.VIS)
+    AB.headers[sensor] = bar
+    AB.HookHover(sensor)
     SecureHandlerSetFrameRef(sensor, "header", bar.header)
     SecureHandlerSetFrameRef(bar.header, "hoverSensor", sensor)
     sensor:Hide()
@@ -215,6 +195,7 @@ local function RunSettle()
         for bar in pairs(settleBars) do settleBars[bar] = nil end
         return
     end
+    local sharedSettled = false
     for bar, gen in pairs(settleBars) do
         settleBars[bar] = nil
         if bar.hideHoverActive and bar.hoverHideGen == gen then
@@ -223,8 +204,9 @@ local function RunSettle()
                 and not header:GetAttribute("forceshow")
                 and not header:IsMouseOver()
                 and not (bar.hoverSensor and bar.hoverSensor:IsMouseOver())
-                and not FlyoutOwnedBy(bar) then
+                and not sharedSettled and not FlyoutOwnedBy(bar) then
                 AB.Execute(header, AB.SNIPPET.VIS)
+                sharedSettled = M.config.mouseoverShowAll
             end
         end
     end
@@ -239,6 +221,7 @@ end
 -- allocating timers in combat.
 function AB.ScheduleHoverSettle(bar)
     if not bar or not bar.hideHoverActive or NS.IsCombatLocked() then return end
+    if bar.fade and bar.fade.seconds > 0 then return end
     settleBars[bar] = bar.hoverHideGen
     if settleScheduled then return end
     settleScheduled = true
@@ -246,22 +229,49 @@ function AB.ScheduleHoverSettle(bar)
 end
 
 function AB.SyncHoverHide(bar, config, mode)
-    if not bar or bar.index < 1 or bar.index > 8 then return false end
+    if not bar then return false end
     if NS.IsCombatLocked() then
         pendingSync[bar] = true
         return bar.hideHoverActive == true
     end
     pendingSync[bar] = nil
-    local eligible = M.active == true and AB.IsHoverHideEligible(bar, config, mode)
-    local wasActive = bar.hideHoverActive == true
-    if eligible then
+    config = config or M.config
+    mode = mode or NS.ActionBarVisibilityMode(config, bar.index)
+    local hover = M.active and NS.ActionBarHoverFade(config, bar.index, mode)
+    local shared = hover and config.mouseoverShowAll
+    local watch = hover and (shared or config[bar.key.FadeAlpha] == 0)
+    local eligible = watch and AB.IsHoverHideEligible(bar, config, mode)
+    if not watch then bar.hoverHideBlockerSlot = nil end
+    if watch then
         EnsureSensor(bar)
         AB.SyncHoverSensorLayer(bar)
+        if shared and not bar.hoverGroup then
+            if not AB.grid:GetAttribute("msuf-share") then AB.grid:SetAttribute("msuf-share", SHARED) end
+            if bar.index > 10 then SecureHandlerSetFrameRef(AB.grid, "bar" .. bar.index, bar.header) end
+            SecureHandlerSetFrameRef(bar.header, "hoverGroup", AB.grid)
+            bar.hoverGroup = true
+        end
+    end
+    if bar.hoverSensor then
+        -- A keyboard launcher is specific to the current page. Page changes
+        -- also run in combat, when only the secure page handler can switch.
+        local paged = (bar.index == 1 or bar.customPage) and (eligible or bar.hoverHideBlockerSlot)
+        bar.header:SetAttribute("msuf-pagehover", paged and true or nil)
+        if bar.header:GetAttribute("msuf-launcher") ~= bar.hoverHideBlockerSlot then
+            bar.header:SetAttribute("msuf-launcher", bar.hoverHideBlockerSlot)
+        end
+        bar.header:SetAttribute("msuf-watchhover", watch or nil)
+        bar.header:SetAttribute("msuf-sharehover", shared or nil)
+        local seconds = config[bar.key.FadeDuration] or 0
+        bar.header:SetAttribute("msuf-hover-delay", watch and seconds > 0 and seconds + 0.05 or nil)
+    end
+    local wasActive = bar.hideHoverActive == true
+    if eligible then
         RestoreTextOverlays(bar)
         bar.hoverHideGen = (bar.hoverHideGen or 0) + 1
         bar.hideHoverActive = true
         bar.header:SetAttribute("msuf-hidehover", true)
-        bar.header:SetAttribute("msuf-hidehover-grid", true)
+        bar.header:SetAttribute("msuf-hidehover-grid", bar.native or nil)
         AB.Execute(bar.header, AB.SNIPPET.VIS)
         if bar.header:IsShown() and bar.header:GetAttribute("state-vis") == "fade" then
             AB.ScheduleHoverSettle(bar)
@@ -276,7 +286,7 @@ function AB.SyncHoverHide(bar, config, mode)
         bar.hoverHideExiting = wasActive or nil
         AB.Execute(bar.header, AB.SNIPPET.VIS)
         bar.hoverHideExiting = nil
-        bar.header:SetAttribute("msuf-hidehover-grid", nil)
+        bar.header:SetAttribute("msuf-hidehover-grid", bar.native and bar.hoverHideBlockerSlot and true or nil)
     end
     return false
 end
@@ -290,6 +300,9 @@ function AB.StopHoverHide(bar)
     bar.hideHoverActive = nil
     bar.header:SetAttribute("msuf-hidehover", nil)
     bar.header:SetAttribute("msuf-hidehover-grid", nil)
+    bar.header:SetAttribute("msuf-pagehover", nil)
+    bar.header:SetAttribute("msuf-watchhover", nil)
+    bar.header:SetAttribute("msuf-sharehover", nil)
     if bar.hoverSensor then bar.hoverSensor:Hide() end
 end
 
@@ -303,7 +316,9 @@ function AB.UpdateHoverHideAlpha(bar, skipWakePaint)
     if hud and not S.editMode then alpha = alpha * hud.Factor("actionBars", bar.hover) end
     AB.StopBarFade(bar)
     local woke = AB.SetBarDormant(bar, not revealed)
-    if woke and not skipWakePaint and M.active then S.Dispatch(AB.RefreshNativeBar, bar) end
+    if woke and not skipWakePaint and M.active and bar.owned then
+        S.Dispatch(bar.native and AB.RefreshNativeBar or AB.Painter.PaintBar, bar)
+    end
     bar.driverShown = state == "show"
     bar.inFade, bar.faded = inFade, inFade and not revealed
     RestoreTextOverlays(bar)
@@ -313,31 +328,13 @@ function AB.UpdateHoverHideAlpha(bar, skipWakePaint)
     end
 end
 
-function AB.SlotChangedHoverHide(bar, slot, kind, id, sub)
-    if not M.active or not bar or bar.index < 1 or bar.index > 8 then return end
+function AB.SlotChangedHoverHide(bar, slot, kind)
+    if not M.active or not bar or bar.index > 9 then return end
     if bar.hideHoverActive then
-        if SlotEligible(slot, kind, id, sub, true) then return end
+        if SlotEligible(slot, kind, true) then return end
         AB.InvalidateHoverHide(bar)
     elseif bar.hoverHideBlockerSlot == slot then
-        if not SlotEligible(slot, kind, id, sub, true) then return end
-        AB.InvalidateHoverHide(bar)
-    end
-end
-
--- Inactive bar 1 pages (unreserved manual pages 2-6 and form/skyriding pages
--- 7-11) may be absent from slotMap or still mapped to a disabled bar (e.g.
--- bar 2 set to Never frees page 6). Keep bar 1's HoverHide state in sync in O(1).
-function AB.SlotChangedMainBarHoverHide(slot, kind, id, sub, hasInfo)
-    if not M.active then return end
-    local bar = AB.bars[1]
-    if not bar or not bar.native then return end
-    if not bar.hideHoverActive and bar.hoverHideBlockerSlot ~= slot then return end
-    if not MainBarOwnsSlot(bar, M.config, slot) then return end
-    if bar.hideHoverActive then
-        if SlotEligible(slot, kind, id, sub, hasInfo) then return end
-        AB.InvalidateHoverHide(bar)
-    else
-        if not SlotEligible(slot, kind, id, sub, hasInfo) then return end
+        if not SlotEligible(slot, kind, true) then return end
         AB.InvalidateHoverHide(bar)
     end
 end
@@ -345,13 +342,13 @@ end
 function AB.InvalidateHoverHide(bar)
     if not M.active then return end
     if bar then
-        if bar.index < 1 or bar.index > 8 then return end
+        if bar.index > 9 then return end
         local was = bar.hideHoverActive == true
         if NS.IsCombatLocked() then pendingSync[bar] = true return end
         if AB.SyncHoverHide(bar) ~= was then AB.UpdateAlpha(bar, true) end
         return
     end
-    for index = 1, 8 do
+    for index = 1, 9 do
         local candidate = AB.bars[index]
         if candidate then AB.InvalidateHoverHide(candidate) end
     end
@@ -364,7 +361,7 @@ function AB.FlushHoverHide()
         local was = bar.hideHoverActive == true
         if AB.SyncHoverHide(bar) ~= was then AB.UpdateAlpha(bar, true) end
     end
-    for index = 1, 8 do
+    for index = 1, AB.BAR_COUNT do
         local bar = AB.bars[index]
         if bar and bar.hideHoverActive and bar.header:IsShown()
             and bar.header:GetAttribute("state-vis") == "fade" then

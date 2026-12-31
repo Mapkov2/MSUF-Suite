@@ -715,7 +715,7 @@ function Adapter.LayerOptions()
         candidates = function() return { canvas } end,
         layer = function()
             local value = tonumber(P.Get(ID, key)) or rule.default
-            return { key = key, value = value, auto = value < 0, base = 0, min = rule.min, max = rule.max }
+            return P.PreviewLayerMenu.Number(key, value)
         end,
         label = function() return title end,
         scope = function() return title end,

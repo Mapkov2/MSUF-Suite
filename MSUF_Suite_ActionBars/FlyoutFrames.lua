@@ -94,10 +94,10 @@ local box=self:GetFrameRef("c"..id)
 local count=box and box:GetAttribute("count") or 0
 local combat=SecureCmdOptionParse("[combat] 1; 0")=="1"
 if not box or (combat and count<1) then return end
-local anchor,first
+local anchor,first,hidden
 for i=1,self:GetAttribute("candidates") or 0 do
     local b=self:GetFrameRef("b"..i)
-    if b and b:IsVisible() then
+    if b and b:IsShown() then
         local slot,hit=b:GetAttribute("action")
         if slot then
             local kind,macro,subtype=GetActionInfo(slot)
@@ -105,16 +105,21 @@ for i=1,self:GetAttribute("candidates") or 0 do
         elseif b:GetAttribute("type")=="macro" and b:GetAttribute("macro") then
             hit=self:GetAttribute("m"..b:GetAttribute("macro"))==id
         end
-        if hit then
+        if hit and b:IsVisible() then
             if b:IsUnderMouse() then
                 anchor=b
                 break
             end
             first=first or b
+        elseif hit and not hidden then
+            -- A keyboard launch can anchor to a sleeping bar. Its popup is
+            -- a UIParent sibling, so the button grid need not wake up.
+            local h=b:GetParent()
+            if h and h:GetAttribute("msuf-hidehover") and h:GetAttribute("state-vis")=="fade" then hidden=b end
         end
     end
 end
-anchor=anchor or first or self
+anchor=anchor or first or hidden or self
 local fixed=combat and box:GetAttribute("drawnSize")
 ]] .. LAYOUT .. [[
 self:SetAttribute("openid",id)

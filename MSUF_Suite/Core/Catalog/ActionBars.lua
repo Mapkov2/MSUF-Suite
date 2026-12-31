@@ -431,7 +431,7 @@ do
         Alpha = Number("", "Bar opacity (%)", 100, 0, 100, 5),
         FadeAlpha = Number("", "Opacity without mouseover (%)", 0, 0, 100, 5),
         FadeDuration = B.Tooltip(Number("", "Fade duration (seconds)", 0, 0, 2, 0.05), "0 = instant."),
-        Layer = B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "-1 = Auto."),
+        Layer = B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "Auto or 1-30."),
         Buttons = Number("", "Buttons", 12, 1, 12),
         Rows = Number("", "Rows", 1, 1, 12),
         Size = Number("", "Button size", 40, 16, 80),

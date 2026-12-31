@@ -11,6 +11,24 @@ local NS, S = P.NS, P.Suite
 local AB = P.ActionBars
 local M = AB.M
 
+-- Inspect only the page actually selected, after its button slots move.
+-- RestrictedEnvironment.GetActionInfo exposes the action type on both clients.
+-- Only a native spell flyout needs its parent kept available for the key.
+local PAGE_HOVER = [[
+if changed and self:GetAttribute("msuf-pagehover") then
+    local first=(page-1)*12
+    local launcher
+    for i=1,self:GetAttribute("count") or 12 do
+        if GetActionInfo(first+i)=="flyout" then launcher=first+i break end
+    end
+    if launcher~=self:GetAttribute("msuf-launcher") then
+        self:SetAttribute("msuf-launcher",launcher)
+        self:SetAttribute("msuf-hidehover",not launcher or nil)
+        self:RunAttribute("msuf-restorevis")
+    end
+end
+]]
+
 -- Vehicle, override, possess and temporary shapeshift pages resolve inside
 -- the handler with Blizzard's own priority (ActionBarController_UpdateAll:
 -- vehicle > override > temporary shapeshift > bonus bar on page 1 > page).
@@ -30,13 +48,14 @@ if not page then
 end
 page=tonumber(page) or 1
 if page<1 then page=1 end
-if self:GetAttribute("actionpage")~=page then self:SetAttribute("actionpage",page) end
+local changed=self:GetAttribute("actionpage")~=page
+if changed then self:SetAttribute("actionpage",page) end
 if self:GetAttribute("mirror") then
     local main=self:GetFrameRef("main")
     if main then main:SetAttribute("actionpage",page) end
 end
 self:ChildUpdate("page",page)
-]]
+]] .. PAGE_HOVER
 local PAGE_ACTION = [[
 local page=tonumber(message) or 1
 local action=(self:GetAttribute("index") or 1)+(page-1)*12
@@ -65,9 +84,10 @@ local BAR_PAGE_STATE = [[
 local home=self:GetAttribute("homepage") or 1
 local page=tonumber(self:GetAttribute("state-page")) or home
 if page~=home and not self:GetAttribute("allow-page-"..page) then page=home end
-if self:GetAttribute("actionpage")~=page then self:SetAttribute("actionpage",page) end
+local changed=self:GetAttribute("actionpage")~=page
+if changed then self:SetAttribute("actionpage",page) end
 self:ChildUpdate("page",page)
-]]
+]] .. PAGE_HOVER
 -- Back on the bar's own page; reused Blizzard buttons then drop the explicit
 -- page again and resolve it through their original bar, as before.
 local BAR_PAGE_HOME = [[

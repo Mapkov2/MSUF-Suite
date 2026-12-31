@@ -68,7 +68,6 @@ local function SlotChanged(_, _, slot)
     -- A slot's list outlives its buttons (Remap empties it), so an empty list
     -- is a slot no button shows.
     if not list or #list == 0 then
-        AB.SlotChangedMainBarHoverHide(slot)
         gridFill[slot], gridHold[slot] = nil, nil
         WakeRetry()
         return
@@ -78,16 +77,16 @@ local function SlotChanged(_, _, slot)
     local flyout = Public(kind) and kind == "flyout"
     local nativeEffects = AB.nativeSlotEffects
     local changed = GridChanged(slot, kind, id)
-    local sawMain = false
     for i = 1, #list do
         local rec = list[i]
-        if rec.bar.index == MAIN_BAR then sawMain = true end
         if changed then
             gridBars[rec.bar] = true
             AB.InvalidateProc(rec)
         end
+        if changed or flyout or rec.bar.hoverHideBlockerSlot == slot then
+            AB.SlotChangedHoverHide(rec.bar, slot, kind)
+        end
         if rec.native then
-            AB.SlotChangedHoverHide(rec.bar, slot, kind, id, subtype)
             if nativeEffects and not rec.bar.paintDormant then dirtySlots[slot] = true end
         else
             dirtySlots[slot] = true
@@ -98,7 +97,6 @@ local function SlotChanged(_, _, slot)
             end
         end
     end
-    if not sawMain then AB.SlotChangedMainBarHoverHide(slot, kind, id, subtype, true) end
     if changed or dirtySlots[slot] then
         Schedule()
     else
@@ -508,22 +506,26 @@ local function Shown(header)
     local bar = M.active and AB.headers[header]
     if not bar or bar.hoverHideExiting then return end
     if bar.hideHoverActive then
-        if header:GetAttribute("state-vis") == "fade" then bar.hover = true end
-        AB.UpdateAlpha(bar, true, nil, true)
+        if header:GetAttribute("state-vis") == "fade" then
+            bar.hover = bar.hoverSensor:IsMouseOver()
+        end
+        AB.UpdateAlpha(bar, false, nil, true)
         AB.ScheduleHoverSettle(bar)
-        AB.RefreshNativeBar(bar)
+        if bar.native then AB.RefreshNativeBar(bar)
+        elseif bar.owned then AB.Painter.PaintBar(bar) end
         return
     end
     if bar.native then AB.RefreshNativeBar(bar) else AB.MarkBar(bar) end
 end
 local function Hidden(header)
     local bar = AB.headers[header]
-    if not bar or not bar.owned then return end
+    if not bar then return end
     if bar.hideHoverActive then
         bar.hover = nil
         AB.CancelHoverSettle(bar)
         AB.SetBarDormant(bar, true)
     end
+    if not bar.owned then return end
     for i = 1, #bar.buttons do ReleaseRange(bar.buttons[i]) end
 end
 
@@ -547,7 +549,18 @@ function AB.OnHeaderAttribute(bar, name, value)
         if bar.index == MAIN_BAR and not bar.native then protected.routing = true end
         AB.MarkBar(bar)
         EventRegistry:TriggerEvent(ACTIONS_CHANGED)
+    elseif name == "msuf-launcher" and bar.hoverHideBlockerSlot ~= value then
+        -- A secure page switch changed the active popup anchor. Sync Lua
+        -- before the header changes visibility, without protected writes.
+        bar.hoverHideBlockerSlot = value
+        bar.hideHoverActive = not value or nil
+        if value then AB.UpdateAlpha(bar, true) end
     elseif name == "state-vis" then
+        -- Combat can end over an already shown bar. No OnShow runs in that
+        -- transition, so cover a leave before the first AutoHide tick too.
+        if value == "fade" and bar.hideHoverActive and bar.header:IsShown() then
+            AB.ScheduleHoverSettle(bar)
+        end
         if bar.hover then AB.HoverChanged(bar) else AB.UpdateAlpha(bar) end
     end
 end

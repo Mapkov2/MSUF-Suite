@@ -44,7 +44,7 @@ local slot, independent = own.button, free.button
 
 -- The layout, cast and profession writers run after the Suite's style pass.
 native:UpdateButtonArt()
-assert(native.SlotArt.alpha == 0, "native art overlaid the entire bar")
+assert(not native.SlotArt:IsShown(), "native art overlaid the entire bar")
 native:UpdateProfessionQuality()
 assert(native.ProfessionQualityOverlayFrame.scale == 36/45, "late quality overlay stayed at default scale")
 assert(native.InterruptDisplay.scale == 36/45 and native.TargetReticleAnimFrame.scale == 36/45, "cast size")
