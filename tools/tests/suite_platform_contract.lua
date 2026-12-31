@@ -53,6 +53,11 @@ do
         "unchanged Auto should not write children")
     assert(Suite.ApplyOwnedChildLayer(child, rootFrame, -1, 2, true) and child.level == 19,
         "Auto did not restore the child's parent-relative level")
+    assert(Suite.ApplyOwnedLayer(rootFrame, 0) and routed[2] == -1, "legacy zero must restore the default")
+    assert(Suite.OwnedElementLevel(0, 0) == nil and Suite.LayerOrigin() == 100,
+        "an unset layer must not select the preview's coordinate origin")
+    assert(not Suite.ApplyOwnedChildLayer(child, rootFrame, 0, 2, false) and child.level == 19,
+        "legacy zero moved an automatic child")
     MSUF_NS.UF = nil
 end
 -- The secret-safe readers and the translation lookup live in the always

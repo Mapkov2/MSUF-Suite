@@ -288,6 +288,39 @@ function Build.Section(id, section, sectionTitle, rules, opts)
     for i = 1, #rules do Build.Add(id, rules[i], section, sectionTitle, opts) end
 end
 
+-- A direction mask keeps the four edges in a single undoable setting.
+-- Left = 1, right = 2, up = 4, down = 8. Old vertical fills tint the lower edge.
+function Build.SurfaceGradient(id, section, title, opts)
+    Build.Section(id, section, title, {
+        Build.Number("surfaceGradient", "Gradient strength (%)", 0, 0, 100),
+        Build.Color("surfaceTint", "Gradient color", "549ae4"),
+        Build.Number("surfaceDirection", "Gradient direction", 8, 1, 15),
+    }, opts)
+end
+
+function Build.HeadingStyle(id, section, title, prefix, existing)
+    local function Add(rule) Build.Add(id, rule, section, title) end
+    if not existing then
+        Add(Build.Number(prefix .. "Opacity", "Header opacity (%)", 0, 0, 100))
+        Add(Build.Color(prefix .. "Color", "Header color", "070a0f"))
+    end
+    if existing ~= "tracker" then
+        Add(Build.Number(prefix .. "Gradient", "Gradient strength (%)", 0, 0, 100))
+        Add(Build.Color(prefix .. "AccentColor", "Accent color", "549ae4"))
+    end
+    if existing == "tracker" then
+        Add(Build.Color(prefix .. "Tint", "Gradient color", "", function()
+            return NS.RGB(NS.Suite.Config(id).headerAccentColor)
+        end))
+    else
+        Add(Build.Color(prefix .. "Tint", "Gradient color", "549ae4"))
+    end
+    Add(Build.Number(prefix .. "Direction", "Gradient direction", 8, 1, 15))
+    Add(Build.Choice(prefix .. "Line", "Accent line", 1, { "Default", "Off", "Top", "Bottom" }))
+    Add(Build.Number(prefix .. "BorderSize", "Border thickness", 0, 0, 4))
+    Add(Build.Color(prefix .. "BorderColor", "Border color", "549ae4"))
+end
+
 -- The values of every "Font rendering" choice (Smooth, Sharp / pixel, Slug),
 -- shared by the catalog, the runtime text styling (S.FontFlags,
 -- S.SetStyledFont) and the menu previews. Slug draws its own crisp edge and
@@ -377,10 +410,61 @@ local function CollectAutomation(id)
     end
 end
 
+-- A shared module can have settings the other game does not know. These
+-- validation rules are for profile storage only, never live module settings.
+local function ClientFields()
+    local function Range(lo, hi) return { default = lo, min = lo, max = hi, step = 1 } end
+    local flag, color = { default = false }, { default = "", color = true, maxLength = 6 }
+    local fields = {
+        groupRaidShortcuts = { vantus = flag },
+        objectives = {
+            bossPace = Range(1, 5), bossTargets = flag, chestSpacing = Range(17, 25),
+            forcesBarHeight = Range(2, 16), forcesBarWidth = Range(30, 100), forcesTextSize = Range(9, 20),
+            lateColor = color, recipesColor = color, showEndeavors = flag, showForcesBar = flag,
+            showForcesText = flag, showMythicPlus = flag, showObservedPull = flag, showRecipes = flag,
+            showTravelersLog = flag, timerBarHeight = Range(3, 22), timerBarText = flag, timerThresholds = flag,
+        },
+        floatingCombatText = { hideBlizzardWorldText = flag },
+        announcements = {
+            showBiome = flag, biomeOffsetX = Range(-250, 250), biomeOffsetY = Range(-60, 60), biomeSize = Range(8, 20),
+            biomeCavernousColor = color, biomeCityColor = color, biomeDesertColor = color, biomeForestColor = color,
+            biomeHauntedColor = color, biomeMarshColor = color, biomeMountainousColor = color,
+            biomeSnowyColor = color, biomeWastelandColor = color,
+        },
+        trainerLearnAll = { reserveSilver = Range(0, 100000) },
+        nameplates = { nameplateFirstNameOnly = flag },
+        dailyComfort = { restedLogout = flag },
+        dataTexts = { ammoWarning = Range(0, 5000), suppliesItems = { default = "", maxLength = 400 }, suppliesLearn = flag },
+        damageMeter = {},
+    }
+    for _, prefix in ipairs({ "enemy", "friendly", "friendlyNpc", "neutral" }) do
+        fields.nameplates[prefix .. "LevelAppearance"] = Range(1, 2)
+        fields.nameplates[prefix .. "NativeBorderEnabled"] = flag
+    end
+    -- Threat follows the shared meters. The role and event picks also have
+    -- "Keep" as their first choice. No other unknown choice may travel.
+    for i = 1, NS.DamageMeterMaxWindows or 0 do
+        for _, suffix in ipairs({ "Type", "MythicType", "RoleTank", "RoleHealer", "RoleDamager", "CombatType", "WipeType" }) do
+            local key = "w" .. i .. suffix
+            local threat = #catalog.damageMeter.rules[key].choices + (NS.Client.isForever and 0 or 1)
+            fields.damageMeter[key] = Range(threat, threat)
+        end
+    end
+    return fields
+end
+
 function NS.FinalizeCatalog()
     internedChoices, protoMeta = nil, nil
+    NS.ClientProfileFields = ClientFields()
     for i = 1, #order do
         local id = order[i]
+        if NS.ClientProfileFields[id] then
+            local rule = Build.ProfileData(Build.String("clientFields", "Settings of the other WoW version", "", 4096))
+            rule.hidden, rule.otherClient = true, true
+            Build.Add(id, rule)
+            local retail = id == "objectives" or id == "groupRaidShortcuts"
+            catalog[id].clientFieldsOwner = retail and "retail" or "forever"
+        end
         local look = catalog[id].look
         if look and look.extra and not look.global then
             -- Modules without a preset selector still retain whether their

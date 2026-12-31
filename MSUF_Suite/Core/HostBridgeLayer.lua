@@ -1,5 +1,5 @@
 local _, Suite = ...
--- MSUF 7.0's one layer system (MSUF_Menu2_LayerOverview.lua): the addon-wide 0-30 layer overview and the
+-- MSUF's shared layer system (MSUF_Menu2_LayerOverview.lua): the addon-wide 1-30 layer overview and the
 -- two-squares shortcut button that opens it with one element selected. The Suite draws no layer popup of its
 -- own on a host that has them: HM.LayerShortcut(parent, focus, opts) builds the host's button and
 -- HM.ShowLayers(anchor, focus) opens the overview. Both are nil on an older host (the Suite keeps its own

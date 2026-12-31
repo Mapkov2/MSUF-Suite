@@ -20,16 +20,27 @@ function Support.StrictSecrets(root)
 end
 
 -- Load the real helpers independently of module fixtures that wrap loadfile.
-function Support.LoadPlatform(root)
+function Support.LoadPlatform(root, host)
     local platform = {}
     local path = root .. "/MSUF_Suite/Core/Platform.lua"
     local file = assert(io.open(path, "rb"))
     local source = file:read("*a")
     file:close()
     local loadPlatform = assert(loadstring(source, "@" .. path))
-    setfenv(loadPlatform, setmetatable({ _G = { MSUF_NS = {} } }, { __index = _G }))
+    setfenv(loadPlatform, setmetatable({ _G = { MSUF_NS = host or {} } }, { __index = _G }))
     loadPlatform("MSUF_Suite", platform)
     return platform
+end
+
+-- Joint development contracts use the selected Core's real layer owner.
+-- Standalone fixtures retain Platform's fallback for hosts without layers.
+function Support.LayerPlatform(root)
+    local path, host = os.getenv("MSUF_SUITE_TEST_HOST"), {}
+    if path then
+        local load = assert(loadfile(path .. "/MidnightSimpleUnitFrames/Libs/MSUFUnitFrames/MSUF_UF_Layers.lua"))
+        load("MidnightSimpleUnitFrames", host)
+    end
+    return Support.LoadPlatform(root, host), host.UF and host.UF.Layers
 end
 
 function Support.IconSampling(root, suite)

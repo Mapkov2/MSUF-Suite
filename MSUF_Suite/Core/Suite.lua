@@ -6,7 +6,9 @@ NS.Suite = S
 -- HostBridgeMenu attaches the optional menu history adapter at load time.
 function NS.ExternalWrite(callback, ...) return callback(...) end
 
+S.ApplyHUDLayer = NS.ApplyHUDLayer
 S.ApplyOwnedLayer = NS.ApplyOwnedLayer
+S.LayerOrigin = NS.LayerOrigin
 S.OwnedElementLevel = NS.OwnedElementLevel
 S.ApplyOwnedChildLayer = NS.ApplyOwnedChildLayer
 local pending, pendingFrame, pendingListening = {}, nil, false
@@ -463,6 +465,8 @@ local function ApplyModule(id)
     -- A completed callback is required before publishing an active state.
     local starting = not state.active
     if starting then instance:Enable() else instance:Refresh() end
+    local layers = S.catalog[id].hudLayers
+    if layers then NS.ApplyModuleLayers(id, instance, config, layers) end
     state.active = true
     -- Followers or a nested apply may already have refreshed this transition.
     state.editMode = S.editMode == true

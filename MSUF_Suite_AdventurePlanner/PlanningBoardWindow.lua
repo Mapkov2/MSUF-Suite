@@ -353,6 +353,8 @@ function B.Open(owner, spec)
         B.window = Create()
     end
     local window = B.window
+    owner.planningWindow = window
+    S.ApplyHUDLayer(window, owner.config.surfaceLayer)
     B.ClearRestore(window)
     if window.maximized and window.normalPoint then
         window:ClearAllPoints()

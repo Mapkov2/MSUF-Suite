@@ -50,20 +50,38 @@ function Suite.SetHealthMotionFactor(factor)
     if layers and layers.SetHealthMotionFactor then layers.SetHealthMotionFactor(factor) end
 end
 
--- Only Suite-owned surfaces use the shared 0..30 MSUF layer slots. Auto (-1)
+-- Standalone Suite HUDs use Core's common strata as well as its level.
+-- Their owner calls this on creation or settings changes only. Native windows
+-- and children with their own ordering policy never enter this path.
+function Suite.ApplyHUDLayer(frame, layer, detail)
+    local layers = MSUF.UF and MSUF.UF.Layers
+    if layers and layers.ApplyHUDLayer then return layers.ApplyHUDLayer(frame, layer, detail) end
+    return false
+end
+
+-- Only Suite-owned surfaces use the shared 1..30 MSUF layer slots. Auto (-1)
 -- preserves their existing levels, including older profiles and clients.
 function Suite.ApplyOwnedLayer(frame, layer, detail)
     local layers = MSUF.UF and MSUF.UF.Layers
     if layers and type(layers.ApplyOwnedSurface) == "function" then
-        return layers.ApplyOwnedSurface(frame, layer, detail)
+        if Suite.IsSecret(layer) then return false end
+        return layers.ApplyOwnedSurface(frame, layer == 0 and -1 or layer, detail)
     end
     return false
+end
+
+-- The preview translates absolute levels to local coordinates. Its origin
+-- is separate from the user's layer value (old profiles use 0 for Auto).
+function Suite.LayerOrigin()
+    local layers = MSUF.UF and MSUF.UF.Layers
+    if layers and layers.ElementLevel then return layers.ElementLevel(0, 0, 0) end
+    return 0
 end
 
 -- Public level mapping for independently owned child artwork. Auto uses the
 -- caller's current parent-relative default, including on older MSUF hosts.
 function Suite.OwnedElementLevel(layer, detail)
-    if layer == nil or layer < 0 then return nil end
+    if Suite.IsSecret(layer) or type(layer) ~= "number" or layer < 1 then return nil end
     local layers = MSUF.UF and MSUF.UF.Layers
     if layers and type(layers.ElementLevel) == "function" then return layers.ElementLevel(layer, 0, detail) end
 end
@@ -75,7 +93,8 @@ function Suite.ApplyOwnedChildLayer(frame, parent, layer, detail, parentRestored
     local layers = MSUF.UF and MSUF.UF.Layers
     if not (layers and type(layers.ApplyOwnedSurface) == "function") then return false end
     local wanted
-    if type(layer) == "number" and layer >= 0 then
+    if Suite.IsSecret(layer) then return false end
+    if type(layer) == "number" and layer >= 1 then
         wanted = Suite.OwnedElementLevel(layer, detail)
         if wanted == nil then return false end
     elseif parentRestored then

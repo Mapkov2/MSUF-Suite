@@ -543,6 +543,7 @@ local function AcquireView(nativeRoot)
         view.frame:HookScript("OnHide", function() if Module.view == view then OnClose() end end)
         if not nativeRoot then UISpecialFrames[#UISpecialFrames + 1] = FRAME_NAME end
         Module[key] = view
+        if not nativeRoot then Suite.ApplyHUDLayer(view.frame, Module.config.inspectLayer) end
     end
     return view
 end
