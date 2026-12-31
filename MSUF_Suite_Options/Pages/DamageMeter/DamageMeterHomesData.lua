@@ -22,7 +22,7 @@ P.DamageMeterHomesData = {
             sections = { "+When it shows", "Hide in", "Animation" } },
         { key = "titleBar", label = "Title bar", sub = SHARED, switch = "header",
             parts = { "header", "title", "buttons", "headerTimer" },
-            sections = { "+Color", "Title", "Buttons", "Combat time", "Text", "Texture and place" } },
+            sections = { "+Color", "Gradient", "Accent line", "Border", "Title", "Buttons", "Combat time", "Text", "Texture and place" } },
         { key = "bars", label = "Bars", sub = "Color, texture, height, border", parts = { "bars", "rowBorder", "separators" },
             sections = { "+Color", "+Texture", "~In the list", "Always show me", "Group total", "Rank numbers", "Deaths", "Lines between bars",
                 "~How they look", "Border around each bar",
@@ -71,6 +71,9 @@ P.DamageMeterHomesData = {
         },
         header = {
             ["Color"] = "headerColor headerAlpha titleColor",
+            ["Gradient"] = "headerGradient headerTint headerDirection",
+            ["Accent line"] = "headerLine headerAccentColor",
+            ["Border"] = "headerBorderSize headerBorderColor",
             ["Text"] = "headerFontSize headerFontCustom headerFont headerOutline headerRendering",
             ["Texture and place"] = "headerTextured headerTexture headerOutside",
         },

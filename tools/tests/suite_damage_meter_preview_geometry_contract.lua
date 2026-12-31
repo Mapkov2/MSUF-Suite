@@ -51,6 +51,24 @@ Suite.Suite.Config("damageMeter").enabled = true
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 local c = P.S.Config("damageMeter")
+do
+    local config = { w1Layer = 26, barsLayer = -1, nameLayer = 1, valueLayer = 30, iconLayer = -1 }
+    local D = { M = { config = config }, ShapeRow = function() end }
+    local ok, err = world:LoadFile(root .. "/MSUF_Suite_DamageMeter/IconLayout.lua", "MSUF_Suite_DamageMeter",
+        { Suite = P.S, DamageMeter = D })
+    assert(ok, err)
+    local row = env.CreateFrame("Frame", nil, env.UIParent)
+    row.win, row.kind = { index = 1, menuPreview = true }, "list"
+    for _, key in ipairs({ "bar", "nameHost", "valueHost", "iconHost" }) do
+        row[key] = env.CreateFrame("Frame", nil, row)
+    end
+    D.StyleRowSurfaces(row)
+    assert(row.nameHost:GetFrameLevel() < row.bar:GetFrameLevel() and row.bar:GetFrameLevel() < row.valueHost:GetFrameLevel(),
+        "the sample ignored the selected window's rank on an automatic bar")
+    config.w1Layer = -1
+    D.StyleRowSurfaces(row)
+    assert(row.bar:GetFrameLevel() < row.nameHost:GetFrameLevel(), "Auto kept a stale window rank")
+end
 local ui, paints = nil, 0
 -- Native window-shaped sample; the real runtime's anchors are checked by
 -- suite_meter_menu_preview_contract. Navigation uses the real host below.
@@ -316,6 +334,24 @@ P.PreviewLayerMenu.Open = function(_, opts) opened = opts return true end
 E.Select(preview, targets.rows[1].value)
 Geometry.OpenLayer(preview, preview.previewToolbar.actions.layer)
 assert(opened and opened.layer(opened.selected).key == "valueLayer", "the layer menu did not open on the value")
+do
+    local bars, value, window = c.barsLayer, c.valueLayer, "w" .. preview.selected() .. "Layer"
+    local original = c[window]
+    c.barsLayer, c.valueLayer, c[window] = 26, -1, 18
+    local function CheckAuto(expected)
+        local info = opened.layer(opened.selected)
+        assert(info.auto and info.value == expected, "the preview stepped Auto from the wrong parent")
+        local row
+        P.LayerProvider.Rows({ Layer = function(_, entry) if entry.id == "suite.damageMeter.valueLayer" then row = entry end end })
+        assert(row and row.automatic and row.value == expected and row.edit.allowAuto, "the overview lost the Auto parent")
+    end
+    CheckAuto(26)
+    c.barsLayer = -1
+    CheckAuto(18)
+    c.barsLayer, c.valueLayer = 0, 0
+    CheckAuto(18)
+    c.barsLayer, c.valueLayer, c[window] = bars, value, original
+end
 opened.write(opened.selected, 7)
 assert(c.valueLayer == 7, "the layer menu did not write valueLayer")
 P.PreviewLayerMenu.Open = open

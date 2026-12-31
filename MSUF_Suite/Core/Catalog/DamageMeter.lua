@@ -134,7 +134,7 @@ B.Section(id, "bars", "Bars", {
     Number("barSpacing", "Bar spacing", 2, -1, 10),
     Number("barsOffsetX", "Bars: horizontal", 0, -200, 200),
     Number("barsOffsetY", "Bars: vertical", 0, -200, 200),
-    B.Tooltip(Number("barsLayer", "Bars: MSUF layer", -1, -1, 30), "-1 = Auto."),
+    B.Tooltip(Number("barsLayer", "Bars: MSUF layer", -1, -1, 30), "Auto or 1-30."),
     Bool("classColors", "Class-colored bars", true),
     Color("barColor", "Bar color", initial.barColor),
     Number("barAlpha", "Bar opacity (%)", 100, 0, 100, 5),
@@ -148,7 +148,7 @@ B.Section(id, "bars", "Bars", {
     Number("iconZoom", "Icon zoom (%)", 6, 0, 20),
     Number("iconOffsetX", "Icons: horizontal", 0, -200, 200),
     Number("iconOffsetY", "Icons: vertical", 0, -200, 200),
-    B.Tooltip(Number("iconLayer", "Icons: MSUF layer", -1, -1, 30), "-1 = Auto."),
+    B.Tooltip(Number("iconLayer", "Icons: MSUF layer", -1, -1, 30), "Auto or 1-30."),
     B.Tooltip(Number("iconSize", "Icon size", 0, 0, 40), "0 = bar height."),
     Choice("rowBorderMode", "Row border", 1, { "None", "Full row", "Filled portion" }),
     Number("rowBorderSize", "Row border thickness", 1, 1, 16),
@@ -179,6 +179,7 @@ B.Section(id, "text", "Shared text style", {
     Number("textOpacity", "Text opacity (%)", 100, 50, 100, 5),
     Number("baseline", "Text baseline", 0, -4, 4),
 })
+B.HeadingStyle(id, "window", "Window and header", "header", "meter")
 B.Section(id, "window", "Window and header", {
     Color("bgColor", "Background color", initial.bgColor),
     Number("bgAlpha", "Background opacity (%)", initial.bgAlpha, 0, 100, 5),
@@ -334,7 +335,7 @@ B.Section(id, "namesFont", "Name font", {
     Bool("nameEllipsis", "Add an ellipsis (…) to shortened names", true),
     Bool("leftClassColor", "Class-colored names", false),
     Color("leftColor", "Name color", initial.leftColor),
-    B.Tooltip(Number("nameLayer", "Names: MSUF layer", -1, -1, 30), "-1 = Auto."),
+    B.Tooltip(Number("nameLayer", "Names: MSUF layer", -1, -1, 30), "Auto or 1-30."),
     Number("nameOffsetX", "Names: horizontal", 0, -200, 200),
     Number("nameOffsetY", "Names: vertical", 0, -200, 200),
 })
@@ -358,7 +359,7 @@ B.Section(id, "valuesFont", "Value font", {
     B.Bool("valueHeat", "Color values from red to green", false),
     Bool("rightClassColor", "Class-colored values", false),
     Color("rightColor", "Value color", initial.rightColor),
-    B.Tooltip(Number("valueLayer", "Values: MSUF layer", -1, -1, 30), "-1 = Auto."),
+    B.Tooltip(Number("valueLayer", "Values: MSUF layer", -1, -1, 30), "Auto or 1-30."),
     Number("valueOffsetX", "Values: horizontal", 0, -200, 200),
     Number("valueOffsetY", "Values: vertical", 0, -200, 200),
 })
@@ -406,7 +407,7 @@ do
         AnchorSide = Choice("", "Position relative to the other meter", 1, { "Below", "Above", "Right", "Left" }),
         AnchorGap = Number("", "Space between windows", 8, 0, 100),
         Scale = Number("", "Window scale (%)", 100, 50, 200, 5),
-        Layer = B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "-1 = Auto."),
+        Layer = B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "Auto or 1-30."),
         X = winXProto,
         Y = winYProto,
         Locked = Bool("", "Lock window", false),
@@ -485,6 +486,7 @@ end
 -- Presentation dependencies for the menu: enableKey needs the named switch on,
 -- disabledBy needs it off, requiresChoice needs one of the listed choices.
 local rules = NS.SuiteCatalog.damageMeter.rules
+rules.headerSeparator.requiresChoice = { key = "headerLine", values = { [1] = true } }
 rules.visibility.loadCondition = true
 rules.windowEntranceSpeed.requiresChoice = { key = "windowEntrance",
     values = { [2] = true, [3] = true, [4] = true, [5] = true, [6] = true } }

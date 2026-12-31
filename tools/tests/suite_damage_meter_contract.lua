@@ -2015,6 +2015,18 @@ end
 -- (settings, reset, session, type bars, target, sessionToggle) while keeping button anchor frames
 -- shown so open dropdown menus never auto-close; also hide 0%-alpha surfaces and faded header chrome.
 do
+    local oldGradient, oldDirection, oldLine, oldSize = c.headerGradient, c.headerDirection, c.headerLine, c.headerBorderSize
+    c.headerGradient, c.headerDirection, c.headerLine, c.headerBorderSize = 57, 5, 3, 2
+    D.StyleWindow(win)
+    local fill = win.headerBg
+    assert(fill.surfaceBits == 5 and fill.surfaceEdges[1].shown and fill.line.shown and fill.surfaceBorder[4].shown)
+    D.SyncFadedHeaderChrome(win, c, true)
+    assert(not fill.surfaceEdges[1].shown and not fill.line.shown and not fill.surfaceBorder[4].shown)
+    D.SyncFadedHeaderChrome(win, c, false)
+    assert(fill.surfaceEdges[1].shown and fill.line.shown and fill.surfaceBorder[4].shown)
+    c.headerGradient, c.headerDirection, c.headerLine, c.headerBorderSize = oldGradient, oldDirection, oldLine, oldSize
+    D.StyleWindow(win)
+    assert(not fill.surfaceEdges[1].shown and not fill.line.shown and not fill.surfaceBorder[4].shown)
     local prevMo, prevBgA, prevHdrA, prevSep, prevVis = c.headerMouseover, c.bgAlpha, c.headerAlpha, c.headerSeparator, c.visibility
     c.headerMouseover = true
     c.headerSeparator = true

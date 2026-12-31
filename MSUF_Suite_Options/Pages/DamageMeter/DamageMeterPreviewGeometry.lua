@@ -24,9 +24,12 @@ P.DamageMeterPreviewGeometry = Geometry
 local ID = "damageMeter"
 local Tr, Window = P.Tr, P.DamageMeterWindow
 local TEXT_TAGS = { width = "W %d", height = "H %d", size = "Size %d", scale = "Scale %d%%" }
--- The level each shared layer's Auto draws at (the layer overview shows it for an Auto row).
-local AUTO = { barsLayer = 1, iconLayer = 3, nameLayer = 5, valueLayer = 5 }
-Geometry.AUTO = AUTO
+-- IconLayout places automatic row parts a few detail levels above the bar,
+-- within its layer. The bar itself follows the preview's selected window.
+function Geometry.AutoLayer(key, config)
+    if key ~= "barsLayer" and config.barsLayer and config.barsLayer > 0 then return config.barsLayer end
+    return math.max(0, config["w" .. Window.Selected() .. "Layer"] or 0)
+end
 
 local function Rule(key) return P.catalog[ID].rules[key] end
 local function Meta(handle)
@@ -190,9 +193,8 @@ function Geometry.LayerInfo(preview, handle)
     if not layer or meta.window and not Window.OwnTab() then return nil end
     local key = Resolve(preview, layer.key)
     local value = P.Get(ID, key) or -1
-    local rule = Rule(key)
-    return { key = key, value = value < 0 and (AUTO[key] or 0) or value, auto = value < 0, base = 0,
-        min = math.max(0, rule.min or 0), max = rule.max or 30 }
+    local parent = value <= 0 and not meta.window and Geometry.AutoLayer(key, P.S.Config(ID))
+    return P.PreviewLayerMenu.Number(key, value, parent)
 end
 
 local function Candidates(preview)

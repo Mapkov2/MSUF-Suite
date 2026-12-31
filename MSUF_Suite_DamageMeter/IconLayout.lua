@@ -14,13 +14,13 @@ function D.CreateRowSurfaces(row)
     row.iconHost, row.nameHost, row.valueHost = Holder(row), Holder(row), Holder(row)
 end
 
--- Shared 0..30 slots, on Suite-owned frames only. Blizzard's live/forever
+-- Shared 1..30 slots, on Suite-owned frames only. Blizzard's live/forever
 -- DamageMeterEntry.xml likewise owns an Icon frame beside its StatusBar.
 -- Preview levels use one constant bias; their ordering stays identical.
 local function Level(row, frame, layer, automatic, detail)
     local level = S.OwnedElementLevel(layer, detail)
     if level and row.win.menuPreview then
-        level = level - S.OwnedElementLevel(0, 0) + row:GetFrameLevel()
+        level = level - S.LayerOrigin() + row:GetFrameLevel()
     end
     level = level or automatic
     if frame:GetFrameLevel() ~= level then frame:SetFrameLevel(level) end
@@ -30,7 +30,14 @@ function D.StyleRowSurfaces(row)
     D.ShapeRow(row)
     if row.kind ~= "list" then return end
     local c = row.menuConfig or M.config
-    Level(row, row.bar, c.barsLayer, row:GetFrameLevel() + 1, 0)
+    local automatic = row:GetFrameLevel() + 1
+    if row.win.menuPreview and (not c.barsLayer or c.barsLayer <= 0) then
+        -- The preview window lives on the menu's level. Preserve the live
+        -- window's rank for the bar and the text and icons following it.
+        local base = S.OwnedElementLevel(c["w" .. row.win.index .. "Layer"], 0)
+        if base then automatic = automatic + base - S.LayerOrigin() end
+    end
+    Level(row, row.bar, c.barsLayer, automatic, 0)
     Level(row, row.nameHost, c.nameLayer, row.bar:GetFrameLevel() + 4, 8)
     Level(row, row.valueHost, c.valueLayer, row.bar:GetFrameLevel() + 4, 8)
     Level(row, row.iconHost, c.iconLayer, row.bar:GetFrameLevel() + 2, 0)

@@ -208,7 +208,7 @@ function E.Handle(preview, handle, region, prefix, label, layer, section, contro
     handle.sizeSetting, handle.widthSetting, handle.heightSetting, handle.layerSetting, handle.defaultSizeSetting = false, false, false, false, false
     handle.textAnchor = TEXT_ANCHORS[controlKey]
     local priority = HIT_ORDER[layer]
-    local top, base = P.S.OwnedElementLevel(30, 31) or 1120, P.S.OwnedElementLevel(0, 0) or 0
+    local top, base = P.S.OwnedElementLevel(30, 31) or 1120, P.S.LayerOrigin()
     handle:SetFrameLevel(preview.viewport:GetFrameLevel() + top - base + 32 + priority)
     Anchor(handle, true)
     preview.kit:Add(handle, handle, function() return Read(preview, handle) end,

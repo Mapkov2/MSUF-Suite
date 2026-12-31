@@ -27,6 +27,7 @@ function D.StyleTimer()
         frame:SetClampedToScreen(true)
         frame:SetFrameStrata("HIGH")
         M.timerFrame = frame
+        S.ApplyHUDLayer(frame, c.timerLayer)
     end
     D.AnchorTimer(frame, D.windows[c.timerWindow])
     D.PaintTimerStyle(frame)

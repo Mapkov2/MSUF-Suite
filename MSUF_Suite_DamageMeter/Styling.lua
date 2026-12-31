@@ -537,12 +537,25 @@ function D.SetHeaderButtonVisualsShown(button, shown)
     end
 end
 
+function D.StyleHeadingEdges(win, c)
+    local active = (c.headerGradient or 0) > 0 or (c.headerLine or 1) >= 3 or (c.headerBorderSize or 0) > 0
+    if active or win.headerStyled then
+        win.headerStyled = active
+        NS.PaintHeadingEdges(win.header, win.headerBg, c, c.headerAlpha / 100)
+        NS.ClipSurface(win.headerBg, win.headerShape and win.headerMask or win.bodyMask)
+    end
+end
+
 function D.SyncFadedHeaderChrome(win, c, faded)
     win.headerBg:SetShown(not faded and (c.headerAlpha or 0) > 0)
+    if win.headerStyled then
+        if faded then NS.HideSurfaceEdges(win.headerBg)
+        else NS.PaintHeadingEdges(win.header, win.headerBg, c, c.headerAlpha / 100) end
+    end
     win.title:SetShown(not faded and c.showTitle ~= false)
     win.timer:SetShown(not faded)
     if win.header.separator then
-        win.header.separator:SetShown(not faded and c.headerSeparator == true and c.headerVisible ~= false)
+        win.header.separator:SetShown(not faded and c.headerSeparator == true and (c.headerLine or 1) == 1 and c.headerVisible ~= false)
     end
 end
 
@@ -733,7 +746,7 @@ end
 
 function D.StyleHeaderSeparator(win)
     local c = win.menuConfig or M.config
-    local texture = Separator(win.header, "separator", c.headerSeparator == true and c.headerVisible ~= false)
+    local texture = Separator(win.header, "separator", c.headerSeparator == true and (c.headerLine or 1) == 1 and c.headerVisible ~= false)
     if not texture then return end
     LineColor(texture, c)
     texture:SetPoint("BOTTOMLEFT", win.header, "BOTTOMLEFT", c.separatorInset, 0)

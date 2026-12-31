@@ -50,46 +50,14 @@ function Editors.attachment(env, row, spec)
     return Editors.choice(env, row, { keys = spec.keys, record = { label = "Attach window", choices = choices } })
 end
 
-local PAD_KEYS = { "gradientDirLeft", "gradientDirRight", "gradientDirUp", "gradientDirDown" }
-local PAD = { { "^", "gradientDirUp", 41, -7 }, { "<", "gradientDirLeft", 18, -30 }, { ">", "gradientDirRight", 64, -30 },
-    { "v", "gradientDirDown", 41, -53 } }
-
+Editors.surfaceDirection = P.MergedRows.Editors.surfaceDirection
 function Editors.gradientDirection(env, row)
-    local body, width = row.frame, env.controlWidth
-    P.Text(body, "Gradient direction", 16, -3, width)
-    local pad = T.Panel(body, nil, T.colors.panel2 or { 0.014, 0.038, 0.072, 0.55 }, T.colors.borderSoft)
-    pad:SetPoint("TOPLEFT", body, "TOPLEFT", 16, -24)
-    pad:SetSize(104, 78)
-    local center = pad:CreateTexture(nil, "ARTWORK")
-    center:SetPoint("CENTER", pad, "CENTER", 0, 0)
-    center:SetSize(10, 10)
-    local color = T.colors.coreRim or { 0.043, 0.096, 0.150 }
-    center:SetColorTexture(color[1], color[2], color[3], 0.95)
-    local buttons = {}
-    for _, entry in ipairs(PAD) do
-        local key = entry[2]
-        local button = T.Button(pad, entry[1], 22, 18)
-        button:SetPoint("TOPLEFT", pad, "TOPLEFT", entry[3], entry[4])
-        if T.CenterButtonLabel then T.CenterButtonLabel(button) end
-        button:SetScript("OnClick", function() ToggleEdge(PAD_KEYS, key) end)
-        if W.SetControlDisabledReason then
-            W.SetControlDisabledReason(button, function() return select(2, P.RuleEnabled(ID, Rule(key), nil, true)) end)
-        end
-        Meta(button, key, env.sectionId)
-        buttons[key] = button
-        row.widgets[#row.widgets + 1] = button
-    end
-    P.Text(body, "Select one or more edges. At least one direction stays active.", 136, -30, math.max(100, width - 136))
-    M.TrackRefresh(env.ctx, function()
-        if not body:IsVisible() then return end
-        local enabled = P.RuleEnabled(ID, Rule("gradientDirRight"))
-        pad:SetAlpha(enabled and 1 or 0.45)
-        for key, button in pairs(buttons) do
-            button:SetActive(P.Get(ID, key) == true)
-            W.SetControlEnabled(button, enabled)
-        end
-    end)
-    return -108
+    P.Text(row.frame, "Gradient direction", 16, -3, env.controlWidth)
+    local _, height = P.MergedRows.BarDirections(env.ctx, row.frame, 16, -24, env.controlWidth, {
+        id = ID, page = PAGE, section = env.sectionId, prefix = "gradient", widgets = row.widgets,
+        value = function(key) return P.Get(ID, key) end,
+    })
+    return -30 - height
 end
 
 function Editors.iconSkinStatus(env, row) return P.EditorSettingRows.IconSkinStatus(env, row, ID) end
