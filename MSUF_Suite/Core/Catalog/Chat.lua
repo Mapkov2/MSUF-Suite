@@ -7,7 +7,7 @@ B.Module("chat", {
     page = "suite_chat", optIn = true,
     cvars = { showTimestamps = true, chatBubbles = true, chatBubblesParty = true, chatBubblesRaid = true },
     conflicts = { "EllesmereUIChat", "ElvUI", "Glass", "Glassy", "Prat-3.0", "Chattynator", "Chatter", "DaylightUI_Chat",
-        "GW2_UI", "SpartanUI" },
+        "GW2_UI", "LUI", "SpartanUI" },
     summary = "look fontSize tabFontSize tabAccent panelAlpha sidebarPanel sidebarWidth inputPanel inputAlpha"
         .. " copyMessages",
 })

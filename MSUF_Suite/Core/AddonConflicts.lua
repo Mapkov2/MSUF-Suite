@@ -32,6 +32,10 @@ local PARTS = {
         if id == "nameplates" and not Client.isForever then return false end
         return SUI:IsModuleEnabled(id == "chat" and "Chatbox" or id == "minimap" and "Minimap" or "Nameplates")
     end,
+    LUI = function(id)
+        local name = id == "bags" and "Bags" or id == "chat" and "Chat" or id == "minimap" and "Minimap" or "Tooltip"
+        return _G.LUI:GetModule(name):IsEnabled()
+    end,
     -- Only the loot rolls: ElvUI's other entries stay blocked as a whole.
     ElvUI = function(id)
         if id == "lootRolls" then return Read(_G.ElvUI, 1, "private", "general", "lootRoll") end

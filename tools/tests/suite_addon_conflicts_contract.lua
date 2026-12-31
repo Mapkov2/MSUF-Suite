@@ -39,6 +39,7 @@ end
 Expect("Bagnon", { "bags" }, true, "loaded")
 Expect("Baggins", { "bags" }, true, "loaded")
 Expect("TipTac", { "tooltipAppearance" }, true, "loaded")
+Expect("TacoTip", { "tooltipAppearance" }, true, "loaded")
 Expect("ElvUI", { "bags", "actionbars", "minimap", "chat", "nameplates" }, true, "loaded")
 
 -- The module status names the owner, and is about the client again once the owner is gone.
@@ -86,6 +87,20 @@ assert(#reported == 0, "a readable switch raised")
 SUI = {}
 Expect("SpartanUI", { "actionbars", "minimap", "chat" }, true, "functions gone")
 assert(#reported > 0, "a broken check stayed silent")
+
+local LUIModules = { Bags = true, Chat = true, Minimap = true, Tooltip = true }
+local LUI_PARTS = { bags = "Bags", chat = "Chat", minimap = "Minimap", tooltipAppearance = "Tooltip" }
+LUI = { GetModule = function(_, name)
+    assert(LUIModules[name] ~= nil, "LUI has no module " .. tostring(name))
+    return { IsEnabled = function() return LUIModules[name] end }
+end }
+for id, name in pairs(LUI_PARTS) do
+    Expect("LUI", { id }, true, "every part on")
+    LUIModules[name] = false
+    for other in pairs(LUI_PARTS) do Expect("LUI", { other }, other ~= id, name .. " switched off") end
+    LUIModules[name] = true
+end
+Expect("LUI", { "actionbars" }, false, "no such part")
 
 ElvUI = { { private = { general = { lootRoll = true } } } }
 Expect("ElvUI", { "lootRolls" }, true, "rolls on")

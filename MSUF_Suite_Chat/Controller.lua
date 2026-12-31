@@ -14,7 +14,7 @@ local FRIEND_EVENTS = {
 }
 -- The addons that own the chat windows themselves: the module's conflicts in
 -- Core/Catalog/Chat.lua. One that loads late takes the module out of service.
--- GW2_UI and SpartanUI always load at login and are not listed again here.
+-- GW2_UI, LUI and SpartanUI always load at login and are not listed again here.
 local CHAT_ADDONS = {
     DaylightUI_Chat = true, EllesmereUIChat = true, ElvUI = true, Glass = true, Glassy = true,
     ["Prat-3.0"] = true, Chattynator = true, Chatter = true,
