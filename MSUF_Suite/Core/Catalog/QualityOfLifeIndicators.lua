@@ -14,7 +14,7 @@ if NS.SuiteCatalog.cursorEffects then
     rules.ringOpacity.requiresChoice = rules.ringThickness.requiresChoice
     B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
         Choice("dotStyle", "Center dot style", 1, { "Filled circle", "Ring" }),
-        Number("dotThickness", "Dot thickness", 2, 1, 4),
+        Number("dotThickness", "Dot thickness", 2, 1, 10),
         Number("dotOpacity", "Dot opacity (%)", 100, 5, 100, 5),
         B.Color("dotColor", "Center dot color", "", HighlightColor),
     }, { enableKey = "showDot" })
@@ -22,7 +22,7 @@ if NS.SuiteCatalog.cursorEffects then
     B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
         Choice("castStyle", "Cast style", 1, styles),
         Number("castSize", "Cast size", 0, 0, 120),
-        Number("castThickness", "Cast thickness", 2, 1, 4),
+        Number("castThickness", "Cast thickness", 2, 1, 10),
         Number("castOpacity", "Cast opacity (%)", 75, 5, 100, 5),
         Number("castEdgeScale", "Cast edge size (%)", 100, 25, 300, 5),
         B.Color("castColor", "Cast color", "59ccff"),
@@ -32,7 +32,7 @@ if NS.SuiteCatalog.cursorEffects then
     B.Section("cursorEffects", "cursor_progress", "Progress inside the ring", {
         Bool("gcdOutside", "GCD outside"),
         Choice("gcdStyle", "GCD style", 1, styles),
-        Number("gcdThickness", "GCD thickness", 2, 1, 4),
+        Number("gcdThickness", "GCD thickness", 2, 1, 10),
         Number("gcdCursorSize", "GCD size", 0, 0, 120),
         Number("gcdCursorOpacity", "GCD opacity (%)", 100, 5, 100, 5),
         B.Color("gcdColor", "GCD color", "f5c45e"),

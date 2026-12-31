@@ -14,7 +14,8 @@ local TRAIL_COUNT = 5
 local MEDIA = "Interface\\AddOns\\MSUF_Suite\\Media\\Cursor"
 local MASK = { MEDIA .. "Segments", MEDIA .. "Thin", MEDIA .. "Dots" }
 local DISC, STROKE = MEDIA .. "Disc", MEDIA .. "Stroke"
-local ARCS = { MEDIA .. "Arc1", MEDIA .. "Arc", MEDIA .. "Arc3", MEDIA .. "Arc4" }
+local ARCS = { MEDIA .. "Arc1", MEDIA .. "Arc" }
+for level = 3, 10 do ARCS[level] = MEDIA .. "Arc" .. level end
 local INSIDE, OUTSIDE = 2, 3
 local SHOW_IN_COMBAT, SHOW_OUT_OF_COMBAT = 2, 3
 local RIBBON, POOL_SIZE = 2, 16
@@ -143,7 +144,9 @@ local function FitSwipes(self, c)
     if size > 0 then
         size = size / ((outside or c.gcdStyle == 2) and .945 or .91)
     elseif outside then
-        size = c.size * outer / (.945 - .105 * c.gcdThickness)
+        local level = c.gcdThickness
+        local stroke = level <= 4 and .105 * level or .42 + .035 * (level - 4)
+        size = c.size * outer / (.945 - stroke)
     else
         size = c.size * inner / (c.gcdStyle == 2 and .945 or .91)
     end
@@ -173,8 +176,8 @@ local function Draw(self)
     self.hasRing = MASK[c.ringShape] ~= nil
     if self.hasRing then
         self.ring:SetTexture(MASK[c.ringShape])
-        local right = c.ringThickness * .25
-        self.ring:SetTexCoord(right - .25, right, 0, 1)
+        local right = c.ringThickness / 16
+        self.ring:SetTexCoord(right - 1 / 16, right, 0, 1)
     end
     self.ring:SetVertexColor(r, g, b, c.ringOpacity / 100)
     self.ring:SetSize(c.size * 1.12, c.size * 1.12)

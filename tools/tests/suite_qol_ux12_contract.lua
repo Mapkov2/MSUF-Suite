@@ -221,4 +221,33 @@ assert(title:GetText():find("Not available on this client.", 1, true) and title:
     other.id .. " is not muted with the N12 reason: " .. tostring(title:GetText()))
 ui:SetFilter("enabled")
 assert(not record.row:IsShown(), "the Enabled filter listed a helper of the other client")
+-- Each cursor thickness has ten distinct masks. Changing the stroke keeps
+-- the ring diameter fixed and leaves room for an automatic outside cooldown.
+do
+    for _, key in ipairs({ "ringThickness", "dotThickness", "castThickness", "gcdThickness" }) do
+        local rule = P.catalog.cursorEffects.rules[key]
+        assert(rule.min == 1 and rule.max == 10 and rule.step == 1 and rule.default == 2, key .. " needs levels 1–10 and default 2")
+    end
+    assert(loadfile(root .. "/MSUF_Suite_Modules/Surfaces.lua"))("MSUF_Suite_Modules", {})
+    local preview = setmetatable({ Install = function() end }, { __index = S })
+    assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/CursorEffects.lua"))("MSUF_Suite_QualityOfLife", { NS = F.Suite, Suite = preview })
+    local c = F.Suite.CopyValue(S.Config("cursorEffects"))
+    c.dotStyle, c.castStyle, c.gcdStyle, c.gcdOutside = 2, 2, 2, true
+    local stage, bounds = F.Widget("Frame"), { width = 450, height = 180, scale = 1 }
+    local view = preview.DrawCursorPreview(stage, c, {}, bounds).view
+    local function Swipe(frame, path) frame.swipe = path end
+    view.gcd.SetSwipeTexture, view.cast.SetSwipeTexture = Swipe, Swipe
+    local diameter, last, masks = view.ring.width, 0, {}
+    for level = 1, 10 do
+        c.ringThickness, c.dotThickness, c.castThickness, c.gcdThickness = level, level, 11 - level, level
+        preview.DrawCursorPreview(stage, c, {}, bounds)
+        local uv = view.ring.texCoords
+        assert(view.ring.width == diameter and uv[1] == (level - 1) / 16 and uv[2] == level / 16)
+        assert(view.dot.width == c.dotSize and view.dot.texture and view.dot.texture == view.gcd.swipe)
+        assert(view.cast.swipe and view.cast.swipe ~= view.gcd.swipe and not masks[view.gcd.swipe])
+        masks[view.gcd.swipe] = true
+        assert(view.gcd.width > last and view.gcd.width < math.huge, "invalid outside GCD at " .. level)
+        last = view.gcd.width
+    end
+end
 print("PASS QoL UX12: no X/Y rows beside Edit Mode, the Edit Mode line and its search, Same as Suite style, All with reasons")

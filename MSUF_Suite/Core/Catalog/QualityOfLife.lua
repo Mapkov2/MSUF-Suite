@@ -427,7 +427,7 @@ B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
     B.Color("color", "Highlight color", "ffffff"),
     Choice("ringShape", "Ring shape", 1, { "Segments", "Thin ring", "Dots", "No ring" }),
     Number("size", "Size", 36, 20, 72),
-    Number("ringThickness", "Ring thickness", 2, 1, 4),
+    Number("ringThickness", "Ring thickness", 2, 1, 10),
     Number("opacity", "Opacity (%)", 85, 10, 100, 5),
     Bool("showTrail", "Mouse trail"),
     Bool("showDot", "Mark the pointer's center with a dot"),
