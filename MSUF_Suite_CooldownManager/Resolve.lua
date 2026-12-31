@@ -103,6 +103,7 @@ local function Consumables(out, specID, raid)
     end
     return n
 end
+local buffKeys = {}
 local function PresetLists()
     local gen, raid = Catalog.content, C.state.raidEssentials ~= false
     local spec, lists, choices = C.state.specID, C.lists, C.Choices()
@@ -133,9 +134,6 @@ local function PresetLists()
             local out = presetKeys[def.key] or {}
             wipe(presetSeen)
             local n = def.preset == "racials" and Consumables(out, specID, raid) or 0
-            if def.key == "uti" and not C.FOREVER_PRESETS then
-                for _, key in ipairs(Catalog.defaultByBar.uti) do n = AddPreset(out, n, key) end
-            end
             for j = 1, #ids do
                 local id = ids[j]
                 local key = spellKey[id]
@@ -150,14 +148,14 @@ local function PresetLists()
                 end
                 n = AddPreset(out, n, key)
             end
-            if def.key == "uti" and C.FOREVER_PRESETS then
-                for _, key in ipairs(Catalog.defaultByBar.uti) do n = AddPreset(out, n, key) end
-            end
             for j = #out, n + 1, -1 do out[j] = nil end
             presetKeys[def.key] = out
         elseif def.key == "ess" or def.key == "uti" then
             presetKeys[def.key] = nil
         end
+    end
+    if presetKeys.ess then
+        presetKeys.buf = C.PresetBuffs(specID, C.state.foreverBuild, Catalog.defaultByBar.buf, Catalog.records, buffKeys)
     end
     return presetKeys
 end
@@ -304,7 +302,7 @@ local function ListOf(i, specLists, presets, defaultsOnly)
     local list = specLists and specLists[slot]
     if list and type(list) == "table" and not (defaultsOnly and list.inherit) then return list, true end
     if slot == "ess" or def.preset == "defensives" then return presets[slot], false end
-    if presets.ess then return slot == "uti" and presets.uti or Catalog.defaultByBar[slot], false end
+    if presets.ess then return (slot == "uti" or slot == "buf") and presets[slot] or Catalog.defaultByBar[slot], false end
 end
 -- Shared rows own native aliases. Ordinary lists suppress only unclaimed automatic additions.
 local sharedClaims, hasSharedClaims = {}, false

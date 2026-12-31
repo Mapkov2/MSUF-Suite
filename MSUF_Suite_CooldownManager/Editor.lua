@@ -243,9 +243,6 @@ local function Describe(key, family, saved, info)
 end
 
 local CATEGORY = C.Catalog.BAR_OF
-local AURA = Enum.CooldownViewerCategory
-local AURA_CATEGORY = { [AURA.TrackedBuff] = true, [AURA.TrackedBar] = true,
-    [AURA.SpecAgnosticTracked] = true, [AURA.EquipSlotTracked] = true }
 local function Add(context, key, slot, family, saved, info)
     -- Blizzard-hidden records have no slot but can belong to a Suite default.
     if not CDM.ValidEntryKey(key) or not (CDM.SLOT_INDEX[slot] or saved and slot == nil) then return end
@@ -341,7 +338,8 @@ local function GuideCatalog(context)
             local hidden = flags and math.floor(flags / 2) % 2 == 1
             local category = moves[id] or not hidden and Plain(info.category)
             local slot = CATEGORY[category]
-            if slot then Add(context, "b" .. id, slot, AURA_CATEGORY[category] and 2 or 1, nil, info) end
+            -- Includes GroupBuff, which also maps to the icon row.
+            if slot then Add(context, "b" .. id, slot, (slot == "buf" or slot == "bar") and 2 or 1, nil, info) end
         end
     end
 end
@@ -350,11 +348,6 @@ local function Preset(context, ids, slot, spellKey)
     local bases = context.presetBases or EMPTY
     local list, seen = {}, {}
     context.presets[slot] = list
-    if slot == "uti" and not C.FOREVER_PRESETS then
-        for _, key in ipairs(context.defaultByBar.uti or EMPTY) do
-            list[#list + 1], seen[key] = key, true
-        end
-    end
     for i = 1, #ids do
         local id = ids[i]
         local base = spellKey[id] and id or Number(bases[id]) or id
@@ -399,12 +392,10 @@ local function Defaults(context)
     if context.config.raidEssentials ~= false then
         Preset(context, C.Presets.RaidEssentials(context.base, context.foreverBuild), "ess", spellKey)
         Preset(context, C.Presets.UTILITY[context.base], "uti", spellKey)
-        local utility = context.presets.uti
-        if utility then
-            if C.FOREVER_PRESETS then
-                for _, key in ipairs(context.defaultByBar.uti or EMPTY) do utility[#utility + 1] = key end
-            end
-            context.defaultByBar.uti = utility
+        if context.presets.ess then
+            local defaults = context.defaultByBar
+            defaults.uti = context.presets.uti or defaults.uti
+            defaults.buf = C.PresetBuffs(context.base, context.foreverBuild, defaults.buf, context.records, {})
         end
     end
     Preset(context, C.Presets.Defensives(context.classID), "def", spellKey)

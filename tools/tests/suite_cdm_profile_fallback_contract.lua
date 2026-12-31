@@ -25,7 +25,8 @@ local function Info(id, category, extra)
 end
 W.sets[0], W.sets[1], W.sets[2], W.sets[3] = { 101, 102, 103 }, { 111, 112 }, { 201, 202 }, { 301 }
 for _, id in ipairs({ 101, 102, 103 }) do Info(id, 0) end
-for _, id in ipairs({ 111, 112 }) do Info(id, 1) end
+Info(111, 1, { spellID = 2139 })
+Info(112, 1, { spellID = 1953 })
 for _, id in ipairs({ 201, 202 }) do Info(id, 2, { hasAura = true, selfAura = true }) end
 Info(301, 3, { hasAura = true, selfAura = true })
 -- The player's Blizzard layout (save format 5, spec tag 83): 102 moved
@@ -62,6 +63,18 @@ for _, slot in ipairs({ "ess", "uti", "buf", "bar" }) do
 end
 
 ------------------------------------------------------------------ Retail rows
+do
+    local function Position(spec, id)
+        for i, spell in ipairs(C.Presets.RaidEssentials(spec)) do if spell == id then return i end end
+        return math.huge
+    end
+    Check(Position(65, 20473) == 1, "Holy Shock should lead Holy Paladin")
+    for _, spell in ipairs({ 2050, 34861, 33076 }) do
+        Check(Position(257, spell) <= 6, "Holy Priest healing priority missing " .. spell)
+    end
+    Check(Position(1467, 360995) == math.huge and Position(1467, 355913) == math.huge,
+        "Devastation still spends Essential slots on off-healing")
+end
 -- Fire's two guide effects precede the native defaults. The saved
 -- Blizzard layout still controls the bars with raid presets disabled.
 local retail = Bars(63, nil)
@@ -99,6 +112,93 @@ Check(editor.uti == "b102,b111,b112" and editor.ess == "b101,b103",
 Check(editor.buf == "b202" and editor.bar == "b201,b301", "the editor's buff rows left Blizzard's layout")
 local editorRetail = EditorBars(63, nil)
 Check(editorRetail.uti == "b111,b112", "the editor changed a Retail profile row: " .. editorRetail.uti)
+
+-- A full native catalog stays browsable. Selecting the MSUF preset should
+-- not put every entry on screen or copy the surplus into another spec.
+do
+    local oldBuffs, oldUtility = W.sets[2], W.sets[1]
+    W.sets[2], W.sets[1] = { 6213, 6477, 35689, 161645, 100030, 114660 }, { 112, 111 }
+    for i = 1, 24 do
+        W.sets[2][6 + i], W.sets[1][2 + i] = 9000 + i, 8000 + i
+        Info(8000 + i, 1)
+    end
+    for _, id in ipairs(W.sets[2]) do Info(id, 2, { hasAura = true, selfAura = true }) end
+    local live = Bars(63, true)
+    Check(live.uti == "b111,b112", "Utility appended the stock catalog: " .. live.uti)
+    Check(live.buf:find("a383637", 1, true) and live.buf:find("a1244092", 1, true) and live.buf:find("d468655", 1, true),
+        "six native effects crowded out Fire's active procs: " .. live.buf)
+    Check(live.buf:find("b161645", 1, true) and not live.buf:find("b9024", 1, true), "Fire selection lost: " .. live.buf)
+    local other = EditorBars(63, true)
+    Check(other.buf == live.buf and other.uti == live.uti, "remembered Fire preset differs from live")
+    local stock = Bars(63, false)
+    Check(stock.uti:find("b8024", 1, true) and stock.buf:find("b9024", 1, true), "MSUF filtering changed Blizzard mode")
+    C.lists = CDM.CleanLists({ specs = { [63] = { uti = { "b8024" }, buf = { "b9024" } } },
+        replace = { [63] = { uti = true, buf = true } } })
+    local custom = Bars(63, true)
+    Check(custom.uti == "b8024" and custom.buf == "b9024", "user lists lost to the recommendations")
+    C.lists = CDM.CleanLists(nil)
+    W.sets[2], W.sets[1] = oldBuffs, oldUtility
+end
+
+-- Two DoTs already belong to the separate target row. Neither the DoTs
+-- nor a full first line may crowd out another proc or a trinket.
+do
+    local oldBuffs, oldEquip = W.sets[2], W.sets[8]
+    W.sets[2] = { 71357, 71512, 1686, 1687, 91905, 91924, 1419, 1520, 9024 }
+    for _, id in ipairs(W.sets[2]) do Info(id, 2, { hasAura = true, selfAura = true }) end
+    W.sets[8] = { 198697 }
+    Info(198697, 8, { equipSlot = 13, hasAura = true })
+    local target = C.views.c3
+    local oldKind, oldOn = target.kind, target.on
+    target.kind, target.on = C.views.buf.kind, true
+    C.lists = CDM.CleanLists({ specs = { [103] = { c3 = { "b91905", "b91924" } } } })
+    local live = Bars(103, true)
+    Check(Plan("c3") == "b91905,b91924" and not live.buf:find("b919", 1, true), "Feral DoTs lost their target row")
+    Check(live.buf:find("b1419", 1, true) and live.buf:find("b1520", 1, true) and live.buf:find("b198697", 1, true),
+        "Feral lost Clearcasting, Sudden Ambush or the trinket: " .. live.buf)
+    target.kind, target.on = oldKind, oldOn
+    C.lists = CDM.CleanLists(nil)
+    W.sets[2], W.sets[8] = oldBuffs, oldEquip
+end
+
+-- Group and personal variants have one icon, including on an unvisited
+-- specialization and a saved catalog where the group entry is absent.
+do
+    local oldBuffs, oldGroup = W.sets[2], W.sets[4]
+    W.sets[2], W.sets[4] = { 196333, 110483 }, { 198756 }
+    Info(196333, 2, { spellID = 200025, hasAura = true })
+    Info(110483, 2, { spellID = 53576, hasAura = true })
+    Info(198756, 4, { spellID = 200025, hasAura = true })
+    local fresh = C.Editor.Context(65, 2, config).bars.buf
+    Check(#fresh == 2 and fresh[2].key == "b198756", "unvisited Holy Paladin did not recognize GroupBuff")
+    local live = Bars(65, true)
+    Check(live.buf == "b110483,b198756" and C.entries.b198756.unit == "group", "Beacon lost its recipient: " .. live.buf)
+    Check(EditorBars(65, true).buf == live.buf, "remembered Beacon no longer matches runtime")
+    W.infos[198756].isKnown = false
+    Check(EditorBars(65, true).buf == "b110483,b196333", "an unlearned group entry blocked personal Beacon")
+    W.infos[196333].isKnown = false
+    Check(EditorBars(65, true).buf == "b110483", "an unlearned personal Beacon was selected")
+    W.infos[196333].isKnown = true
+    W.sets[4] = nil
+    Check(EditorBars(65, true).buf == "b110483,b196333" and Plan("buf") == "b110483,b196333", "personal Beacon fallback lost")
+    W.sets[2], W.sets[4] = oldBuffs, oldGroup
+end
+
+-- A native linked spell supersedes the synthetic proc on both paths.
+do
+    local oldBuffs = W.sets[2]
+    W.sets[2] = { 31334, 108726 }
+    Info(31334, 2, { spellID = 457058, linkedSpellIDs = { 457280 }, hasAura = true })
+    Info(108726, 2, { spellID = 1248774, linkedSpellIDs = { 1248775 }, hasAura = true, flags = 2 })
+    local other = EditorBars(259, true)
+    Check(other.buf == "b31334,b108726,a1249810" and other.buf == Plan("buf"), "linked Unshakeable Drive doubled: " .. other.buf)
+    W.infos[108726].isKnown = false
+    Check(EditorBars(259, true).buf == "b31334,a1249810,a1248775" and Plan("buf") == "b31334,a1249810,a1248775",
+        "unlearned native entry displaced the Unshakeable Drive aura")
+    W.sets[2] = { 31334 }
+    Check(Bars(259, true).buf == "b31334,a1249810,a1248775", "missing Unshakeable Drive fallback")
+    W.sets[2] = oldBuffs
+end
 
 -- Blizzard's potion, healthstone and trinket records hold no spell, only a
 -- spell category or an equipment slot. They keep their name and icon for a

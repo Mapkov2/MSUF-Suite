@@ -65,6 +65,50 @@ local function Load(forever)
     return W
 end
 
+-- Rotation decisions, including alternate talents and the actual group
+-- recipient rather than an identically named personal buff.
+local required = {
+    [62] = { 198929, 122628 }, [63] = { 154602 }, [64] = { 115888 }, [65] = { 198756 }, [66] = { 198051, 90184, 50107 },
+    [70] = { 111053 }, [71] = { 162171 }, [72] = { 48610, 198798 }, [73] = { 198948 },
+    [102] = { 323, 525, 526 }, [103] = { 1419, 1520 }, [104] = { 90196, 90206 }, [105] = { 9185, 9038, 198275, 198276 },
+    [250] = { 198928 }, [251] = { 103756, 86027, 86391 }, [252] = { 73542, 141686, 86710, 70766 },
+    [253] = { 96356 }, [254] = { 96405 }, [255] = { 83630, 96444 }, [256] = { 145613, 198771 },
+    [257] = { 198779 }, [258] = { 108367, 108366 }, [259] = { 31334, 91852 }, [260] = { 11872 }, [261] = { 193713 },
+    [262] = { 79884 }, [263] = { 175622 }, [264] = { 94737, 198750, 198752 }, [265] = { 128510 },
+    [266] = { 172289, 172288 }, [267] = { 171412, 171413 }, [268] = { 140502 }, [269] = { 49805, 120762 },
+    [270] = { 198709, 198710 }, [577] = { 195248 }, [581] = { 20811 }, [1467] = { 36471 },
+    [1468] = { 89388, 70130 }, [1473] = { 94196, 198819 }, [1480] = { 101902, 91116 },
+    arcane = { 199342, 199270 }, fire = { 199184, 199270 }, frost = { 199271, 199270 },
+    balance = { 199506 }, feral = { 199480, 199499 }, guardian = { 199554 }, restoDruid = { 200442, 200443, 200444 },
+    beasts = { 200356 }, marks = { 200398 }, survival = { 200415 }, holyPaladin = { 200476 },
+    protPaladin = { 200296 }, ret = { 200341 }, discipline = { 200454 }, holyPriest = { 200456 }, shadow = { 200000 },
+    assassination = { 200227 }, combat = { 200252 }, subtlety = { 200252 }, elemental = { 200331 },
+    enhancement = { 200560 }, restoShaman = { 200508 }, affliction = { 199820 }, demonology = { 200561 },
+    destruction = { 199805 }, arms = { 199688 }, fury = { 199688 }, protWarrior = { 199614 },
+}
+local function CompactGuide(C, spec, build)
+    local records, seen = {}, {}
+    local guide = C.GuideProfiles[spec]
+    for _, id in ipairs(guide.order) do
+        -- Moves only list changes to the native category, not every icon.
+        if not guide.moves[id] or guide.moves[id] == 2 or guide.moves[id] == 4 then
+            records[id] = { key = "b" .. id, family = C.Const.FAMILY.AURA, known = true }
+        end
+    end
+    local icons = C.PresetBuffs(spec, build, {}, records, {})
+    Check(#icons >= 4 and #icons < #guide.order, "missing or unfiltered combat buffs for " .. (build or spec))
+    for _, key in ipairs(icons) do
+        Check(not seen[key], "duplicate combat buff " .. key)
+        seen[key] = true
+    end
+    for _, id in ipairs(required[build or spec] or {}) do
+        Check(seen["b" .. id], (build or spec) .. " missing priority buff " .. id)
+    end
+    local utility = C.Presets.UTILITY[spec]
+    Check(utility and #utility >= 4 and #utility <= (build and 6 or 7), "unexpected utility count for " .. spec)
+    return table.concat(icons, ",")
+end
+
 ------------------------------------------------------------------ Retail
 do
     local W = Load(false)
@@ -87,6 +131,12 @@ do
     Check(C.Catalog.Exists({ id = 304, spell = 999001, known = false }), "Retail keeps every unlearned record")
     C_Spell.GetSpellName = name
     local Presets = C.Presets
+    local count = 0
+    for spec in pairs(Presets.RAID_ESSENTIALS) do
+        CompactGuide(C, spec)
+        count = count + 1
+    end
+    Check(count == 40, "missing Retail specialization")
     Check(C.FOREVER_PRESETS == nil and Has(Presets.Defensives(4), 31224) and Has(Presets.Category("interrupts", 4), 1766)
         and #select(2, Presets.Category("offensive", 4, 260)) > 0 and Has(Presets.RACIALS, 58984),
         "Retail keeps its own preset lists")
@@ -257,7 +307,11 @@ do
     for spec, builds in pairs(expected) do
         local guide = C.GuideProfiles[spec]
         Check(guide and guide.moves[guide.order[1]] == 2, "missing Forever aura priorities " .. spec)
+        local priorities = { [CompactGuide(C, spec)] = true }
         for build, first in pairs(builds) do
+            local icons = CompactGuide(C, spec, build)
+            Check(not priorities[icons], "Forever build lacks its own buff priority: " .. build)
+            priorities[icons] = true
             local row = C.Presets.RaidEssentials(spec, build)
             Check(row and row[1] == first, "missing Forever build: " .. build)
             Check(Has(C.Presets.RaidEssentials(spec), first), "no fallback for " .. build)
@@ -280,6 +334,15 @@ do
     Check(C.GuideProfiles[1482].moves[199308] == 2, "Pyroblast ranks need a target timer")
     Check(C.GuideProfiles[1486].moves[200383] == 2, "Iron Creed missing")
     Check(C.GuideProfiles[1489].moves[200335] == 2, "Water Shield missing")
+    local records = { [199888] = { key = "b199888", family = 2, known = true },
+        [200456] = { key = "b200456", family = 2, known = true } }
+    local defaults = { "b199888", "b200456" }
+    Check(#C.PresetBuffs(1487, "shadow", defaults, records, {}) == 0, "Shadow took Holy's Prayer of Mending icons")
+    Check(table.concat(C.PresetBuffs(1487, "holyPriest", defaults, records, {})) == "b200456", "Prayer of Mending doubled")
+    records[200456].known = false
+    Check(table.concat(C.PresetBuffs(1487, "holyPriest", defaults, records, {})) == "b199888", "personal Prayer of Mending lost")
+    Check(Has(C.GuideProfiles[1489].auras, "a1238931") and Has(C.GuideProfiles[1489].auras, "a16257")
+        and Has(C.GuideProfiles[1490].auras, "a440873"), "Forever passives displaced active procs")
     Check(Ranks.Canon(1285372) == 1856, "Vanish must include rank 3")
     Check(Ranks.Canon(1325758) == 1316709 and Ranks.Canon(1329549) == 1329283, "missing rogue ranks")
     for _, item in ipairs({ 250937, 250943, 250949, 250954 }) do
@@ -397,15 +460,28 @@ do
     Check(client.ForeverBuild() == nil, "missing display metadata must keep the class fallback")
     C_Traits.GetGroupDisplayInfoByTreeID = display
     world.known = { [12042] = true, [2139] = true, [11958] = true, [11129] = true }
+    world.sets[2] = { 199184, 199271, 199342, 199187, 199206, 199272, 199273, 199297, 199316, 199233, 199234, 199270 }
+    for _, id in ipairs(world.sets[2]) do
+        local aura = Info(id, 2, id + 50000, true)
+        aura.hasAura, aura.selfAura = true, true
+        world.infos[id] = aura
+    end
+    world.sets[1] = { 119001, 119002 }
+    world.infos[119001], world.infos[119002] = Info(119001, 1, 500001, true), Info(119002, 1, 500002, true)
     c.state.specID, c.state.raidEssentials = 1482, true
     c.Catalog.Rebuild()
     local plan = c.Resolve.Build()
     Check(plan.ess.entries[1].key == "s12042" and plan.uti.entries[1].key == "s2139"
         and plan.def.entries[1].key == "s11958", "raid, interrupt and defense split")
     Check(c.Presets.preferredPotions[1] == 250937, "caster stock priority")
+    Check(Keys(plan.uti.entries) == "s2139", "Forever Utility appended unrelated viewer entries")
+    Check(Keys(plan.buf.entries) == "b199342,b199273,b199184,b199270,b199233,b199234", "Arcane buff priority")
     tree = 2
     c.Resolve.SpellsChanged()
     Check(c.Resolve.Build().ess.entries[1].key == "s11129", "same group respec")
+    Check(c.entries.b199270 and c.entries.b199270.slot == "buf" and Keys(c.plans.buf.entries):find("b199270", 1, true),
+        "Fire lost Clearcasting after the talent switch")
+    Check(not Keys(c.plans.buf.entries):find("b199233", 1, true), "Fire retained Arcane buffs")
     tree, world.known[1240047] = 3, true
     c.Resolve.SpellsChanged()
     c.Resolve.Build()
@@ -534,7 +610,11 @@ do
     world.known = { [14266] = true }
     c.Resolve.SpellsChanged()
     c.Resolve.Build()
-    Check(c.entries.s2973 and c.entries.s2973.spell == 14266, "Marksmanship lost Raptor Strike")
+    Check(not c.entries.s2973, "Marksmanship put a melee filler on Essential")
+    tree = 3
+    c.Resolve.SpellsChanged()
+    c.Resolve.Build()
+    Check(c.entries.s2973 and c.entries.s2973.spell == 14266, "Survival lost Raptor Strike")
 end
 
 -- Offline reorder of an unobserved Forever class stores plain spell keys on Utility;
