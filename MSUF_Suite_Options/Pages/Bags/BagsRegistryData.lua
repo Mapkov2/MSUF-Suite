@@ -43,6 +43,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "inventoryColumns", ALL, "organisation", geometry = "size" },
         { "inventoryRows", ALL, "organisation", geometry = "size" },
         { "autoSizeWindow", ALL, "organisation", basics = true, searchWords = "unused space window height" },
+        { "bagWheel", ALL, "organisation", basics = true, searchWords = "scrolling mousewheel rows pages" },
     },
     { "look",
         { "look", ALL, "look", basics = true },

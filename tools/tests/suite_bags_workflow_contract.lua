@@ -30,6 +30,67 @@ local function World(config, reagent)
     return W
 end
 
+-- Page navigation must survive an unchanged search and work without wheel input.
+do
+    local W = Harness.New(root, { client = flavor, unprotectedBags = true, config = {
+        inventoryView = 5, inventoryColumns = 10, inventoryRows = 6, autoSizeWindow = false, mergeStacks = false } })
+    for bag = 0, 3 do W.sizes[bag] = 30 end
+    W.Apply()
+    W.OpenBags()
+    W.Settle()
+    local V = W.P.InventoryView
+    assert(V.maxScroll > 0 and V.next:IsEnabled(), "fixture needs a second page")
+    Click(W, V.next)
+    local page = V.scroll
+    assert(page > 0, "Next must work without the wheel")
+    W.Fire("INVENTORY_SEARCH_UPDATE")
+    W.Settle()
+    assert(V.scroll == page, "unchanged search jumped back to the first bag page")
+    W.NativeSearch:SetText("Potion")
+    W.Fire("INVENTORY_SEARCH_UPDATE")
+    W.Settle()
+    assert(V.scroll == 0, "new search did not start at the first page")
+    assert(not W.CF:IsMouseWheelEnabled() and not W.CF:GetScript("OnMouseWheel"),
+        "Suite claimed the whole native window for scrolling")
+    assert(not V.wheel or not V.wheel:IsVisible(), "wheel scrolling should start off")
+    assert(W.S.Set("bags", "bagWheel", true))
+    W.Settle()
+    local wheel = V.wheel
+    local function CheckWheel(band)
+        local _, _, _, x, y = wheel:GetPoint()
+        assert(wheel:IsVisible() and wheel:IsMouseWheelEnabled() and x == V.geometry.sidebar
+            and y == -V.geometry.top - band and wheel:GetWidth() == V.geometry.columns * 40
+            and wheel:GetHeight() == V.visibleRows * 40, "wheel capture extends outside item rows")
+        W.RunScript(wheel, "OnMouseWheel", -1)
+        assert(V.scroll > 0 and V.previous:IsEnabled(), "wheel did not advance")
+        W.RunScript(wheel, "OnMouseWheel", 1)
+        assert(V.scroll == 0, "wheel did not return to the first row")
+    end
+    CheckWheel(0)
+    assert(W.S.Set("bags", "inventoryColumns", 20))
+    W.Settle()
+    assert(V.maxScroll == 0 and not wheel:IsVisible(), "one-page bag still captures wheel input")
+    assert(W.S.Set("bags", "inventoryRows", 4))
+    W.Settle()
+    CheckWheel(0)
+    assert(W.S.Set("bags", "listView", true))
+    W.Settle()
+    CheckWheel(40)
+    assert(W.S.Set("bags", "bagWheel", false))
+    W.Settle()
+    assert(not wheel:IsVisible(), "wheel still captures input after disabling")
+    Click(W, V.next)
+    assert(V.scroll > 0, "turning off the wheel disabled paging")
+    Click(W, V.previous)
+    assert(V.scroll == 0 and #W.errors == 0 and #W.taint == 0, "paging after disabling the wheel")
+    assert(W.S.Set("bags", "bagWheel", true))
+    W.Settle()
+    CheckWheel(40)
+    assert(W.S.Set("bags", "inventoryView", W.NS.BagsView.BLIZZARD_GRID))
+    W.Settle()
+    assert(not wheel:IsVisible() and not W.CF:IsMouseWheelEnabled(), "wheel leaked into the native grid")
+end
+
 -- Blizzard knows the combined bag's size before its first open assigns item buttons.
 do
     local W = Harness.New(root, { client = flavor, config = { hideEmptySlots = true } })

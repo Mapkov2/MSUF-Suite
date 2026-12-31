@@ -59,6 +59,10 @@ local function VisibleBankSearch()
         or NS.Safety.CanAccessFrame(BankItemSearchBox) and BankItemSearchBox:IsVisible() and not M.organizedBankActive
 end
 
+local function NativeSearchText()
+    return S.PublicText(BagItemSearchBox:GetText())
+end
+
 -- Blizzard reuses this box for the combined bag and the individual backpack.
 -- Mainline/ContainerFrame.lua: Retail ab5cb850, Forever d9c22e32.
 local function UpdateNativeSearch(chromeShown)
@@ -185,7 +189,13 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, StackTooltip)
 
 Render = function(delta)
     if not InventoryView.active or not InventoryView.frame:IsVisible() or not P.BagLayout.CanRender() or InventoryView.layout ~= "suite" then return end
-    if delta then InventoryView.scroll = max(0, min(InventoryView.maxScroll or 0, InventoryView.scroll + delta)) end
+    if delta then
+        local scroll = max(0, min(InventoryView.maxScroll or 0, InventoryView.scroll + delta))
+        if scroll > 0 and InventoryView.scroll == 0 then
+            InventoryView.scrollSearch = NativeSearchText()
+        end
+        InventoryView.scroll = scroll
+    end
     if SplitOwnerShown() then
         InventoryView.splitPending = true
         return
@@ -324,6 +334,13 @@ local function ScreenChanged()
     M:RefreshWindowLayout()
 end
 
+-- A refresh of Blizzard's search results does not necessarily mean a new query.
+local function ResetForChangedSearch()
+    if InventoryView.scroll > 0 and NativeSearchText() ~= InventoryView.scrollSearch then
+        InventoryView.scroll = 0
+    end
+end
+
 local function OnEvent(_, event, value, success)
     if not InventoryView.active then
         if InventoryView.restorePending and event == "PLAYER_REGEN_ENABLED" then RestoreLayout() end
@@ -385,7 +402,7 @@ local function OnEvent(_, event, value, success)
         end
     end
     if event == "BAG_UPDATE_DELAYED" then P.EquippedBags.Refresh() end
-    if event == "INVENTORY_SEARCH_UPDATE" then InventoryView.scroll = 0 end
+    if event == "INVENTORY_SEARCH_UPDATE" then ResetForChangedSearch() end
     if event == "ITEM_LOCK_CHANGED" and not LockAffectsView(value, success) then return end
     Request()
 end
@@ -411,10 +428,7 @@ local function WindowShown()
     if not InventoryView.active or not InventoryView.frame:IsVisible() then return end
     RegisterEvents()
     P.InventoryDetails.Invalidate()
-    if InventoryView.scroll > 0 and S.PublicText(BagItemSearchBox:GetText()) ~= InventoryView.closedSearch then
-        InventoryView.scroll = 0
-    end
-    InventoryView.closedSearch = nil
+    ResetForChangedSearch()
     if InventoryView.hiddenLayoutDirty then NativeLayoutChanged() end
     -- Blizzard has assigned the physical slots. Keep the panel's shell and
     -- title while the coalesced pass lays them out.
@@ -446,7 +460,7 @@ local function WindowHidden()
     P.BagMotion.StopAll()
     P.EquippedBags.Close()
     ShowChrome(false, true)
-    InventoryView.closedSearch = InventoryView.scroll > 0 and S.PublicText(BagItemSearchBox:GetText()) or nil
+    InventoryView.scrollSearch = InventoryView.scroll > 0 and NativeSearchText() or nil
     RegisterEvents()
 end
 
@@ -536,11 +550,9 @@ function InventoryView.Refresh()
     P.InventoryRendering.AllowNextHint(not NS.InCombat())
     InventoryView.measureConfig = nil
     InventoryView.context.physicalSlots = NS.BagsPhysicalOrder(M.config)
-    if InventoryView.nativeMouseWheel == nil then InventoryView.nativeMouseWheel = InventoryView.frame:IsMouseWheelEnabled() end
     if not InventoryView.controlsReady then P.InventoryControls.Create() end
     P.InventorySearch.RefreshBagVisibility(InventoryView, M.config.hideSearchBar)
     Grid.RefreshFonts()
-    InventoryView.frame:EnableMouseWheel(true)
     if not InventoryView.events then
         InventoryView.events = S.CreateFrame("Frame")
         InventoryView.events:SetScript("OnEvent", OnEvent)
@@ -584,9 +596,8 @@ RestoreLayout = function()
     M.NativeAnchorPass()
 end
 
--- Hands the combined bag back to Blizzard. Count fonts and the mouse wheel
--- return at once (neither is protected); the layout follows when combat ends,
--- also after a module error stopped the view in combat.
+-- Hands the combined bag back to Blizzard. Count fonts return at once.
+-- The layout follows when combat ends, even after a module error.
 function InventoryView.Release()
     if M.itemToolsActive then P.ItemActions.Clear(true) end
     if Recent then Recent.Reset() end
@@ -614,10 +625,6 @@ function InventoryView.Release()
     P.InventoryDetails.Hide()
     if M.config.showTransmogStatus then P.BagTransmog.HideBadges(true) end
     local frame = InventoryView.frame
-    if frame and InventoryView.nativeMouseWheel ~= nil then
-        frame:EnableMouseWheel(InventoryView.nativeMouseWheel)
-        InventoryView.nativeMouseWheel = nil
-    end
     if not frame or not InventoryView.controlsReady or not (wasActive or InventoryView.restorePending) then return end
     for label, font in pairs(InventoryView.nativeCountFonts) do
         if font[1] then label:SetFont(unpack(font)) end

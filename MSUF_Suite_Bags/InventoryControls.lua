@@ -2,6 +2,7 @@ local _, P = ...
 local NS, S, M = P.NS, P.Suite, P.BagsModule
 local Grid, Model, Index = P.GridView, P.InventoryModel, P.InventoryIndex
 local Font, Button, VIEW = Grid.Font, Grid.Button, NS.BagsView
+local Finite = S.Finite
 local ONE_BAG = NS.BagsViewsWithReagents
 local TAB_NAMES = { "All items", "By bag", "Categories" }
 local ALL, PINNED = { label = "All items", translate = true }, { label = "Pinned items", translate = true }
@@ -93,7 +94,7 @@ end
 local function DropCategory(button)
     if NS.IsCombatLocked() then return end
     local kind, itemID = GetCursorInfo()
-    if kind ~= "item" or not S.Finite(itemID) then return end
+    if kind ~= "item" or not Finite(itemID) then return end
     local state = State()
     if not state then return end
     if button.categoryKey == "pinned" then
@@ -332,9 +333,6 @@ function Controls.Create()
     InventoryView.sidebar, InventoryView.sidebarChild = P.BagWidgets.Scroll(InventoryView.chrome, 142)
     InventoryView.sidebar:SetPoint("TOPLEFT", 12, -122)
     InventoryView.sidebar:SetPoint("BOTTOMLEFT", InventoryView.previous, "TOPLEFT", -4, 8)
-    frame:HookScript("OnMouseWheel", function(_, delta)
-        if InventoryView.active then MoveScroll(-delta * 3) end
-    end)
     InventoryView.controlsReady = true
     InventoryView.controlPanel, InventoryView.controlTop = nil, nil
 end
@@ -544,8 +542,43 @@ local function WindowControls(g)
     P.EquippedBags.frame:SetPoint("TOPRIGHT", -12, -118)
 end
 
-function Controls.Layout(g)
+local function ScrollItems(_, delta)
+    if not M.config.bagWheel or not Finite(delta) or delta == 0 then return end
+    local step = math.min(3, InventoryView.visibleRows)
+    if delta < 0 then
+        if InventoryView.scroll < InventoryView.maxScroll then MoveScroll(step) end
+    elseif InventoryView.scroll > 0 then
+        MoveScroll(-step)
+    end
+end
+
+-- Only item rows take the wheel. The header, sidebar, footer and Blizzard's
+-- own window keep their input behavior. Clicks still go to the slot buttons.
+local function LayoutWheel(view, g, columns, listed)
+    local wheel = view.wheel
+    if not M.config.bagWheel or view.maxScroll == 0 then
+        if wheel and wheel.rows then wheel:Hide() wheel.rows = nil end
+        return
+    end
+    if not wheel then
+        wheel = P.ChildFrame("Frame", view.chrome)
+        wheel:EnableMouseWheel(true)
+        wheel:SetScript("OnMouseWheel", ScrollItems)
+        view.wheel = wheel
+    end
+    local cell = P.BagPresentation.CELL
+    local top = g.top + (listed and cell or 0)
+    if wheel.left ~= g.sidebar or wheel.top ~= top or wheel.columns ~= columns or wheel.rows ~= view.visibleRows then
+        wheel.left, wheel.top, wheel.columns, wheel.rows = g.sidebar, top, columns, view.visibleRows
+        wheel:SetPoint("TOPLEFT", g.sidebar, -top)
+        wheel:SetSize(columns * cell, view.visibleRows * cell)
+        wheel:Show()
+    end
+end
+
+function Controls.Layout(g, columns, listed)
     local view = InventoryView
+    if M.config.bagWheel or view.wheel then LayoutWheel(view, g, columns, listed) end
     P.BagResize.Refresh(view.resize)
     ListToggle(g.panel)
     local quickChanged = P.InventorySearch.UpdateQuickAction(view)

@@ -391,7 +391,7 @@ function Rendering.Suite(visualPass)
         if button:IsShown() == g.hideTabs then button:SetShown(not g.hideTabs) end
         P.BagAppearance.Button(button, view == c.inventoryView)
     end
-    P.InventoryControls.Layout(g)
+    P.InventoryControls.Layout(g, columns, listed)
     P.BagHover.Refresh()
 end
 

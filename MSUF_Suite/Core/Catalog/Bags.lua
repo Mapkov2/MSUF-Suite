@@ -182,6 +182,7 @@ B.Section("bags", "organisation", "Inventory organisation", {
     B.Number("inventoryColumns", "Items per row", 12, 8, 20),
     B.Number("inventoryRows", "Visible rows", 10, 4, 16),
     B.Bool("autoSizeWindow", "Fit window to contents", true),
+    B.Bool("bagWheel", "Scroll bags with the mouse wheel", false),
     B.Bool("compactGroups", "Place small groups side by side", true),
     B.Bool("hideEmptySlots", "Hide empty slots"),
     B.Bool("hideEmptyCategories", "Hide empty categories", true),
@@ -295,10 +296,12 @@ if NS.Client.isForever then
     local _, playerClass = UnitClass("player")
     rules.showPetFood.hidden = not NS.Public(playerClass) or playerClass ~= "HUNTER"
 end
-rules.desaturateInactiveQuestItems.requiresChoice = { key = "inventoryView", values = {
+local suiteViews = { key = "inventoryView", values = {
     [NS.BagsView.ALL] = true, [NS.BagsView.BY_BAG] = true, [NS.BagsView.CATEGORIES] = true, [NS.BagsView.SINGLE] = true,
     [NS.BagsView.REAGENT_SECTION] = true,
 } }
+rules.desaturateInactiveQuestItems.requiresChoice = suiteViews
+rules.bagWheel.requiresChoice = suiteViews
 -- The bank views and the bank window exist on Retail only.
 for _, key in ipairs({ "bankWindowScale", "bankWindowMoved", "bankWindowX", "bankWindowY" }) do
     rules[key].hidden = NS.Client.isForever
