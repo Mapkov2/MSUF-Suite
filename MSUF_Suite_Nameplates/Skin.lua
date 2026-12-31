@@ -83,7 +83,7 @@ local function Paint(uf)
         Names.SyncNPCHealth(uf, kind, onlyName)
     end
     CastTime.Paint(cast, prefix, unit, uf, config, scope)
-    if KickReady.inUse ~= false then KickReady.Paint(cast, prefix, unit, config) end
+    if KickReady.inUse ~= false then KickReady.Paint(cast, prefix, unit, config, scope) end
     if Threat.inUse ~= false then Threat.Apply(uf, config, unit, health, onlyName) end
     if prefix == "friendly" and Mode.GROUP_NAMES[M.config.friendlyNamesOnly] or M.friendlyNames[uf.name] ~= nil then
         FilterFriendlyName(uf, prefix)

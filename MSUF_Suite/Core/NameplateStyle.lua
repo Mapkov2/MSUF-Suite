@@ -18,14 +18,14 @@ function Style.SharedCastColor()
     return r, g, b
 end
 
-function Style.SharedLockedCastColor()
-    return select(4, Style.CastFillColors())
-end
+function Style.SharedLockedCastColor() return select(4, Style.CastFillColors()) end
 
-function Style.SharedCastbar(look)
+function Style.SharedCastbar(look, config)
     local bridge = NS.HostBridge
-    local read = bridge and bridge.SharedCastbarStyle
-    if read and look ~= 2 then return read() end
+    if look == 2 or not (bridge and bridge.SharedCastbarStyle) then return end
+    local style = bridge.SharedCastbarStyle()
+    if style and config and (config.castOutlineSize or config.castOutlineColor) then NS.NameplateCastWarning.ApplyBorder(style, config) end
+    return style
 end
 
 NS.NameplateStyle = Style

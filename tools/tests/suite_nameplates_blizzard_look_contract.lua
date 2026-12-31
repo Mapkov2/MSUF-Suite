@@ -7,7 +7,9 @@ local ID, CANDIES, BLIZZARD, OFF = "nameplates", 1, 2, 4
 local failures = {}
 
 local function Region()
-    return { alpha = 1, CanBeAccessedInContext = function() return true end, SetVertexColor = function() end,
+    return { alpha = 1, shown = true, CanBeAccessedInContext = function() return true end, SetVertexColor = function() end,
+        IsShown = function(self) return self.shown end, Hide = function(self) self.shown = false end,
+        Show = function(self) self.shown = true end,
         SetAlpha = function(self, alpha) self.alpha = alpha end, GetAlpha = function(self) return self.alpha end }
 end
 
@@ -34,7 +36,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         local health = { selectedBorder = Region(), bgTexture = Region(), deselectedOverlay = Region(),
             UpdateSelectionBorder = env.NamePlateHealthBarMixin.UpdateSelectionBorder }
         if Selection.inUse then Selection.Apply(health, Kinds.Skinned[scope] == true, {}, scope, nil, 0, "000000") end
-        local native = health.selectedBorder.alpha == 1 and health.bgTexture.alpha == 1
+        local native = health.selectedBorder.alpha == 1 and health.bgTexture.alpha == 1 and health.bgTexture:IsShown()
         Selection.RestoreAll()
         return native
     end
@@ -50,7 +52,9 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     Card(BLIZZARD)
     Check("Blizzard card")
     Card(CANDIES)
+    assert(P.Set(ID, "enemyCastOutlineSize", 2))
     Card(BLIZZARD)
+    assert(not Style.SharedCastbar(Kinds.Views.enemy.look, Kinds.Views.enemy), "Off overrode the Blizzard castbar")
     Check("Blizzard card after Candies")
     Card(CANDIES)
     for _, scope in ipairs(Kinds.List) do assert(P.Set(ID, Kinds.Key(scope, "look"), BLIZZARD)) end

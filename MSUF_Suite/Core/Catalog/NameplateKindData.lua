@@ -10,7 +10,7 @@ NS.NameplateKindData = {
         "healthGradientColor healthGradientDirLeft healthGradientDirRight healthGradientDirUp healthGradientDirDown " ..
         "healthGlossEnabled healthGlossStrength roundedHealth nameplateAbsorbMode nameplateHealAbsorbMode " ..
         "nameplateHideIncomingHeals nameFormattingEnabled nameTextUseCustomSettings levelAppearance nameplateHideMaxLevel " ..
-        "nativeCastFillTexture nativeCastBackgroundTexture castTargetHighlightStyle castSeamLine nativeCastFillColor " ..
+        "nativeCastFillTexture nativeCastBackgroundTexture castOutlineSize castOutlineColor castTargetHighlightStyle castSeamLine nativeCastFillColor " ..
         "nativeCastLockedColor interruptFeedbackEnabled interruptFeedbackShared interruptFeedbackDuration " ..
         "interruptFeedbackColor interruptFeedbackFlash interruptFeedbackWho castIconCombinedHeight auraClickthrough " ..
         "auraFont auraTextOutline auraSwipe auraSwipeAlpha auraDispelHighlight auraEnrageHighlight " ..

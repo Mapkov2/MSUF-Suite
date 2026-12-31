@@ -271,7 +271,7 @@ function CastTime.Repaint()
         local health = Safe(uf) and uf.HealthBarsContainer and uf.HealthBarsContainer.healthBar
         local cast = health and uf.CastBarsContainer and uf.CastBarsContainer.castBar
         if cast and (not private.IsSkinSuppressed or not private.IsSkinSuppressed(uf)) then
-            private.KickReady.Paint(cast, private.PlatePrefix(uf), M.units[health], private.PlateConfig(uf))
+            private.KickReady.Paint(cast, private.PlatePrefix(uf), M.units[health], private.PlateConfig(uf), PlateScope(uf))
         end
     end
 end

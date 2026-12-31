@@ -93,7 +93,7 @@ local function PaintArtwork(cast, state, settings)
         art.name:Hide()
         state.art = art
     end
-    art.border:SetShown(settings.slanted ~= true)
+    art.border:SetShown(settings.slanted ~= true and not settings.outlineOff)
     -- A border alone follows the cast by its anchors and uses no dimension.
     if settings.artworkNamePanel == false then
         art.name:Hide()

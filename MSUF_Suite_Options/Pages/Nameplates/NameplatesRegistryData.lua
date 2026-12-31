@@ -361,6 +361,8 @@ Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
     { "look",
         -- The whole castbar's layer (owner's links, DECISIONS.md): a two-state switch, so Look and Basics keep it.
         { "*CastForeground", K4, { "castbar", "castbar", "friendlyCast", "friendlyCast" }, basics = true },
+        { "*CastOutlineSize", K4, { "castbar", "castbar", "friendlyCast", "friendlyCast" }, basics = true,
+            searchWords = "castbar border outline thickness size hide off zauberleiste zauberbalken kontur rahmen rand aus" },
         { "*NativeCastFillTexture", K4, "opt_castbar:suite_nameplate_cast_textures" },
         { "*NativeCastBackgroundTexture", K4, "opt_castbar:suite_nameplate_cast_textures" },
         { "*CastTargetHighlightStyle", K4, "opt_bars:suite_nameplate_highlights", hint = "B10" },
@@ -378,6 +380,8 @@ Data[#Data + 1] = function(E, N, F, FN, ALL, homes)
     { "colors",
         { "*NativeCastFillColor", K4, "opt_castbar:suite_nameplate_cast_textures" },
         { "*NativeCastLockedColor", K4, "opt_castbar:suite_nameplate_cast_textures" },
+        { "*CastOutlineColor", K4, { "castbar", "castbar", "friendlyCast", "friendlyCast" },
+            searchWords = "castbar border outline color zauberleiste kontur rahmen farbe" },
         { "enemyCastImportantMarkerColor", ALL, "castbar" },
         { "enemyCastOnYouMarkerColor", ALL, "castbar" },
     },

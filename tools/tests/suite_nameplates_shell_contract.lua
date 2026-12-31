@@ -16,6 +16,7 @@ local function InstallLineMethods(world)
 end
 local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallLineMethods })
 local env, M, world = mw.env, mw.M, mw.world
+env.GameTooltip.IsOwned = env.GameTooltip.IsOwned or function(self, owner) return self.owner == owner end
 local methods = world.widgets.Methods
 methods.SetTextHeight = function(self, value) self.textHeight = value end
 methods.GetUnboundedStringWidth = methods.GetUnboundedStringWidth or function(self) return self:GetStringWidth() end
@@ -108,6 +109,31 @@ local Workspace, Elements, Layout = P.NameplatesWorkspace, P.NameplatesElements,
 local ui = assert(Workspace.ui, "the Nameplates page has no workspace")
 local preview = assert(ui.preview, "the workspace does not know its editor")
 local panel = assert(preview.elementPanel, "the editor has no parts list")
+
+-- A restricted target falls back to native art only while the Suite warning is enabled.
+do
+    local extras, client = P.NameplatesPreviewExtras, Suite.Client
+    local bar = env.CreateFrame("StatusBar", nil, preview.canvas)
+    bar:SetStatusBarTexture("test")
+    local s = { prefix = "enemy", castProgress = bar, castBack = bar:CreateTexture() }
+    local view = { look = 1, castTargetHighlightStyle = 1 }
+    local metrics = { showCast = true, styled = true, view = view }
+    local caps = client.SecretCaps
+    client.SecretCaps = {}
+    local function Paint(size, off)
+        extras.CastWarning(preview, s, metrics, { slanted = true, outlineSize = size, outlineOff = off })
+    end
+    Paint(4)
+    assert(s.castShape.rimCount == 4 and s.nativeTargetMarker:IsShown(), "opaque target preview or width missing")
+    Paint(0, true)
+    assert(s.castShape.rimCount == 0 and not s.nativeTargetMarker:IsShown(), "Off kept the opaque target preview")
+    view.castTargetHighlightStyle = 2
+    Paint(0, true)
+    assert(s.nativeTargetMarker:IsShown(), "the native warning style was disabled")
+    extras.CastWarning(preview, s, metrics, nil)
+    assert(not s.castShape.fill, "preview retained the cast mask")
+    client.SecretCaps = caps
+end
 
 -- The stacking editor covers the inspector and a slice of the sample. Its controls must stay within the
 -- visible overlay when the menu shrinks, and closing it must uncover the inspector without rebuilding it.
@@ -303,6 +329,7 @@ local EXPECTED = {
     [900] = { list = 160, inspector = 320, preview = 380, gap = 4 },
 }
 if sharedLayout then
+    EXPECTED[1600] = { list = 264, inspector = 432, preview = 848, gap = 12 }
     EXPECTED[1125] = { list = 200, inspector = 360, preview = 509, gap = 12 }
     EXPECTED[1100] = { list = 200, inspector = 360, preview = 484, gap = 12 }
     EXPECTED[1000] = { list = 160, inspector = 360, preview = 424, gap = 12 }
@@ -332,6 +359,8 @@ assert(EXPECTED[1600].inspector == Inspector.WIDTH and EXPECTED[1296].inspector 
 do
     assert(Nav.SelectPart("cast", { tab = "all" }))
     local wide = assert(AllSettings.Current(preview), "the castbar has no All settings panel")
+    assert(Nav.Reveal("enemyCastOutlineSize", { kind = "enemy", quiet = true })
+        and wide.rowByKey.enemyCastOutlineSize.frame:IsVisible(), "castbar outline did not open in All settings")
     local widget = assert(wide.order[1].shown[1].widgets[1], "the castbar's first group has no control")
     local basics = preview.inspector.current
     preview.body:SetWidth(900 - 2 * Layout.PAGE_PAD)

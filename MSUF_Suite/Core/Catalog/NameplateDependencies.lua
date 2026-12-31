@@ -10,6 +10,7 @@ end
 local function EnabledBy(keys, enableKey)
     for _, key in ipairs(keys) do rules[key].enableKey = enableKey end
 end
+Requires({ "castOutlineSize", "castOutlineColor" }, "enemyCastEnabled", { [1] = true, [2] = true })
 -- Per side: { switch suffix, dependent suffixes }. The keys are built here
 -- and assigned directly (the locale tool's catalog enableKey rule).
 local SIDE_SWITCHES = {

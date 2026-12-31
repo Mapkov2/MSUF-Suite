@@ -304,6 +304,13 @@ end
 ------------------------------------------------------------------
 -- 3. CastAppearance.lua: secret group:GetParent() in HoldFinished
 ------------------------------------------------------------------
+local function LoadCastStyles(NS)
+    NS.RGB, NS.AnchorPoints = RGB, {}
+    for _, file in ipairs({ "NameplateStyle", "NameplateCastWarning", "ShapeArt", "NameplateShape" }) do
+        assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("Suite", NS)
+    end
+end
+
 do
     local NS = {
         Public = Public, Finite = Finite, IsSecret = IsSecret,
@@ -341,6 +348,47 @@ do
     secretAccess.CanBeAccessedInContext = Secrets.New("function")
     assert(P.CastAppearance.Accessible(secretAccess) == false,
         "CastAppearance.Accessible must reject a secret CanBeAccessedInContext method")
+
+    LoadCastStyles(NS)
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/CastOutline.lua"))("Plates", P)
+    cast.CastTargetIndicator = BaseRegion(cast)
+    function cast:GetIsHighlightedCastTarget() return self.aimed end
+    function cast:SetIsHighlightedCastTarget(v) self.aimed = v end
+    local edges, create = {}, cast.CreateTexture
+    function cast:CreateTexture(...)
+        local texture = create(self, ...)
+        edges[#edges + 1] = texture
+        return texture
+    end
+    local inherited, off = { targetHighlight = true, outlineSize = 0 }, { targetHighlight = true }
+    NS.NameplateCastWarning.ApplyBorder(off, { castOutlineSize = 2 })
+    assert(P.CastOutline.Paint(cast, inherited))
+    cast:SetIsHighlightedCastTarget(true)
+    assert(edges[1].shown and edges[1].height == 1 and edges[1].vertex[1] == 1, "inherited warning lost")
+    assert(P.CastOutline.Paint(cast, off))
+    cast:SetIsHighlightedCastTarget(false)
+    cast:SetIsHighlightedCastTarget(true)
+    assert(not edges[1].shown, "target changed during a cast and restored the disabled warning")
+    assert(P.CastOutline.Paint(cast, inherited) and edges[1].shown, "inherited warning failed to return")
+    NS.NameplateKinds = { List = {} }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/SlantedHealth.lua"))("Plates", P)
+    inherited.slanted, inherited.outlineSize = true, 4
+    assert(P.CastOutline.Paint(cast, inherited) and not edges[1].shown and #edges == 8 and edges[8].shown,
+        "shaped castbar did not inherit all four pixels")
+    off.slanted = true
+    assert(P.CastOutline.Paint(cast, off) and not edges[5].shown and not edges[8].shown,
+        "Off left the shaped castbar outline visible")
+    inherited.outlineSize = 0
+    assert(P.CastOutline.Paint(cast, inherited) and edges[5].shown and not edges[6].shown and #edges == 8,
+        "shaped castbar did not reuse one rim for the inherited target warning")
+    assert(P.CastOutline.Paint(cast, nil) and not edges[1].shown and cast.CastTargetIndicator.alpha == 1,
+        "native cast target indicator failed to return")
+    local art = { artwork = true, artworkNamePanel = false }
+    P.CastAppearance.Apply(cast, art)
+    local frame = edges[#edges - 1]
+    assert(frame.shown and frame.texture:find("CastFrame.tga", 1, true))
+    P.CastAppearance.Apply(cast, { artwork = true, artworkNamePanel = false, outlineSize = 0, outlineOff = true })
+    assert(not frame.shown, "Off left the decorative cast frame visible")
 end
 
 ------------------------------------------------------------------
@@ -547,7 +595,6 @@ do
         IsSecret = IsSecret, Public = Public, Finite = Finite,
         Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
         Client = { requiresQuantityTag = true },
-        NameplateStyle = { PaintBorder = function() end },
         HostBridge = { KickReady = function() return engine end },
     }
     local P = {
@@ -557,6 +604,7 @@ do
         Textures = { CastFill = function() return nil end, RefreshCastColors = function() end },
         CastTime = { SyncEvents = function() end },
     }
+    LoadCastStyles(NS)
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/KickReady.lua"))("Plates", P)
     local M = { active = true, kicks = {} }
     P.KickReady.Bind(M, function() end)
@@ -570,6 +618,25 @@ do
     P.KickReady.Paint(liveCast, "enemy", "nameplate2", { look = 1, enemy = true })
     assert(projectionWrites == 0 and M.kicks[liveCast] and M.kicks[liveCast].fillShown == true,
         "12.2 KickReady must keep fill active while disabling untagged-timestamp projections")
+    engine.Look = function() return { show = true, style = "border", outline = 2 } end
+    engine.RGBA = function() return 1, 0, 0, 1 end
+    local state, config = M.kicks[liveCast], { look = 1, enemy = true }
+    M.castbarStyle = {}
+    local function PaintKick(style)
+        M.castbarStyle.enemy = style
+        P.KickReady.Paint(liveCast, "enemy", "nameplate2", config, "enemy")
+    end
+    PaintKick({ outlineSize = 4 })
+    assert(state.border.borderSize == 4, "kick border ignored the plate width")
+    PaintKick({ outlineSize = 3, slanted = true, slantedDirection = "RIGHT_DOWN" })
+    assert(not state.borderShown and state.rimCount == 3 and state.rims[3].shown, "shaped kick border missing")
+    PaintKick({ outlineSize = 1, slanted = true, slantedDirection = "LEFT_UP" })
+    assert(state.rims[1].shown and not state.rims[2].shown and not state.rims[3].shown, "extra rims survived")
+    PaintKick({ outlineSize = 0 })
+    P.KickReady.OnCast(liveCast, "nameplate2", "UNIT_SPELLCAST_INTERRUPTIBLE")
+    assert(not state.borderShown and not state.rims[1].shown, "interruptibility restored a disabled outline")
+    PaintKick({})
+    assert(state.border.borderSize == 2, "kick border did not restore the shared width")
 end
 
 do

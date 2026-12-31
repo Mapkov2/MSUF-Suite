@@ -71,7 +71,7 @@ local ENEMY_EXTRA_COLORS = { "enemyQuestNeutralColor", "enemyQuestHostileColor",
 -- Shadow and Glow have no row of their own in MSUF's Frame Outline overview:
 -- it opens on their plate type's border (DECISIONS.md, kind .. "BorderSize").
 local OUTLINE = { border = "BorderSize", outerFrame = "OuterFrameSize", shadow = "BorderSize", glow = "BorderSize",
-    castIcon = "CastIconBorderSize", enemyPower = "PowerBorderSize" }
+    cast = "CastOutlineSize", castIcon = "CastIconBorderSize", enemyPower = "PowerBorderSize" }
 local HIGHLIGHT_PARTS = { highlightBorders = true, targetBorder = true, focusBorder = true, mouseoverBorder = true,
     aggroBorder = true }
 

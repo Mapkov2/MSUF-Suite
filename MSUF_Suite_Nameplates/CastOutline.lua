@@ -41,7 +41,7 @@ end
 
 local function PaintSecret(state, targeted, normal)
     if state.slanted then
-        state.rim:SetVertexColorFromBoolean(targeted, warningColor, normal)
+        for i = 1, state.rimCount do state.rims[i]:SetVertexColorFromBoolean(targeted, warningColor, normal) end
     else
         for i = 1, 4 do state.visual.edges[i]:SetVertexColorFromBoolean(targeted, warningColor, normal) end
     end
@@ -54,22 +54,14 @@ local function BooleanColor(state, targeted)
 end
 
 local function PaintRim(cast, state, size, targeted, known, active)
-    if size == 0 then
-        if state.rim then state.rim:Hide() end
-        return
-    end
-    local rim = state.rim
-    if not rim then
-        rim = private.SlantedHealth.CreateRim(cast, "ARTWORK", 5, state.slantedDirection)
-        state.rim = rim
-    end
+    local count = size > 0 and math.max(1, state.settings.outlineSize or 0) or 0
+    Style.CastRims(cast, state, count, state.slantedDirection)
+    if size == 0 then return end
     if known then
-        local color = active and warning or state.settings
-        rim:SetVertexColor(color.outlineR or 0, color.outlineG or 0, color.outlineB or 0, color.outlineA or 1)
+        Style.TintCastRims(state, active and warning or state.settings)
     else
         BooleanColor(state, targeted)
     end
-    rim:Show()
 end
 
 local function PaintEdges(cast, state, targeted, known)
@@ -236,13 +228,10 @@ local function SetShape(cast, state, enabled, direction)
     local slant = private.SlantedHealth
     if not slant or not (enabled or state.castMask) then return true end
     if not slant.MaskCast(cast, state, enabled, Writable, nil, direction) then return false end
-    if enabled and state.rim and state.slantedDirection ~= direction then
-        Style.SetShapeRimMedia(state.rim, direction)
-    end
     state.slantedDirection = direction
     if enabled ~= state.slanted then
         if enabled and state.visual then Style.PaintBorder(state.visual, cast, 0) end
-        if not enabled and state.rim then state.rim:Hide() end
+        if not enabled and state.rims then Style.CastRims(cast, state, 0) end
         state.slanted = enabled
     end
     return true
@@ -269,7 +258,7 @@ function Outline.Paint(cast, settings, reset)
     local shapeDone = SetShape(cast, state, slanted, settings and settings.slantedDirection)
     local targetDone = PaintNativeTarget(cast, state, replace, reset)
     if markers or state.importantActive or state.onYouActive then PaintMarkers(cast, state, settings) end
-    state.targetActive = replace and state.targetRegion ~= nil
+    state.targetActive = replace and state.targetRegion ~= nil and not settings.outlineOff
     state.settings, state.width = settings, width or 0
     if state.width > 0 or state.targetActive then
         local scale = cast:GetEffectiveScale()

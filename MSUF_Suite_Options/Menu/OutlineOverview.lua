@@ -40,6 +40,7 @@ local PLATE_ROWS = {
     { nil, "Nameplates", "enemyBorderSize", "enemyBorderColor" },
     { nil, "Nameplates", "friendlyBorderSize", "friendlyBorderColor" },
     { "Power bar", "Nameplates", "enemyPowerBorderSize", "enemyPowerBorderColor" },
+    { "Castbar", "Nameplates", "castOutlineSize", "castOutlineColor" },
     { "Outer frame", "Nameplates", "enemyOuterFrameSize", "enemyOuterFrameColor", true },
     { "Outer frame", "Nameplates", "friendlyOuterFrameSize", "friendlyOuterFrameColor", true },
     { "Highlight borders", "Nameplates", "highlightBorderSize", nil, true },
@@ -195,7 +196,11 @@ local function Add(rows, module, group, label, widthKey, colorKey, pixels, local
         if not individual then row.batch = row.widthEnabled end
     end
     if color and color.color then
-        row.getColor = function() return Suite.RGB(BorderValue(module, colorKey)) end
+        row.getColor = function()
+            local value = BorderValue(module, colorKey)
+            if value == "" and color.resolveColor then return color.resolveColor() end
+            return Suite.RGB(value)
+        end
         row.colorEnabled = function() return HasVisibleBorder() and P.RuleEnabled(module, color) end
         row.setColor = function(r, g, b)
             local value = Hex(r, g, b)
@@ -204,6 +209,7 @@ local function Add(rows, module, group, label, widthKey, colorKey, pixels, local
         end
     end
     rows[#rows + 1] = row
+    return row
 end
 
 local function AddSkinGeometry(rows, skin)
@@ -307,7 +313,19 @@ local function CollectPlates(rows, individual)
             EachPlateKey(row, function(kind, width, color)
                 local label = row[1] and P.Tr(row[1]) or Geometry.PlateLabel(kind)
                 if kind and row[1] then label = P.Tr("%s (%s)"):format(label, Geometry.PlateLabel(kind)) end
-                Add(rows, "nameplates", row[2], label, width, color, nil, true, nil, individual)
+                local cast = row[3] == "castOutlineSize"
+                local entry = Add(rows, "nameplates", row[2], label, width, color, nil, true, cast and 2 or nil, individual)
+                if entry and cast then
+                    -- The overview edits the effective width. Inherited plates already follow the Core batch.
+                    entry.min = 0
+                    entry.getWidth = function()
+                        local size = Suite.NameplateCastWarning.BorderWidth(P.Get("nameplates", width))
+                        if size then return size end
+                        local style = Suite.NameplateStyle.SharedCastbar()
+                        return style and style.outlineSize or 1
+                    end
+                    entry.batch = function() return P.Get("nameplates", width) ~= 1 and entry.widthEnabled() end
+                end
             end)
         end
     end

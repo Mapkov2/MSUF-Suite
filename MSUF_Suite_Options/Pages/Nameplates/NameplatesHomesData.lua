@@ -221,7 +221,7 @@ Data.homes = {
     { key = "cast", label = "Castbar", sub = "All plates", switch = "cast", headerColors = "Color",
         styles = { ["Cast markers"] = "open" },
         parts = { "cast", "castText", "castTime", "castIcon", "castTarget", "castShield" },
-        sections = { "+What it shows", "+Color", "Cast markers", "Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
+        sections = { "+What it shows", "+Color", "Border", "Cast markers", "Look", "~Changes when", "Interrupted", "It targets you", "~Its parts",
             "Spell name", "Cast time", "Spell icon" },
         switches = { ["Interrupted"] = "*InterruptFeedbackEnabled", ["Cast time"] = "*CastTimeEnabled" } },
     { key = "auras", label = "Debuffs", sub = "My DoTs, control, own rows", picker = true,
@@ -326,6 +326,7 @@ rules.level = {
     ["Level"] = "*LevelAnchor *LevelAppearance *LevelColor *LevelElite *LevelEnabled *NameplateHideMaxLevel",
 }
 rules.cast = {
+    ["Border"] = "*CastOutlineSize *CastOutlineColor",
     ["Look"] = "*CastWidthMode *CastForeground *NativeCastFillTexture *NativeCastBackgroundTexture *CastSeamLine",
     ["It targets you"] = "*CastTargetHighlightStyle enemyCastTargetHighlight",
     ["Cast markers"] = "enemyCastImportantMarker enemyCastImportantMarkerColor enemyCastImportantMarkerSize enemyCastImportantMarkerPosition"

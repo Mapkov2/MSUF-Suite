@@ -50,6 +50,53 @@ function Style.RoundedCastMaterial()
     if cast then return material end
 end
 
+function Style.CastShape(style, config)
+    if style.slanted then
+        local _, direction = Style.SlantedSettings(config)
+        style.slantedDirection = direction
+    else
+        local material = Style.RoundedCastMaterial() or Style.FollowedMaterial(config)
+        if material then style.slanted, style.slantedDirection = true, material end
+    end
+end
+
+-- As on unit-frame castbars, build wider shaped outlines from concentric edges.
+function Style.CastRims(owner, state, count, material, overlay)
+    if count == state.rimCount and material == state.rimMaterial then return end
+    local rims = state.rims
+    if not rims then
+        if count == 0 then return end
+        rims = {}
+        state.rims = rims
+    end
+    if material ~= state.rimMaterial and count > 0 then
+        for i = 1, #rims do Art.SetRimMedia(rims[i], material) end
+        state.rimMaterial = material
+    end
+    for i = (state.rimCount or 0) + 1, count do
+        local rim = rims[i]
+        if not rim then
+            rim = Art.CreateRim(owner, overlay and "OVERLAY" or "ARTWORK", overlay and 7 or 5, material)
+            rims[i] = rim
+            if i > 1 then
+                local pad = i - 1
+                rim:ClearAllPoints()
+                rim:SetPoint("TOPLEFT", owner, "TOPLEFT", -pad, pad)
+                rim:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", pad, -pad)
+            end
+        end
+        rim:Show()
+    end
+    for i = count + 1, state.rimCount or 0 do rims[i]:Hide() end
+    state.rimCount = count
+end
+
+function Style.TintCastRims(state, color)
+    for i = 1, state.rimCount do
+        state.rims[i]:SetVertexColor(color.outlineR or 0, color.outlineG or 0, color.outlineB or 0, color.outlineA or 1)
+    end
+end
+
 Style.SetShapeMaskMedia, Style.CreateShapeMask = Art.SetMaskMedia, Art.CreateMask
 Style.SetShapeRimMedia, Style.CreateShapeRim = Art.SetRimMedia, Art.CreateRim
 Style.FitShapeFillMask = Art.FitFillMask

@@ -107,6 +107,7 @@ local function Region(atlas)
 end
 
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateStyle.lua"))("Suite", private.NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/NameplateCastWarning.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/NameplateDecor.lua"))("Suite", private.NS)
 assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("Suite", private.NS)
 plateSupport.SquareShape(root, private.NS)
@@ -569,6 +570,24 @@ do
     local suiteStyle = assert(T.SharedCastbar(suiteMode))
     assert(suiteStyle.targetHighlight and suiteStyle.outlineSize == 3)
     assert(T.SharedCastbar(suiteMode, suiteStyle) == suiteStyle, "unchanged cast target style invalidated the castbar")
+    do
+        local custom = { look = 3, castBorderSize = 2, castBorderColor = "ff00ff", castTargetHighlightStyle = 1 }
+        assert(T.SharedCastbar(custom, suiteStyle) == suiteStyle, "retired cast border keys changed the inherited outline")
+        custom.castOutlineSize, custom.castOutlineColor = 6, "3366ff"
+        local plate = T.SharedCastbar(custom)
+        assert(plate.outlineSize == 4 and plate.outlineG == .4 and plate.outlineB == 1 and plate.outlineA == 1,
+            "custom castbar outline ignored the plate's width or color")
+        assert(T.SharedCastbar(custom, plate) == plate, "unchanged local outline invalidated the castbar")
+        assert(T.SharedCastbar(suiteMode).outlineSize == 3 and coreProfile.general.castbarOutlineThickness == 3,
+            "local outline changed the shared castbar or another plate")
+        custom.castOutlineSize, custom.castOutlineColor = 2, ""
+        plate = T.SharedCastbar(custom, plate)
+        assert(plate.outlineSize == 0 and NS.NameplateCastWarning.Width(plate, 1) == 0, "Off retained the red warning rim")
+        custom.castOutlineSize = 1
+        assert(T.SharedCastbar(custom, suiteStyle) == suiteStyle, "Global did not restore inherited outline settings")
+        custom.look = 2
+        assert(not T.SharedCastbar(custom), "a local outline took over the Blizzard look")
+    end
     suiteMode.castTargetHighlightStyle = 2
     assert(not T.SharedCastbar(suiteMode, suiteStyle).targetHighlight, "Blizzard mode applied the Suite warning")
     suiteMode.castTargetHighlightStyle, suiteMode.enemyCastDisplay, suiteMode.enemyCastTargetHighlight = 1, 2, false

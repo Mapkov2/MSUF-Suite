@@ -987,6 +987,27 @@ do
     for _, scope in ipairs(Registry.KINDS) do
         Nav.SelectPart("cast", { kind = scope, tab = "all" })
         local colors, layer = inspector.chips.colors, inspector.chips.layer
+        local width, tint = scope .. "CastOutlineSize", scope .. "CastOutlineColor"
+        local id = "suite.nameplates." .. width
+        local gear = inspector.chips.outline and inspector.chips.outline.gear
+        assert(gear and gear:IsVisible() and gear._msuf2OutlineFocus() == id, scope .. " missing castbar outline gear")
+        assert(P.OutlineFocus(ID, tint) == id, scope .. " color gear targets a different outline")
+        assert(Nav.Reveal(width, { kind = scope, quiet = true }) and Current().groups.Border.open, scope .. " border not revealed")
+        gear:GetScript("OnClick")(gear)
+        local popup
+        for _, frame in ipairs(world.widgets.frames) do
+            if frame.anchor == gear and frame:IsShown() then popup = frame break end
+        end
+        local entry = assert(popup and popup.current and popup.current.id == id and popup.current, scope .. " wrong outline popup")
+        local savedSize, savedColor = P.Get(ID, width), P.Get(ID, tint)
+        local other = scope == "enemy" and "neutralCastOutlineSize" or "enemyCastOutlineSize"
+        local before = P.Get(ID, other)
+        assert(entry.min == 0 and entry.max == 6 and entry.setWidth(0) and entry.getWidth() == 0)
+        assert(entry.setWidth(4) and entry.getWidth() == 4 and P.Get(ID, width) == 6 and P.Get(ID, other) == before)
+        assert(entry.setColor(.2, .4, 1) and P.Get(ID, tint) == "3366ff")
+        assert(P.SetMany(ID, { [width] = savedSize, [tint] = savedColor }))
+        assert(not entry.batch() and entry.getWidth() == Suite.NameplateStyle.SharedCastbar().outlineSize)
+        popup:Hide()
         Check(not Current().groups.Color, scope .. " still has the empty Color section")
         if Check(colors:IsVisible() and layer:IsVisible(), scope .. " needs colors beside Layer") then
             local _, anchor, _, x = colors:GetPoint(1)

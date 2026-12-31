@@ -17,6 +17,33 @@ local Warning = {}
 NS.NameplateCastWarning = Warning
 Warning.COLOR = { outlineR = 1, outlineG = .22, outlineB = .13, outlineA = 1 }
 
+-- The first choice inherits Core. Only an explicit Off also removes the
+-- one-pixel warning that normally survives a zero global outline.
+function Warning.BorderWidth(choice)
+    if choice and choice > 1 then return choice - 2 end
+end
+
+function Warning.SharedColor()
+    local style = Style.SharedCastbar()
+    if style then return style.outlineR, style.outlineG, style.outlineB end
+    return 0, 0, 0
+end
+
+-- HostBridge supplies a fresh style per plate type. Resolve it once for
+-- both the live skin and the preview, before any cast events arrive.
+function Warning.ApplyBorder(style, config)
+    local width = Warning.BorderWidth(config.castOutlineSize)
+    local color = config.castOutlineColor
+    if width then
+        style.outlineSize = width
+        style.outlineOff = width == 0 or nil
+    end
+    if color and color ~= "" then
+        style.outlineR, style.outlineG, style.outlineB = NS.RGB(color)
+        style.outlineA = 1
+    end
+end
+
 local function TargetEnabled(config)
     return config ~= nil and config.look ~= 2 and (config.enemyCastDisplay ~= 2 or config.enemyCastTargetHighlight == true)
 end
@@ -27,6 +54,7 @@ function Warning.Enabled(config)
 end
 
 function Warning.Width(style, scale)
+    if style and style.outlineOff then return 0 end
     local width = style and style.outlineSize or 0
     if width > 0 then return width end
     if scale and scale > 0 then

@@ -577,7 +577,7 @@ local function PaintCastTextures(editor, sample, metrics, style)
 end
 
 function Preview.CastPresentation(editor, sample, metrics)
-    local style = not metrics.skinDisabled and Style.SharedCastbar(Get(metrics, "look"))
+    local style = not metrics.skinDisabled and Style.SharedCastbar(Get(metrics, "look"), metrics.view)
     if sample.castBack then PaintCastTextures(editor, sample, metrics, style) end
     -- The castbar's outline, and the warning edge while the cast targets you.
     P.NameplatesPreviewExtras.CastWarning(editor, sample, metrics, style or nil)

@@ -236,6 +236,37 @@ local function CastMarkers(s, view, active, native)
     end
 end
 
+local function CastShape(s, style, targeted, size)
+    local bar, shape = s.castProgress, s.castShape
+    if not (style and style.slanted) then
+        if shape and shape.fill then
+            shape.fill:RemoveMaskTexture(shape.mask)
+            s.castBack:RemoveMaskTexture(shape.mask)
+            shape.fill = nil
+            Style.CastRims(bar, shape, 0)
+        end
+        return false
+    end
+    local material, fill = style.slantedDirection, bar:GetStatusBarTexture()
+    if not shape then
+        shape = { mask = Style.CreateShapeMask(bar, material), material = material }
+        s.castShape = shape
+    elseif shape.material ~= material then
+        Style.SetShapeMaskMedia(shape.mask, material)
+        shape.material = material
+    end
+    if shape.fill ~= fill then
+        if shape.fill then shape.fill:RemoveMaskTexture(shape.mask) else s.castBack:AddMaskTexture(shape.mask) end
+        fill:AddMaskTexture(shape.mask)
+        shape.fill = fill
+    end
+    local count = targeted and P.Suite.NameplateCastWarning.Width(style) or size
+    Style.CastRims(bar, shape, count, material)
+    if count > 0 then Style.TintCastRims(shape, targeted and P.Suite.NameplateCastWarning.COLOR or style) end
+    if s.castOutline then Style.PaintBorder(s.castOutline, bar, 0) end
+    return true
+end
+
 function Extras.CastWarning(editor, s, m, style)
     -- Match EasyFeatures on the cast surface, independently of the warning edge.
     local showSeam = m.showCast and m.styled and m.view.castSeamLine == true or false
@@ -256,10 +287,12 @@ function Extras.CastWarning(editor, s, m, style)
     local active = not m.skinDisabled and m.showCast == true and not State.Get(editor, "interrupted")
     local targeted, highlight
     if s.prefix == "enemy" and active then targeted, highlight = Warning.Enabled(m.view) end
-    local native = highlight and (P.Suite.Client.SecretCaps or not targeted)
+    local native = highlight and (not targeted or P.Suite.Client.SecretCaps and not (style and style.outlineOff))
     if native then targeted = false end
     CastMarkers(s, m.view, active, native)
     local size = style and style.outlineSize or 0
+    if style then Style.CastShape(style, m.view) end
+    if CastShape(s, style, targeted, size) then return end
     if (size > 0 or targeted) and not s.castOutline then s.castOutline = P.NameplatesEditorTools.PixelBorder(s.castProgress) end
     local outline = s.castOutline
     if not outline then return end

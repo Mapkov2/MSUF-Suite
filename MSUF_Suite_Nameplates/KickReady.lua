@@ -95,6 +95,7 @@ local function HideProjection(projection)
 end
 
 local function HideBorder(state)
+    if state.rimCount and state.rimCount > 0 then Style.CastRims(nil, state, 0) end
     local border = state.border
     if border and state.borderShown ~= false then
         Style.PaintBorder(border, nil, 0)
@@ -154,14 +155,22 @@ end
 -- MSUF's castbar border: white edges as wide as MSUF's castbar outline,
 -- snapped to whole screen pixels at the castbar's scale as MSUF snaps its own
 -- (MSUF_CastbarStyle.lua PixelSize; PixelUtil.GetNearestPixelSize is that rule).
-local function PaintBorder(cast, state, engine, look, raw)
+local function PaintBorder(cast, state, engine, width, raw)
+    local style = state.castStyle
+    if style and style.slanted then
+        if state.borderShown then HideBorder(state) end
+        Style.CastRims(cast, state, width, style.slantedDirection, true)
+        local r, g, b, a = engine.RGBA(raw)
+        for i = 1, state.rimCount do state.rims[i]:SetVertexColor(r, g, b, a) end
+        return
+    end
+    if state.rimCount and state.rimCount > 0 then Style.CastRims(nil, state, 0) end
     local border = state.border
     if not border then
         border = Style.CreateBorder(cast)
         state.border = border
     end
     local scale = cast:GetEffectiveScale()
-    local width = look.outline
     if Finite(scale) and scale > 0 then width = PixelUtil.GetNearestPixelSize(width, scale, 1) end
     Style.PaintBorder(border, cast, width, "ffffff")
     local r, g, b, a = engine.RGBA(raw)
@@ -345,8 +354,9 @@ local function Apply(cast, state, engine, look)
         state.fill:Hide()
         state.fillShown = false
     end
-    if showing and style == "border" and look.outline > 0 then
-        PaintBorder(cast, state, engine, look, raw)
+    local width = showing and style == "border" and (state.castStyle and state.castStyle.outlineSize or look.outline)
+    if width and width > 0 then
+        PaintBorder(cast, state, engine, width, raw)
     else
         HideBorder(state)
     end
@@ -374,7 +384,7 @@ end
 
 -- The skin's paint pass: readiness on enemy castbars while MSUF's switch is
 -- on. Turning it off restored every castbar, so the off state costs one test.
-function Kick.Paint(cast, prefix, unit, c)
+function Kick.Paint(cast, prefix, unit, c, scope)
     if not shown or not Safe(cast) then return end
     if not unit or prefix ~= "enemy" or not c or c.look == LOOK_BLIZZARD or not c.enemy
         or c.enemyCastEnabled == HIDE then
@@ -386,6 +396,7 @@ function Kick.Paint(cast, prefix, unit, c)
         state = { showing = false }
         M.kicks[cast] = state
     end
+    state.castStyle = M.castbarStyle and M.castbarStyle[scope]
     if state.unit ~= unit then
         state.unit = unit
         ReadCast(state, unit)

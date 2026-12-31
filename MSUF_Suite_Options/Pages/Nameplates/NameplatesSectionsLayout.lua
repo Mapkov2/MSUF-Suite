@@ -333,7 +333,8 @@ local function CastTabs(side)
     interrupt.interrupt, interrupt.enabledKey = true, side .. "InterruptFeedbackEnabled"
     local surface = CastCard("Provider and surface", { "enemyCastDisplay" })
     surface.group, surface.links = true, true
-    local general = CastTab("general", "General", interrupt, surface, size)
+    local border = CastCard("Border", { p .. "OutlineSize" }, { p .. "OutlineColor" })
+    local general = CastTab("general", "General", interrupt, surface, size, border)
     local iconCard = CastCard(nil, { "enemyCastSpellIcon", p .. "IconRelativeAnchor", p .. "IconSize", p .. "IconZoom",
         p .. "IconBorder", p .. "IconBorderSize", p .. "IconCombinedHeight" }, { p .. "IconBorderColor" })
     iconCard.toggle = true
