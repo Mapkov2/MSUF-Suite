@@ -552,6 +552,9 @@ end
 -- bar's order on that single line or column. A centered horizontal row
 -- with both units fits on one line: the two compact containers grow away
 -- from the midpoint. The third value marks that split row.
+-- On a multi-line preset, group recipients need fixed cells, but personal
+-- procs can still flow. The fourth value moves recipients into the fixed
+-- second part with the target auras. A "both" binding needs one shared cell.
 -- Callers sizing the bar already counted player places in AuraParts.
 function Layout.FixedAuras(view, entries, players)
     local _, _, _, per, vertical, _, align = Cells(view, px or Layout.PixelScale())
@@ -559,9 +562,12 @@ function Layout.FixedAuras(view, entries, players)
     local single = n <= per or per == 1
     local centered = view.centerFirst == true and Grid.CenterFirst(view)
     local fixed = view.keepSlots == true or view.showMissing == true or centered
+    local recipients, both
     if not fixed then
         for i = 1, #entries do
-            if entries[i].unit == "group" then fixed = true break end
+            local unit = entries[i].unit
+            if unit == "group" then recipients = (recipients or 0) + 1 end
+            if unit == "both" then both = true end
             local ov = entries[i].ov
             if entries[i].timer and C.AuraTimers.Wants(entries[i], view) then
                 fixed = true
@@ -572,6 +578,14 @@ function Layout.FixedAuras(view, entries, players)
                 break
             end
         end
+    end
+    if recipients and not fixed then
+        local own = C.lists and C.lists.specs and C.lists.specs[C.state.specID]
+        if not single and not both and view.key == "buf" and view.kind == C.Const.KIND.AURA_ICON
+            and C.state.raidEssentials ~= false and not (own and own.buf) then
+            return false, false, false, recipients
+        end
+        fixed = true
     end
     if fixed or not single then return fixed, fixed and (single or centered), false end
     local split = false
@@ -590,6 +604,8 @@ function C.Diagnostics.BarLines(slot)
     local view, plan = C.views[slot], C.plans[slot]
     if not (view and plan) then return nil end
     local n1, n2 = Layout.AuraParts(plan.entries)
+    local _, _, _, recipients = Layout.FixedAuras(view, plan.entries, n1)
+    if recipients then n1, n2 = n1 - recipients, n2 + recipients end
     local _, _, _, per = Cells(view, px or Layout.PixelScale())
     return ceil(n1 / per), ceil(n2 / per)
 end
@@ -605,7 +621,8 @@ local function PlaceAuras(bar, view, plan)
     local out = bar.out
     -- Fixed places on one line: every entry in the bar's order. Otherwise
     -- the target part starts on a new line after the player part.
-    local _, ordered, split = Layout.FixedAuras(view, entries, n1)
+    local _, ordered, split, recipients = Layout.FixedAuras(view, entries, n1)
+    if recipients then n1, n2 = n1 - recipients, n2 + recipients end
     ordered = ordered or split
     local width, height
     if view.centerFirst == true and Grid.CenterFirst(view) then
@@ -624,7 +641,7 @@ local function PlaceAuras(bar, view, plan)
             local cell, entry = cells[i], entries[i]
             local at
             if entry and r1 + r2 < n1 + n2 then
-                if TargetRow(entry) then
+                if TargetRow(entry) or recipients and entry.unit == "group" then
                     r2 = r2 + 1
                     at = n1 + r2
                 else

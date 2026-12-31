@@ -250,7 +250,7 @@ local function SyncAura(slot, view, plan, force)
     local entries = plan.entries
     local layout = C.Layout
     local players = layout.AuraParts(entries)
-    local fixed, _, split = layout.FixedAuras(view, entries, players)
+    local fixed, _, split, recipients = layout.FixedAuras(view, entries, players)
     barMeta.fixed, barMeta.split = fixed == true, split == true
     if plan.hasTimers or C.AuraTimers.slots[slot] then C.AuraTimers.Sync(slot, view, plan, barMeta.fixed) end
     Needs(entries, true, view)
@@ -282,7 +282,8 @@ local function SyncAura(slot, view, plan, force)
             Retire(slot, "aura", unit)
         else
             local side = barMeta.split and (u == 1 and "lead" or "tail") or nil
-            Run(slot, "aura", unit, role, barMeta.fixed, view, n, force, (u == 2 and not side) and lines or 0, side)
+            local fixedUnit = barMeta.fixed or (u == 2 and recipients ~= nil)
+            Run(slot, "aura", unit, role, fixedUnit, view, n, force, (u == 2 and not side) and lines or 0, side)
         end
     end
     if plan.hasRecipients or C.AuraRecipients.slots[slot] then

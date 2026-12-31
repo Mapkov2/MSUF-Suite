@@ -2207,6 +2207,34 @@ do
     Case("mixed columns past limit",{vertical=true,perRow=2,maxIcons=2},"tpppp",{false,false,false},{94,62},
         {{64,-16},{0,0},{0,-32},{32,0},{32,-32}})
     Case("late targets split the row",{maxIcons=3},"ppptt",{false,false,true},{158,30},{{0,0},{32,0},{64,0},{96,0},{128,0}})
+    -- Five player procs flow in a six-wide row. Recipient and target cells
+    -- share the next line without forcing gaps between the active procs.
+    UNIT.g="group"
+    local list,view=Entries("pgpptgpp"),View("buf",2)
+    view.key,view.size,view.height,view.spacing,view.perRow="buf",30,100,2,6
+    view.vertical,view.align,view.grow,view.keepSlots,view.showMissing=false,1,1,false,false
+    Cx.state.specID,Cx.state.raidEssentials,Cx.lists=105,true,{specs={}}
+    local notified=false
+    Cx.AnchorChanged=function() notified=true end
+    Cx.views.buf,Cx.plans.buf=view,{slot="buf",kind=2,entries=list,gen=1}
+    local fixed,_,_,recipients=L2.FixedAuras(view,list)
+    assert(not fixed and recipients==2,"recipient forced all preset procs into fixed slots")
+    L2.Cell("buf",#list)
+    L2.Apply("buf")
+    assert(notified,"buff anchor did not notify its followers")
+    local ew,eh=Extent(view,Cx.plans.buf)
+    local bar=Cx.bars.buf
+    assert(ew==158 and eh==62 and bar.frame.layW==ew and bar.frame.layH==eh,"separate recipient footprint")
+    for j,i in ipairs({2,5,6}) do
+        local points=R[bar.cells[i]].points
+        local p=points[#points]
+        assert(p[4]==j*32 and p[5]==-32,"recipient or target overlaps the player row")
+    end
+    view.keepSlots=true
+    assert(L2.FixedAuras(view,list),"explicit fixed places ignored")
+    view.keepSlots=false
+    Cx.lists.specs[105]={buf={}}
+    assert(L2.FixedAuras(view,list),"custom list unexpectedly reflowed")
 end
 
 ------------------------------------------------------------------ alerts: ready sounds and speech
@@ -2901,6 +2929,10 @@ end
 A.Sync("c3")
 Fixed("the layout says fixed")
 assert(asked==1,"one rule call per sync")
+L.FixedAuras=function() return false,false,false,1 end
+A.Sync("c3")
+assert(R[Live("c3","player")].groups.g2 and OnCell(Live("c3","target"),2,3102)
+    and OnCell(Live("c3","target"),4,3104),"preset procs must flow independently of fixed target and recipient cells")
 L.FixedAuras=function() return false,false,true end
 mv.align=2
 A.Sync("c3")

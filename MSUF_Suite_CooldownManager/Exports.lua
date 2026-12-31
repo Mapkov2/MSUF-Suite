@@ -480,7 +480,8 @@ local function Extent(view, plan)
     if view.centerFirst == true and C.Grid.CenterFirst(view) then return C.Layout.Offsets(view, n1 + n2, offsetScratch) end
     local w, h, sp, per, vertical = C.Layout.Metrics(view)
     -- Fixed places on one line keep target entries on that line (Layout.PlaceAuras).
-    local _, ordered, split = C.Layout.FixedAuras(view, list, n1)
+    local _, ordered, split, recipients = C.Layout.FixedAuras(view, list, n1)
+    if recipients then n1, n2 = n1 - recipients, n2 + recipients end
     if ordered or split then n1, n2 = n1 + n2, 0 end
     local lines = ceil(n1 / per) + ceil(n2 / per)
     if lines == 0 then return w, h end
