@@ -425,6 +425,35 @@ for _,entry in ipairs(C.plans.ess.entries) do
 end
 assert(b2.icon.chargeCd and not b1.icon.chargeCd,"recharge edge only for charge entries")
 assert(b2.icon.chargeCd.last.SetDrawSwipe==false and b2.icon.chargeCd.last.SetDrawEdge==true)
+-- Cone of Cold: the target slow can outlast the spell. The native aura icon
+-- must cover both running clocks, then reveal the real time left on loss.
+do
+    local icon, old = b2.icon, b2.ov
+    local base = icon:GetFrameLevel()
+    b2.unit, b2.hasAura, b2.auraIDs = "target", true, { [120]=true }
+    I.Apply(b2)
+    assert(icon.cd.level < base + K.LEVEL.cd and icon.chargeCd.level < base + K.LEVEL.cd
+        and not icon.cd.last.SetHideCountdownNumbers, "active debuff must cover the running cooldown and charge numbers")
+    local priorLayer=ess.cdLayer
+    ess.cdLayer=4
+    b2.ov={auraCountdown=1,textTop=3}
+    I.Apply(b2)
+    assert(icon.cd.level<base+K.LEVEL.cd and icon.chargeCd.level<base+K.LEVEL.cd,
+        "a manual text layer must not lift the underlying clocks above the effect")
+    ess.cdLayer=priorLayer
+    b2.ov={auraCountdown=2}
+    I.Apply(b2)
+    assert(icon.cd.level > base + K.LEVEL.cd and icon.chargeCd.level > base + K.LEVEL.cd + 2,
+        "cooldown selection must keep the original number over the aura")
+    b2.ov={showAura=false}
+    I.Apply(b2)
+    assert(icon.chargeCd.level==base+K.LEVEL.charge and icon.cd.level>base+K.LEVEL.cd,"overlay off restores normal layers")
+    b2.ov=old
+    I.Apply(b2)
+    b2.unit,b2.hasAura,b2.auraIDs=nil,nil,nil
+    I.Apply(b2)
+    assert(icon.chargeCd.level==base+K.LEVEL.charge and icon.cd.level>base+K.LEVEL.cd,"aura removal restores normal layers")
+end
 do
     local before=writes
     I.Sync("ess");I.Sync("uti");I.Style("ess")

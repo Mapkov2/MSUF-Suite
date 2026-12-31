@@ -102,7 +102,7 @@ Work({ "masque" }, { style = true, overlay = true })
 -- of a button's regions; Blizzard seals them after initializeFrame).
 Work({ "iconShape" }, { style = true, aura = true, overlay = true })
 Work({ "strata" }, { restyle = true, visible = true })
-Work({ "layer" }, { layout = true, aura = true, restyle = true })
+Work({ "layer" }, { layout = true, style = true, relook = true, restyle = true })
 Work({ "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide", "barName", "barTime", "barFill",
     "barStacks", "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
     "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments",

@@ -804,6 +804,12 @@ for i=1,4 do assert(CDM.SLOTS[i].kind==1 and CDM.SLOTS[i].builtin,"built-in cool
 assert(CDM.SLOTS[5].kind==2 and CDM.SLOTS[6].kind==3,"Buffs are icons, Buff bars are bars")
 assert(CDM.KEYS.def.showAura and CDM.KEYS.ext.showAura and not CDM.KEYS.def.keepSlots,"new cooldown bars carry the overlay switch only")
 assert(CDM.KEYS.bar.grow and rules[CDM.KEYS.bar.grow].default==1,"Buff bars carry a grow rule, Down by default")
+for _,slot in ipairs(ORDER) do
+    for _,suffix in ipairs({"layer","cdLayer","stackLayer"}) do
+        local rule=assert(rules[CDM.KEYS[slot][suffix]],slot.." has no "..suffix)
+        assert(rule.default==-1 and rule.max==30,slot.." lacks Auto or the top layer for "..suffix)
+    end
+end
 local function View(slot,kind)
     local view={key=slot,index=CDM.SLOT_INDEX[slot],kind=kind,builtin=slot:sub(1,1)~="c",title=slot,
         styleGen=1,layoutGen=1,behaviorGen=1}
@@ -1526,6 +1532,23 @@ local bs=R[bc]
 local bb=R[Acquired(bc,"g1")]
 assert(bb.bind.bar and bb.bind.barOpts.direction==1,"drain bar via RemainingTime")
 assert(bb.bind.name and bb.bind.text and bb.bind.icon and bb.bind.count,"name, time, icon and stacks bound")
+do
+    local time,stacks=R[bb.bind.text].parent,R[bb.bind.count].parent
+    local beforeTime,beforeStacks=R[time].level,R[stacks].level
+    local owned=S.OwnedElementLevel
+    S.OwnedElementLevel=function(layer,detail) return 100+layer*32+detail end
+    for layer=1,30 do
+        barView.cdLayer,barView.stackLayer=layer,31-layer
+        barView.relook=(barView.relook or 0)+1
+        A.Sync("bar")
+        assert(R[time].level==100+layer*32+20 and R[stacks].level==100+(31-layer)*32+21,"Buff bar text layer "..layer)
+    end
+    barView.cdLayer,barView.stackLayer=-1,-1
+    barView.relook=barView.relook+1
+    A.Sync("bar")
+    assert(R[time].level==beforeTime and R[stacks].level==beforeStacks,"Buff bar Auto did not restore both texts")
+    S.OwnedElementLevel=owned
+end
 assert(not bb.bind.cooldown,"no swipe on bars")
 assert(Args(Acquired(bc,"g1"),"SetSize")[1]==220 and Args(Acquired(bc,"g1"),"SetSize")[2]==20,"bar size")
 assert(barView.grow==1,"Buff bars grow down by default")
@@ -1869,6 +1892,25 @@ assert(CDM.KEYS.ess.pandemic and rules[CDM.KEYS.ess.pandemic].default==true and 
     "cooldown bars carry the pandemic switch, on by default")
 assert(ob.bind.text and ob.bind.icon and ob.bind.pandemic==1,"full-cover icon, duration text and the pandemic window")
 assert(os.level==R[o1.icon].level+C.Const.LEVEL.cd and os.level>R[o1.icon].level,"above the icon, at its swipe")
+-- One countdown per cooldown icon. A spell can keep the cooldown number
+-- without losing its debuff swipe or changing the next spell's timer.
+do
+    local target=R[Acquired(ot,"s1")]
+    assert(target.bind.text and target.bind.cooldown and target.allPoints==o2.icon)
+    o2.ov={auraCountdown=2}
+    A.SyncOverlays("ess")
+    assert(not target.bind.text and target.bind.cooldown and target.bind.icon and ob.bind.text,
+        "cooldown selected: the target must release its duration text only")
+    o2.ov={auraCountdown=1}
+    A.SyncOverlays("ess")
+    assert(target.bind.text and R[target.bind.text].shown~=false,"selecting the debuff must restore its number")
+    o2.ov={timeText=3}
+    A.SyncOverlays("ess")
+    assert(not target.bind.text,"countdown disabled overrides the duration choice")
+    o2.ov=C.EMPTY
+    A.SyncOverlays("ess")
+    assert(target.bind.text,"reset restores the active debuff")
+end
 -- An overlay has no stack colour or markers: its swipe, countdown and
 -- stacks keep their levels over its own button (+1, +3, +4), so they never
 -- rise over the cooldown icon's countdown on top.

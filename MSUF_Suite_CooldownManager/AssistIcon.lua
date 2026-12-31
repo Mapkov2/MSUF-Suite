@@ -228,6 +228,9 @@ function Effects.Recommendation()
     if not frame then
         frame = NewRecommendation(UIParent)
         recommendation = frame
+        C.M.assistIconFrame = frame
+        local layer = C.M.config and C.M.config.assistIconLayer
+        if layer and layer > 0 then S.ApplyHUDLayer(frame, layer) end
     end
     local edge = frame.layShown ~= show
     if edge then

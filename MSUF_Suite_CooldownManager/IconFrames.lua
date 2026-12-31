@@ -124,15 +124,44 @@ local function CreateIcon(parent, pingable)
     return icon
 end
 
--- A text on its own MSUF layer (0-30) as a frame level on the shared scale, nil on Auto (the icon's order).
+-- A text on its own MSUF layer (1-30) as a frame level on the shared scale, nil on Auto (the icon's order).
 -- Ties in a layer: charge timer, then countdown and stacks by Text on top. Menu samples keep that order from
 -- the sample (behind it while the bar's layer is higher). Style passes only, never a hot path.
 local DETAIL = { charge = 19, under = 20, stacks = 21, over = 22 }
 local function TextLevel(frame, sample, view, layer, detail)
-    if type(layer) ~= "number" or layer < 0 then return nil end
+    if type(layer) ~= "number" or layer <= 0 then return nil end
     if not sample then return S.OwnedElementLevel(layer, detail) end
     local bar = type(view.layer) == "number" and view.layer > 0 and view.layer or 0
     return math.max(0, frame:GetFrameLevel() + (layer - bar) * 32 + detail)
+end
+
+-- The native aura button covers the icon only while its aura is present.
+-- Leave both clocks running underneath it for an immediate return on expiry,
+-- dispel or target change. No visibility reads from sealed aura buttons.
+local SOURCE = NS.CDM.AURA_COUNTDOWN
+local function TimerSource(icon, view, ov)
+    local entry = icon.entry
+    if icon.sample or not entry or not entry.hasAura or not entry.auraIDs or view.numbers or view.cooldownDuration then return end
+    local show = ov.showAura
+    if show == nil then show = view.showAura or ov.itemAura end
+    if show then return ov.auraCountdown or SOURCE.AURA end
+end
+
+local function ChargeLevel(icon, view, base)
+    if icon.timerSource == SOURCE.AURA then return base + K.LEVEL.fill end
+    return TextLevel(icon, icon.sample, view, view.cdLayer, DETAIL.charge)
+        or base + (icon.timerSource == SOURCE.COOLDOWN and K.LEVEL.countdown or K.LEVEL.charge)
+end
+
+local function PlaceTimers(icon, view, ov, sampleSource)
+    local top, base = K.Choice(ov.textTop, K.BarStacksTop(view)), icon:GetFrameLevel()
+    local source = sampleSource or TimerSource(icon, view, ov)
+    if icon.lastTop == top and icon.textBaseLevel == base and icon.timerSource == source then return end
+    icon.lastTop, icon.textBaseLevel, icon.timerSource = top, base, source
+    icon.cd:SetFrameLevel(source == SOURCE.AURA and base + K.LEVEL.fill
+        or TextLevel(icon, icon.sample, view, view.cdLayer, top and DETAIL.under or DETAIL.over)
+        or base + (top and K.LEVEL.countdown or K.LEVEL.top))
+    if icon.chargeCd then icon.chargeCd:SetFrameLevel(ChargeLevel(icon, view, base)) end
 end
 
 -- Stacks on their own layer get a frame of their own (made on the first such style pass, kept); Auto puts it
@@ -150,4 +179,4 @@ local function PlaceCountLevel(icon, view)
 end
 
 C.IconFrames = { Leave = OnLeave, Create = CreateIcon, Cooldown = NewCooldown, PlaceSwipe = PlaceSwipe, PingTarget = PingTarget,
-    TextLevel = TextLevel, PlaceCountLevel = PlaceCountLevel, TEXT_DETAIL = DETAIL }
+    TextLevel = TextLevel, PlaceCountLevel = PlaceCountLevel, TEXT_DETAIL = DETAIL, PlaceTimers = PlaceTimers, ChargeLevel = ChargeLevel }

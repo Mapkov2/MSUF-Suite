@@ -10,6 +10,40 @@ F.env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 0
 assert(P.LoadEditors())
 local Page, CDM = P.CDMPage, P.Suite.CDM
 local mod = P.EditorRegistry.Module(Page.ID)
+do
+    local old = Page.selected
+    Page.selected = "bar"
+    for _, suffix in ipairs({ "layer", "cdLayer", "stackLayer" }) do
+        local key = assert(CDM.KEYS.bar[suffix], "Buff bars missing " .. suffix)
+        local template = P.catalog[Page.ID].rules[CDM.KEYS.c1[suffix]]
+        local row = P.RuleRow(mod.page, Page.ID, template, Page.KeyFn)
+        assert(Page.KeyFn(template.key) == key and row.min == 0 and row.max == 30 and row.format(0) == P.Tr("Auto"),
+            "Buff bars need an Auto stop and layers 1-30 on " .. suffix)
+        local saved = P.Get(Page.ID, key)
+        row.set(30)
+        assert(P.Get(Page.ID, key) == 30 and row.get() == 30)
+        row.set(0)
+        assert(P.Get(Page.ID, key) == -1 and row.get() == 0)
+        if suffix == "cdLayer" or suffix == "stackLayer" then
+            local parent = CDM.KEYS.bar.layer
+            local prior = P.Get(Page.ID, parent)
+            P.Set(Page.ID, parent, 26)
+            assert(row.get() == 0 and row.stepBase() == 26, "Auto must step from the active bar")
+            local panel = F.env.CreateFrame("Frame", nil, F.env.UIParent)
+            local grid = P.W.SettingsRows({ key = mod.page, refreshers = {}, widgets = {} }, panel,
+                { rows = { row }, columns = 1, width = 300 })
+            local control = assert(grid.controls[row.id])
+            local slider = control.slider or control
+            slider._msuf2RefreshFromModel()
+            local plus = slider._msuf2StepButtons[2]
+            plus:GetScript("OnClick")(plus)
+            assert(slider:GetValue() == 27, "the native + button stepped from Auto to 1")
+            P.Set(Page.ID, parent, prior)
+        end
+        P.Set(Page.ID, key, saved)
+    end
+    Page.selected = old
+end
 local grids, settingsRows = {}, P.W.SettingsRows
 function P.W.SettingsRows(ctx, parent, spec)
     local grid = settingsRows(ctx, parent, spec)

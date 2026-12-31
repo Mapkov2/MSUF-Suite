@@ -206,9 +206,9 @@ CDM.OTHER_ANCHOR = OTHER_ANCHOR
 ------------------------------------------------------------------ module rules
 local SPEC_LAYOUT_TIP = "Each specialization keeps its own bar positions, attachments, rows and sizes."
 local AUTO_TIP, OFF_TIP = "0 = automatic", "0 = off"
-local TEXT_LAYER_TIP = "Keep the text with the bar or choose a layer from 0 to 30."
+local TEXT_LAYER_TIP = "Keep the text with the bar or choose a layer from 1 to 30."
 local COUNTDOWN_LAYER_TIP =
-    "Keep the timer and swipe with the bar or choose a layer from 0 to 30."
+    "Keep the timer and swipe with the bar or choose a layer from 1 to 30."
 local function ZoomOverride(key, label)
     return B.Tooltip(Number(key, label, CDM.INHERIT_ZOOM, CDM.INHERIT_ZOOM, 30),
         "Move the slider all the way left to use the zoom from All bars.")
@@ -405,7 +405,7 @@ local function InitCommonProtos()
     Reg("fadeTime", B.Tooltip(Number("", "Bar fade duration (seconds)", 0, 0, 2, 0.1), FADE_TIP))
     Reg("tooltips", Bool("", "Show tooltips", false))
     Reg("strata", Choice("", "Frame layer", 3, STRATA_LABELS))
-    Reg("layer", Number("", "MSUF layer (-1 = Auto)", -1, -1, 30))
+    Reg("layer", B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "Auto or 1-30."))
     Reg("iconSkin", String("", "Icon skin", "DEFAULT", 64))
     Reg("digitsOnly", B.Tooltip(Bool("", "Numbers only", false),
         "Hide the artwork and keep the countdown and stacks."))
@@ -436,12 +436,12 @@ local function InitIconProtos()
     Reg("cdSize", B.Tooltip(Number("", "Countdown size", 0, 0, 40), AUTO_TIP))
     Reg("cdX", Number("", "Countdown X", 0, -40, 40))
     Reg("cdY", Number("", "Countdown Y", 0, -40, 40))
-    Reg("cdLayer", B.Tooltip(Number("", "Countdown layer (-1 = Auto)", -1, -1, 30), COUNTDOWN_LAYER_TIP))
+    Reg("cdLayer", B.Tooltip(Number("", "Countdown layer", -1, -1, 30), COUNTDOWN_LAYER_TIP))
     Reg("stackSize", B.Tooltip(Number("", "Charges and stacks size", 0, 0, 40), AUTO_TIP))
     Reg("stackPos", Choice("", "Charges and stacks position", 9, POINT_LABELS))
     Reg("stackX", Number("", "Charges and stacks X", 0, -40, 40))
     Reg("stackY", Number("", "Charges and stacks Y", 0, -40, 40))
-    Reg("stackLayer", B.Tooltip(Number("", "Charges and stacks layer (-1 = Auto)", -1, -1, 30), TEXT_LAYER_TIP))
+    Reg("stackLayer", B.Tooltip(Number("", "Charges and stacks layer", -1, -1, 30), TEXT_LAYER_TIP))
     Reg("swipeAlpha", Number("", "Swipe opacity (%)", 70, 0, 100, 5))
     Reg("swipeColor", Color("", "Swipe color", "000000"))
     Reg("swipeClass", Bool("", "Class-colored swipe", false))
@@ -568,7 +568,8 @@ local COOLDOWN_ORDER = {
 local READY_ORDER = { "bling", "readyPulse", "flashStyle", "flashTime", "flashColor" }
 local AURA_ONLY_ORDER = { "showMissing", "keepSlots", "auraGlow" }
 local AURA_SHARED_ORDER = { "pandemic", "pandemicStyle", "pandemicColor", "pandemicSize", "glowLines", "glowThickness", "glowSpeed" }
-local BAR_TEXT_ORDER = { "grow", "zoom", "border", "borderTexture", "borderColor", "borderClass", "cdText", "stackText", "textTop" }
+local BAR_TEXT_ORDER = { "grow", "zoom", "border", "borderTexture", "borderColor", "borderClass",
+    "cdText", "cdLayer", "stackText", "stackLayer", "textTop" }
 local BAR_ORDER = {
     "barWidth", "barHeight", "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide",
     "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark", "barStacks", "barChargeSegments", "barChargeDim",

@@ -106,7 +106,8 @@ local function NewPart(icon, role)
     button:SetAllPoints(icon)
     button:SetFrameLevel(icon:GetFrameLevel() + K.LEVEL.cd)
     local part = C.AuraButtons.NewPart({ role = role, lk = {}, fixed = true, held = false, pandemic = true, panLines = true,
-        stack = over, swap = over, glowLines = over, parts = {}, on = {}, entry = {} }, button, 1)
+        stack = over, swap = over, glowLines = over, parts = {}, on = {}, entry = {}, anchors = { icon } }, button, 1)
+    if over then part.dur = part.cd:GetCountdownFontString() end
     part.rec.parts[1] = part
     return part
 end
@@ -159,8 +160,15 @@ local function ShowPart(fake, pandemic, count)
     local swipe = role == "icon" and ov.swipe or K.SWIPE.NORMAL
     part.cd:SetReverse(swipe ~= K.SWIPE.REVERSED)
     part.cd:SetDrawSwipe(swipe ~= K.SWIPE.HIDDEN)
-    part.cd:SetCooldownFromDurationObject(Preview.Duration(icon), true)
-    -- The icon's own swipe would cover the buff's; its numbers stay on top.
+    local duration = Preview.Duration(icon)
+    if role == "over" then
+        local source = ov.auraCountdown or NS.CDM.AURA_COUNTDOWN.AURA
+        C.IconFrames.PlaceTimers(icon, view, ov, source)
+        part.cd:SetHideCountdownNumbers(not icon.lastTime or source == NS.CDM.AURA_COUNTDOWN.COOLDOWN)
+        if fake.pvSetting == "auraCountdown" then duration = Preview.Duration(fake) end
+    end
+    part.cd:SetCooldownFromDurationObject(duration, true)
+    -- The effect owns the colored swipe with either number.
     if icon.lastSwipe ~= K.SWIPE.HIDDEN then
         icon.lastSwipe = K.SWIPE.HIDDEN
         icon.cd:SetDrawSwipe(false)
@@ -205,7 +213,13 @@ local function Buff(fake, pandemic)
 end
 
 ------------------------------------------------------------------ starting a situation
-local function Cooldown(fake, n) Preview.Cast(fake, IsAura(fake), Ago(n)) end
+local function Cooldown(fake, n)
+    if fake.pvSetting == "auraCountdown" then
+        Preview.Duration(fake):SetTimeFromStart(GetTime(), 12)
+        return Preview.Cast(fake, false, 0, 10)
+    end
+    Preview.Cast(fake, IsAura(fake), Ago(n))
+end
 -- One charge back (or none: spent) on a spell with charges.
 local function Charge(fake, n, spent)
     local icon = fake.icon

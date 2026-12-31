@@ -111,7 +111,7 @@ function tests.F01_bool()
 end
 -- What the runtime reads for each choice's first entry (the menu's 0).
 local FIRST = { reserve = 1, formRule = 0, glowHero = 0, castUnit = 1, readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
-    stackText = CDM.CHOICE.BAR, textTop = CDM.CHOICE.BAR, auraUnit = 1, actionGlowUnit = 1,
+    stackText = CDM.CHOICE.BAR, textTop = CDM.CHOICE.BAR, auraUnit = 1, auraCountdown = CDM.AURA_COUNTDOWN.AURA, actionGlowUnit = 1,
     actionGlowMode = CDM.ACTION_GLOW.PRESENT, actionAuraDisplay = CDM.ACTION_AURA.GLOW, actionAuraGlow = CDM.ACTION_AURA_GLOW.SHOW,
     stackGlowOp = CDM.STACK_OP.AT_LEAST, stackIconOp = CDM.STACK_OP.AT_LEAST, glowStyle = 0, potionItem = 0 }
 -- Two ranks of one potion (same name) and another one, with Blizzard's marks.

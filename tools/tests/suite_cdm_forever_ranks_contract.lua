@@ -497,7 +497,8 @@ do
     c.Icons = { Texture = noop, Sync = function(slot)
         for _, entry in ipairs(c.plans[slot] and c.plans[slot].entries or {}) do entry.icon = entry.icon or {} end
     end }
-    c.Auras, c.Native, c.Visibility = { Sync = noop, Restyle = noop }, { Apply = noop }, { ApplyAll = noop, Apply = noop }
+    c.Auras, c.Native = { Sync = noop, Restyle = noop }, { Apply = noop }
+    c.Visibility = { ApplyAll = noop, Apply = noop, SyncVisualAll = noop }
     c.Time = { Refresh = function(entry, reason) refreshed[entry.key] = reason end, BeginQueries = noop, EndQueries = noop }
     c.Effects = { Update = noop, Usable = noop, CombatChanged = noop }
     assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Flush.lua"))("MSUF_Suite_CooldownManager", world.P)

@@ -174,7 +174,12 @@ function Pulse.Ready(entry, charges)
         shown[spell] = entry
     end
     local icon = Art(entry) or K.QUESTION_ICON
-    if not frame then frame = New() end
+    if not frame then
+        frame = New()
+        C.M.pulseFrame = frame
+        local layer = C.M.config and C.M.config.readyPulseLayer
+        if layer and layer > 0 then S.ApplyHUDLayer(frame, layer) end
+    end
     if not playing then return Play(entry.slot, icon, entry.name, charges) end
     if count == QUEUE then Remove(1) end
     count = count + 1
@@ -326,6 +331,7 @@ function Pulse.Edit()
         return
     end
     local target = Pulse.EditFrame()
+    if C.M.config and C.M.config.readyPulseLayer then S.ApplyHUDLayer(target, C.M.config.readyPulseLayer) end
     Pulse.Place(state.pulseX, state.pulseY)
     for slot, plan in pairs(C.plans) do
         local view = C.views[slot]

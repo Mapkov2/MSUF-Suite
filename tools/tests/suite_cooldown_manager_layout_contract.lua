@@ -1436,6 +1436,15 @@ L.Apply("ess")
 assert(essBar.frame.strata=="HIGH" and calls.SetFrameStrata==1,"strata write")
 L.Apply("ess")
 assert(calls.SetFrameStrata==1,"strata diffed")
+ess.layer=1
+L.Apply("ess")
+assert(essBar.frame.strata=="MEDIUM" and calls.SetFrameStrata==2,"manual layer kept its legacy strata")
+ess.layer=30
+L.Apply("ess")
+assert(calls.SetFrameStrata==2,"a layer step rewrote the same strata")
+ess.layer=-1
+L.Apply("ess")
+assert(essBar.frame.strata=="HIGH" and calls.SetFrameStrata==3,"Auto lost the chosen strata")
 
 ------------------------------------------------------------------ attach sides, cycles, parents off
 local c1,c2,c3,c4=C.views.c1,C.views.c2,C.views.c3,C.views.c4

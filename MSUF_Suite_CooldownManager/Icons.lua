@@ -20,7 +20,7 @@ local SWIPE_ALPHA = K.SWIPE_ALPHA
 local issecret, GetTotemInfo = NS.IsSecret, GetTotemInfo
 
 local CreateIcon, NewCooldown, PingTarget = C.IconFrames.Create, C.IconFrames.Cooldown, C.IconFrames.PingTarget
-local TextLevel, PlaceCountLevel, DETAIL = C.IconFrames.TextLevel, C.IconFrames.PlaceCountLevel, C.IconFrames.TEXT_DETAIL
+local PlaceTimers, PlaceCountLevel = C.IconFrames.PlaceTimers, C.IconFrames.PlaceCountLevel
 -- MSUF's icon shape (icon.shape, nil when square): one mask over the icon
 -- art, the swipes and the press flash, set by the decoration, which makes the
 -- flash and the charge swipe of a shaped icon first (so none is made later in
@@ -69,8 +69,7 @@ function Icons.ChargeCooldown(icon)
     cooldown:SetDrawBling(false)
     icon.lastChargeBling = false
     local view = icon.styleView or (icon.entry and C.views[icon.entry.slot]) or EMPTY
-    cooldown:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, DETAIL.charge)
-        or icon:GetFrameLevel() + K.LEVEL.charge)
+    cooldown:SetFrameLevel(C.IconFrames.ChargeLevel(icon, view, icon:GetFrameLevel()))
     icon.chargeCd, icon.chargeTime = cooldown, nil
     Icons.StyleCharge(icon)
     C.TrackingBars.StyleChargeText(icon, view)
@@ -153,13 +152,7 @@ local function Texts(icon, view, ov)
         icon.countOff, icon.lastCount = true, nil
         icon.count:SetText("")
     end
-    local top = K.Choice(ov.textTop, K.BarStacksTop(view))
-    local base = icon:GetFrameLevel()
-    if icon.lastTop ~= top or icon.textBaseLevel ~= base then
-        icon.lastTop, icon.textBaseLevel = top, base
-        icon.cd:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, top and DETAIL.under or DETAIL.over)
-            or base + (top and K.LEVEL.countdown or K.LEVEL.top))
-    end
+    PlaceTimers(icon, view, ov)
 end
 
 -- The border texture of an icon or timer row (view.borderArt), else solid edges `border` wide.
@@ -187,9 +180,6 @@ local function StylePlain(icon, view, width, height, framed)
     end
     icon:SetSize(w, h)
     local level = icon:GetFrameLevel()
-    if icon.chargeCd then
-        icon.chargeCd:SetFrameLevel(TextLevel(icon, icon.sample, view, view.cdLayer, DETAIL.charge) or level + K.LEVEL.charge)
-    end
     if icon.glow then icon.glow:SetFrameLevel(level + K.LEVEL.glow) end
     if icon.glow and icon.glow.lines then C.GlowLines.Level(icon.glow.lines, level + K.LEVEL.glow) end
     if icon.ants then icon.ants:SetFrameLevel(level + K.LEVEL.assist) end
@@ -404,6 +394,13 @@ Icons.StyleSampleDecoration = StyleDecorated
 -- so the layout neither restyles it nor leaves it at the first row's size.
 local function Restyle(icon, view)
     local index, layout = icon.layIndex, C.Layout
+    if icon.barLayer ~= view.layer then
+        local manual = icon.barLayer and icon.barLayer > 0
+        if manual or view.layer and view.layer > 0 then
+            S.ApplyOwnedChildLayer(icon, C.bars[view.key].visual, view.layer, 1, manual)
+        end
+        icon.barLayer = view.layer
+    end
     if index and layout.MixedRows(view) then
         Icons.StyleIcon(icon, view, layout.Footprint(view, index))
     else
@@ -473,7 +470,9 @@ function Icons.Apply(entry, sample)
     local view = sample or icon and C.views[entry.slot]
     if not view then return end
     local ov = entry.ov or EMPTY
-    if icon.esEntry == entry and icon.esOv == ov and icon.esStyle == view.styleGen and icon.esBehavior == view.behaviorGen then return end
+    if icon.esEntry == entry and icon.esOv == ov and icon.esStyle == view.styleGen
+        and icon.esBehavior == view.behaviorGen and icon.esAura == entry.hasAura then return end
+    icon.esAura = entry.hasAura
     icon.esEntry, icon.esOv, icon.esStyle, icon.esBehavior = entry, ov, view.styleGen, view.behaviorGen
     if entry.src == "t" and TotemCoverage.Sync then TotemCoverage.Sync(icon, entry) end
     if icon.durationBar then C.TrackingBars.Entry(icon, entry, view) end

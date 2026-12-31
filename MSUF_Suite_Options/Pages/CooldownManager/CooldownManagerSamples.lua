@@ -17,7 +17,7 @@ local STATES = {
     { "unmet", "Conditions not met", "", "formRule requireSpell1 requireSpell2 requireSpell3 "
         .. "excludeSpell1 excludeSpell2 excludeSpell3" },
     { "missing", "Missing", "", "showMissing missingGlow keepSlots" },
-    { "buff", "Buff on the icon", "", "showAura replaceAura itemAura auraSwipeColor activeBorder auraGlow stackGlow stackGlowOp "
+    { "buff", "Buff on the icon", "", "showAura auraCountdown replaceAura itemAura auraSwipeColor activeBorder auraGlow stackGlow stackGlowOp "
         .. "stackIcon stackIconOp stackIconFile stackColorAt stackColor" },
     { "alert", nil, nil, "procGlow" },
     { "range", nil, nil, "range rangeColor" },

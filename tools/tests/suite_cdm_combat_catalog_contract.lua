@@ -257,7 +257,7 @@ C.Preview, C.ActionGlows, C.ActionUsableGlows = { Decorate = noop }, { Refresh =
 C.Icons, C.Auras, C.Native = { Texture = noop, Sync = noop, Style = noop }, { Sync = noop, Restyle = noop }, { Apply = noop }
 C.Time = { Refresh = function() return false end, BeginQueries = noop, EndQueries = noop }
 C.Effects = { Update = noop, UsableShown = function() return false end, Usable = noop, CombatChanged = noop }
-C.Keybinds, C.Visibility = { Refresh = noop }, { ApplyAll = noop, Apply = noop }
+C.Keybinds, C.Visibility = { Refresh = noop }, { ApplyAll = noop, Apply = noop, SyncVisualAll = noop }
 assert(loadfile(os.getenv("SUITE_CDM_FLUSH_SOURCE") or root .. "/MSUF_Suite_CooldownManager/Flush.lua"))("MSUF_Suite_CooldownManager", W.P)
 local F = C.Flush
 local function CatalogUnit(locked, fresh)

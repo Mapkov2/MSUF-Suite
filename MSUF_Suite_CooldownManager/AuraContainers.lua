@@ -26,7 +26,7 @@ local next, type = next, type
 local tremove = table.remove
 local Public = S.Public
 
-local STRATA = K.STRATA
+local BarStrata = K.BarStrata
 -- The pandemic window's default color (the catalog's pandemicColor).
 local PAN_R, PAN_G, PAN_B = K.HexRGB("ff4d26")
 -- Blizzard includes hidden tracking/proxy auras on every friendly unit,
@@ -622,7 +622,7 @@ local function FitContainer(rec, bar, fam, unit, view)
         rec.level = level
         container:SetFrameLevel(level)
     end
-    local strata = STRATA[view.strata] or "MEDIUM"
+    local strata = BarStrata(view)
     if rec.strata ~= strata then
         rec.strata = strata
         container:SetFrameStrata(strata)

@@ -30,6 +30,12 @@ local COOLDOWN, AURA_BAR, COUNTDOWN_ON_TOP = KIND.COOLDOWN, KIND.AURA_BAR, TEXT_
 K.AURA_KINDS = { [KIND.AURA_ICON] = true, [KIND.AURA_BAR] = true }
 -- Catalog choice "Frame layer" and the default bar texture.
 K.STRATA = { "BACKGROUND", "LOW", "MEDIUM", "HIGH" }
+-- Manual bars must share a strata with MSUF's other layer slots. Auto keeps
+-- the user's chosen strata, including older bar profiles without a layer.
+function K.BarStrata(view)
+    if view.layer and view.layer > 0 then return "MEDIUM" end
+    return K.STRATA[view.strata] or "MEDIUM"
+end
 K.BAR_TEXTURE = "Interface\\TargetingFrame\\UI-StatusBar"
 K.WHITE = "Interface\\Buttons\\WHITE8X8"
 

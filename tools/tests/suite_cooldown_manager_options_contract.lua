@@ -2509,10 +2509,21 @@ assert(replacement.points[1][5] < pop.rows.showAura.points[1][5]
     "replacement selection sits before Track on and stack controls")
 assert(Page.POP_X + trackOn.choice.width <= resetLeft, "the Track on choice runs under the reset button")
 do
+    local source=pop.rows.auraCountdown
+    assert(source and source.shown and source.choice.text=="Buff or debuff","active aura time is the default")
+    Fire(source.choice,"OnClick")
+    lastDropdown.onSelect(2)
+    assert(Page.SpellField("b1","auraCountdown")==2 and source.choice.text=="Cooldown" and source.reset.shown,
+        "keep the cooldown number for just this spell")
+    Fire(source.reset,"OnClick")
+    assert(not Page.SpellField("b1","auraCountdown") and source.choice.text=="Buff or debuff")
+end
+do
     local nativeAura=pop.hasAura
     pop.hasAura=false
     Page.PaintPopover()
     assert(not trackOn.shown, "an unlinked cooldown offers no aura unit yet")
+    assert(not pop.rows.auraCountdown.shown,"a spell without a linked aura has no competing timers")
     replacement.edit:SetText("Arcane Intellect")
     Fire(replacement.edit, "OnTextChanged", true)
     Fire(replacement.edit, "OnEnterPressed")
@@ -2520,6 +2531,7 @@ do
     Page.PaintPopover()
     assert(Page.SpellField("b1", "replaceAura")==1459 and trackOn.shown,
         "chosen buff does not expose its tracking controls")
+    assert(pop.rows.auraCountdown.shown,"replacement buffs offer the same countdown choice")
     Fire(replacement.reset,"OnClick")
     pop.hasAura=false
     Page.PaintPopover()
@@ -2736,6 +2748,7 @@ assert(Page.SpellField("b1", "stackColorAt") == nil and Page.SpellField("b1", "s
 -- otherwise the stack rows (Track on among them) stay editable but dimmed.
 assert(stackGlow.alpha == 1 and stackColor.alpha == 1 and trackOn.alpha == 1, "stack rows dimmed while the buff shows")
 Fire(pop.rows.showAura.off, "OnClick")
+assert(pop.rows.auraCountdown.alpha == 0.45,"the countdown choice must dim with the overlay off")
 assert(stackGlow.alpha == 0.45 and stackColor.alpha == 0.45 and trackOn.alpha == 0.45 and pop.rows.glowStyle.alpha == 1,
     "stack rows must dim while the spell hides its buff")
 Fire(stackGlow.tip, "OnEnter")

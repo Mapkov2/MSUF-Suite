@@ -50,7 +50,10 @@ local function BuildFields()
         { key = "cdAlpha", label = "Opacity on cooldown (%)", kind = "number", cd = true, bar = "cdAlpha", step = 1, max = 100,
           help = "Shift steps by 5, Ctrl by 10." },
         { key = "showAura", label = "Show active buff duration", kind = "bool", cd = true, spellOnly = true, bar = "showAura",
-          help = "While the buff lasts, the icon shows its duration and stacks." },
+          help = "Show the active buff or debuff on the cooldown icon." },
+        { key = "auraCountdown", label = "Countdown during effect", kind = "choice", cd = true, overlay = true,
+          values = { { 0, "Buff or debuff" }, { CDM.AURA_COUNTDOWN.COOLDOWN, "Cooldown" } },
+          help = "Show the effect time first or always show the cooldown. The colored swipe tracks the effect." },
         { key = "totemPulse", label = "Estimated next totem pulse", kind = "bool", switch = true,
           help = "Healing Stream and Mana Tide, when the game exposes the timing." },
         { key = "totemCoverage", label = "Show totem coverage", kind = "bool", switch = true,
@@ -252,6 +255,8 @@ function Page.GateSpellRow(row, fields, barValue, barSetting, item)
     elseif key == "formOutside" or key == "glowWithout" or key == "glowAbove" then
         local parent = key == "formOutside" and "formRule" or key == "glowWithout" and "actionGlowRequireSpell" or "glowHealth"
         enabled = fields and (fields[parent] or 0) > 0 or false
+    elseif key == "auraCountdown" then
+        enabled = Shown(fields, timeField, barValue) and not barSetting("numbers")
     elseif key == "textTop" then
         enabled = Shown(fields, timeField, barValue) and Shown(fields, stacksField, barValue)
     elseif key == "threshold" or key == "tenthsSeconds" then
@@ -400,7 +405,7 @@ function Page.PreparePopoverFields()
               .. "hideAvailableCharges usableOnly procOnly reserve formRule formOutside readyAlpha cdAlpha "
               .. "showMissing barColor barText icon" },
         { tab = "display", label = "Buff and stacks",
-          keys = "showAura replaceAura itemAura auraUnit stackIcon stackIconOp stackIconFile stackColorAt pandemic "
+          keys = "showAura auraCountdown replaceAura itemAura auraUnit stackIcon stackIconOp stackIconFile stackColorAt pandemic "
               .. "activeBorder totemCoverage totemPulse" },
         { tab = "display", label = "Text", keys = "stackText textTop threshold tenthsSeconds" },
         { tab = "display", label = "Readiness", keys = "readyMode powerAlpha powerDesat" },

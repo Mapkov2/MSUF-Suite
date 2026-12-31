@@ -43,8 +43,7 @@ local function CoverageSlot(key)
     local _, class = UnitClass("player")
     if Public(class) and class == "SHAMAN" then return slot end
 end
--- aura: the entry is a buff, or a cooldown that shows the buff it tracks.
--- bars: the bar draws bars (buff bars, cooldowns shown as timer bars).
+-- aura includes linked cooldowns. Bars include cooldowns drawn as timers.
 local function Applies(field, family, kind, aura, barKind, bars, key)
     if kind == "x" then return field.section and field.section.add ~= nil or false end
     if field.dynamic and not Page.DynamicChoices(field, key) then return false end
@@ -59,6 +58,7 @@ local function Applies(field, family, kind, aura, barKind, bars, key)
     if field.blizzardOnly and kind ~= "b" then return false end
     if field.bars and not bars then return false end
     if field.itemOnly and kind ~= "i" and kind ~= "e" then return false end
+    if field.overlay then return family == FAMILY.COOLDOWN and aura == true and not bars end
     if field.stack then return family == FAMILY.AURA or aura == true end
     if family == FAMILY.AURA then return field.aura == true end
     if not field.cd then return false end
@@ -472,7 +472,7 @@ local function PaintRow(row, fields)
     row.label:SetTextColor(r, g, b)
     row.reset:SetShown(custom)
     -- Stack rows of a cooldown whose buff is not shown stay editable, dimmed.
-    row.dimmed = field.stack == true and not StacksShown(fields) and STACK_DIM or nil
+    row.dimmed = (field.stack or field.overlay) and not StacksShown(fields) and STACK_DIM or nil
     local enabled = Page.GateSpellRow(row, fields, BarValue, BarSetting, pop.item)
     row:SetAlpha(enabled and not row.dimmed and 1 or 0.45)
     local kind = field.kind

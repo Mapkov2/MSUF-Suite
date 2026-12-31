@@ -270,6 +270,17 @@ do (function()
             end
         end
     end
+    -- Cone of Cold: the ten-second spell and twelve-second slow share a tile.
+    for _, source in ipairs({1,2}) do
+        config.spellsData=assert(Codec.EncodeSpells({e={b11={showAura=true,auraCountdown=source}}}))
+        local _, panel=Shown("ess",{sampleState="buff",sampleFocus="b11",sampleSetting="auraCountdown"})
+        local icon
+        for i=1,panel.count do if panel.keys[i]=="b11" then icon=panel.icons[i] end end
+        local effect=assert(icon.pvPart)
+        assert(icon.cd.running.length==10 and effect.cd.running.length==12,"preview must show independent durations")
+        assert((icon.cd.level<effect.button.level)==(source==1)
+            and effect.cd.last.SetHideCountdownNumbers==tostring(source==2),"preview must show exactly the selected time")
+    end
     Page.popover,config.spellsData=nil,""
 
     -- All bars: the overview holds every bar in the changed setting's situation;
@@ -292,8 +303,11 @@ do (function()
         fontShadow=true, uiShape=1, [CDM.KEYS.ess.keybind]=true, [CDM.KEYS.ess.readyGlow]=true }
     for key, value in pairs(ON) do assert(rules[key],key) config[key]=value end
     Host.IconSkins=function() return { SHAPES={ "RECTANGLE", "ROUNDED" }, Compile=function() end } end
+    -- Unregistered paths resolve to the default font. Exercise a font the host knows.
+    local resolveFont = _G.MSUF_ResolveFontKeyPath
+    _G.MSUF_ResolveFontKeyPath = function(key) if key=="Sample Font" then return "Fonts\\MORPHEUS.TTF" end end
     local SHARED={ fontOutline=3, uiShape=3, globalBorderTexture="Interface\\Border", assistIconBorderTexture="Interface\\Border",
-        font="Interface\\Font", assistIconAlpha=40 }
+        font="Sample Font", assistIconAlpha=40 }
     local sharedNames={}
     for name in pairs(shared) do sharedNames[#sharedNames+1]=name end
     table.sort(sharedNames)
@@ -313,6 +327,7 @@ do (function()
         end
         config[name]=old
     end
+    _G.MSUF_ResolveFontKeyPath = resolveFont
     -- A buff or totem slot counts down what is up: its swipe runs reversed and "Reversed" flips it, in play
     -- (AuraButtons ApplyEntry, Icons.Apply) and on the canvas, also where that borrows the live buff's look.
     local spells,lists=config.spellsData,config.listsData

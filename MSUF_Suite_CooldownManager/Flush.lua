@@ -195,11 +195,17 @@ local function ResolveUnit(locked, fresh)
     C.ActionGlows.Refresh()
     C.Visibility.SyncVisualAll()
 end
+local function PrepareLayer(slot)
+    local bar, view = C.bars[slot], C.views[slot]
+    if bar and view and bar.layer ~= view.layer then C.Layout.ApplyLayer(bar, view) end
+end
 local function SyncUnit(slot)
+    PrepareLayer(slot)
     C.Icons.Sync(slot)
     C.Auras.Sync(slot)
 end
 local function StyleUnit(slot)
+    PrepareLayer(slot)
     C.Icons.Style(slot)
     C.Auras.Restyle(slot)
 end

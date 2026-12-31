@@ -476,7 +476,7 @@ end
 -- Unbound (initializeFrame) it prepares what the binding takes. Hidden text
 -- is never bound: a bound one is cleared, then hidden by hand.
 local function ApplyEntry(rec, part, entry, dry)
-    if ApplyStackColors(rec, part, entry, dry) then return true end
+    if (rec.stackExtra or rec.color) and ApplyStackColors(rec, part, entry, dry) then return true end
     -- A stand-in came or went under a skinned slot (showMissing).
     if part.skinned and part.clip ~= Clipped(rec, part) then
         if dry then return true end
@@ -516,7 +516,7 @@ local function ApplyEntry(rec, part, entry, dry)
     end
     local dur = not part.external and part.dur
     if dur then
-        local shown = Choice(ov.timeText, rec.timeBar)
+        local shown = (rec.role ~= "over" or ov.auraCountdown ~= NS.CDM.AURA_COUNTDOWN.COOLDOWN) and Choice(ov.timeText, rec.timeBar)
         if part.durOn ~= shown then
             if dry then return true end
             local was = part.durOn

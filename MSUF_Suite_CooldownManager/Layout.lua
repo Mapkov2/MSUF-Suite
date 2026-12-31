@@ -16,7 +16,7 @@ local SLOT_KEYS = {}
 for i = 1, #SLOTS do SLOT_KEYS[i] = SLOTS[i].key end
 local Public = S.Public
 local floor, ceil, max = math.floor, math.ceil, math.max
-local STRATA = C.Const.STRATA
+local BarStrata = C.Const.BarStrata
 local AURA_KINDS = C.Const.AURA_KINDS
 local SIDE, ALIGN = C.Const.SIDE, C.Const.ALIGN
 local CENTER, START, END = ALIGN.CENTER, ALIGN.START, ALIGN.END
@@ -96,6 +96,15 @@ local function Host(bar)
     return host
 end
 
+-- Apply before structure sync. Aura containers and icon texts read this
+-- level while styling, before the placement pass can run.
+function Layout.ApplyLayer(bar, view)
+    local restored = S.ApplyOwnedLayer(bar.frame, view.layer)
+    if bar.visual then C.Visibility.LayerVisual(bar, view.layer, restored) end
+    if bar.auraHost then S.ApplyOwnedChildLayer(bar.auraHost, bar.frame, view.layer, 1, restored) end
+    bar.layer = view.layer
+end
+
 function Layout.EnsureBar(slot)
     local bar = C.bars[slot]
     if bar then return bar end
@@ -116,6 +125,7 @@ function Layout.EnsureBar(slot)
     local view = C.views[slot]
     if bar.anchorFrame or (view and view.skin) then Layout.FitAnchor(slot) end
     if view and AURA_KINDS[view.kind] then Host(bar) end
+    if view and view.layer then Layout.ApplyLayer(bar, view) end
     -- A driver may have reported before the bar existed.
     C.Visibility.Paint(slot)
     return bar
@@ -164,14 +174,17 @@ local function Forget(icon)
 end
 Layout.Forget = Forget
 
-function Layout.Strata(slot)
-    local bar, view = C.bars[slot], C.views[slot]
-    if not bar or not view then return end
-    local strata = STRATA[view.strata] or "MEDIUM"
+local function ApplyStrata(bar, view)
+    local strata = BarStrata(view)
     if bar.strata ~= strata then
         bar.strata = strata
         bar.frame:SetFrameStrata(strata)
     end
+end
+
+function Layout.Strata(slot)
+    local bar, view = C.bars[slot], C.views[slot]
+    if bar and view then ApplyStrata(bar, view) end
 end
 
 ------------------------------------------------------------------ anchoring
@@ -746,10 +759,8 @@ function Layout.Apply(slot, batch)
         Layout.Hide(slot)
     else
         local bar = Layout.EnsureBar(slot)
-        Layout.Strata(slot)
-        local restored = S.ApplyOwnedLayer(bar.frame, view.layer)
-        if bar.visual then C.Visibility.LayerVisual(bar, view.layer, restored) end
-        if bar.auraHost then S.ApplyOwnedChildLayer(bar.auraHost, bar.frame, view.layer, 1, restored) end
+        ApplyStrata(bar, view)
+        if bar.layer ~= view.layer then Layout.ApplyLayer(bar, view) end
         local width, height
         if view.barW then MatchWidth(slot, view, bar) end
         if AURA_KINDS[view.kind] then

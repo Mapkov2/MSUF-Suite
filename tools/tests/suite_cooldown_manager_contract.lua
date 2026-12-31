@@ -2218,6 +2218,45 @@ Step("ess_strata",4)
 assert(bars.ess.frame.strata=="HIGH" and Calls("iconSync")+Calls("index")+Calls("layoutAll")==0 and Calls("vis")==1,
     "the frame layer restyles and repaints")
 Step("ess_strata",3)
+-- The first sync after a layer edit must see the new parent. Layout runs
+-- after structure and may never get another pass before the bar is shown.
+do
+    local oldUF=MSUF_NS.UF
+    local function Level(layer,_,detail) return 100+layer*32+(detail or 0) end
+    MSUF_NS.UF={Layers={ElementLevel=Level,ApplyOwnedSurface=function(frame,layer)
+        if layer and layer>0 then
+            frame.originalLevel=frame.originalLevel or frame:GetFrameLevel()
+            frame:SetFrameLevel(Level(layer))
+        elseif frame.originalLevel then
+            frame:SetFrameLevel(frame.originalLevel)
+            frame.originalLevel=nil
+        else return false end
+        return true
+    end}}
+    for _,slot in ipairs({"bar","buf","ess"}) do
+        local bar=bars[slot]
+        local original=bar.frame:GetFrameLevel()
+        Step(slot.."_strata",4)
+        for _,rank in ipairs({26,1,30,-1}) do
+            Step(slot.."_layer",rank)
+            local live=C.AuraContainers.live[slot]
+            local fam=slot=="ess" and live.over or live.aura
+            local rec=assert(fam.player or fam.target)
+            local root=rank>0 and Level(rank) or original
+            local layer=root+(slot=="ess" and 3 or 4)
+            local strata=rank>0 and "MEDIUM" or "HIGH"
+            assert(bar.frame.level==root and rec.level==layer and rec.frame.level==layer,
+                slot.." retained the previous layer after switching to "..rank)
+            assert(bar.frame.strata==strata and rec.frame.strata==strata,slot.." lost its bar or aura strata")
+            if slot=="ess" then
+                assert(e11.icon.level==root+1 and e11.icon.over.level==root+1+C.Const.LEVEL.text,
+                    "the cooldown icon or its text failed to follow the bar")
+            end
+        end
+        Step(slot.."_strata",3)
+    end
+    MSUF_NS.UF=oldUF
+end
 -- A setting nobody mapped does every kind of work, like the action bars.
 do
     local styleGen,layoutGen,behaviorGen=ess.styleGen,ess.layoutGen,ess.behaviorGen
