@@ -265,6 +265,7 @@ end
 local panelOpens = {}
 local function PanelOnClick(button) panelOpens[#panelOpens + 1] = { button = button, secure = secureClick } end
 UIParent = Frame("UIParent")
+UIParent:SetSize(1920, 1080)
 ChatFrame1 = Frame("ChatFrame1")
 ChatFrame1.isDocked = 1
 ChatFrame1.isStaticDocked = true
@@ -479,13 +480,16 @@ function S.Install(id, module)
 end
 function S.Queue() error("chat update should not poll or queue out of combat") end
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", NS)
+NS.RGB = S.RGB
+assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", NS)
 local private = { NS = NS, Suite = S }
 -- The runtime files load in TOC order into one private table (Bootstrap only
 -- fills it from _G.MSUFSuite, which this fixture passes in directly).
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 local chatDefaults, catalogNS = Support.CatalogDefaults(root, "chat")
 do
-    local fonts = Support.LoadPlatform(root)
+    local fonts = Support.LayerPlatform(root)
+    S.OwnedElementLevel, S.ApplyHUDLayer = fonts.OwnedElementLevel, fonts.ApplyHUDLayer
     fonts.ResolveFont, fonts.GlobalFontPath = S.ResolveFont, S.GlobalFontPath
     NS.ResolveChatFont = fonts.ResolveChatFont
 end
@@ -736,6 +740,44 @@ local placed = ChatFrame1.points[1]
 assert(placed[1] == "BOTTOMLEFT" and placed[2] == UIParent and placed[3] == "BOTTOMLEFT"
     and placed[4] == 12 and placed[5] == 12, "profile did not anchor the main chat at the reference's screen margin")
 assert(ChatFrame1Tab.points == otherChatPoints, "anchoring the main chat moved another window")
+-- An imported position may only fit the original display. ChatState reports
+-- resolution and scale changes through the same windows notification.
+do
+    local c, chat, oldClient = module.config, ChatFrame1, NS.Client.isForever
+    local locked, width, height, side = c.lockWindowSize, c.windowWidth, c.windowHeight, c.sidebarSide
+    c.lockWindowSize, c.windowWidth, c.windowHeight, c.sidebarSide = true, 320, 170, 2
+    for _, forever in ipairs({ false, true }) do
+        NS.Client.isForever = forever
+        c.windowX, c.windowY = 1380.25, 740.5
+        module:Refresh()
+        UIParent:SetSize(960, 600)
+        UIParent:SetScale(.75)
+        Report("windows")
+        FlushWindowUpdates()
+        local _, parent, _, x, y = chat:GetPoint(1)
+        assert(parent == UIParent and x == 720 - 320 - c.padding - c.sidebarWidth
+            and y == 450 - 170 - private.Chat.SidebarTop(c, chat),
+            "locked chat left the smaller scaled display")
+        assert(not chat:IsClampedToScreen() and not private.Chat.WindowGeometryChanged(chat),
+            "the recovered chat position is still considered displaced")
+        assert(c.windowX == 1380.25 and c.windowY == 740.5, "screen recovery rewrote the profile")
+        UIParent:SetSize(1920, 1080)
+        UIParent:SetScale(1)
+        Report("windows")
+        FlushWindowUpdates()
+        assert(chat.points[1][4] == c.windowX and chat.points[1][5] == c.windowY,
+            "chat did not return to its saved position on the larger display")
+        c.windowX, c.windowY = -300, -240
+        module:Refresh()
+        assert(chat.points[1][4] >= 0 and chat.points[1][5] >= 0 and c.windowX == -300 and c.windowY == -240,
+            "negative imported position hid the window or changed the profile")
+    end
+    NS.Client.isForever = oldClient
+    c.lockWindowSize, c.windowWidth, c.windowHeight, c.sidebarSide = locked, width, height, side
+    c.windowX, c.windowY = 12, 12
+    module:Refresh()
+    FlushWindowUpdates()
+end
 -- Native chat refreshes during a Suite drag must not replay the old saved
 -- anchor. Explicit refreshes still own commits, undo and discard.
 S.editMode = true
@@ -845,6 +887,15 @@ assert(module.visuals[ChatFrame1].sidebar.shown
 local sidebar = module.visuals[ChatFrame1]
 assert(sidebar.sidebarFrame.shown and #sidebar.buttons == 7 and not sidebar.buttons[6].button.shown and not sidebar.buttons[7].button.shown, "MSUF sidebar did not replace the native buttons")
 assert(sidebar.sidebarFrame.strata == "MEDIUM", "sidebar icons render behind native chat")
+if S.OwnedElementLevel(30, 0) then
+    local level = sidebar.sidebarFrame:GetFrameLevel()
+    module.config.sidebarLayer = 30
+    private.Chat.ApplySidebar(module, sidebar, ChatFrame1)
+    assert(sidebar.sidebarFrame:GetFrameLevel() == S.OwnedElementLevel(30, 0), "sidebar ignored layer 30")
+    module.config.sidebarLayer = -1
+    private.Chat.ApplySidebar(module, sidebar, ChatFrame1)
+    assert(sidebar.sidebarFrame:GetFrameLevel() == level, "Auto did not restore the chat-relative order")
+end
 assert(sidebar.sidebar.owner == sidebar.sidebarFrame and sidebar.sidebar.allPoints == sidebar.sidebarFrame,
     "sidebar background disappears when General is not the active tab")
 assert(private.Chat.HeaderTop(module.config, ChatFrame1) == 24,
@@ -931,6 +982,30 @@ tabColorsHook(ChatFrame1Tab, true)
 assert(ChatFrame1Tab.Left.alpha == 0 and ChatFrame1Tab.ActiveLeft.alpha == 0
     and not sidebar.tabFill.shown and sidebar.tabLabel.color[1] == .2,
     "floating chat tabs retained native boxes or lost class color")
+do
+    local c = module.config
+    local old = c.panelAlpha
+    c.panelAlpha, c.headerOpacity, c.headerColor, c.headerGradient = 0, 80, "001122", 30
+    c.headerTint, c.headerDirection, c.headerLine, c.headerAccentColor = "aa0000", 5, 4, "00aa00"
+    module:Refresh()
+    local strip = assert(module.activeStrip, "missing independent chat heading")
+    assert(strip.fill.surfaceEdges[1].shown and strip.fill.surfaceEdges[4].shown and strip.fill.line.shown)
+    assert(not module.dockStrip.shown and not module.visuals[ChatFrame1].panel.shown)
+    c.headerOpacity, c.headerBorderSize, c.headerBorderColor = 0, 2, "0000ff"
+    module:Refresh()
+    assert(strip.shown and strip.fill.line.shown and strip.fill.surfaceBorder[1].shown and not strip.fill.surfaceEdges[1].shown)
+    local preview = {}
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Chat/ChatPreviewMotion.lua"))("MSUF_Suite_Options", preview)
+    local sample = { parts = { activeStrip = strip, tabs = {}, messageLines = {} } }
+    preview.ChatPreviewMotion.Wake(sample, false, { minimalChrome = true })
+    assert(strip:GetAlpha() == 0, "an idle minimal chat sample kept the custom strip")
+    preview.ChatPreviewMotion.Wake(sample, true, { minimalChrome = true })
+    assert(strip:GetAlpha() == 1, "the preview failed to reveal the styled header")
+    c.headerBorderSize = 0
+    c.panelAlpha, c.headerOpacity, c.headerGradient, c.headerLine = old, 0, 0, 1
+    module:Refresh()
+    assert(not strip.shown and not module.activeStrip)
+end
 local savedPanelAlpha, savedMinimalChrome = module.config.panelAlpha, module.config.minimalChrome
 module.config.panelAlpha, module.config.minimalChrome = 0, false
 module:Refresh()

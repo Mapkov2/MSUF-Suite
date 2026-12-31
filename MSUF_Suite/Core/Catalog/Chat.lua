@@ -216,6 +216,7 @@ B.Section(id, "window", "Chat window", {
     B.Bool("insetBorder", "Inner border", false),
     B.Number("padding", "Space around messages", initial.padding, 0, 16),
 })
+B.HeadingStyle(id, "tabs", "Tabs and accent", "header")
 B.Section(id, "tabs", "Tabs and accent", {
     B.Bool("headerToolbar", "Show chat header tools", false),
     B.Bool("separateHeader", "Separate header", false),

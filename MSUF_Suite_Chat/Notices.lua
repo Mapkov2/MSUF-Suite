@@ -48,6 +48,7 @@ local function CreateToast()
     local frame = S.CreateFrame("Frame", nil, UIParent)
     frame:SetClampedToScreen(true)
     frame:SetFrameStrata("HIGH")
+    S.ApplyHUDLayer(frame, config.whisperLayer)
     local bg = C.Fill(frame, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.045, .04, .08, .94)
@@ -111,6 +112,7 @@ end
 function C.ChatNotices(c)
     C.noticesActive = c and (c.rollResults or c.whisperToast)
     config = c
+    if toast and c then S.ApplyHUDLayer(toast, c.whisperLayer) end
     C.WhisperNotice = c and c.whisperToast and WhisperNotice or nil
     -- A refresh that leaves the alert's settings alone, like one queued in combat, does not cut it short.
     if toast and not (C.WhisperNotice and toast.withBody == c.whisperBody and toast.seconds == c.whisperSeconds

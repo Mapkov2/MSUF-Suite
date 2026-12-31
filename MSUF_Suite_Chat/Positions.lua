@@ -42,6 +42,34 @@ local function PinnedX(self, frame)
     return x
 end
 
+local function WindowInsets(c, frame)
+    local left, right = c.padding or 0, c.padding or 0
+    if c.sidebarPanel and c.panelAlpha > 0 then
+        if c.sidebarSide == 2 then right = right + c.sidebarWidth else left = left + c.sidebarWidth end
+        return left, right, C.SidebarTop(c, frame)
+    end
+    return left, right, C.HeaderTop(c, frame)
+end
+
+-- SetPoint offsets use the window's scale. Bound only the live position so a
+-- larger display can use the original profile coordinates again.
+local function PinnedPosition(self, frame, width, height)
+    local c = self.config
+    local x, y = PinnedX(self, frame), c.windowY or 12
+    if self.preview then return x, y end
+    local sw, sh = UIParent:GetSize()
+    local scale, root = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not (S.Finite(sw) and sw > 0 and S.Finite(sh) and sh > 0
+        and S.Finite(width) and width > 0 and S.Finite(height) and height > 0
+        and S.Finite(scale) and scale > 0 and S.Finite(root) and root > 0) then return x, y end
+    local left, right, top = WindowInsets(c, frame)
+    local ratio = root / scale
+    if x < 0 then x = left end
+    if y < 0 then y = c.padding or 0 end
+    return math.max(0, math.min(x, sw * ratio - width - right)),
+        math.max(0, math.min(y, sh * ratio - height - top))
+end
+
 local function WindowAtPosition(frame, x, y)
     local point, relative, relativePoint, px, py = frame:GetPoint(1)
     local count = frame:GetNumPoints()
@@ -108,8 +136,8 @@ function C.WindowGeometryChanged(frame)
     if not frame or NS.Safety.IsForbidden(frame) then return false end
     local c = m.config
     if frame == m.positionFrame then
-        if c.lockWindowPosition and not WindowAtPosition(frame, PinnedX(m, frame), c.windowY or 12) then return true end
-        local width, height = frame:GetWidth(), frame:GetHeight()
+        local width, height = frame:GetSize()
+        if c.lockWindowPosition and not WindowAtPosition(frame, PinnedPosition(m, frame, width, height)) then return true end
         local visual = m.visuals[frame]
         local expected = visual and visual.compactHeight or c.windowHeight or 180
         if c.lockWindowSize and S.Finite(width) and S.Finite(height)
@@ -127,7 +155,7 @@ function C.NoteNativeWindowPosition()
     local m = C.M
     local frame = m.positionFrame
     if CanHoldWindow() and m.config.lockWindowPosition and frame and not NS.Safety.IsForbidden(frame)
-        and not WindowAtPosition(frame, PinnedX(m, frame), m.config.windowY or 12) then
+        and not WindowAtPosition(frame, PinnedPosition(m, frame, frame:GetSize())) then
         m.nativePositionContext = m.context
     end
 end
@@ -208,7 +236,7 @@ function C.ApplyWindowPosition(self, visual, frame, primary)
             S.Queue("chat")
             return
         end
-        local x, y = PinnedX(self, frame), c.windowY or 12
+        local x, y = PinnedPosition(self, frame, frame:GetSize())
         self.positionApplying = true
         if self.nativePositionContext == context and not S.editMode and not WindowAtPosition(frame, x, y) then
             context:RestorePoints(frame)
@@ -237,12 +265,7 @@ function C.UpdateWindowMoverBounds(self)
         bounds:SetAlpha(0)
         self.moverFrame = bounds
     end
-    local left, right = c.padding or 0, c.padding or 0
-    local top = C.HeaderTop(c, frame)
-    if c.sidebarPanel and c.panelAlpha > 0 then
-        if c.sidebarSide == 2 then right = right + c.sidebarWidth else left = left + c.sidebarWidth end
-        top = C.SidebarTop(c, frame)
-    end
+    local left, right, top = WindowInsets(c, frame)
     local scale, uiScale = frame:GetEffectiveScale(), UIParent:GetEffectiveScale()
     if not S.Finite(scale) or not S.Finite(uiScale) or scale <= 0 or uiScale <= 0 then return end
     bounds:SetScale(scale / uiScale)

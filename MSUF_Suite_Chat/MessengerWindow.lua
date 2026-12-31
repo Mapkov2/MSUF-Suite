@@ -534,6 +534,7 @@ function W.Apply(settings)
     if launcher then
         if S.editMode then EndDrag(launcher, "launcher") end
         Place(launcher, state, "launcher", "BOTTOMLEFT", LAUNCHER_X, LAUNCHER_Y)
+        S.ApplyHUDLayer(launcher, settings.launcherLayer)
         if settings.launcher then
             launcher:Show()
         else
@@ -547,6 +548,7 @@ function W.Apply(settings)
     end
     if panel then
         Place(panel, state, "window", "CENTER", 0, 0)
+        S.ApplyHUDLayer(panel, settings.surfaceLayer)
         panel:SetSize(settings.width, settings.height)
         S.SetFont(panel.text, nil, settings.fontSize, "")
     end

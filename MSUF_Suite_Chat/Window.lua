@@ -402,7 +402,8 @@ local function ApplyPanel(self, visual, frame, top)
         strip:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding + (c.tabX or 0), top + (c.tabY or 0))
         strip:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", c.padding + (c.tabX or 0), c.tabY or 0)
         C.PaintDockGradient(strip, c)
-        strip:SetShown(header == 0 and c.tabPanel and c.panelAlpha > 0)
+        local styled = C.StyleStrip(M, dock, frame, visual, c, top, shaped)
+        strip:SetShown(not styled and header == 0 and c.tabPanel and c.panelAlpha > 0)
         C.ShapeStrip(M, dock, strip, visual.panel, shaped)
     end
     visual.headerRule:ClearAllPoints()
@@ -411,8 +412,8 @@ local function ApplyPanel(self, visual, frame, top)
     visual.headerRule:SetPoint("TOPRIGHT", frame, "TOPRIGHT", c.padding - inset, y)
     visual.headerRule:SetHeight(header > 0 and 1 or 2)
     Tint(visual.headerRule, header > 0 and c.borderColor or c.accentColor, header > 0 and 65 or c.accentAlpha)
-    visual.headerRule:SetShown(header > 0 or c.tabPanel and c.panelAlpha > 0
-        and c.tabAccent and c.accentAlpha > 0 and not c.minimalChrome)
+    visual.headerRule:SetShown((c.headerLine or 1) == 1 and (header > 0 or c.tabPanel and c.panelAlpha > 0
+        and c.tabAccent and c.accentAlpha > 0 and not c.minimalChrome))
     local inset = c.insetBorder and c.borderSize > 0 and c.borderAlpha > 0
     if inset and not visual.innerEdges then
         visual.innerEdges = {}
@@ -647,6 +648,7 @@ local function HideVisual(visual)
     visual.panel:Hide()
     if visual.shapeBox then visual.shapeBox:Hide() end
     if IsPrimary(visual.frame) and M.dockStrip then M.dockStrip:Hide() end
+    if IsPrimary(visual.frame) and M.activeStrip then M.activeStrip:Hide() end
     visual.headerRule:Hide()
     C.SeparatePanel(visual)
     for i = 1, 4 do visual.edges[i]:Hide() end

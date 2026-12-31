@@ -87,7 +87,8 @@ local function Apply(ui, c, hovered, lines, idle, arrived)
         SetAlpha(visual.gradientLeft, chrome)
         SetAlpha(visual.gradientRight, chrome)
     end
-    SetAlpha(parts.strip, chrome * idle)
+    -- The custom header inherits idle opacity from its parent sample.
+    if parts.activeStrip then SetAlpha(parts.activeStrip, chrome) else SetAlpha(parts.strip, chrome * idle) end
     SetAlpha(parts.toolbar, not hovered and c.headerToolbar and c.toolbarHoverOnly and 0 or chrome)
     ui.liveState = { lines = lines, idle = idle, arrived = arrived, chrome = chrome }
 end

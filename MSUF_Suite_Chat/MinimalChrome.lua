@@ -103,6 +103,41 @@ function C.PlaceGradient(visual, panel, minimal)
     right:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT")
 end
 
+-- Own the entire decorated strip as one fade target. The legacy strip,
+-- individual tab boxes and the selected tab underline keep their roles.
+function C.StyleStrip(holder, parent, frame, visual, c, top, geometry)
+    local band = holder.styleStrip
+    local ns = P.NS
+    if not ns.HeadingStyled(c) then
+        if band then band:Hide() end
+        holder.activeStrip = nil
+        return false
+    end
+    if not band then
+        band = S.CreateFrame("Frame", nil, parent)
+        band:SetFrameLevel(parent:GetFrameLevel())
+        band.fill = S.CreateTexture(band, nil, "BACKGROUND")
+        band.fill:SetAllPoints()
+        holder.styleStrip = band
+    end
+    local header = C.SeparateHeight(c)
+    local height = header > 0 and header or math.max(top, c.tabHeight or 24)
+    local x, y = c.tabX or 0, c.tabY or 0
+    if header > 0 then x, y = 0, 0 end
+    band:ClearAllPoints()
+    band:SetPoint("TOPLEFT", frame, "TOPLEFT", -c.padding + x, height + y)
+    band:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", c.padding + x, y)
+    local r, g, b = ns.RGB(c.headerColor)
+    local alpha = c.headerOpacity / 100
+    band.fill:SetColorTexture(r, g, b, alpha)
+    ns.PaintHeadingEdges(band, band.fill, c, alpha)
+    C.ShapeStrip(band, parent, band.fill, visual.panel, geometry)
+    ns.ClipSurface(band.fill, band.stripMask)
+    holder.activeStrip = band
+    band:Show()
+    return true
+end
+
 function C.PaintDockGradient(strip, config)
     local r, g, b = S.RGB(config.panelColor)
     local minimal = config.minimalChrome
@@ -140,10 +175,11 @@ function C.UpdateMinimalChrome(visual, focused)
     if not (M.dockStrip or M.toolbar) then return end
     local selected = M.visuals[C.DockSelection() or ChatFrame1]
     local dockAlpha = selected == visual and alpha or ChromeAlpha(selected)
-    if M.dockStrip then
+    local currentStrip = M.activeStrip or M.dockStrip
+    if currentStrip then
         -- The selected window owns the strip until the idle fade is released.
-        if not (selected and selected.faded and selected.fadeParts[7] == M.dockStrip) then
-            M.dockStrip:SetAlpha(dockAlpha)
+        if not (selected and selected.faded and selected.fadeParts[7] == currentStrip) then
+            currentStrip:SetAlpha(dockAlpha)
         end
     end
     if M.toolbar then

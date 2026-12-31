@@ -230,8 +230,7 @@ function C.ApplyInactivity(self, visual)
     local selected = docked and self.config.headerToolbar and not (self.config.toolbarHoverOnly or hoverChrome)
     parts[4], parts[5], parts[6] = selected and M.toolbar or nil, selected and M.toolbarDrag or nil,
         selected and M.toolbarResize or nil
-    parts[7] = docked and self.config.tabPanel
-        and not hoverChrome and M.dockStrip or nil
+    parts[7] = docked and not hoverChrome and (M.activeStrip or self.config.tabPanel and M.dockStrip) or nil
     C.PrepareFadeAnimations(visual, self.config.idleFadeDuration, self.config.idleFadeIn)
     M.context:Cancel(visual.fadeCallback)
     visual.fadeArmed = true

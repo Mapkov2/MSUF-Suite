@@ -131,6 +131,44 @@ P.ChatPreview.Select(chat, nil)
 local adapter = mod.adapter
 local function Selected() return chat.viewport._selectedHandle end
 local function Part() local _, part = mod.nav.Current() return part end
+local function Click(handle)
+    for _, script in ipairs({ "OnMouseDown", "OnMouseUp", "OnClick" }) do
+        local run = handle:GetScript(script)
+        if run then run(handle, "LeftButton") end
+    end
+    mw:RunTimers()
+end
+
+-- Use the runtime band, including its reuse when the header moves off the tabs.
+do
+    local private = {}
+    local function File(path)
+        assert(world:LoadFile(root .. "/" .. path .. ".lua", "MSUF_Suite_Chat", private))
+    end
+    File("MSUF_Suite_Modules/Surfaces")
+    for _, name in ipairs({ "Bootstrap", "Shared", "Appearance", "MinimalChrome" }) do File("MSUF_Suite_Chat/" .. name) end
+    local parts, chrome, c = chat.parts, private.Chat, {}
+    for key, rule in pairs(P.catalog.chat.rules) do c[key] = rule.default end
+    c.headerToolbar, c.separateHeader, c.headerOpacity = true, true, 80
+    chrome.StyleStrip(parts, parts.sample, parts.sample, {}, c, 24)
+    P.ChatPreviewLinks.Refresh(chat)
+    local strip = assert(chat.targets.headerOpacity, "the decorated chat header has no target")
+    Check(strip.region == parts.activeStrip and strip:IsVisible() and not strip.canMove, "the separate header is not selectable")
+    Check(strip:GetFrameLevel() < chat.targets.tab:GetFrameLevel(), "header covers the draggable tabs")
+    Click(strip)
+    Check(Selected() == strip and Part() == "tabs" and mod.allSettings.Current(ui).groups.Header.open,
+        "the header click missed its appearance settings")
+    c.separateHeader = false
+    chrome.StyleStrip(parts, parts.sample, parts.sample, {}, c, 24)
+    P.ChatPreviewLinks.Refresh(chat)
+    Check(chat.targets.headerOpacity == strip and strip:IsVisible(), "moving the strip lost its target")
+    Click(chat.targets.tab)
+    Check(Selected() == chat.targets.tab and Selected().canMove, "the tab group lost its own selection")
+    c.headerOpacity, c.headerBorderSize, c.headerLine = 0, 0, 1
+    chrome.StyleStrip(parts, parts.sample, parts.sample, {}, c, 24)
+    P.ChatPreviewLinks.Refresh(chat)
+    Check(not strip:IsShown(), "an invisible header left a hit target")
+end
 
 Check(mod.nav.SelectPart("window"), "the Chat window part did not open")
 Check(Selected() == chat.targets.window and Part() == "window", "a part with an element did not select it")
@@ -403,13 +441,6 @@ Check(adapter.SelectInPreview("bubbles", "bubbleFontSize") and SpecOf(Selected()
 mod.nav.SelectPart("window")
 Check(mod.nav.Reveal("bubbleWidthYell") and chat.view == "bubbles" and Selected() == chat.targets.bubbleYell,
     "a search hit on a bubble width did not select its bubble")
-local function Click(handle)
-    for _, script in ipairs({ "OnMouseDown", "OnMouseUp", "OnClick" }) do
-        local run = handle:GetScript(script)
-        if run then run(handle, "LeftButton") end
-    end
-    mw:RunTimers()
-end
 Click(chat.targets.bubbleYell)
 Check(Selected() == chat.targets.bubbleYell and Part() == "bubbles", "a click on a bubble did not select the bubbles part")
 chat.canvas:GetScript("OnMouseUp")(chat.canvas, "LeftButton")

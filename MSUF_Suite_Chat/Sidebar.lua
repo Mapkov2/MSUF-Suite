@@ -107,9 +107,11 @@ local function PlaceMenuTarget(context, native, button)
     local _, relative = native:GetPoint(1)
     if not S.Public(relative) or relative ~= button then return end
     local size = button:GetWidth() * scale / nativeScale
-    local level = button:GetParent():GetFrameLevel()
+    local sidebar = button:GetParent()
+    local level = sidebar:GetFrameLevel()
     context:Tuple(native, "GetSize", "SetSize", size, size)
-    context:Property(native, "GetFrameLevel", "SetFrameLevel", level + 2)
+    -- Keep the native hit target on the original chat-relative level.
+    context:Property(native, "GetFrameLevel", "SetFrameLevel", (sidebar.chatLevel or level) + 2)
     context:Alpha(native, 0)
     context:RestoreProperty(native, "EnableMouse")
     button:SetFrameLevel(level + 3)
@@ -690,7 +692,8 @@ function C.ApplySidebar(self, visual, frame)
         sidebar:SetClampRectInsets(reach, pad, 0, pad)
     end
     sidebar:SetFrameStrata("MEDIUM")
-    sidebar:SetFrameLevel(frame:GetFrameLevel() + 3)
+    sidebar.chatLevel = frame:GetFrameLevel() + 3
+    sidebar:SetFrameLevel(S.OwnedElementLevel(c.sidebarLayer, 0) or sidebar.chatLevel)
     LayoutButtons(self, sidebar, visual)
     sidebar:Show()
     SyncNativeControls(self, true, visual.buttons[MENU_INDEX].button)

@@ -754,9 +754,11 @@ function Preview.Build(ui, parent)
         local meta = handle and Meta().handles[HandleId(handle) or ""]
         -- On the Looks tab a click on an element opens its home's tab (painted there; the handle stays selected).
         if meta and Mod().adapter.HomesTab(ui) == "looks" then
-            return P.EditorHomesList.ShowTab(Mod(), ui, Mod().registry.Part(meta.part))
+            P.EditorHomesList.ShowTab(Mod(), ui, Mod().registry.Part(meta.part))
+        elseif handle == nil or meta then
+            RefreshShell()
         end
-        if handle == nil or meta then RefreshShell() end
+        if meta and meta.reveal then Mod().allSettings.Reveal(ui, meta.reveal, { quiet = true }) end
     end
     chat.onRefresh = function() AfterPaint(chat) end
     chat.onFields = function() ReportHeight(chat) end

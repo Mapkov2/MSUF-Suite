@@ -49,6 +49,7 @@ Meta.handles = {
         resize = { width = "sidebarWidth", gate = "sidebarPanel", hint = "H1", grow = "side" } },
     -- Links: select only (ChatPreviewLinks.lua; toolbar buttons in Toolbar.lua's TOOLS order).
     look = { part = "chat", select = true },
+    headerOpacity = { part = "tabs", select = true, reveal = "headerOpacity" },
     headerToolbar = { part = "toolbar", select = true },
     toolbarLocked = { part = "toolbar", select = true },
     copyMessages = { part = "copy", select = true },

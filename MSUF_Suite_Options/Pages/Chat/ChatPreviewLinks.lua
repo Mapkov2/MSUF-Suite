@@ -12,7 +12,10 @@ local function Link(ui, region, key, slot)
     local handle = ui.extraLinks[slot or region]
     if not handle then
         local rule = P.catalog[ID].rules[key]
-        handle = ui.addHandle(ui, region, { control = key, section = rule.section, label = rule.label }, 6)
+        -- The full-width band sits behind the draggable tab group (4), individual tabs (5) and tools (6).
+        local band = region == ui.parts.styleStrip
+        handle = ui.addHandle(ui, region, { control = key, section = rule.section, label = band and "Header" or rule.label },
+            band and 3 or 6)
         ui.extraLinks[slot or region] = handle
     end
     -- FontString visibility does not propagate to a sibling hit frame.
@@ -21,6 +24,7 @@ end
 
 function E.Refresh(ui)
     local parts = ui.parts
+    Link(ui, parts.styleStrip, "headerOpacity")
     if parts.toolbar then
         local toolbar = parts.toolbar
         for index, button in ipairs(toolbar.buttons) do
