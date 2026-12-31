@@ -438,8 +438,9 @@ local function ApplyLook(self)
     local accent = shared and shared.accentColor or look.accent
     local text = shared and shared.tabActiveColor or look.text
     local muted = shared and shared.tabInactiveColor or look.muted
-    Paint(self.panel, panel, 0.94)
-    Tint(self.background, look.track, 0.98)
+    local pr, pg, pb = RGB(panel)
+    NS.PaintHUDBackground(self.panel, self.panelPath, pr, pg, pb, c.panelOpacity / 100)
+    Tint(self.background, look.track, c.trackOpacity / 100)
     self.accent, self.fillAlpha, self.fillColor = accent, BarLayout.Opacity(index, accent, .98, .42), nil
     Tint(self.fill, accent, self.fillAlpha)
     Tint(self.rested, look.rested, BarLayout.Opacity(index, look.rested, .78, .24))
@@ -488,11 +489,7 @@ local function Layout(self)
         self.rested:SetTexture(texture)
         self.appliedTexture, self.appliedLook = texture, nil
     end
-    local background = S.ResolveTexture(c.backgroundTexture, "Interface\\Buttons\\WHITE8X8")
-    if self.appliedBackground ~= background then
-        self.background:SetTexture(background)
-        self.appliedBackground, self.appliedLook = background, nil
-    end
+    P.UpdateExperienceBackground(self, c)
     ApplyLook(self)
     local effectiveScale = bar:GetEffectiveScale()
     local pixel = Finite(effectiveScale) and effectiveScale > 0 and 1 / effectiveScale or 1

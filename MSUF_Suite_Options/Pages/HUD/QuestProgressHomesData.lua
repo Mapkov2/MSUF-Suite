@@ -20,7 +20,7 @@ P.QuestProgressHomesData = {
             ["Style"] = "cardStyle animate",
             ["Size and place"] = "scale maxNotices spacing",
             ["Colors"] = "progressColor completeColor",
-            ["Background"] = "backgroundOpacity backgroundColor",
+            ["Background"] = "backgroundOpacity backgroundTexture surfaceGradient surfaceTint surfaceDirection backgroundColor",
             ["Font"] = "font fontOutline fontRendering fontShadow fontShadowOpacity fontShadowDistance",
             ["shown/When notices appear"] = "replaceBlizzard duration clickable",
         },
@@ -32,7 +32,7 @@ P.QuestProgressHomesData = {
         border = { ["Border"] = "borderSize borderOpacity borderColor" },
         objective = { ["Objective text"] = "textColor" },
         questTitle = { ["Quest title"] = "questTitleColor" },
-        bar = { ["Progress bar"] = "barTrackColor" },
+        bar = { ["Progress bar"] = "barTrackColor trackOpacity trackTexture" },
     },
     -- cardStyle 1-3 (Catalog/HUD.lua: Card, Compact, Text only).
     tiles = {

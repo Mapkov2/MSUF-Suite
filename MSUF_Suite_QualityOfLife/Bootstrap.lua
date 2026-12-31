@@ -181,7 +181,7 @@ function S.QoLShapePanelTrial(id, trial, host, ...)
     if not (geometry or state) then return end
     state = suite.Skin.MaskOwnedWindow(host, state, geometry, ...)
     panelMasks[host] = state
-    return state and state.active and geometry or nil
+    return state and state.active and geometry or nil, state
 end
 
 -- A ring over `host` in the shape of `geometry` (S.QoLShapePanel), on the

@@ -1,6 +1,8 @@
 local root = assert(arg[1])
 local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, false)
 local S = fixture.S
+local platform, layers = dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root)
+S.ApplyHUDLayer = platform.ApplyHUDLayer
 local zone, guid, reads, learned = 101, "Player-1-0001", 0, false
 GetInstanceInfo = function() return "Dungeon", "party", 1, "", 5, false, false, zone end
 UnitGUID = function() return guid end
@@ -17,6 +19,10 @@ end
 S.PaintQoLCard = function() return {} end
 S.QoLCard = function()
     local host, background, border = fixture.Frame(), fixture.Frame(), fixture.Frame()
+    function host:GetFrameStrata() return self.strata or "HIGH" end
+    function host:GetFrameLevel() return self.level or 1 end
+    function host:SetFrameStrata(value) self.strata = value end
+    function host:SetFrameLevel(value) self.level = value end
     border.SetColorTexture = function() end
     return host, background, border
 end
@@ -30,9 +36,13 @@ function S.SetMany(id, values)
     return true
 end
 fixture:Load("MSUF_Suite_QualityOfLife/LoadoutReminder.lua")
-local m = fixture:Start("loadoutReminder", { duration = 8 })
+local m = fixture:Start("loadoutReminder", { duration = 8, surfaceLayer = 30 })
 m.context.After, m.context.Cancel = function() end, function() end
 assert(m:SetDungeonAbilities("Utility, 1000"))
+if layers and layers.ApplyHUDLayer then
+    assert(m.host:GetFrameLevel() == layers.ElementLevel(30, 0) and m.host:GetFrameStrata() == "MEDIUM",
+        "the first reminder appeared at its original placement")
+end
 assert(m.detail.text == "Missing abilities: Utility" and reads == 1, "the reminder must report the missing ability only once")
 learned = true
 m:Test()

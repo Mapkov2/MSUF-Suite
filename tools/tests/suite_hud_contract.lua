@@ -19,7 +19,8 @@ local function Widget(parent, fontString)
         return group
     end
     function w:SetFromAlpha() end
-    function w:SetVertexColor() end
+    function w:SetVertexColor(...) self.tint = { ... } end
+    function w:SetGradient(direction, from, to) self.gradient = { direction, from, to } end
     function w:SetBlendMode() end
     function w:SetStartDelay() end
     function w:SetOffset() end
@@ -37,6 +38,7 @@ local function Widget(parent, fontString)
     function w:ClearAllPoints() end
     function w:SetAllPoints() end
     function w:SetClipsChildren(value) self.clipsChildren = value end
+    function w:SetClampedToScreen(value) self.clamped = value end
     function w:SetSize(a, b) self.width, self.height = a, b end
     function w:SetWidth(a) self.width = a end
     function w:GetWidth() return self.width or 0 end
@@ -44,7 +46,8 @@ local function Widget(parent, fontString)
     function w:SetHeight(a) self.height = a end
     function w:SetScale(a) self.scale = a end
     function w:GetScale() return self.scale or 1 end
-    function w:SetFrameStrata() end
+    function w:SetFrameStrata(value) self.strata = value end
+    function w:GetFrameStrata() return self.strata or "LOW" end
     function w:EnableMouse(value) self.mouse = value end
     function w:SetHideCountdownNumbers(value) self.hiddenCountdown = value end
     function w:SetDrawEdge(value) self.drawEdge = value end
@@ -332,6 +335,8 @@ local suite = { Client = { isMainline = true, isForever = flavor == "Forever" },
     -- The HUD text style reader (catalog HUD.lua); this contract draws no real fonts.
     HUDTextArgs = function() end }
 local S = suite.Suite
+local layerPlatform, coreLayers = dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root)
+S.ApplyHUDLayer = layerPlatform.ApplyHUDLayer
 dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, suite)
 suite.InCombat = suite.IsCombatLocked
 S.KeyText = function(key) return key or '' end
@@ -542,6 +547,23 @@ local function NativeTrackerSuppressed()
 end
 tracker:Enable()
 assert(tracker.host.roleset == "objectives", "tracker must follow native visibility in pet battles")
+assert(tracker.host.clamped and not ObjectiveTrackerFrame.clamped,
+    "only the Suite tracker must stay on screen when the display shrinks")
+do
+    local c, host = tracker.config, tracker.host
+    local originalX, originalY = c.x, c.y
+    c.x, c.y = -2300, -1200
+    private.Objectives.AnchorTracker(tracker)
+    assert(host.clamped and host.point[2] == UIParent and host.point[4] == -2300 and host.point[5] == -1200
+        and c.x == -2300 and c.y == -1200, "tracker recovery replaced the saved screen anchor")
+    local dock, gap = Widget(UIParent), c.minimapDockGap
+    c.minimapDockGap = 9
+    private.Objectives.AnchorTracker(tracker, dock)
+    assert(host.clamped and host.point[2] == dock and host.point[5] == -9, "tracker lost its minimap dock")
+    c.minimapDockGap = gap
+    c.x, c.y = originalX, originalY
+    private.Objectives.AnchorTracker(tracker)
+end
 tracker:RegisterMovers() -- the controller registers movers after Enable
 assert(NativeTrackerSuppressed(),
     "native objective tracker must lose alpha, mouse and hit area without a parent or scale change")
@@ -948,6 +970,52 @@ assert(math.abs(tracker.background.color[1] - 34 / 255) < .001
     and tracker.rows["entry:quests:42"].text.textColor[1] == 1
     and tracker.rows["entry:quests:42"].text.fontSize == 18,
     "tracker custom colors must reach its owned frame")
+do
+    local c, resolve, create = tracker.config, suite.ResolveTexture, CreateColor
+    local oldAlpha, oldHeader = c.backgroundOpacity, c.showHeader
+    suite.ResolveTexture = function(key) return "hud/" .. key end
+    CreateColor = function(...) return { ... } end
+    c.showHeader, c.backgroundOpacity, c.backgroundTexture = true, 0, "list"
+    c.headerOpacity, c.headerColor, c.headerTexture = 70, "001122", "title"
+    c.headerGradient, c.headerAccent, c.headerAccentColor = 25, true, "1166ff"
+    tracker:Refresh()
+    local band = assert(tracker.host.suiteTrackerHeading, "missing independent tracker heading")
+    assert(tracker.background.texture == "hud/list" and tracker.background.tint[4] == 0)
+    assert(band.texture == "hud/title" and band.tint[4] == .70 and band.line:IsShown())
+    assert(band.surfaceEdges[8].gradient[1] == "VERTICAL" and band.surfaceEdges[8].gradient[2][4] == .70 * .25)
+    c.headerTint, c.headerDirection, c.headerBorderSize, c.headerBorderColor = "ff0000", 9, 2, "00ff00"
+    tracker:Refresh()
+    local left = assert(band.surfaceEdges and band.surfaceEdges[1], "left and lower edge must be independently selectable")
+    assert(left.gradient[1] == "HORIZONTAL" and left.gradient[2][1] == 1 and band.line.color[3] == 1)
+    assert(band.surfaceBorder[1]:IsShown() and band.surfaceBorder[1].color[2] == 1)
+    c.headerDirection, c.headerBorderSize = 8, 0
+    tracker:Refresh()
+    assert(not left:IsShown() and not band.surfaceBorder[1]:IsShown())
+    c.headerDirection = 9
+    tracker:Refresh()
+    assert(left == band.surfaceEdges[1] and left:IsShown(), "gradient recreated on repaint")
+    c.headerTint, c.headerDirection = "", 8
+    c.showHeader = false
+    tracker:Refresh()
+    assert(not band:IsShown() and not band.line:IsShown() and not band.surfaceEdges[8]:IsShown() and not left:IsShown())
+    c.showHeader, c.backgroundOpacity, c.backgroundTexture = true, 34, ""
+    c.headerOpacity, c.headerTexture = 0, ""
+    tracker:Refresh()
+    assert(not band:IsShown() and tracker.background.color[4] == .34 and tracker.background.tint[1] == 1)
+    c.groupHeaderOpacity, c.groupHeaderColor, c.groupHeaderTint = 50, "111122", "ff5500"
+    c.groupHeaderGradient, c.groupHeaderDirection, c.groupHeaderLine = 40, 6, 3
+    c.groupHeaderAccentColor, c.groupHeaderBorderSize, c.groupHeaderBorderColor = "11cc11", 1, "1144ee"
+    tracker:Refresh()
+    local group = assert(tracker.rows["section:quests"].customHeading)
+    assert(group.surfaceEdges[4].gradient[3][4] == .2 and group.surfaceEdges[2].gradient[3][1] == 1)
+    assert(group.line:IsShown() and group.surfaceBorder[1]:IsShown() and not tracker.rows["entry:quests:42"].customHeading)
+    c.groupHeaderOpacity, c.groupHeaderLine, c.groupHeaderBorderSize = 0, 1, 0
+    tracker:Refresh()
+    assert(not group:IsShown() and not group.line:IsShown() and not group.surfaceEdges[4]:IsShown())
+    c.backgroundOpacity, c.showHeader = oldAlpha, oldHeader
+    suite.ResolveTexture, CreateColor = resolve, create
+    tracker:Refresh()
+end
 local sectionRow, entryRow = tracker.rows["section:quests"], tracker.rows["entry:quests:42"]
 do
     local defaults, ns = dofile(root .. "/tools/tests/suite_test_support.lua").CatalogDefaults(root, "objectives", "HUD", suite.Client)
@@ -1242,6 +1310,26 @@ do
     local top, bottom = unpack(art.accents)
     assert(art.background.shown and top.shown and bottom.shown,
         "missing artwork setting must preserve existing announcement art")
+    local resolve = suite.ResolveTexture
+    suite.ResolveTexture = function(key) return "hud/" .. key end
+    banner.config.backgroundTexture, banner.config.backgroundOpacity = "zone", 29
+    banner:Refresh()
+    assert(art.background.texture == "hud/zone" and art.background.tint[4] == .29)
+    local create = CreateColor
+    CreateColor = function(...) return { ... } end
+    banner.config.surfaceGradient, banner.config.surfaceDirection, banner.config.surfaceTint = 50, 12, "00ff00"
+    banner.config.artAccentColor = "ff0000"
+    banner:Refresh()
+    assert(art.background.surfaceBits == 12 and art.background.surfaceEdges[4].gradient[3][2] == 1)
+    assert(top.color[1] == 1 and top.color[2] == 0 and banner.expiresAt == expires, "banner accent changed the active announcement")
+    banner.config.surfaceGradient, banner.config.artAccentColor = 0, ""
+    banner:Refresh()
+    assert(not art.background.surfaceEdges[4]:IsShown())
+    CreateColor = create
+    banner.config.backgroundTexture, banner.config.backgroundOpacity = nil, nil
+    suite.ResolveTexture = resolve
+    banner:Refresh()
+    assert(art.background.tint[1] == 1 and art.background.tint[4] == 1)
     for _, enabled in ipairs({ false, true, false, true }) do
         banner.config.showBoxArt = enabled
         banner:Refresh()
@@ -1280,7 +1368,9 @@ do
         { 1, nil, nil, 14 },
     }) do
         banner.config.artStyle = choice[1]
+        banner.config.artAccentColor = choice[1] == 2 and "ff0000" or ""
         banner:Refresh()
+        assert(top.tint[2] == (choice[1] == 2 and 0 or 1), "announcement artwork retained the previous tint")
         assert(top == art.accents[1] and bottom == art.accents[2]
             and top.atlas == choice[2] and bottom.atlas == choice[3],
             "live banner did not reuse its textures for the selected artwork")
@@ -1515,6 +1605,7 @@ tracker.config.colorStyle = 1
 tracker.config.backgroundOpacity = nil
 tracker:Refresh()
 assert(tracker.background.color[4] == 0, "standard objective tracker must have no backdrop")
+tracker.config.questItemLayer = 19
 local questItemLink = "item:777"
 GetQuestLogSpecialItemInfo = function(index)
     if index == 42 or index == 43 then return questItemLink, 1234, 1, true end
@@ -1532,6 +1623,9 @@ do
     Drain()
     assert(not tracker.rows["entry:world:73"], "a remote unwatched world quest remained visible")
     assert(tracker.rows["entry:bonus:43"].itemButton.itemLink == questItemLink, "bonus quest item missing")
+    if coreLayers and coreLayers.ApplyHUDLayer and tracker.questItemShortcut then
+        assert(tracker.questItemShortcut:GetFrameLevel() == coreLayers.ElementLevel(19, 0), "late quest item missed its layer")
+    end
     GetTasksTable, GetTaskInfo, C_QuestLog.GetTitleForQuestID, QuestUtils_IsQuestWorldQuest = tasks, area, names, world
 end
 C_QuestLog.GetTimeAllowed = function() return 120, clock - 70 end

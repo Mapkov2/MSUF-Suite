@@ -5,6 +5,13 @@ local anchors = { "Automatic" }
 for _, label in ipairs(NS.AnchorLabels) do anchors[#anchors + 1] = label end
 B.Add(ID, B.Texture("barTexture", "Foreground texture"), SECTION, TITLE)
 B.Add(ID, B.Texture("backgroundTexture", "Background texture"), SECTION, TITLE)
+B.Add(ID, B.Number("trackOpacity", "Track opacity (%)", 98, 0, 100), SECTION, TITLE)
+B.Add(ID, B.Number("panelOpacity", "Panel opacity (%)", 94, 0, 100), SECTION, TITLE)
+B.Add(ID, B.Texture("panelTexture", "Panel texture"), SECTION, TITLE)
+local framed = { key = "displayStyle", values = { [1] = true } }
+local rules = NS.SuiteCatalog[ID].rules
+B.SurfaceGradient(ID, SECTION, TITLE, { requiresChoice = framed })
+rules.panelOpacity.requiresChoice, rules.panelTexture.requiresChoice = framed, framed
 
 for _, spec in ipairs(NS.ExperienceBarLayout.Texts) do
     local prefix = spec.prefix

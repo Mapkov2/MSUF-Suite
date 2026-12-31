@@ -23,7 +23,7 @@ P.XPBarHomesData = {
             sections = { "+Texture", "+Color", "+On the bar" } },
         -- The background has no switch of its own: the row's switch is the border's (outline thickness 0 = off).
         { key = "background", label = "Background", sub = "Border, color", switch = "outline", parts = { "background", "outline" },
-            sections = { "+Texture", "+Border", "+Color" } },
+            sections = { "+Bar background", "+Panel", "+Border", "+Color" } },
         { key = "level", label = "Level", switch = "level", parts = { "level" }, sections = { "+What it shows", "+Font", "Place" } },
         { key = "xp", label = "Current XP", switch = "xp", parts = { "xp" }, sections = { "+What it shows", "+Font", "Place" } },
         { key = "percent", label = "Percent", switch = "percent", parts = { "percent" }, sections = { "+What it shows", "+Font", "Place" } },
@@ -48,7 +48,8 @@ P.XPBarHomesData = {
         fill = { ["Texture"] = "barTexture", ["Color"] = "customFill" },
         rested = { ["Color"] = "customRested", ["On the bar"] = "showRested" },
         divisions = { ["On the bar"] = "showSegments" },
-        background = { ["Texture"] = "backgroundTexture", ["Color"] = "customPanel" },
+        background = { ["Bar background"] = "backgroundTexture trackOpacity",
+            ["Panel"] = "panelOpacity panelTexture surfaceGradient surfaceTint surfaceDirection", ["Color"] = "customPanel" },
         outline = { ["Border"] = "borderSize", ["Color"] = "customBorder" },
         level = { ["What it shows"] = "levelTextVisibility levelTextFormat levelTextNumbers", ["Font"] = "levelTextFont levelTextOutline",
             ["Place"] = "levelTextAnchor" },

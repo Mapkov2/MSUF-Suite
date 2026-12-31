@@ -32,13 +32,15 @@ end
 -- As O.AnchorTracker: without a Suite minimap to hang from, X and Y place an attached tracker.
 local function TrackerDocked() return P.Get("objectives", "dockBelowMinimap") == true and P.S.MinimapDock.Anchor() ~= nil end
 
-local function Objectives() return {
+local function Objectives()
+    local groupHeading = { part = "groupHeadings", reveal = "groupHeaderOpacity", resize = { size = "sectionSize" },
+        font = true, grow = "TOPLEFT", limits = "catalog" }
+    return {
     tracker = { part = "tracker", move = { x = "x", y = "y", docked = "minimapDockGap" }, screen = true,
         dockedWhen = "dockBelowMinimap", docked = TrackerDocked, resize = { width = "width" }, grow = "TOPRIGHT",
         limits = "catalog", note = "height is the maximum (the tracker grows with its content up to it): a number field" },
-    heading = { part = "heading", resize = { size = "titleSize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
-    groupHeading = { part = "groupHeadings", resize = { size = "sectionSize" }, font = true, grow = "TOPLEFT",
-        limits = "catalog" },
+    heading = { part = "heading", reveal = "headerOpacity", resize = { size = "titleSize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
+    groupHeading = groupHeading, groupHeadingReady = groupHeading, groupHeadingWorld = groupHeading,
     questTitle = { part = "questTitles", resize = { size = "entrySize" }, font = true, grow = "TOPLEFT", limits = "catalog" },
     objective = { part = "objectiveLines", resize = { size = "objectiveSize" }, font = true, grow = "TOPLEFT",
         limits = "catalog" },
@@ -72,7 +74,7 @@ local function Announcements() return {
         resize = { size = "subtitleSize" }, font = true, grow = "CENTER", limits = "catalog (WriteOffset, HUDPreview.lua)" },
     biome = { part = "biome", move = { x = "biomeOffsetX", y = "biomeOffsetY" }, resize = { size = "biomeSize" }, font = true,
         grow = "CENTER", limits = "catalog (WriteOffset, HUDPreview.lua)", note = "WoW Forever only (the banner draws no line elsewhere)" },
-    artwork = { part = "artwork", note = "one target per drawn accent (ArtworkHandle); the picked one is the handle" },
+    artwork = { part = "artwork", reveal = "artAccentColor", note = "one target per drawn accent (ArtworkHandle); the picked one is the handle" },
     frame = { part = "frame", note = "the frame's outline mark (FrameHandles); frameThickness stays a number field" },
 } end
 

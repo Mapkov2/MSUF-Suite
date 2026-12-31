@@ -56,8 +56,9 @@ end
 
 local function Surface(row, c, hasCard, r, g, b)
     local br, bg, bb = NS.RGB(c.backgroundColor)
-    row.background:SetColorTexture(br, bg, bb, c.backgroundOpacity / 100)
+    NS.PaintHUDBackground(row.background, NS.HUDBackgroundPath(c.backgroundTexture), br, bg, bb, c.backgroundOpacity / 100)
     row.background:SetShown(hasCard)
+    NS.PaintSurfaceGradient(row, row.background, c, hasCard and c.backgroundOpacity / 100 or 0)
     row.stripe:SetColorTexture(r, g, b, 1)
     row.stripe:SetShown(hasCard and c.showAccent)
     local er, eg, eb = NS.RGB(c.borderColor)
@@ -104,7 +105,8 @@ local function PaintBar(row, c, item, shown, inset, bottom, r, g, b, motion, pre
     row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", inset, bottom)
     row.bar:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -inset, bottom)
     row.bar:SetHeight(c.barHeight)
-    row.track:SetColorTexture(NS.RGB(c.barTrackColor))
+    local tr, tg, tb = NS.RGB(c.barTrackColor)
+    NS.PaintHUDBackground(row.track, NS.HUDBackgroundPath(c.trackTexture), tr, tg, tb, c.trackOpacity / 100)
     row.bar:SetMinMaxValues(0, item.required)
     row.bar:SetStatusBarColor(r, g, b)
     local ease = motion and Enum.StatusBarInterpolation.ExponentialEaseOut

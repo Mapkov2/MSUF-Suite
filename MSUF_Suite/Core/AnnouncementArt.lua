@@ -88,14 +88,9 @@ local function PanelShape()
     return family ~= "square" and NS.Skin.GetWindowShape(family, Shape.Size("hud"), Shape.Lean("hud")) or nil
 end
 
-function Art.PaintBackground(art, r, g, b, opacity)
+function Art.PaintBackground(art, r, g, b, opacity, texture)
     art.backgroundOpacity = opacity
-    if art.shape or art.backgroundShaped then
-        art.backgroundShaped = NS.Skin.PaintPanelFill(art.background, art.shape or false, art.backgroundShaped, r, g, b,
-            opacity)
-    else
-        art.background:SetColorTexture(r, g, b, opacity)
-    end
+    NS.PaintHUDBackground(art.background, texture, r, g, b, opacity, art.shape)
     art.background:SetShown(opacity > 0)
 end
 
@@ -289,8 +284,16 @@ function Art.Tint(art, r, g, b)
     PaintFrame(art)
     local style = STYLES[art.style]
     if not style then return end
+    if art.accentR then r, g, b = art.accentR, art.accentG, art.accentB end
     for index, part in ipairs(style) do
-        if not part.atlas and not part.file then art.accents[index]:SetColorTexture(r, g, b, part.alpha * art.artOpacity) end
+        local texture = art.accents[index]
+        if part.atlas or part.file then
+            if art.accentR then texture:SetVertexColor(r, g, b) texture.accentTinted = true
+            elseif texture.accentTinted then texture:SetVertexColor(1, 1, 1) texture.accentTinted = nil end
+        else
+            if texture.accentTinted then texture:SetVertexColor(1, 1, 1) texture.accentTinted = nil end
+            texture:SetColorTexture(r, g, b, part.alpha * art.artOpacity)
+        end
     end
 end
 
@@ -352,6 +355,7 @@ function Art.PrepareTheme(config, skin)
         titleSize = config.titleSize or 31, subtitleSize = config.subtitleSize or 16, biomeSize = config.biomeSize or 12,
         titleArgs = { NS.HUDTextArgs(config, "banner") }, subtitleArgs = { NS.HUDTextArgs(config, "subtitle") },
         opacity = (config.backgroundOpacity or (dark and 57 or 50)) / 100,
+        texture = NS.HUDBackgroundPath(config.backgroundTexture),
         colors = KIND_COLORS,
     }
     if config.colorStyle == CUSTOM_COLORS then
@@ -384,7 +388,23 @@ function Art.Theme(art, config, skin, level, prepared)
     end
     Art.Layout(art, clean and CLEAN_LEVEL or config)
     local r, g, b = unpack(theme.background)
-    Art.PaintBackground(art, r, g, b, clean and 0 or theme.opacity)
+    Art.PaintBackground(art, r, g, b, clean and 0 or theme.opacity, theme.texture)
+    NS.PaintSurfaceGradient(art.parent, art.background, config, clean and 0 or theme.opacity)
+    if art.background.surfaceEdges and (art.shape or art.gradientMask and art.gradientMask.active) then
+        local e = art.background.surfaceEdges
+        local first = not art.gradientMask
+        art.gradientMask = NS.Skin.MaskOwnedWindow(art.parent, art.gradientMask, art.shape, e[1], e[2], e[4], e[8])
+        if first and art.gradientMask then
+            local mask = art.gradientMask.mask
+            mask:ClearAllPoints()
+            mask:SetAllPoints(art.background)
+        end
+    end
+    if config.artAccentColor and config.artAccentColor ~= "" then
+        art.accentR, art.accentG, art.accentB = NS.RGB(config.artAccentColor)
+    else
+        art.accentR = nil
+    end
     art.subtitle:SetTextColor(unpack(theme.subtitle))
     art.theme = theme
     PlaceTexts(art, config)
@@ -496,6 +516,7 @@ end
 function Art.Clear(art)
     Art.Layout(art)
     art.background:Hide()
+    if art.background.surfaceBits then NS.HideSurfaceEdges(art.background) end
     art.title:Hide()
     art.subtitle:Hide()
     if art.biome then art.biome:Hide() end

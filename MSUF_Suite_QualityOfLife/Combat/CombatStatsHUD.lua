@@ -127,6 +127,7 @@ local function UpdateFPS(self)
     if not self.fpsHost then
         self.fpsHost = S.CreateFrame("Frame", nil, UIParent)
         self.fpsHost:SetSize(110, 24)
+        S.ApplyHUDLayer(self.fpsHost, self.config.fpsLayer)
         self.fpsText = S.CreateFontString(self.fpsHost, nil, "OVERLAY")
         self.fpsText:SetAllPoints(self.fpsHost)
         StyleFPS(self)

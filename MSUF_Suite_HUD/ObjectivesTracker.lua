@@ -57,6 +57,7 @@ local function Create(self)
     local host = S.CreateFrame("Frame", "MSUFSuiteObjectiveTracker", UIParent)
     host:AddRoleset("objectives")
     host:SetFrameStrata("LOW")
+    host:SetClampedToScreen(true)
     host:EnableMouse(true)
     local background = S.CreateTexture(host, nil, "BACKGROUND")
     background:SetAllPoints(host)
@@ -366,6 +367,7 @@ local function Theme(self)
     self.lateRGB = custom and c.lateColor and RGB(c.lateColor) or LATE_RGB
     -- Rows restyle their text when this changes (PaintRow, PaintRowWidgets).
     self.textRevision = (self.textRevision or 0) + 1
+    self.styleGroups = NS.HeadingStyled(c, true)
     self.groupRGB = self.groupRGB or {}
     if custom or c.groupUnderlines == true then self.dividerRGB = RGB(c.dividerColor) end
     self.rowPadding = c.compactQuestRows and 5 or 10
@@ -387,12 +389,8 @@ local function Theme(self)
     end
     -- A shaped panel (STYLE > Shapes, HUD) goes without the square glow trim.
     local shape = PanelShape()
-    if shape or self.backgroundShaped then
-        self.backgroundShaped = NS.Skin.PaintPanelFill(self.background, shape or false, self.backgroundShaped, r, g, b,
-            opacity)
-    else
-        self.background:SetColorTexture(r, g, b, opacity)
-    end
+    self.panelShape = shape
+    NS.PaintHUDBackground(self.background, NS.HUDBackgroundPath(c.backgroundTexture), r, g, b, opacity, shape)
     S.SetStyledFont(self.title, self.font, c.titleSize or 18, NS.HUDTextArgs(c))
     NS.PaintGlowBorder(self, self.host, self.host, opacity > 0 and not shape)
     O.ApplyHeading(self, c)
@@ -613,7 +611,7 @@ local function PaintRow(self, row, item, c, width, y)
         row.stripe:SetPoint(underline and "BOTTOMRIGHT" or "BOTTOMLEFT", underline and -4 or 2, underline and 1 or 3)
         row.stripe:SetSize(2, underline and 1 or 4)
     end
-    row.stripe:SetShown(not underline or item.kind == "section")
+    row.stripe:SetShown((not underline or item.kind == "section") and not (item.kind == "section" and (c.groupHeaderLine or 1) > 1))
     if underline then
         local r, g, b = unpack(self.dividerRGB)
         row.stripe:SetColorTexture(r, g, b, .55)

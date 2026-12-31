@@ -260,8 +260,10 @@ local function Inspect(geo, entry)
     local inspected = ui and ui.checklistItem or current
     local part = mod.registry.Part(entry.part)
     local tab = part and part.checklistParent and "all" or nil
-    if inspected and inspected.key == entry.part and (not tab or mod.inspector.Tab(ui) == tab) then return end
-    mod.nav.SelectPart(entry.part, { show = false, tab = tab })
+    if not inspected or inspected.key ~= entry.part or tab and mod.inspector.Tab(ui) ~= tab then
+        mod.nav.SelectPart(entry.part, { show = false, tab = tab })
+    end
+    if entry.reveal and ui then mod.allSettings.Reveal(ui, entry.reveal, { quiet = true }) end
 end
 
 function Geometry:Select(id, quiet)

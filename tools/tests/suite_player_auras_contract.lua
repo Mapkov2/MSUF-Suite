@@ -100,7 +100,13 @@ local P={NS={IsCombatLocked=function()return combat end,IsSecret=function(v)retu
  HostBridge={PlayerAuraSkin=function()end,PaintIconSkin=function()return false end,WatchIconSkins=function()end}},Suite={}}
 local S=P.Suite
 S.Finite=function(v)return not P.NS.IsSecret(v) and type(v)=='number' and v==v and v>-math.huge and v<math.huge end
-S.CreateFrame=function()return Region()end
+local borderFor = {}
+S.CreateFrame=function(_, _, parent)
+ local region = Region()
+ if parent and parent.Icon then borderFor[parent] = region end
+ return region
+end
+S.OwnedElementLevel=dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root).OwnedElementLevel
 S.CreateTexture=function()return Region()end
 S.RGB=function()return 0,0,0 end
 S.PlaceEdges=function()end
@@ -175,6 +181,16 @@ point, relative, target = container:GetPoint(1)
 assert(point=='TOPRIGHT' and relative==arrow and target=='TOPLEFT',
  'the buff icons take up the expand button hit area')
 assert(frame.auraFrames[1].width==52,'initial buff not styled')
+if S.OwnedElementLevel(30,8) then
+ local button = frame.auraFrames[1]
+ local native = button:GetFrameLevel()
+ for _,layer in ipairs({30,1,-1}) do
+  captured.config.buffBorderLayer=layer
+  captured:Refresh()
+  assert(borderFor[button]:GetFrameLevel()==(S.OwnedElementLevel(layer,8) or native+1),'buff border kept an old layer')
+  assert(button:GetFrameLevel()==native,'the native aura was moved with its border')
+ end
+end
 assert(not frame.auraFrames[2].shown and frame.auraFrames[2].width==52
  and frame.auraFrames[2].Duration.font[2]==16,'the inactive physical buff slot was not prepared')
 frame.auraFrames[1].IsShown=function()error('ordinary aura visibility read by Suite')end

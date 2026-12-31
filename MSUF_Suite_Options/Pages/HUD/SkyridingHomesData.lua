@@ -31,7 +31,7 @@ P.SkyridingHomesData = {
         skyriding = {
             ["Layout"] = "displayStyle",
             ["Colors"] = "look panelColor borderColor trackColor textColor mutedColor",
-            ["Panel"] = "panelOpacity borderSize trackOpacity",
+            ["Panel"] = "panelOpacity panelTexture surfaceGradient surfaceTint surfaceDirection borderSize trackOpacity trackTexture",
             ["Bars"] = "barTexture glossEnabled glossStrength barHeight rowGap",
             ["Size and place"] = "scale",
         },

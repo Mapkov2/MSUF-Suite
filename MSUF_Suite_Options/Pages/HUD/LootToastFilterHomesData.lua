@@ -21,13 +21,14 @@ end
 P.LootToastFilterHomesData = {
     homes = {
         { key = "whole", label = "Whole notice", sub = "Style, items, loot goals", switch = "lootNotice", parts = { "lootNotice" },
-            sections = { "+Style", "+Which items", "Only these items", "Loot goals" }, styles = { ["Style"] = "tiles" } },
+            sections = { "+Style", "+Background", "+Which items", "Only these items", "Loot goals" }, styles = { ["Style"] = "tiles" } },
         { key = "time", label = "How long it shows", sub = "Time, fade in and out", parts = { "animation" },
             sections = { "+How long it shows" } },
     },
     rules = {
         lootNotice = {
             ["Style"] = "look",
+            ["Background"] = "backgroundOpacity backgroundTexture surfaceGradient surfaceTint surfaceDirection backgroundColor",
             ["Which items"] = "minQuality kindFilter",
             ["Only these items"] = "itemIDs",
             ["Loot goals"] = "itemGoals goalSound",

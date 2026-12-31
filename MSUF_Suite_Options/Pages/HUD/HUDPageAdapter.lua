@@ -93,9 +93,15 @@ end
 local function Feature(ui, tab, holder, onHeight)
     local id = tab.registry
     local mod = P.EditorRegistry.Modules()[id]
-    local function Select(key)
+    local function Select(key, setting)
         local part = mod.registry.Part(key)
-        if part then mod.nav.SelectPart(key, { show = false, tab = part.checklistParent and "all" or nil }) end
+        if not part then return end
+        local opts = { show = false, tab = part.checklistParent and "all" or nil }
+        if setting then
+            local _, home = P.EditorHomes.Of(mod).Place(part, setting)
+            opts.listHome = home
+        end
+        mod.nav.SelectPart(key, opts)
     end
     local preview = P.HUDFeaturePreview.Build(ui.ctx, holder, id, PreviewWidth(ui), Select, onHeight)
     ui.featurePreviews = ui.featurePreviews or {}
@@ -431,6 +437,10 @@ function Adapter.For(tab)
         adapter.Editors = { choice = P.MergedRows.Editors.choice, numberOff = P.MergedRows.Editors.numberOff,
             sliderOff = P.MergedRows.Editors.sliderOff }
         adapter.RowShown = P.MergedRows.RowShown(tab.registry)
+    end
+    if P.catalog[tab.registry].rules.surfaceDirection or tab.registry == "objectives" then
+        adapter.Editors = adapter.Editors or {}
+        adapter.Editors.surfaceDirection = P.MergedRows.Editors.surfaceDirection
     end
     StyleHooks(adapter, tab.registry)
     StateHooks(adapter, tab.registry)

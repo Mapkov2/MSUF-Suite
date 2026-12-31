@@ -435,17 +435,12 @@ local function Shipped(path, pattern, prefix, suffix, ...)
     local chunk = assert(loadstring((prefix or "") .. "\n" .. block .. "\n" .. (suffix or ""), "@" .. root .. path))
     return chunk(...)
 end
-local PLATFORM, SURFACES = "/MSUF_Suite/Core/Platform.lua", "/MSUF_Suite_Modules/Surfaces.lua"
-local Platform = Shipped(PLATFORM, "\n(function Suite%.RGB%(hex%)\n.-\nend)\n", "local Suite = ...",
-    "return Suite", {})
-Shipped(PLATFORM, "\n(function Suite%.SharedMedia%(%)\n.-\nend)\n", "local Suite = ...", "", Platform)
-Shipped(PLATFORM, "\n(function Suite%.ResolveFont%(key%)\n.-\nend)\n", "local Suite = ...", "", Platform)
-
+local SURFACES = "/MSUF_Suite_Modules/Surfaces.lua"
+-- ResolveFont closes over the same secret-safe readers as the live bridge.
+local Platform = Support.LoadPlatform(root)
 local combat, queued, module = false, {}, nil
-local S = { RGB = Platform.RGB, ResolveFont = Platform.ResolveFont }
+local S = { RGB = Platform.RGB, ResolveFont = Platform.ResolveFont, Finite = Platform.Finite }
 S.GlobalFontPath = function() return "msuf.ttf" end
-S.Finite = Shipped(PLATFORM, "\n(local function Finite%(value%)\n.-\nend)\n",
-    "local IsSecret, HUGE = ...", "return Finite", issecretvalue, math.huge)
 Shipped(SURFACES, "\n(function S%.PlaceEdges%(.-\nend)\n", "local S = ...", "", S)
 S.CreateFrame = Native("CreateFrame", function() return Widget("Frame") end)
 S.CreateTexture = function(parent) return parent:CreateTexture() end

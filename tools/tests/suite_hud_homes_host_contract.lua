@@ -111,6 +111,22 @@ Suite.Suite.Config("afkScreen").enabled = true
 dofile(root .. "/tools/tests/suite_test_support.lua").InstallEditorLoader(env.C_AddOns, Load)
 Load("MSUF_Suite_Options", P)
 
+if flavor == "Forever" then
+    local mod = assert(P.EditorShell.Module("flightTimer"))
+    local homes = {
+        background = "backgroundColor backgroundTexture backgroundOpacity borderSize borderOpacity borderColor",
+        text = "font timerFontSize textColor timerColor secondaryTextColor classColor fontOutline fontRendering",
+        bar = "barColor journeyBarColor barOpacity barTexture trackColor trackTexture trackOpacity barSpark sparkColor",
+    }
+    for home, keys in pairs(homes) do
+        for key in keys:gmatch("%S+") do
+            assert(P.catalog.flightTimer.rules[key], "missing flight timer setting " .. key)
+            local section, destination = P.EditorHomes.Of(mod).Place(mod.registry.PartOf(key), key)
+            assert(section and destination.key == home, "misplaced flight timer setting " .. key)
+        end
+    end
+end
+
 -- This host loads only the editor. Supply the regions the XP renderer gives its text handles.
 function P.S.DrawExperienceBarPreview(stage, config)
     if not stage.suiteXPPreview then
@@ -178,7 +194,16 @@ local function Descends(frame, ancestor)
     end
     return false
 end
-local function Click(button) button:GetScript("OnClick")(button) end
+local function Click(button) button:GetScript("OnClick")(button, "LeftButton") end
+local function CheckHit(id, button, key, home)
+    if not Check(button and button:IsVisible(), id .. ": missing preview target for " .. key) then return end
+    local mod = P.EditorShell.Module(id)
+    Click(button)
+    local _, destination = P.EditorHomes.Of(mod).Place(mod.registry.PartOf(key), key)
+    local panel = mod.allSettings.Current(mod.nav.ui)
+    Check(destination.key == home and panel.part.home == destination, id .. ": click missed " .. home .. " for " .. key)
+    return panel
+end
 local hoverTabs = 0
 
 -- One tab: list rows, homes open whole, every placed setting revealed, tiles write their values.
@@ -223,6 +248,12 @@ local function CheckTab(id)
     inspector.clip:SetSize(Inspector.WIDTH - 2, 636)
     inspector:Show()
     Inspector.Refresh(ui, true)
+    if id == "announcements" then
+        local preview = P.HUDMenu.ui.hudPreviews[id].preview
+        local art = CheckHit(id, preview.geo.buttons.artwork, "artAccentColor", "artwork")
+        Check(art and art.groups["How it looks"].open, "the artwork accent section stayed closed")
+        CheckHit(id, preview.geo.buttons.banner, "surfaceDirection", "banner")
+    end
     if id == "xpBar" then
         local bar = P.HUDMenu.ui.indicatorPreviews.xpBar
         Check(bar.geo.selected == "displayStyle" and bar.geo.values:BoxFor("width") and bar.geo.values:BoxFor("height"),
@@ -338,6 +369,26 @@ local function CheckTab(id)
             and sample.resetPlace, "tracker placement fields missing")
         sample:Layout(260)
         Check(sample.chipRows[id]:GetWidth() <= 244 and sample.canvasHeight >= 300, "small HUD sample or chip overflow")
+        local saved, values = {}, { showHeader = true, headerBorderSize = 2, groupReadyQuests = true,
+            showWorldQuests = true, groupHeaderOpacity = 72 }
+        for key in pairs(values) do saved[key] = P.Get(id, key) end
+        assert(P.SetMany(id, values))
+        sample:Layout(410)
+        local buttons, rect = sample.geo.buttons, sample.bounds.heading
+        Check(rect and rect[1] == 0 and rect[2] == 0 and rect[3] == sample.config.width
+            and rect[4] <= -33, "tracker heading misses its frame")
+        CheckHit(id, buttons.heading, "headerDirection", "heading")
+        for _, name in ipairs({ "groupHeadingReady", "groupHeading", "groupHeadingWorld" }) do
+            local panel = CheckHit(id, buttons[name], "groupHeaderDirection", "order")
+            if panel then
+                Check(panel.groups.Background.open and sample.geo.selected == name, "wrong heading selected: " .. name)
+            end
+        end
+        for _, key in ipairs({ "complete", "world" }) do
+            Click(buttons[key])
+            Check(AllSettings.Current(ui).part.home.key == "tracks", "heading stole the " .. key .. " content selection")
+        end
+        assert(P.SetMany(id, saved))
     elseif id == "xpBar" then
         for _, name in ipairs({ "displayStyle", "customBorder" }) do
             local note = Registry.AppliesTo(name, scope)
@@ -481,6 +532,173 @@ do
 end
 -- Every preview kind: the HUD samples, the experience bar and the feature canvases.
 Check(hoverTabs >= 6, "the list row hover was checked on only " .. hoverTabs .. " tabs")
+-- Exercise the shipped painter on a single reused stage, including the first
+-- plain card (no status bar yet) and a return from both travel layouts.
+if flavor == "Forever" then
+    local S, private = Suite.Suite, {}
+    local live = S.Config("flightTimer")
+    local rules = P.catalog.flightTimer.rules
+    local slider = P.RuleRow("suite_hud", "flightTimer", rules.backgroundOpacity)
+    assert(P.RuleValueText("flightTimer", rules.backgroundOpacity, -1) == "Auto")
+    assert(P.RuleValueText("flightTimer", rules.backgroundOpacity, 0) == "0")
+    live.displayStyle, live.barLook, live.backgroundOpacity = 2, 1, -1
+    assert(slider.min == 0 and slider.get() == 82 and slider.format(82):find("Auto"))
+    live.backgroundOpacity = 0
+    assert(slider.get() == 0 and slider.format(0) == "0")
+    live.backgroundOpacity, live.barLook = -1, 2
+    assert(slider.get() == 94)
+    assert(P.RuleRow("colors", "flightTimer", rules.timerColor).get() == 216 / 255)
+    local function File(path)
+        local ok, message = world:LoadFile(root .. "/" .. path .. ".lua", "MSUF_Suite_QualityOfLife", private)
+        assert(ok, tostring(message))
+    end
+    local function Ignore() end
+    local function Binding()
+        return { SetFontString = Ignore, SetEnabled = Ignore, SetFormatter = Ignore, SetExpiredText = Ignore, SetUpdateInterval = Ignore,
+            SetDesiredUnitCount = Ignore, SetMinInterval = Ignore, SetDefaultAbbreviation = Ignore }
+    end
+    env.C_DurationUtil = { CreateDuration = Binding, CreateDurationTextBinding = Binding }
+    env.C_StringUtil = { CreateSecondsFormatter = Binding }
+    env.Enum.SecondsFormatterInterval, env.Enum.SecondsFormatterAbbreviation = { Seconds = 1 }, { OneLetter = 1 }
+    S.Public, S.Finite, S.Text, S.Install = Suite.Public, Suite.Finite, Suite.Text, Ignore
+    S.PublicText, S.Number, S.ReadText = Suite.PublicText, Suite.Number, Suite.ReadText
+    File("MSUF_Suite_Modules/Surfaces")
+    File("MSUF_Suite_QualityOfLife/Bootstrap")
+    File("MSUF_Suite_QualityOfLife/Navigation/FlightJourney")
+    File("MSUF_Suite_QualityOfLife/Navigation/FlightTimer")
+    local function Record(name, key)
+        local original = methods[name]
+        methods[name] = function(self, ...)
+            self[key] = { ... }
+            if original then return original(self, ...) end
+        end
+    end
+    Record("SetVertexColor", "flightTint")
+    Record("SetTextColor", "flightText")
+    Record("SetStatusBarColor", "flightFill")
+    Record("SetColorTexture", "flightSolid")
+    Record("SetTexture", "flightTexture")
+    local stage = env.CreateFrame("Frame", nil, env.UIParent)
+    local route = { names = { "Stormwind", "Lakeshire", "Darkshire" }, destination = "Darkshire" }
+    local c = {}
+    for key, rule in pairs(P.catalog.flightTimer.rules) do c[key] = rule.default end
+    local function Draw(layout, learning)
+        c.displayStyle = layout
+        return S.DrawFlightTimerPreview(stage, c, route, learning)
+    end
+    local function Color(rgb, hex)
+        local r, g, b = Suite.RGB(hex)
+        return rgb[1] == r and rgb[2] == g and rgb[3] == b
+    end
+    local card = Draw(1)
+    env.CreateColor = env.CreateColor or function(...) return { ... } end
+    c.surfaceGradient, c.surfaceDirection = 50, 3
+    Draw(1)
+    assert(card.background.surfaceBits == 3 and card.background.surfaceEdges[1].gradientAxis == "HORIZONTAL")
+    c.surfaceGradient = 0
+    Draw(1)
+    assert(not card.background.surfaceEdges[1]:IsShown() and not card.background.surfaceEdges[2]:IsShown())
+    assert(card.background.flightTint[4] == .92 and not card.bar)
+    local bar = Draw(2)
+    assert(bar.background.flightTint[4] == .94 and bar.bar.track.flightTint[4] == .98 and bar.sheen:IsShown())
+    assert(Color(bar.title.flightText, "f1e3c4") and Color(bar.time.flightText, "d8b66a"))
+    c.barLook = 1
+    Draw(2)
+    assert(bar.background.flightTint[4] == .82 and bar.bar.track.flightTint[4] == .55 and not bar.edges[1]:IsShown())
+    c.barLook, c.backgroundOpacity, c.trackOpacity, c.barOpacity = 2, 0, 37, 64
+    c.borderSize, c.borderColor, c.borderOpacity = 2, "198abc", 49
+    c.textColor, c.timerColor, c.secondaryTextColor, c.timerFontSize = "eaf123", "478ae2", "2384ff", 29
+    c.trackColor, c.sparkColor, c.journeyBarColor = "086241", "aabbcc", "56ffbb"
+    for _, layout in ipairs({ 2, 3, 4, 1 }) do
+        local view = Draw(layout)
+        assert(view.background.flightTint[4] == 0 and not view.sheen:IsShown())
+        assert(Color(view.title.flightText, c.textColor) and Color(view.time.flightText, c.timerColor))
+        assert(stage.suiteFlightTimerSample.timerSize == 29)
+        assert(Color(view.edges[1].flightSolid, c.borderColor) and view.edges[1].flightSolid[4] == .49)
+        if layout ~= 2 then assert(Color(view.status.flightText, c.secondaryTextColor)) end
+        if layout ~= 1 then
+            assert(Color(view.bar.track.flightTint, c.trackColor) and view.bar.track.flightTint[4] == .37)
+            assert(Color(view.bar.flightFill, layout == 2 and c.barColor or c.journeyBarColor) and view.bar.flightFill[4] == .64)
+            assert(view.bar.spark:IsShown() and Color(view.bar.spark.flightTint, c.sparkColor))
+        else
+            assert(not view.bar:IsShown() and not view.nextStop:IsShown())
+        end
+    end
+    c.borderSize = 0
+    assert(not Draw(2, true).edges[1]:IsShown() and not bar.bar.spark:IsShown())
+    env.UnitClass = function() return "Mage", "MAGE" end
+    env.RAID_CLASS_COLORS = { MAGE = { r = .1, g = .3, b = .9 } }
+    c.classColor, c.backgroundTexture, c.trackTexture = true, "Panel", "Track"
+    local resolve = S.ResolveTexture
+    S.ResolveTexture = function(key, fallback)
+        if key == "Panel" or key == "Track" then return key end
+        return resolve(key, fallback)
+    end
+    Draw(2)
+    assert(bar.title.flightText[1] == .1 and bar.time.flightText[3] == .9)
+    assert(bar.background.flightTexture[1] == "Panel" and bar.bar.track.flightTexture[1] == "Track")
+    c.classColor, c.backgroundTexture, c.trackTexture = false, "", ""
+    Draw(2)
+    assert(Color(bar.time.flightText, c.timerColor) and Color(bar.title.flightText, c.textColor))
+    assert(bar.background.flightTexture[1] ~= "Panel" and bar.bar.track.flightTexture[1] ~= "Track")
+    local slot = env.CreateFrame("Frame", nil, stage)
+    slot:SetSize(220, 20)
+    S.DrawFlightTimerPreview(stage, c, route, false, slot)
+    assert(stage.suiteFlightTimerSample.timerSize == 13 and c.timerFontSize == 29)
+    Draw(2)
+    assert(stage.suiteFlightTimerSample.timerSize == 29)
+    P.HUDMenu.Choose(P.HUDMenu.ui, "flightTimer")
+    local flight = P.HUDMenu.ui.featurePreviews.flightTimer
+    flight:Paint()
+    CheckHit("flightTimer", flight.targets.flightTimer, "surfaceDirection", "background")
+    CheckHit("flightTimer", flight.targets.flightBar, "barLook", "bar")
+    CheckHit("flightTimer", flight.clip, "displayStyle", "whole")
+    local function Defaults(id)
+        local config = {}
+        for key, rule in pairs(P.catalog[id].rules) do config[key] = rule.default end
+        return config
+    end
+    Suite.ResolveTexture = S.ResolveTexture
+    local quest = Defaults("questProgress")
+    quest.backgroundTexture, quest.backgroundOpacity, quest.trackTexture, quest.trackOpacity = "Panel", 41, "Track", 19
+    quest.showBar, quest.cardStyle = true, 1
+    quest.surfaceGradient, quest.surfaceDirection = 30, 5
+    local row = env.CreateFrame("Frame", nil, stage)
+    Suite.QuestProgressArt.Build(row, S.CreateTexture, S.CreateFontString, S.CreateFrame)
+    local item = { current = 2, required = 5, label = "Test" }
+    Suite.QuestProgressArt.Paint(row, quest, item)
+    assert(row.background.flightTexture[1] == "Panel" and row.background.flightTint[4] == .41)
+    assert(row.background.surfaceBits == 5 and row.background.surfaceEdges[4].gradientAxis == "VERTICAL")
+    assert(row.track.flightTexture[1] == "Track" and row.track.flightTint[4] == .19)
+    quest.cardStyle = 3
+    Suite.QuestProgressArt.Paint(row, quest, item)
+    assert(not row.background:IsShown() and not row.bar:IsShown())
+    assert(not row.background.surfaceEdges[4]:IsShown(), "text-only quest progress kept the panel gradient")
+    File("MSUF_Suite_QualityOfLife/SharedItems")
+    File("MSUF_Suite_QualityOfLife/Loot/LootToastFilter")
+    local loot = Defaults("lootToastFilter")
+    loot.surfaceGradient, loot.surfaceDirection = 80, 6
+    loot.backgroundTexture, loot.backgroundOpacity, loot.backgroundColor = "Panel", 31, "325477"
+    local toast = S.DrawLootToastFilterPreview(stage, loot, { id = 1, name = "Item", quality = 5, quantity = 1 }).toast
+    assert(toast.bg.surfaceBits == 6 and toast.bg.surfaceEdges[2].gradientAxis == "HORIZONTAL")
+    assert(toast.bg.flightTexture[1] == "Panel" and toast.bg.flightTint[4] == .31 and Color(toast.bg.flightTint, "325477"))
+    for _, name in ipairs({ "ExperienceTrack", "ExperienceBarText", "ExperienceBarShape", "ExperienceBar" }) do
+        File("MSUF_Suite_QualityOfLife/Experience/" .. name)
+    end
+    local xp = Defaults("xpBar")
+    xp.surfaceGradient, xp.surfaceDirection = 40, 9
+    xp.displayStyle, xp.panelTexture, xp.backgroundTexture, xp.foreverOptimizer = 1, "Panel", "Track", false
+    local sample = { xp = 46, rested = 15 }
+    S.DrawExperienceBarPreview(stage, xp, sample)
+    local view = stage.suiteXPPreview
+    assert(view.panel.surfaceBits == 9 and view.panel.surfaceEdges[8]:IsShown())
+    assert(view.panel.flightTexture[1] == "Panel" and view.background.flightTexture[1] == "Track")
+    assert(view.panel.flightTint[4] == .94 and view.background.flightTint[4] == .98)
+    xp.panelOpacity, xp.trackOpacity = 0, 27
+    S.DrawExperienceBarPreview(stage, xp, sample)
+    assert(not view.panel.surfaceEdges[8]:IsShown() and not view.panel.surfaceEdges[1]:IsShown())
+    assert(view.panel.flightTint[4] == 0 and view.background.flightTint[4] == .27 and view.fill:IsShown())
+end
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end
     print(("%d failures"):format(#failures))

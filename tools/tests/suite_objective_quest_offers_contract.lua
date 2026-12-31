@@ -9,7 +9,8 @@ local OFFER, TITLE, DONE = 900, "The Lost Letter", 950
 local HINT = "Quest Discovered! Click to view quest"
 
 ------------------------------------------------------------------ frames
-local SILENT = { "AddRoleset", "SetFrameStrata", "EnableMouseWheel", "RegisterForDrag", "SetPoint", "ClearAllPoints", "SetAllPoints", "SetHighlightTexture",
+local SILENT = { "AddRoleset", "SetFrameStrata", "SetClampedToScreen", "EnableMouseWheel", "RegisterForDrag", "SetPoint", "ClearAllPoints",
+    "SetAllPoints", "SetHighlightTexture",
     "SetTexture", "SetAtlas", "SetTexCoord", "SetVertexColor", "SetColorTexture", "SetJustifyH", "SetWordWrap", "SetTextColor",
     "SetStatusBarTexture", "SetStatusBarColor", "SetMinMaxValues", "SetValue", "SetScrollChild", "SetVerticalScroll", "RegisterForClicks" }
 local widgets
@@ -194,6 +195,7 @@ local function Run(forever, fight)
         IsSecret = No, RestrictedNotice = function() return "restricted" end, HUDTextArgs = None }
     Support.SquareShape(root, suite)
     local S = suite.Suite
+    S.ApplyHUDLayer = Support.LoadPlatform(root).ApplyHUDLayer
     S.Public = function() return true end
     S.Finite = function(value) return type(value) == "number" and value == value end
     S.PublicText = function(value) return type(value) == "string" and value ~= "" and value or nil end

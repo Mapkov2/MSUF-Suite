@@ -63,7 +63,8 @@ local ItemArrived
 -- STYLE > Shapes: a toast's fill and accent clipped to the loot shape and its icon shaped, when it is made and
 -- on refresh; a loot only fills it.
 local function Shape(frame)
-    S.QoLShapePanel("loot", frame, frame.bg, frame.accent)
+    local _, mask = S.QoLShapePanel("loot", frame, frame.bg, frame.accent)
+    frame.gradientMask = mask
     S.QoLShapeIcon("loot", frame, frame.icon)
 end
 
@@ -121,7 +122,9 @@ local function PaintToast(frame, style, config)
         end
     end
     PositionLabel(frame, false)
-    S.QoLColor(frame.bg, style.background, .94)
+    local r, g, b = S.RGB(config.backgroundColor ~= "" and config.backgroundColor or style.background)
+    NS.PaintHUDBackground(frame.bg, NS.HUDBackgroundPath(config.backgroundTexture), r, g, b, config.backgroundOpacity / 100)
+    NS.PaintSurfaceGradient(frame, frame.bg, config, config.backgroundOpacity / 100, frame.gradientMask)
     S.QoLColor(frame.accent, style.accent)
     frame.name:SetTextColor(S.RGB(style.text))
     frame.count:SetTextColor(S.RGB(style.muted))

@@ -5,6 +5,7 @@ local F, S, Tr = P.HUDFeaturePreview, P.S, P.Tr
 local ADDON = "MSUF_Suite_QualityOfLife"
 local Flight = { global = "flightTimer", initial = "timed", samples = {
         { id = "timed", label = "Remaining time" }, { id = "learning", label = "Learning flight time" } },
+    clickSetting = { flightTimer = "backgroundOpacity" },
     move = { flightTimer = true }, meta = { flightTimer = { width = "width" }, flightBar = { height = "barHeight" } },
     fields = { flightTimer = { "x", "y", "width", "fontSize" }, flightBar = { "barHeight" } } }
 F.scenes.flightTimer = Flight

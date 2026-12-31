@@ -203,7 +203,8 @@ local function Style(self)
     local texture = S.ResolveTexture(c.barTexture, BAR_TEXTURE)
     local font = S.ResolveFont(c.font) or S.GlobalFontPath()
     local flags = OUTLINES[c.fontOutline] or ""
-    Paint(self.panel, c.panelColor, c.panelOpacity / 100)
+    local pr, pg, pb = RGB(c.panelColor)
+    NS.PaintHUDBackground(self.panel, NS.HUDBackgroundPath(c.panelTexture), pr, pg, pb, c.panelOpacity / 100)
     local framed = c.displayStyle ~= 2
     self.panel:SetShown(framed)
     self.divider:SetShown(framed)
@@ -215,7 +216,9 @@ local function Style(self)
     local borderAlpha = c.borderSize > 0 and 1 or 0
     for _, edge in ipairs(self.edges) do edge:SetColorTexture(br, bg, bb, borderAlpha) end
     Paint(self.divider, c.borderColor, c.borderSize > 0 and 0.6 or 0)
-    Paint(self.surgeTrack, c.trackColor, c.trackOpacity / 100)
+    local path, opacity = NS.HUDBackgroundPath(c.trackTexture), c.trackOpacity / 100
+    local tr, tg, tb = RGB(c.trackColor)
+    NS.PaintHUDBackground(self.surgeTrack, path, tr, tg, tb, opacity)
     self.title:SetTextColor(RGB(c.accentColor))
     self.state:SetTextColor(RGB(c.mutedColor))
     self.vigor.label:SetTextColor(RGB(c.mutedColor))
@@ -231,7 +234,7 @@ local function Style(self)
         local count = row == self.wind and (self.windCount or 3) or (self.vigorCount or 6)
         for index, pip in ipairs(row.pips) do
             pip:SetStatusBarTexture(texture)
-            Paint(pip.track, c.trackColor, c.trackOpacity / 100)
+            NS.PaintHUDBackground(pip.track, path, tr, tg, tb, opacity)
             pip:SetStatusBarColor(r, g, b)
             StyleGloss(pip, c, index <= count and (row == self.wind and c.showSecondWind
                 or row == self.vigor and c.showVigor and c.vigorDisplay ~= 2))
@@ -240,10 +243,11 @@ local function Style(self)
     end
     self.speed:SetStatusBarTexture(texture)
     StyleGloss(self.speed, c, c.showSpeed)
-    Paint(self.speed.track, c.trackColor, c.trackOpacity / 100)
+    NS.PaintHUDBackground(self.speed.track, path, tr, tg, tb, opacity)
     S.QoLShapeBar("hud", self.speed, self.speed:GetStatusBarTexture(), self.speed.track)
     -- STYLE > Shapes: the panel clipped to the HUD's shape, a shaped ring for its frame lines.
-    local geometry = S.QoLShapePanel("hud", self.host, self.panel)
+    local geometry, mask = S.QoLShapePanel("hud", self.host, self.panel)
+    NS.PaintSurfaceGradient(self.host, self.panel, c, framed and c.panelOpacity / 100 or 0, mask)
     S.QoLSwapLines(self.edges, S.QoLRing(self.host, geometry, self.edges, c.borderSize), br, bg, bb, borderAlpha)
     -- The speed bar switches between these two colors while flying.
     self.accentR, self.accentG, self.accentB = RGB(c.accentColor)

@@ -4,14 +4,16 @@ local root = assert(arg[1], "repository root required")
 for _, forever in ipairs({ false, true }) do
     local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, forever)
     local S, NS = fixture.S, fixture.NS
+    S.OwnedElementLevel = dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root).OwnedElementLevel
     local font, writes = "First.ttf", 0
     UIParent = fixture.Frame("Frame")
     local function Frame(...)
         local frame = fixture.Frame(...)
-        for _, method in ipairs({ "SetStatusBarTexture", "EnableMouse", "SetFrameLevel", "SetStatusBarColor", "SetParent",
+        for _, method in ipairs({ "SetStatusBarTexture", "EnableMouse", "SetStatusBarColor", "SetParent",
             "SetMinMaxValues", "SetValue", "SetTimerDuration", "SetTexCoord", "SetSmoothing", "SetFromAlpha", "SetToAlpha",
             "SetDuration", "Play", "Stop" }) do frame[method] = function() end end
-        frame.GetFrameLevel = function() return 1 end
+        function frame:GetFrameLevel() return self.level or 1 end
+        function frame:SetFrameLevel(level) self.level = level end
         frame.GetStatusBarTexture = function(self) return self end
         for _, method in ipairs({ "CreateTexture", "CreateFontString", "CreateAnimationGroup", "CreateAnimation" }) do
             frame[method] = function(self) return Frame("Frame", nil, self) end
@@ -40,6 +42,15 @@ for _, forever in ipairs({ false, true }) do
     module.context.Cancel = function() end
     module:Enable()
     assert(module.rows.party1.label.font == "First.ttf")
+    local row = module.rows.party1
+    assert(row:GetFrameLevel() == anchors.party1:GetFrameLevel() + 5)
+    if S.OwnedElementLevel(30, 0) then
+        for _, layer in ipairs({ 30, 1, -1 }) do
+            module.config.partyCastLayer = layer
+            module:Refresh()
+            assert(row:GetFrameLevel() == (S.OwnedElementLevel(layer, 0) or 6), "same anchor retained an old layer")
+        end
+    end
 
     font, S.FontRevision = "Second.ttf", 2
     module:Refresh()

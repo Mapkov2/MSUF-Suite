@@ -33,6 +33,7 @@ local function Widget(parent, fontString)
     function w:GetScale() return self.scale or 1 end
     function w:SetAlpha(value) self.alpha = value end
     function w:SetFrameStrata() end
+    function w:SetClampedToScreen(value) self.clamped = value end
     function w:GetFrameLevel() return self.frameLevel or 0 end
     function w:SetFrameLevel(level) self.frameLevel = level end
     function w:EnableMouse(value) self.mouse = value end
@@ -265,7 +266,8 @@ local suite = { Client = { isMainline = true, isForever = forever }, Suite = { i
     IsSecret = function(value) return value == secret end, RestrictedNotice = function() return "restricted" end,
     HUDTextArgs = function() end, Shape = { Family = function() return "square" end } }
 local S = suite.Suite
-suite.Safety.HideOwnedTooltip = Support.LoadPlatform(root).Safety.HideOwnedTooltip
+local platform = Support.LoadPlatform(root)
+suite.Safety.HideOwnedTooltip, S.ApplyHUDLayer = platform.Safety.HideOwnedTooltip, platform.ApplyHUDLayer
 Support.IconSampling(root, S)
 S.Public = function(value) return value ~= secret end
 S.Number = function(value) return S.Public(value) and type(value) == "number" and value == value end
@@ -468,6 +470,7 @@ C_QuestLog.GetNumQuestLogEntries = function() return 0, 12 end
 C_QuestLog.GetMaxNumQuests = function() return 175 end
 C_QuestLog.GetMaxNumQuestsCanAccept = function() return 40 end
 tracker:Enable()
+assert(tracker.host.clamped, "the tracker can move outside the screen")
 assert(tracker.count.text == "12/40", "the first render did not show the quest log count")
 tracker.config.showQuestLogCount = false
 tracker:Refresh()

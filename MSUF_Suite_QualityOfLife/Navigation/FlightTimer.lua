@@ -16,20 +16,6 @@ local BAR = 2
 -- shows.
 local TEXT_INSET, BAR_INSET, BAR_PAD, BAR_GAP, PREVIEW_FILL = 10, 4, 7, 5, .6
 local SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark"
--- The card's panel, as it always was.
-local CARD_PANEL = { .035, .045, .06, .92 }
--- The Timer bar's skins (barLook, MSUF_Suite/Core/Catalog/QualityOfLifeDetails.lua;
--- each look's preset writes its fill color, barColor). 1 Modern: the slim
--- dark bar without a frame, white text. 2 MSUF Forever: the Forever skin's
--- graphite glass (MSUF_Suite_Skin foreverGlass: a light top sheen, ivory
--- title, gold accent) with the hairline frame and gold top trim the
--- experience bar's MSUF Forever look draws, so the bar matches it in its slot.
-local BAR_LOOKS = {
-    { panel = "0b0e12", panelAlpha = .82, track = "000000", trackAlpha = .55,
-        text = "ffffff", time = "ffffff", spark = "d6efff" },
-    { panel = "14181b", panelAlpha = .94, track = "20272a", trackAlpha = .98, sheen = .07,
-        text = "f1e3c4", time = "d8b66a", spark = "ffe6a8", border = "9f8960", trim = "d8b66a" },
-}
 -- The route line under a node's tooltip (setting routePreview).
 local function AddRoute(self, index)
     local node = S.Finite(index) and self.nodes[index]
@@ -75,7 +61,6 @@ local function Create(self, parent)
     local host = S.CreateFrame("Frame", nil, parent or UIParent)
     host.background = S.CreateTexture(host, nil, "BACKGROUND")
     host.background:SetAllPoints()
-    host.background:SetColorTexture(CARD_PANEL[1], CARD_PANEL[2], CARD_PANEL[3], CARD_PANEL[4])
     host.title = S.CreateFontString(host, nil, "OVERLAY")
     host.title:SetJustifyH("LEFT")
     host.title:SetWordWrap(true)
@@ -139,15 +124,12 @@ local function CreateBar(self)
     local bar = S.CreateFrame("StatusBar", nil, host)
     bar.track = S.CreateTexture(bar, nil, "BACKGROUND")
     bar.track:SetAllPoints()
-    bar.track:SetColorTexture(0, 0, 0, .55)
     bar.spark = S.CreateTexture(bar, nil, "OVERLAY")
     bar.spark:SetTexture(SPARK)
     bar.spark:SetBlendMode("ADD")
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
-    -- The MSUF Forever frame (FrameBar) and glass sheen; the card never shows them.
-    host.edges = {}
-    for i = 1, 4 do host.edges[i] = S.CreateTexture(host, nil, "BORDER") end
+    -- The optional glass sheen is clipped to the same shape as the panel.
     host.sheen = S.CreateTexture(host, nil, "BACKGROUND", nil, 1)
     host.sheen:SetAllPoints()
     host.sheen:SetColorTexture(1, 1, 1, 1)
@@ -180,26 +162,17 @@ end
 
 -- Texture, look, height and spark of the Timer bar. A running fill keeps
 -- its timer; the spark shows while the fill moves or holds the preview. The
--- look's text colors give way to the class color (classColor).
+-- clock and text are styled independently of the fill.
 local function StyleBar(self)
-    local c, host, bar = self.config, self.host, self.host.bar
-    local look = self.journey or BAR_LOOKS[c.barLook] or BAR_LOOKS[2]
-    self.barLookStyle = look
-    local r, g, b = S.RGB(look.panel)
-    host.background:SetColorTexture(r, g, b, look.panelAlpha)
-    host.sheen:SetShown(look.sheen ~= nil)
-    if look.sheen then host.sheen:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, look.sheen)) end
-    r, g, b = S.RGB(look.track)
-    bar.track:SetColorTexture(r, g, b, look.trackAlpha)
-    bar.spark:SetVertexColor(S.RGB(look.spark))
-    if not c.classColor then
-        host.title:SetTextColor(S.RGB(look.text))
-        host.time:SetTextColor(S.RGB(look.time))
-    end
+    local c, bar, look = self.config, self.host.bar, self.look
+    Journey.Paint(bar.track, c.trackTexture, c.trackColor ~= "" and c.trackColor or look.track,
+        c.trackOpacity < 0 and look.trackAlpha or c.trackOpacity)
+    bar.spark:SetVertexColor(S.RGB(c.sparkColor ~= "" and c.sparkColor or look.spark))
     local inherited = S.ResolveTexture("MSUF Lucent", NS.MSUFMedia.barTexture)
     bar:SetStatusBarTexture(S.ResolveTexture(c.barTexture, inherited))
-    r, g, b = S.RGB(look.fill or c.barColor)
-    bar:SetStatusBarColor(r, g, b, 1)
+    local fill = self.journey and (c.journeyBarColor ~= "" and c.journeyBarColor or look.fill) or c.barColor
+    local r, g, b = S.RGB(fill)
+    bar:SetStatusBarColor(r, g, b, c.barOpacity / 100)
     bar:SetHeight(c.barHeight)
     S.QoLShapeBar("hud", bar, bar:GetStatusBarTexture(), bar.track)
     bar.spark:ClearAllPoints()
@@ -262,11 +235,40 @@ local function Slot(self, visible, taxi)
     return S.ExperienceBarSlot(S.ExperienceSlotChanged)
 end
 
+local function StyleText(self)
+    local c, host, look = self.config, self.host, self.look
+    local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+    local color
+    if c.classColor then
+        local _, class = UnitClass("player")
+        color = S.Public(class) and RAID_CLASS_COLORS[class]
+    end
+    self.timerFont = font
+    self.timerSize = c.timerFontSize > 0 and math.max(8, c.timerFontSize) or NS.FlightTimerAuto(c, "timerFontSize")
+    for i = 1, #LABELS do
+        local label = host[LABELS[i]]
+        local size = label == host.time and self.timerSize or c.fontSize
+        if self.journey and label == host.title then size = math.floor(c.fontSize * 1.48) end
+        S.QoLStyleText(label, c, font, size)
+        local primary = label == host.title or label == host.time
+        if color and (primary or not self.barStyle and c.secondaryTextColor == "") then
+            label:SetTextColor(color.r, color.g, color.b)
+        elseif primary then
+            local chosen = label == host.title and c.textColor or c.timerColor
+            label:SetTextColor(S.RGB(chosen ~= "" and chosen or label == host.title and look.text or look.time))
+        elseif not self.barStyle or self.journey and label ~= host.landText then
+            label:SetTextColor(S.RGB(c.secondaryTextColor ~= "" and c.secondaryTextColor or look.muted))
+        end
+    end
+    return font
+end
+
 -- Font/style choices are applied only on Enable and Refresh; taxi events
 -- arrange the text only when the displayed route or flight state changes.
 local function StyleDisplay(self)
     local c, host = self.config, self.host
-    local journey = Journey.looks[c.displayStyle]
+    local look = NS.FlightTimerLook(c)
+    local journey = look.fill and look
     if self.journey and not journey then
         Journey.Clear(self)
         host.bar.spark:SetTexture(SPARK)
@@ -275,21 +277,12 @@ local function StyleDisplay(self)
         host.landText:SetJustifyH("CENTER")
         host.route:SetWordWrap(true)
     end
-    self.journey = journey
+    self.look, self.journey = look, journey
     local bar = c.displayStyle == BAR or journey ~= nil
     if bar then CreateBar(self) end
     self.barStyle = bar
-    local _, class = UnitClass("player")
-    local color = c.classColor and S.Public(class) and RAID_CLASS_COLORS[class]
-    local font = S.GlobalFontPath()
-    for i = 1, #LABELS do
-        local label = host[LABELS[i]]
-        local size = LABELS[i] == "time" and not bar and math.floor(c.fontSize * 1.5) or c.fontSize
-        if journey and label == host.title then size = math.floor(c.fontSize * 1.48) end
-        if journey and label == host.time then size = math.floor(c.fontSize * 1.65) end
-        S.QoLStyleText(label, c, font, size)
-        label:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
-    end
+    Journey.Panel(self, look)
+    local font = StyleText(self)
     -- The bar's one line: the destination, cut where the time begins.
     host.title:SetWordWrap(not bar)
     host.title:SetMaxLines(bar and 1 or 2)
@@ -300,15 +293,8 @@ local function StyleDisplay(self)
         StyleBar(self)
         if journey then Journey.Style(self, font) end
     elseif host.bar then
-        -- The card's own panel again, without the Timer bar's frame.
         host.bar:Hide()
-        host.background:SetColorTexture(CARD_PANEL[1], CARD_PANEL[2], CARD_PANEL[3], CARD_PANEL[4])
-        host.sheen:Hide()
-        S.PlaceEdges(host.edges, host, 0)
-        S.QoLSwapLines(host.edges, nil)
     end
-    -- STYLE > Shapes: the panel and sheen clipped to the HUD's shape; FrameBar rings the MSUF Forever frame.
-    self.panelShape = S.QoLShapePanel("hud", host, host.background, host.sheen)
 end
 
 local function Layout(self)
@@ -316,62 +302,59 @@ local function Layout(self)
     StyleDisplay(self)
 end
 
+-- Leave room for the destination and an approximate clock. A short XP slot
+-- can constrain an enlarged clock. Returning to the free bar restores its
+-- configured size without touching the profile or the countdown binding.
+local function FitClock(self, height)
+    local c = self.config
+    if c.timerFontSize <= 0 then return end
+    local width, size = c.width, c.timerFontSize
+    if self.slot then width = self.slot:GetWidth() end
+    if S.Finite(width) then size = math.min(size, (width - 2 * TEXT_INSET - 6 - 3 * c.fontSize) / 4) end
+    if height then size = math.min(size, height - c.barHeight - 3) end
+    size = math.max(8, math.floor(size))
+    if size == self.timerSize then return end
+    self.timerSize = size
+    S.QoLStyleText(self.host.time, c, self.timerFont, size)
+end
+
 -- The Timer bar: the destination at the left and the time at the right on
 -- one line, the bar across the width below them. Heights come from the font
 -- size, not from measured text; in the experience bar's slot (whose corners
 -- size the display) the line and the bar are centered in its height.
--- The MSUF Forever frame: one screen pixel at the display's current scale
--- (its own, or the experience bar's in that bar's slot), the top edge in the
--- gold trim. Modern draws none.
-local function FrameBar(self)
-    local host, look = self.host, self.barLookStyle
-    if not look.border then
-        S.QoLSwapLines(host.edges, nil)
-        return S.PlaceEdges(host.edges, host, 0)
-    end
-    local scale = host:GetEffectiveScale()
-    local pixel = S.Finite(scale) and scale > 0 and 1 / scale or 1
-    local r, g, b = S.RGB(look.border)
-    S.PlaceEdges(host.edges, host, pixel, r, g, b, .86)
-    -- A shaped panel takes a ring in the frame's colour instead (without the gold trim).
-    S.QoLSwapLines(host.edges, S.QoLRing(host, self.panelShape, host.edges), r, g, b, .86)
-    r, g, b = S.RGB(look.trim)
-    host.edges[1]:SetColorTexture(r, g, b, .88)
-end
-
 local function ArrangeBar(self)
     local c, host = self.config, self.host
-    FrameBar(self)
     host.route:Hide()
     host.status:Hide()
     host.land:Hide()
-    local content = c.fontSize + BAR_GAP + c.barHeight
-    local height = content + BAR_PAD * 2
-    if self.slot then
-        height = self.slot:GetHeight()
-    else
-        host:SetSize(c.width, height)
-    end
+    local height = self.slot and self.slot:GetHeight()
+    if not S.Finite(height) then height = nil end
+    FitClock(self, height)
+    local line = math.max(c.fontSize, self.timerSize)
+    local gap = height and math.max(1, math.min(BAR_GAP, height - line - c.barHeight - 2)) or BAR_GAP
+    local content = line + gap + c.barHeight
+    height = height or content + BAR_PAD * 2
+    if not self.slot then host:SetSize(c.width, height) end
     local top = math.max(1, math.floor((height - content) / 2))
     host.time:ClearAllPoints()
     host.time:SetWidth(0)
-    host.time:SetPoint("TOPRIGHT", -TEXT_INSET, -top)
+    local clockOffset = math.floor((line - self.timerSize) / 2)
+    host.time:SetPoint("TOPRIGHT", -TEXT_INSET, -top - clockOffset)
     host.title:ClearAllPoints()
     host.title:SetWidth(0)
-    host.title:SetPoint("TOPLEFT", TEXT_INSET, -top)
-    host.title:SetPoint("TOPRIGHT", host.time, "TOPLEFT", -6, 0)
+    local offset = math.floor((line - c.fontSize) / 2)
+    host.title:SetPoint("TOPLEFT", TEXT_INSET, -top - offset)
+    host.title:SetPoint("TOPRIGHT", host.time, "TOPLEFT", -6, clockOffset - offset)
     host.bar:ClearAllPoints()
-    host.bar:SetPoint("TOPLEFT", BAR_INSET, -(top + c.fontSize + BAR_GAP))
-    host.bar:SetPoint("TOPRIGHT", -BAR_INSET, -(top + c.fontSize + BAR_GAP))
+    host.bar:SetPoint("TOPLEFT", BAR_INSET, -(top + line + gap))
+    host.bar:SetPoint("TOPRIGHT", -BAR_INSET, -(top + line + gap))
 end
 
 -- Only real intermediate stops get a second route line. Reserve measured text
 -- heights before the timer/footer so large fonts and narrow widths cannot overlap.
 local function Arrange(self, sample)
-    if self.journey then
-        FrameBar(self)
-        return Journey.Arrange(self, sample)
-    end
+    Journey.Frame(self)
+    if self.journey then return Journey.Arrange(self, sample) end
     if self.barStyle then return ArrangeBar(self) end
     local c, host, route = self.config, self.host, self.current
     host.status:Show()
@@ -391,7 +374,7 @@ local function Arrange(self, sample)
     host.time:ClearAllPoints()
     host.time:SetPoint("TOPLEFT", 10, -y)
     host.time:SetWidth(c.width - 20)
-    y = y + math.ceil(c.fontSize * 1.5) + 4
+    y = y + (c.timerFontSize > 0 and self.timerSize or math.ceil(c.fontSize * 1.5)) + 4
     host.status:ClearAllPoints()
     host.status:SetPoint("TOPLEFT", 10, -y)
     host.status:SetWidth(c.width - 20)

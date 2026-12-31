@@ -679,6 +679,11 @@ local toastIDs = B.Tooltip(String("itemIDs", "Only these item IDs", "", 800),
     "Item IDs separated by commas, empty = every qualifying item; Tooltip IDs shows them on tooltips.")
 toastIDs.ids = true
 B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
+    Number("backgroundOpacity", "Background opacity (%)", 94, 0, 100),
+    B.Texture("backgroundTexture", "Background texture"),
+    B.Color("backgroundColor", "Background color", "", function()
+        return NS.RGB(NS.QoLCardPalette.Style(NS.Suite.Config("lootToastFilter")).background)
+    end),
     Number("minQuality", "Minimum item quality", 4, 0, 6),
     Choice("kindFilter", "Item type filter", 1,
         { "All matching items", "Mount items only", "Pet items only", "Mount and pet items" }),

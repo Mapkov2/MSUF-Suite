@@ -196,10 +196,15 @@ function O.ApplyHeading(self, c)
     local shown = self.raidActive == true or c.showHeader ~= false
     self.title:SetShown(shown)
     self.count:SetShown(shown)
-    self.divider:SetShown(shown)
+    if self.headingRevision ~= self.textRevision or self.headingShown ~= shown then
+        self.headingRevision, self.headingShown = self.textRevision, shown
+        NS.PaintTrackerHeading(self.host, c, shown)
+        if shown then NS.ClipTrackerHeading(self.host, self.background, self.panelShape) end
+    end
     self.headerClick:SetShown(shown)
     local height = shown and math.max(40, (c.titleSize or 18) + 23) or 8
     self.barHeight = O.UpdateViewBar(self, self.mplusActive or self.raidActive)
+    self.divider:SetShown(shown and (self.barHeight > 0 or ((c.headerLine or 1) == 1 and ((c.headerOpacity or 0) == 0 or not c.headerAccent))))
     height = height + self.barHeight
     if self.headerHeight ~= height then
         self.headerHeight = height
@@ -251,6 +256,7 @@ function O.UpdateQuestItem(self, disabled)
         button:SetAttribute("*type1", "item") -- "*": also from a key such as SHIFT-F
         button:Hide()
         self.questItemShortcut = button
+        S.ApplyHUDLayer(button, self.config.questItemLayer)
     end
     if button and button.itemLink ~= link then
         button:SetAttribute("*item1", link)
@@ -289,6 +295,24 @@ function O.PaintQuestIcon(self, row, item, c, color)
     local glyph, icon = row.questTypeGlyph, row.questIcon
     local heading = c.illustratedGroupHeadings and item.kind == "section" and item.group
     local inset = (heading or row.headingIcon) and HeadingArt(row, heading) or 12
+    if item.kind == "section" and self.styleGroups then
+        local fill = row.customHeading
+        if not fill then
+            fill = S.CreateTexture(row, nil, "BACKGROUND", nil, 1)
+            fill:SetPoint("TOPLEFT", 2, -2)
+            fill:SetPoint("BOTTOMRIGHT", -4, 1)
+            row.customHeading = fill
+        end
+        if row.headingBand then row.headingBand:Hide() end
+        if row.groupStyleRevision ~= self.textRevision then
+            row.groupStyleRevision = self.textRevision
+            NS.PaintGroupHeading(row, fill, c)
+        end
+    elseif row.groupStyleRevision then
+        row.groupStyleRevision = nil
+        row.customHeading:Hide()
+        NS.HideSurfaceEdges(row.customHeading)
+    end
     if not wanted then
         if glyph then glyph:Hide() end
         if icon then icon:Hide() end

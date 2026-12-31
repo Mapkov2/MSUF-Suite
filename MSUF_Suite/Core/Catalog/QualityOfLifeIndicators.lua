@@ -89,7 +89,7 @@ B.Section("xpBar", "xp_bar", "Experience Bar", {
     Number("width", "Bar width", 400, 220, 800, 5),
     Number("height", "Bar height", 18, 8, 40),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
-    Number("layer", "MSUF layer (-1 = Auto)", -1, -1, 30),
+    B.Tooltip(Number("layer", "MSUF layer", -1, -1, 30), "Auto or 1-30."),
     Bool("hideBlizzard", "Hide Blizzard experience bar", true),
     Bool("hideBlizzardTracking", "Hide all Blizzard progress bars", true),
     Number("borderSize", "Outline thickness", 1, 0, 4),
@@ -450,10 +450,12 @@ B.LinkFontShadow(NS.SuiteCatalog.skyriding.rules)
 B.Section("skyriding", "flight_colors", "Colors and panel", {
     B.Color("panelColor", "Panel color", initialSky.panelColor),
     Number("panelOpacity", "Panel opacity (%)", 94, 0, 100),
+    B.Texture("panelTexture", "Panel texture"),
     B.Color("borderColor", "Border color", initialSky.borderColor),
     Number("borderSize", "Border thickness", 1, 0, 3),
     B.Color("trackColor", "Empty bar color", initialSky.trackColor),
     Number("trackOpacity", "Empty bar opacity (%)", 100, 0, 100),
+    B.Texture("trackTexture", "Track texture"),
     B.Color("accentColor", "Vigor and speed color", initialSky.accentColor),
     B.Color("windColor", "Second Wind color", initialSky.windColor),
     B.Color("thrillColor", "Thrill speed color", initialSky.thrillColor),
@@ -461,6 +463,8 @@ B.Section("skyriding", "flight_colors", "Colors and panel", {
     B.Color("mutedColor", "Label text color", initialSky.mutedColor),
 })
 NS.SuiteCatalog.skyriding.rules.speedMax.enableKey = "showSpeed"
+B.SurfaceGradient("skyriding", "flight_colors", "Colors and panel", { requiresChoice = { key = "displayStyle", values = { [1] = true } } })
+NS.SuiteCatalog.skyriding.rules.panelTexture.requiresChoice = { key = "displayStyle", values = { [1] = true } }
 NS.SuiteCatalog.skyriding.rules.thrillSpeed.enableKey = "showSpeed"
 
 for _, entry in ipairs({

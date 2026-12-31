@@ -621,6 +621,9 @@ local function Adopt()
     borderRed, borderGreen, borderBlue = S.RGB(c.borderColor)
     UpdateGeometry(buffGeometry, c.iconWidth, c.iconHeight, c)
     UpdateGeometry(debuffGeometry, c.debuffIconWidth or c.iconWidth, c.debuffIconHeight or c.iconHeight, c)
+    -- Only Suite artwork is layered. Blizzard owns the aura buttons, icons and text.
+    buffGeometry.borderLevel = c.buffBorderLayer and c.buffBorderLayer > 0 and S.OwnedElementLevel(c.buffBorderLayer, 8) or nil
+    debuffGeometry.borderLevel = c.debuffBorderLayer and c.debuffBorderLayer > 0 and S.OwnedElementLevel(c.debuffBorderLayer, 8) or nil
     buffGeometry.timerTextSize = c.fontSize
     local debuffTimerSize = c.debuffTimerTextSize or 0
     debuffGeometry.timerTextSize = debuffTimerSize > 0 and debuffTimerSize or c.fontSize

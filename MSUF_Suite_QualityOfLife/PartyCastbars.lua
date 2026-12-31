@@ -52,8 +52,10 @@ local function Place(row, anchor, config)
     if row.anchor ~= anchor then
         row:Hide()
         row:SetParent(anchor)
-        row:SetFrameLevel(anchor:GetFrameLevel() + 5)
     end
+    local layer = config.partyCastLayer
+    local level = layer and layer > 0 and S.OwnedElementLevel(layer, 0) or anchor:GetFrameLevel() + 5
+    if row:GetFrameLevel() ~= level then row:SetFrameLevel(level) end
     row:ClearAllPoints()
     local edge = config.partyPosition == 2 and "TOP" or "BOTTOM"
     local point = config.partyPosition == 1 and "TOP" or "BOTTOM"

@@ -122,10 +122,12 @@ function P.PlayerAuraBorder(borders, button, icon, c, geometry, r, g, b)
     border:ClearAllPoints()
     border:SetPoint("TOPLEFT", icon, "TOPLEFT", -out, out)
     border:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", out, -out)
-    local level = button:GetFrameLevel()
-    if S.Finite(level) then
-        border:SetFrameLevel(look and look.place == "behind" and math.max(0, level - 1) or level + 1)
+    local level = geometry.borderLevel
+    if not level then
+        local native = button:GetFrameLevel()
+        if S.Finite(native) then level = look and look.place == "behind" and math.max(0, native - 1) or native + 1 end
     end
+    if level then border:SetFrameLevel(level) end
     S.PlaceEdges(border.edges, border, look and 0 or c.borderSize, r, g, b, 1)
     if art then art.PaintBorder(border.surface, look, geometry.width + 2 * out, geometry.height + 2 * out, 1, r, g, b, 1) end
     border:SetShown(c.borderSize > 0 and (look ~= nil or not shape))

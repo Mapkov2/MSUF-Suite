@@ -145,6 +145,7 @@ local function Create(self)
     host:Hide()
     self.host, self.background, self.border, self.title, self.detail =
         host, background, border, title, detail
+    S.ApplyHUDLayer(host, self.config.surfaceLayer)
     Place(self)
     S.RefreshMoverAnchors(ID)
 end

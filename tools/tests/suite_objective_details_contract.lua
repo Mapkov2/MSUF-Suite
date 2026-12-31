@@ -2,6 +2,7 @@ local root = assert(arg[1], "repository root required")
 local Secure = dofile(root .. "/tools/tests/secure_click.lua")
 local combat, created, writes = false, 0, 0
 local O, S = {}, {}
+S.ApplyHUDLayer = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).ApplyHUDLayer
 local function Widget()
     local w = { shown = true, attributes = {} }
     function w:RegisterForClicks(...) self.clicks = { ... } end

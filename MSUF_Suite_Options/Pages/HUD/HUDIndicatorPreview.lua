@@ -419,7 +419,7 @@ function Indicator.LayerOptions(ui)
         candidates = function() return { button } end,
         layer = function()
             local value = tonumber(P.Get("xpBar", "layer")) or -1
-            return { key = "layer", value = value, auto = value < 0, base = 0, min = -1, max = 30 }
+            return P.PreviewLayerMenu.Number("layer", value)
         end,
         label = function() return name end,
         scope = function() return Tr("Experience") end,

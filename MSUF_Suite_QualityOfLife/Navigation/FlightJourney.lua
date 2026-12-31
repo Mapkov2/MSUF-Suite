@@ -4,13 +4,59 @@ local S, Flight = P.Suite, P.FlightTimerData
 local Journey = {}
 P.FlightJourney = Journey
 
--- Travel presets share the flight timer's binding, status bar and landing action.
-Journey.looks = {
-    [3] = { panel = "21170f", panelAlpha = .94, track = "4c3a28", trackAlpha = 1, fill = "cf9d49",
-        text = "fff0cf", time = "ffcf75", spark = "fff1bc", border = "946e39", trim = "dcb873", muted = "d4c2a2" },
-    [4] = { panel = "0b0b0b", panelAlpha = .96, track = "303d42", trackAlpha = 1, fill = "418cc1",
-        text = "fff0cb", time = "ffcd66", spark = "ffdc82", border = "a4773c", trim = "e9c78c", muted = "c1cfd1" },
-}
+-- The panel and the empty track are independent layers. Tint a white texture
+-- for a solid color too, so switching media never retains the old tint.
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+function Journey.Paint(region, texture, color, opacity)
+    region:SetTexture(S.ResolveTexture(texture, WHITE))
+    local r, g, b = S.RGB(color)
+    region:SetVertexColor(r, g, b, opacity / 100)
+end
+
+function Journey.Panel(self, look)
+    local c, host = self.config, self.host
+    local opacity = c.backgroundOpacity < 0 and look.panelAlpha or c.backgroundOpacity
+    Journey.Paint(host.background, c.backgroundTexture, c.backgroundColor ~= "" and c.backgroundColor or look.panel, opacity)
+    if host.sheen then
+        host.sheen:SetShown(look.sheen ~= nil and opacity > 0)
+        if look.sheen and opacity > 0 then
+            local strength = look.sheen * opacity / look.panelAlpha
+            host.sheen:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, strength))
+        end
+    end
+    local mask
+    self.panelShape, mask = S.QoLShapePanel("hud", host, host.background, host.sheen)
+    P.NS.PaintSurfaceGradient(host, host.background, c, opacity / 100, mask)
+end
+
+-- A square preset can have a contrasting top trim. An explicit color paints
+-- every side. Shaped HUD panels use the same one- or two-pixel outline.
+function Journey.Frame(self)
+    local host, c, look = self.host, self.config, self.look
+    local size = c.borderSize < 0 and (look.border and 1 or 0) or c.borderSize
+    if size == 0 or c.borderOpacity == 0 then
+        if host.edges then
+            S.QoLSwapLines(host.edges, nil)
+            S.PlaceEdges(host.edges, host, 0)
+        end
+        return
+    end
+    if not host.edges then
+        host.edges = {}
+        for i = 1, 4 do host.edges[i] = S.CreateTexture(host, nil, "BORDER") end
+    end
+    local scale = host:GetEffectiveScale()
+    local width = S.Finite(scale) and scale > 0 and size / scale or size
+    local r, g, b = S.RGB(c.borderColor ~= "" and c.borderColor or look.border or "9f8960")
+    local alpha = c.borderOpacity / 100
+    S.PlaceEdges(host.edges, host, width, r, g, b, alpha)
+    S.QoLSwapLines(host.edges, S.QoLRing(host, self.panelShape, host.edges, size), r, g, b, alpha)
+    if look.trim and c.borderColor == "" then
+        r, g, b = S.RGB(look.trim)
+        host.edges[1]:SetColorTexture(r, g, b, c.borderOpacity == 86 and .88 or alpha)
+    end
+end
+
 local TAXI = "Interface\\TaxiFrame\\UI-Taxi-Icon-White"
 local GEM = "Interface\\AddOns\\MSUF_Suite\\Media\\WayfarerCompass.tga"
 
@@ -35,10 +81,9 @@ function Journey.Style(self, font)
         host.stops, host.stopPins = {}, {}
     end
     S.QoLStyleText(host.nextStop, c, font, c.fontSize)
-    host.status:SetTextColor(S.RGB(look.muted))
-    host.route:SetTextColor(S.RGB(look.muted))
-    host.nextStop:SetTextColor(S.RGB(look.time))
-    host.landText:SetTextColor(S.RGB(look.time))
+    local detail = c.secondaryTextColor ~= "" and c.secondaryTextColor or look.time
+    host.nextStop:SetTextColor(S.RGB(detail))
+    host.landText:SetTextColor(S.RGB(detail))
     host.landFill:SetColorTexture(0, 0, 0, 0)
     Marker(host.bar.spark, c.displayStyle == 4, 18)
     if c.displayStyle == 3 then
@@ -266,9 +311,9 @@ function Journey.Arrange(self, sample)
     local host, c = self.host, self.config
     Prepare(self, sample)
     local width, size = c.width - 32, c.fontSize
-    local clock = math.ceil(size * 6.5)
-    local stacked = width < size * 19
-    local line = math.ceil(size * 1.9)
+    local clock = math.max(math.ceil(size * 6.5), self.timerSize * 4)
+    local stacked = width < math.ceil(size * 12.5) + clock
+    local line = math.max(math.ceil(size * 1.9), math.ceil(self.timerSize * 1.15))
     local y = 10
     host.title:SetWordWrap(true)
     host.title:SetMaxLines(2)

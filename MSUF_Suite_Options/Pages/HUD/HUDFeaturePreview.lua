@@ -100,10 +100,12 @@ function Methods:Target(key, region, level)
     return button
 end
 
-local function Choose(ui, button)
+local function Choose(ui, button, moved)
     if not button or P.Combat() then return end
     ui:SelectPart(button.key)
-    if ui.selectPart then ui.selectPart(button.key) end
+    -- Only a direct click opens the surface settings. A drag keeps the placement controls.
+    local settings = not moved and ui.scene.clickSetting
+    if ui.selectPart then ui.selectPart(button.key, settings and settings[button.key]) end
 end
 
 local function BuildHandles(ui)
@@ -122,7 +124,7 @@ local function BuildHandles(ui)
         mark = function(button, selected) P.PreviewInteraction.Outline(button, selected) end,
         select = function(button) ui.geometry:Select(button and button.key, true) end,
         click = function(button, _, moved) if not moved then Choose(ui, button) end end,
-        drag = function(button, phase, moved) if phase == "done" and moved then Choose(ui, button) end end,
+        drag = function(button, phase, moved) if phase == "done" and moved then Choose(ui, button, moved) end end,
         tip = function(button, enter)
             if ui.handles:Selected() ~= button then P.PreviewInteraction.Outline(button, enter) end
         end })

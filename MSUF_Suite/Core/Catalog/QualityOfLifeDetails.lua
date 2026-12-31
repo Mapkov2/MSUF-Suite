@@ -16,6 +16,7 @@ if NS.Client.isForever then
     B.Add("dailyComfort", Bool("restedLogout", "Warn when logging out outside a rest area"),
         "daily_moments", "Screenshots and logout")
 end
+B.SurfaceGradient("lootToastFilter", "filtered_loot", "Filtered Loot Notice")
 B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     B.Tooltip(B.String("itemGoals", "Loot goals by item ID and amount", "", 800),
         "Item ID:amount pairs separated by commas, for example 4304:20."),
@@ -39,12 +40,56 @@ B.Module("flightTimer", {
 -- displayStyle: the card it always was (route, stops, time, status and the
 -- landing button) a slim Timer bar or a complete travel preset.
 -- The two travel layouts share the native timed bar without taking the XP slot.
+-- The menu swatches and both painters share the same defaults. Empty colors
+-- and Auto sliders follow the selected layout without writing into the profile.
+local CARD = { panel = "090b0f", panelAlpha = 92, text = "ffffff", time = "ffffff", muted = "ffffff" }
+local BARS = {
+    { panel = "0b0e12", panelAlpha = 82, track = "000000", trackAlpha = 55,
+        text = "ffffff", time = "ffffff", spark = "d6efff" },
+    { panel = "14181b", panelAlpha = 94, track = "20272a", trackAlpha = 98, sheen = .07,
+        text = "f1e3c4", time = "d8b66a", spark = "ffe6a8", border = "9f8960", trim = "d8b66a" },
+}
+local TRAVEL = {
+    [3] = { panel = "21170f", panelAlpha = 94, track = "4c3a28", trackAlpha = 100, fill = "cf9d49",
+        text = "fff0cf", time = "ffcf75", spark = "fff1bc", border = "946e39", trim = "dcb873", muted = "d4c2a2" },
+    [4] = { panel = "0b0b0b", panelAlpha = 96, track = "303d42", trackAlpha = 100, fill = "418cc1",
+        text = "fff0cb", time = "ffcd66", spark = "ffdc82", border = "a4773c", trim = "e9c78c", muted = "c1cfd1" },
+}
+function NS.FlightTimerLook(c)
+    if c.displayStyle == 2 then return BARS[c.barLook] or BARS[2] end
+    return TRAVEL[c.displayStyle] or CARD
+end
+function NS.FlightTimerAuto(c, key)
+    local look = NS.FlightTimerLook(c)
+    if key == "backgroundOpacity" then return look.panelAlpha end
+    if key == "trackOpacity" then return look.trackAlpha or BARS[2].trackAlpha end
+    if key == "borderSize" then return look.border and 1 or 0 end
+    if key == "timerFontSize" then return math.floor(c.fontSize * (look.fill and 1.65 or c.displayStyle == 2 and 1 or 1.5)) end
+end
+local function FlightColor(key, label, role)
+    return B.Color(key, label, "", function()
+        local look = NS.FlightTimerLook(NS.Suite.Config("flightTimer"))
+        return NS.RGB(look[role] or BARS[2][role] or "ffffff")
+    end)
+end
+B.SurfaceGradient("flightTimer", "flight_route", "Flight Route Timer")
 B.Section("flightTimer", "flight_route", "Flight Route Timer", {
     Bool("hideDisplay", "Hide the flight timer"),
     Choice("displayStyle", "Layout", 1, { "Card", "Timer bar", "Modern RPG", "Blizzard Classic" }),
     Bool("showStops", "Show intermediate flight stops", true),
     Bool("routePreview", "Flight route preview in the taxi tooltip", true), Bool("classColor", "Use class color"),
     Number("width", "Width", 340, 180, 700), Number("fontSize", "Font size", 12, 8, 24),
+    B.Font("font", "Font"),
+    Number("timerFontSize", "Timer font size", 0, 0, 40),
+    FlightColor("textColor", "Destination color", "text"),
+    FlightColor("timerColor", "Timer color", "time"),
+    FlightColor("secondaryTextColor", "Secondary text color", "muted"),
+    Number("backgroundOpacity", "Background opacity (%)", -1, -1, 100),
+    B.Texture("backgroundTexture", "Background texture"),
+    FlightColor("backgroundColor", "Background color", "panel"),
+    Number("borderSize", "Border size", -1, -1, 2),
+    Number("borderOpacity", "Border opacity (%)", 86, 0, 100),
+    FlightColor("borderColor", "Border color", "border"),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000), Number("y", "Vertical position", 180, -3000, 3000),
@@ -54,7 +99,7 @@ NS.AddQoLTextStyle("flightTimer", "flight_route", "Flight Route Timer")
 -- The Timer bar's own look, and whether it takes the MSUF experience bar's
 -- place while the player flies (replaceXPBar; ExperienceBarSlot.lua lends it).
 -- barLook: Modern, the slim frameless bar, or MSUF Forever, matching the
--- Forever skin (FlightTimer.lua, BAR_LOOKS). Choosing one here writes its
+-- Forever skin. Choosing one here writes its
 -- fill color (the menu's look presets).
 -- The bar follows the Suite-wide Skinning look (extra, as the buff reminders
 -- and cooldown manager do; the shared palettes are NS.DataTextLooks): MSUF
@@ -74,17 +119,28 @@ B.Section("flightTimer", "flight_bar", "Timer bar", {
     Choice("barLook", "Style", 2, { "Modern", "MSUF Forever" }),
     Number("barHeight", "Bar height", 4, 2, 16),
     B.Color("barColor", "Bar color", NS.FlightBarLooks[2].barColor),
+    FlightColor("journeyBarColor", "Travel bar color", "fill"),
     B.Texture("barTexture", "Bar texture"),
+    Number("barOpacity", "Bar opacity (%)", 100, 0, 100),
+    Number("trackOpacity", "Track opacity (%)", -1, -1, 100),
+    B.Texture("trackTexture", "Track texture"),
+    FlightColor("trackColor", "Track color", "track"),
     Bool("barSpark", "Show a spark", true),
+    FlightColor("sparkColor", "Spark color", "spark"),
     Bool("replaceXPBar", "Replace the experience bar while flying", true),
 })
 do
     local rules = NS.SuiteCatalog.flightTimer.rules
     local card, bar = { key = "displayStyle", values = { [1] = true } }, { key = "displayStyle", values = { [2] = true } }
     card.values[3], card.values[4] = true, true
-    rules.showStops.requiresChoice = card
+    rules.showStops.requiresChoice, rules.secondaryTextColor.requiresChoice = card, card
+    rules.textColor.disabledBy, rules.timerColor.disabledBy = "classColor", "classColor"
+    rules.journeyBarColor.requiresChoice = { key = "displayStyle", values = { [3] = true, [4] = true } }
+    rules.sparkColor.enableKey = "barSpark"
     local progress = { key = "displayStyle", values = { [2] = true, [3] = true, [4] = true } }
-    for _, key in ipairs({ "barHeight", "barTexture", "barSpark" }) do rules[key].requiresChoice = progress end
+    for _, key in ipairs({ "barHeight", "barTexture", "barOpacity", "trackOpacity", "trackTexture", "trackColor", "barSpark", "sparkColor" }) do
+        rules[key].requiresChoice = progress
+    end
     for _, key in ipairs({ "barLook", "barColor", "replaceXPBar" }) do
         rules[key].requiresChoice = bar
     end

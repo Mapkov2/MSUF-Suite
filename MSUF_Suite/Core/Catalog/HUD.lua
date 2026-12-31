@@ -157,6 +157,7 @@ B.TextStyle("objectives", "type", "Tracker text", 70)
 B.Section("objectives", "colors", "Tracker colors", {
     B.Choice("colorStyle", "Color source", 1, { "Suite skin + default accents", "Custom colors" }),
     B.Number("backgroundOpacity", "Background opacity (%)", 0, 0, 100, 1),
+    B.Texture("backgroundTexture", "Background texture"),
     B.Color("backgroundColor", "Background", "090a0c"),
     B.Color("titleColor", "Tracker title", "f5f7fa"),
     B.Color("textColor", "Quest titles", "f2f5fa"),
@@ -284,6 +285,7 @@ B.TextStyle("announcements", "type", "Announcement text", 70)
 B.Section("announcements", "colors", "Announcement colors", {
     B.Choice("colorStyle", "Color source", 1, { "Suite skin + default accents", "Custom colors" }),
     B.Number("backgroundOpacity", "Background opacity (%)", 57, 0, 100, 1),
+    B.Texture("backgroundTexture", "Background texture"),
     B.Color("backgroundColor", "Background", "050609"),
     B.Color("subtitleColor", "Subtitle", "e8edf5"),
     B.Color("zoneColor", "Zone headline", "f5e0ab"),
@@ -330,6 +332,22 @@ for _, hud in ipairs({ "objectives", "announcements" }) do
     -- These modules read the active skin directly when the Suite source is selected.
     NS.SuiteCatalog[hud].look = { key = "colorStyle", visualKeys = colors, custom = 2, skinSource = 1 }
 end
+-- The heading is an independent surface. Its colors never switch the list
+-- away from the Suite skin. A zero opacity keeps the original title and line.
+B.Section("objectives", "colors", "Tracker colors", {
+    B.Number("headerOpacity", "Header opacity (%)", 0, 0, 100),
+    B.Texture("headerTexture", "Header background texture"),
+    B.Color("headerColor", "Header color", "070a0f"),
+    B.Number("headerGradient", "Gradient strength (%)", 18, 0, 100),
+    B.Color("headerAccentColor", "Accent color", "549ae4"),
+    B.Bool("headerAccent", "Show accent line", true),
+})
+B.HeadingStyle("objectives", "colors", "Tracker colors", "header", "tracker")
+B.HeadingStyle("objectives", "colors", "Tracker colors", "groupHeader")
+B.SurfaceGradient("announcements", "colors", "Announcement colors")
+B.Add("announcements", B.Color("artAccentColor", "Accent color", "", function()
+    return NS.RGB(NS.Suite.Config("announcements").zoneColor)
+end), "colors", "Announcement colors")
 -- The frame color has its own source: editing it chooses Custom color for
 -- the frame alone (MSUF_Suite_Options/Menu/Bridge.lua, P.Set).
 NS.SuiteCatalog.announcements.look.visualKeys.frameColor = nil
@@ -379,12 +397,15 @@ B.Section("questProgress", "type", "Quest progress appearance", {
     B.Bool("showBorder", "Show border", false),
     B.Number("borderSize", "Border thickness", 1, 1, 4),
     B.Number("backgroundOpacity", "Background opacity (%)", 88, 0, 100),
+    B.Texture("backgroundTexture", "Background texture"),
     B.Number("borderOpacity", "Border opacity (%)", 75, 0, 100),
     B.Color("backgroundColor", "Background", "0f1318"),
     B.Color("borderColor", "Border color", "5b6674"),
     B.Color("textColor", "Objective", "ffffff"),
     B.Color("questTitleColor", "Quest titles", "b8c4d4"),
     B.Color("barTrackColor", "Progress bar background", "343b45"),
+    B.Texture("trackTexture", "Track texture"),
+    B.Number("trackOpacity", "Track opacity (%)", 100, 0, 100),
     B.Color("progressColor", "Quest progress accent", "edc979"),
     B.Color("completeColor", "Quest completion accent", "88d5bb"),
 })
@@ -395,13 +416,15 @@ progressRules.readyTone.enableKey = "showReady"
 progressRules.progressTone.requiresChoice = { key = "sound", values = { [3] = true } }
 progressRules.objectiveTone.requiresChoice = { key = "sound", values = { [2] = true, [3] = true } }
 local cardStyles = { key = "cardStyle", values = { [1] = true, [2] = true } }
+B.SurfaceGradient("questProgress", "type", "Quest progress appearance", { requiresChoice = cardStyles })
 for _, key in ipairs({ "showAccent", "showBar", "barHeight", "barTrackColor", "showBorder",
-    "borderSize", "borderOpacity", "borderColor", "backgroundColor", "backgroundOpacity" }) do
+    "borderSize", "borderOpacity", "borderColor", "backgroundColor", "backgroundOpacity", "backgroundTexture", "trackTexture", "trackOpacity" }) do
     progressRules[key].requiresChoice = cardStyles
 end
 progressRules.questTitleSize.enableKey = "showQuestTitle"
 progressRules.countSize.enableKey = "showCount"
 progressRules.barHeight.enableKey = "showBar"
+progressRules.trackOpacity.enableKey, progressRules.trackTexture.enableKey = "showBar", "showBar"
 progressRules.borderSize.enableKey = "showBorder"
 progressRules.borderOpacity.enableKey = "showBorder"
 

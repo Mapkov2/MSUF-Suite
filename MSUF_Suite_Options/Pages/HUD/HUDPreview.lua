@@ -180,21 +180,22 @@ function Preview.Fill(ui, x, y, width, height, color, alpha)
     fill:SetPoint("TOPLEFT", x, y)
     fill:SetSize(width, height)
     fill:SetDrawLayer("BACKGROUND", 0)
-    -- A pooled fill a panel shape cut before (Preview.ShapePanel) is square again.
-    if fill.shaped then fill.shaped = Suite.Skin.PaintPanelFill(fill, false, true, 1, 1, 1, 1) end
-    fill:SetColorTexture(color[1], color[2], color[3], alpha or 1)
+    if fill.surfaceEdges or fill.line or fill.surfaceBorder then Suite.HideSurfaceEdges(fill) end
+    Suite.PaintHUDBackground(fill, nil, color[1], color[2], color[3], alpha or 1)
     fill:Show()
     Union(ui, x, y, width, height)
     return fill
 end
 
 -- A panel fill in the runtime's Shapes panel (STYLE > Shapes, HUD), as ObjectivesTracker.lua and AFKScreen.lua cut it.
-function Preview.ShapePanel(fill, r, g, b, alpha, trial)
+function Preview.ShapePanel(fill, r, g, b, alpha, trial, texture)
     local Shape = Suite.Shape
     local family = Shape.Family("hud", trial)
     local shape = family ~= "square" and Suite.Skin.GetWindowShape(family, Shape.Strength(family), Shape.Lean("hud"))
-    if shape then fill.shaped = Suite.Skin.PaintPanelFill(fill, shape, nil, r, g, b, alpha) end
-    return fill
+    if shape or texture and texture ~= "" then
+        Suite.PaintHUDBackground(fill, Suite.HUDBackgroundPath(texture), r, g, b, alpha, shape)
+    end
+    return fill, shape
 end
 
 -- An icon (a quest item button), cropped as the runtime crops its button icon.
@@ -214,11 +215,22 @@ function Preview.Icon(ui, texture, x, y, size)
     return icon
 end
 
+local function HideUnused(ui)
+    for i = ui.used + 1, #ui.labels do ui.labels[i]:Hide() end
+    for i = ui.fillsUsed + 1, #ui.fills do
+        local fill = ui.fills[i]
+        fill:Hide()
+        if fill.surfaceEdges or fill.line or fill.surfaceBorder then Suite.HideSurfaceEdges(fill) end
+    end
+    for i = ui.iconsUsed + 1, #ui.icons do ui.icons[i]:Hide() end
+end
+
 local function Render(ui)
     ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = 0, 0, 0, nil
     for id in pairs(ui.bounds) do ui.bounds[id] = nil end
     if ui.afk and ui.id ~= "afkScreen" then ui.afk.host:Hide() end
     if ui.afkView and ui.id ~= "afkScreen" then Suite.AFKView.Hide(ui.afkView) end
+    if ui.id ~= "objectives" and ui.canvas.suiteTrackerHeading then Suite.PaintTrackerHeading(ui.canvas, nil, false) end
     local art = ui.bannerArt
     local previousArt = art and art.revision
     local previousOpacity = art and art.backgroundOpacity
@@ -231,9 +243,7 @@ local function Render(ui)
     elseif art then
         Art.Clear(art)
     end
-    for i = ui.used + 1, #ui.labels do ui.labels[i]:Hide() end
-    for i = ui.fillsUsed + 1, #ui.fills do ui.fills[i]:Hide() end
-    for i = ui.iconsUsed + 1, #ui.icons do ui.icons[i]:Hide() end
+    HideUnused(ui)
     ui.canvas:SetSize(width, height)
     return width, height
 end
@@ -551,9 +561,7 @@ function Preview.PaintStill(ui, id, mode)
     ui.config, ui.used, ui.fillsUsed, ui.iconsUsed, ui.tag = S.Config(id), 0, 0, 0, nil
     if id == "announcements" and not ui.bannerArt then ui.bannerArt = Art.Create(ui.canvas) end
     local width, height = Preview.Render[id](ui, mode or modes[id])
-    for i = ui.used + 1, #ui.labels do ui.labels[i]:Hide() end
-    for i = ui.fillsUsed + 1, #ui.fills do ui.fills[i]:Hide() end
-    for i = ui.iconsUsed + 1, #ui.icons do ui.icons[i]:Hide() end
+    HideUnused(ui)
     ui.canvas:SetSize(width, height)
     return width, height
 end

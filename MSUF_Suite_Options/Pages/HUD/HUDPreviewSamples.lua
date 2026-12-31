@@ -59,13 +59,19 @@ end
 -- Every drawn element is tagged with its HUDPreviewMeta handle (V.Tag): its hit target covers it.
 local function Header(ui, title, count)
     local c, width = ui.config, ui.config.width
-    if not c.showHeader and title ~= "RAID" then return -12 end
+    local shown = c.showHeader or title == "RAID"
+    P.Suite.PaintTrackerHeading(ui.canvas, c, shown)
+    if not shown then return -12 end
     Tag(ui, "heading")
     DrawText(ui, Tr(title), 11, -7, width - 40, c.titleSize, { Color(c, "titleColor", WHITE, "title") })
     DrawText(ui, Tr(count), width - 56, -10, 45, c.sectionSize, { Color(c, "mutedColor", MUTED, "muted") })
         :SetJustifyH("RIGHT")
-    Fill(ui, 11, -33, width - 22, 1, { Color(c, "dividerColor", MUTED, "borderSoft") }, .35)
-    return -46
+    local bottom = math.max(33, c.titleSize + 16)
+    if P.Suite.HeadingStyled(c) then Area(ui, "heading", 0, 0, width, bottom) end
+    if (c.headerLine or 1) == 1 and ((c.headerOpacity or 0) == 0 or not c.headerAccent) then
+        Fill(ui, 11, -bottom, width - 22, 1, { Color(c, "dividerColor", MUTED, "borderSoft") }, .35)
+    end
+    return -bottom - 13
 end
 
 local function DrawQuestObjective(ui, label, progress, y, color, icon)
@@ -110,26 +116,37 @@ local function QuestTitle(c, id)
     return symbol .. level .. title
 end
 
-local function Group(ui, group, y, id, secondary)
-    local c, width = ui.config, ui.config.width
-    local compact = c.compactQuestRows
-    local color = { Color(c, group[2], group[3]) }
-    local top = y
-    Tag(ui, secondary or "groupHeading")
-    local height = compact and math.max(18, c.sectionSize + 6) or c.sectionSize + 14
+local function GroupBackdrop(ui, c, id, y, width, height, color)
     local x, labelY = 11, y
     if c.illustratedGroupHeadings then
         local art = P.Suite.TrackerHeadingArt
         height = math.max(26, height)
-        Fill(ui, 9, y - 2, width - 20, height - 3, art.backdrop, art.opacity)
+        if not P.Suite.HeadingStyled(c, true) then Fill(ui, 9, y - 2, width - 20, height - 3, art.backdrop, art.opacity) end
         V.Icon(ui, art[id] or art.quests, 15, y - (height - 18) / 2, 18)
         x, labelY = 39, y - (height - c.sectionSize - 4) / 2
     end
+    if P.Suite.HeadingStyled(c, true) then
+        local fill = Fill(ui, 9, y - 2, width - 20, height - 3, color, 0)
+        fill:SetDrawLayer("BACKGROUND", 1)
+        P.Suite.PaintGroupHeading(ui.canvas, fill, c)
+    end
+    return x, labelY, height
+end
+
+local function Group(ui, group, y, id, extraHeading)
+    local c, width = ui.config, ui.config.width
+    local secondary = extraHeading and id
+    local compact = c.compactQuestRows
+    local color = { Color(c, group[2], group[3]) }
+    local top = y
+    Tag(ui, extraHeading or "groupHeading")
+    local height = compact and math.max(18, c.sectionSize + 6) or c.sectionSize + 14
+    local x, labelY, adjusted = GroupBackdrop(ui, c, id, y, width, height, color)
+    height = adjusted
     DrawText(ui, Tr(group[1]), x, labelY, width - x - (compact and 31 or 11), c.sectionSize, color)
     if compact then DrawText(ui, "-", width - 26, labelY, 10, c.sectionSize, color) end
     y = y - height
-    if c.groupUnderlines then
-        Tag(ui, id)
+    if c.groupUnderlines and (c.groupHeaderLine or 1) == 1 then
         Fill(ui, 13, y + UNDERLINE_HEIGHT, width - 17, UNDERLINE_HEIGHT, { P.RGB(c.dividerColor) }, .55)
     end
     local text = { Color(c, "textColor", TEXT, "text") }
@@ -215,16 +232,18 @@ local function Tracker(ui, mode)
     if view then
         y = view.draw(ui, y)
     elseif showGroup then
-        -- Extra groups have their own targets so the title and item rectangles never span multiple groups.
-        if questing and c.groupReadyQuests then y = Group(ui, TRACKER_GROUPS.complete, y, "complete", "complete") end
+        -- Separate heading rectangles keep the space between them available for the quest rows.
+        if questing and c.groupReadyQuests then y = Group(ui, TRACKER_GROUPS.complete, y, "complete", "groupHeadingReady") end
         y = Group(ui, group, y, id)
-        if questing and c.showWorldQuests then y = Group(ui, TRACKER_GROUPS.world, y, "world", "world") end
+        if questing and c.showWorldQuests then y = Group(ui, TRACKER_GROUPS.world, y, "world", "groupHeadingWorld") end
     end
     if filterTop then FilterBar(ui, filterTop, id == "complete" or questing and c.groupReadyQuests) end
     local height = math.min(c.height, math.max(70, -y + 10))
     Tag(ui, "tracker")
     local color, alpha = { Color(c, "backgroundColor", { .035, .039, .047 }, "surface") }, c.backgroundOpacity / 100
-    local background = V.ShapePanel(Fill(ui, 0, 0, width, height, color, alpha), color[1], color[2], color[3], alpha, ui.config.uiShape)
+    local panel = Fill(ui, 0, 0, width, height, color, alpha)
+    local background, shape = V.ShapePanel(panel, color[1], color[2], color[3], alpha, c.uiShape, c.backgroundTexture)
+    P.Suite.ClipTrackerHeading(ui.canvas, background, shape)
     background:SetDrawLayer("BACKGROUND", -1)
     if showGroup and c.floatingQuestItem and c.showQuestItems and ITEM_GROUPS[id] then
         local size = c.questItemSize
