@@ -42,6 +42,7 @@ Core\TooltipScale.lua
 Core\InventoryRules.lua
 Core\InventoryLists.lua
 Core\SuiteCatalog.lua
+Core\AddonConflicts.lua
 Core\AddonSkinCatalog.lua
 Core\ExperienceBarLayout.lua
 Core\Catalog\ActionBars.lua

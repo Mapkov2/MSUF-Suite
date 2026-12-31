@@ -310,10 +310,8 @@ function S.Availability(id)
         local ok, why = spec.available()
         if not ok then return false, why or "Unavailable on this client" end
     end
-    for i = 1, #spec.conflicts do
-        local conflict = spec.conflicts[i]
-        if NS.Client.IsAddOnLoaded(conflict) then return false, NS.FormatStatus("Managed by %s", conflict) end
-    end
+    local conflict = NS.ModuleConflict(spec)
+    if conflict then return false, NS.FormatStatus("Managed by %s", conflict) end
     return true
 end
 

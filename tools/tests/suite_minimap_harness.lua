@@ -33,7 +33,7 @@ end
 H.Float32 = Float32
 
 -- Runtime files in load order across the shared and minimap AddOns.
-H.MODULES = { "Bootstrap", "Host", "Input", "MicroMenu", "DungeonShortcut", "Elements", "DielSky", "Drawer",
+H.MODULES = { "Bootstrap", "Host", "FarmHud", "Input", "MicroMenu", "DungeonShortcut", "Elements", "DielSky", "Drawer",
     "InfoInput", "Info", "Tooltips", "Specialization", "Shortcuts", "Controller" }
 
 function H.New(root, client, options)

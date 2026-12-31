@@ -62,6 +62,7 @@ EXTRA = {
     "suite_menu_setting_rules_contract.lua": CLIENTS_80,
     "suite_look_page_contract.lua": CLIENTS_80,
     "suite_nameplates_looks_page_contract.lua": CLIENTS_80,
+    "suite_addon_conflicts_contract.lua": BOTH_CLIENTS,
     "suite_bags_audit_contract.lua": BOTH_CLIENTS,
     "suite_bags_bank_item_level_contract.lua": BOTH_CLIENTS,
     "suite_bags_player_gear_contract.lua": BOTH_CLIENTS,
@@ -89,6 +90,8 @@ EXTRA = {
     "suite_tooltips_basics_view_contract.lua": CLIENTS_BOTH_HOSTS,
     # The Tooltips page's look tab (Pages/Appearance/TooltipsLooks.lua on Menu/LookPage.lua).
     "suite_tooltips_looks_contract.lua": CLIENTS_BOTH_HOSTS,
+    "suite_minimap_drawer_fade_contract.lua": BOTH_CLIENTS,
+    "suite_minimap_farmhud_contract.lua": BOTH_CLIENTS,
     "suite_minimap_looks_contract.lua": [[flavor, str(host)] for host in (MSUF_80,) for flavor in FLAVORS],
     # The Chat page's Looks tab (Pages/Chat/ChatLooks.lua on Menu/LookPage.lua).
     # P.Set steps read "<page>, <setting>: <value>" where the host builds step labels (8.0), the setting name on 7.0.

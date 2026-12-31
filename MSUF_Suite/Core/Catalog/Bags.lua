@@ -20,7 +20,8 @@ B.Module("bags", {
     description = "One combined bag window with item levels, categories and a list view.",
     core = true, page = "suite_bags", available = Available,
     conflicts = { "EllesmereUIBags", "ElvUI", "Bagnon", "BetterBags", "AdiBags", "ArkInventory", "Inventorian",
-        "Baganator", "Combuctor", "LiteBag", "Bagnonium" },
+        "Baganator", "Combuctor", "LiteBag", "Bagnonium", "Baggins", "GW2_UI", "LUI",
+        "NaowhForever_Bags" },
     cvars = { combinedBags = true },
     summary = "look windowScale windowMoved reagentWindowMoved showItemLevel itemLevelSize backgroundOpacity",
 })

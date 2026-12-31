@@ -554,7 +554,7 @@ end
 -- The canvas is always square and clipped by the host; hit insets keep the hidden bands from taking the mouse.
 function MM.ApplyMap(nudge)
     local map, clip, c = _G.Minimap, MM.clip, M.config
-    if not Usable(map) or not clip then return end
+    if not Usable(map) or not clip or MM.HeldByFarmHud(map) then return end
     local width, height = MM.width or MM.Snap(c.size), MM.height or MM.Snap(c.size)
     local size = math.max(width, height)
     local xBand, yBand = (size - width) / 2, (size - height) / 2
@@ -669,7 +669,7 @@ function MM.Claim()
         return
     end
     local map = _G.Minimap
-    if not Usable(map) or not MM.clip then return end
+    if not Usable(map) or not MM.clip or MM.HeldByFarmHud(map) then return end
     if not M.config.captured then
         if M.captureWaiting then return end
         MM.Capture()
@@ -711,6 +711,7 @@ end
 
 -- Returns true when Blizzard's layout could not be restored exactly.
 function MM.ReleaseMap()
+    MM.CloseFarmHud()
     local map, record = _G.Minimap, mapRecord
     mapRecord, M.mapOwned = nil, false
     S.MinimapDock.SetMap(nil)

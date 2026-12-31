@@ -10,6 +10,7 @@
 
 Bootstrap.lua
 Host.lua
+FarmHud.lua
 Input.lua
 MicroMenu.lua
 DungeonShortcut.lua

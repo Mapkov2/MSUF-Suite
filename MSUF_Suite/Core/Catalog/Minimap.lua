@@ -9,7 +9,8 @@ B.Module("minimap", {
     -- A dedicated minimap button collector (NS.MinimapButtonCollectors) owns
     -- addon buttons, not the map. The runtime lets it keep those buttons and
     -- leaves the Suite drawer dormant.
-    conflicts = { "SexyMap", "Chinchilla", "BasicMinimap", "EllesmereUIMinimap", "ElvUI" },
+    conflicts = { "SexyMap", "Chinchilla", "BasicMinimap", "EllesmereUIMinimap", "ElvUI", "GW2_UI", "LUI",
+        "SpartanUI" },
     cvars = { rotateMinimap = true },
     summary = "stylePreset size point hoverResize hoverWidth shape borderSize styleTexture styleScale styleGlow"
         .. " styleGlowAlpha styleBackdrop styleBackdropAlpha visibility rotate elementRow elementSize"
@@ -110,7 +111,7 @@ NS.MinimapDifficultyColors = { "e0a060", "4aa8ff", "b36bff", "a0a0a0", "40d8d8",
 -- Addons that collect the minimap's buttons and take permanent ownership of
 -- them (folder names). While one is loaded the Suite drawer stays dormant and
 -- leaves the buttons to it; the map itself stays ours.
-NS.MinimapButtonCollectors = { "MinimapButtonButton", "HidingBar", "MinimapButtonFrame" }
+NS.MinimapButtonCollectors = { "MinimapButtonButton", "HidingBar", "MinimapButtonFrame", "MBB" }
 local collectors = {}
 for _, name in ipairs(NS.MinimapButtonCollectors) do collectors[name] = true end
 function NS.IsMinimapButtonCollector(name)

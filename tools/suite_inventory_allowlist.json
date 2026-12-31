@@ -26035,6 +26035,38 @@
       "evidence": "MSUF_Suite/Core/Catalog/Bags.lua keeps range and default. tools/tests/suite_bags_preview_geometry_contract.lua checks the shown, typed and dragged percent.",
       "reason": "The step is 1 % instead of 5 %, because Edit Mode and the live grip already save whole percents (bug list no. 83). All saved values remain valid.",
       "date": "2026-12-30"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"forever:actionbars\",\"conflicts\",[[1,\"ElvUI\"],[2,\"Bartender4\"],[3,\"Dominos\"],[4,\"EllesmereUIActionBars\"],[5,\"ConsolePort_Bar\"]]]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog and Core/AddonConflicts.lua; tools/tests/suite_addon_conflicts_contract.lua",
+      "reason": "The list keeps every entry and adds GW2_UI and SpartanUI, which own the same Blizzard frames. A part switched off there leaves the module available.",
+      "date": "2026-12-31"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"forever:cooldownManager\",\"conflicts\",[[1,\"CooldownManagerCentered\"],[2,\"EllesmereUICooldownManager\"],[3,\"Ayije_CDM\"],[4,\"SkironCooldownManager\"],[5,\"QUI_CDM\"],[6,\"BetterCooldownManager\"],[7,\"MidnightCooldownManager\"]]]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog and Core/AddonConflicts.lua; tools/tests/suite_addon_conflicts_contract.lua",
+      "reason": "The list keeps every entry and adds ArcUI, which own the same Blizzard frames. A part switched off there leaves the module available.",
+      "date": "2026-12-31"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"retail:actionbars\",\"conflicts\",[[1,\"ElvUI\"],[2,\"Bartender4\"],[3,\"Dominos\"],[4,\"EllesmereUIActionBars\"],[5,\"ConsolePort_Bar\"]]]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog and Core/AddonConflicts.lua; tools/tests/suite_addon_conflicts_contract.lua",
+      "reason": "The list keeps every entry and adds GW2_UI and SpartanUI, which own the same Blizzard frames. A part switched off there leaves the module available.",
+      "date": "2026-12-31"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"retail:cooldownManager\",\"conflicts\",[[1,\"CooldownManagerCentered\"],[2,\"EllesmereUICooldownManager\"],[3,\"Ayije_CDM\"],[4,\"SkironCooldownManager\"],[5,\"QUI_CDM\"],[6,\"BetterCooldownManager\"],[7,\"MidnightCooldownManager\"]]]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog and Core/AddonConflicts.lua; tools/tests/suite_addon_conflicts_contract.lua",
+      "reason": "The list keeps every entry and adds ArcUI, which own the same Blizzard frames. A part switched off there leaves the module available.",
+      "date": "2026-12-31"
     }
   ]
 }
