@@ -788,6 +788,7 @@ msufsuite.bags.windowY	oben unten hoch tief nach hoeher tiefer weiter wert runte
 msufsuite.bags.inventoryColumns	spalten anzahl felder pro reihe breit weniger nebeneinander spaltenzahl spaltenanzahl breite viele feldern zahl wenige gegenstaende tasche
 msufsuite.bags.inventoryRows	reihen anzahl viele weniger zeigen reihenzahl hoch lagen max sichtbar reihenanzahl begrenzen limit tasche
 msufsuite.bags.autoSizeWindow	passt schrumpfen automatisch klein auto groesse gross passend zuschneiden zusammenziehen eng umschliessen an nach inhalt wachsen skalieren taschenfenster fenster anpassen
+msufsuite.bags.bagWheel	mausrad scrollrad scrollen scrolling blaettern seiten zeilen tasche rucksack
 msufsuite.bags.look	schablone muster vorgabe paket look design schema grundlage rezept vorbild vorlage voreinstellung preset fertige optik fertiger auswahlvorlage taschenfenster looks
 msufsuite.bags.backgroundColor	flaeche boden fond fuellung box farbe kastenfarbe panelfarbe rueckseite fuellfarbe flaechenfarbe fensterfarbe grundfarbe bgfarbe untergrund grundton hintergrund taschen
 msufsuite.bags.backgroundOpacity	transparenz durchsichtig undurchsichtig dunkler transparent schatten dicht opak blass dunkelheit durchsichtigkeit fenster blasser weniger deckend leicht dezenter durchscheinend taschenfenster hintergrund taschen
@@ -3739,6 +3740,7 @@ msufsuite.cooldownManager.ess_range	distanz rot weit weg entfernt range warnung 
 msufsuite.cooldownManager.ess_rangeColor	rot grau dunkel blass erreichbar weit weg fern faerben ausgegraut distanz rote toenung farbe reichweite zauber
 msufsuite.cooldownManager.ess_usable	grau rot dunkel blass nutzbar verfuegbar verboten gesperrt ausgegraut sperren unbrauchbar deaktiviert zauber symbol unbenutzbar
 msufsuite.cooldownManager.ess_showAura	restzeit laufzeit lange zaehler uhr timer zeit laeuft countdown effektzeit verbleibend wirkzeit wirkung verbleibende bonuszeit wirkt symbol buff
+suite_cooldownManager|suite_cooldownManager_spells|Countdown during effect	Buffdauer, Debuffdauer, Abklingzeit, doppelte Zahlen, Restzeit, Zieldebuff
 msufsuite.cooldownManager.ess_auraSwipeColor	sweep farbe kreisfarbe uhrfarbe buff timer buffdauer cd kreis laufender uhr cooldown ring dauerfarbe wischen staerkungs wischfarbe aktiver wischer wischton staerkung schwung farbton wisch
 msufsuite.cooldownManager.ess_charges	zaehler anzahl zahl stapel ziffer sichtbar ladungen vorrat bestand verbleibende verfuegbar nutzungen aufladungen viele
 msufsuite.cooldownManager.ess_chargeSwipe	wischen drehung sichel bogen drehzeiger zeiger schieber rotation kreisteil segment sweep uhr kreisfuellung kreisanzeige uhrzeiger zeigerfuellung wischer weg aufladen aufladung
@@ -4713,6 +4715,7 @@ msufsuite.skin.theme.dropdownTexture	auswahlliste hintergrund aufklappmenue text
 msufsuite.nameplates.enemyMouseoverBorderSize,msufsuite.nameplates.neutralMouseoverBorderSize,msufsuite.nameplates.friendlyMouseoverBorderSize,msufsuite.nameplates.friendlyNpcMouseoverBorderSize	mauszeiger rahmen dicke breite randstaerke randstärke hover dicker dünner kontur
 msufsuite.nameplates.enemyMouseoverBorderHideTarget,msufsuite.nameplates.neutralMouseoverBorderHideTarget,msufsuite.nameplates.friendlyMouseoverBorderHideTarget,msufsuite.nameplates.friendlyNpcMouseoverBorderHideTarget	mauszeiger ziel ausblenden rahmen verbergen aktuelles ziel ausnahme rand hover
 msufsuite.nameplates.enemyMouseoverHighlightAlpha,msufsuite.nameplates.neutralMouseoverHighlightAlpha,msufsuite.nameplates.friendlyMouseoverHighlightAlpha,msufsuite.nameplates.friendlyNpcMouseoverHighlightAlpha	mauszeiger aufhellen intensitaet heller dunkler staerke helligkeit hover
+msufsuite.nameplates.enemyMouseoverTextureEnabled,msufsuite.nameplates.neutralMouseoverTextureEnabled,msufsuite.nameplates.friendlyMouseoverTextureEnabled,msufsuite.nameplates.friendlyNpcMouseoverTextureEnabled	mauszeiger maus über textur balken overlay hover ein aus einschalten ausschalten aktivieren deaktivieren
 msufsuite.nameplates.enemyMouseoverTexture,msufsuite.nameplates.neutralMouseoverTexture,msufsuite.nameplates.friendlyMouseoverTexture,msufsuite.nameplates.friendlyNpcMouseoverTexture	mauszeiger maus über textur balken oberfläche overlay füllung muster sharedmedia lsm hover
 msufsuite.nameplates.enemyMouseoverTextureColor,msufsuite.nameplates.neutralMouseoverTextureColor,msufsuite.nameplates.friendlyMouseoverTextureColor,msufsuite.nameplates.friendlyNpcMouseoverTextureColor	mauszeiger texturfarbe farbton farbe hover einfärben overlay
 msufsuite.nameplates.enemyMouseoverTextureAlpha,msufsuite.nameplates.neutralMouseoverTextureAlpha,msufsuite.nameplates.friendlyMouseoverTextureAlpha,msufsuite.nameplates.friendlyNpcMouseoverTextureAlpha	mauszeiger textur transparenz deckkraft sichtbar stärke alpha hover overlay
@@ -4720,3 +4723,93 @@ msufsuite.nameplates.enemyMouseoverGlow,msufsuite.nameplates.neutralMouseoverGlo
 msufsuite.nameplates.enemyMouseoverGlowColor,msufsuite.nameplates.neutralMouseoverGlowColor,msufsuite.nameplates.friendlyMouseoverGlowColor,msufsuite.nameplates.friendlyNpcMouseoverGlowColor	mauszeiger leuchtfarbe glühen glow einfärben farbton hover
 msufsuite.nameplates.enemyMouseoverGlowAlpha,msufsuite.nameplates.neutralMouseoverGlowAlpha,msufsuite.nameplates.friendlyMouseoverGlowAlpha,msufsuite.nameplates.friendlyNpcMouseoverGlowAlpha	mauszeiger leuchtstärke leuchten glow transparenz deckkraft intensität alpha hover
 msufsuite.nameplates.enemyMouseoverGlowSize,msufsuite.nameplates.neutralMouseoverGlowSize,msufsuite.nameplates.friendlyMouseoverGlowSize,msufsuite.nameplates.friendlyNpcMouseoverGlowSize	mauszeiger leuchten glow breite größe groesse dicke radius hover
+msufsuite.flightTimer.backgroundOpacity	flugtimer hintergrund deckkraft transparenz durchsichtig unsichtbar ausblenden alpha hintergrundtransparenz flugzeit
+msufsuite.flightTimer.backgroundTexture	flugtimer hintergrund textur muster oberflaeche hintergrundtextur grafik flugzeit
+msufsuite.flightTimer.borderSize	flugtimer rahmen rand breite dicke staerke rahmenbreite ausblenden groesse
+msufsuite.flightTimer.borderOpacity	flugtimer rahmen rand deckkraft transparenz durchsichtig alpha
+msufsuite.flightTimer.barOpacity	flugtimer fortschritt fuellung leiste balken deckkraft transparenz alpha
+msufsuite.flightTimer.trackOpacity	flugtimer balkenhintergrund leerer balken spur hintergrund deckkraft transparenz alpha
+msufsuite.flightTimer.trackTexture	flugtimer balkenhintergrund leerer balken textur spur hintergrund muster
+msufsuite.flightTimer.font	flugtimer schrift schriftart schriftbild font text stil
+msufsuite.flightTimer.timerFontSize	flugtimer uhr zeit restzeit countdown schriftgroesse groesse ziffern groesser kleiner
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Background color	flugtimer hintergrund hintergrundfarbe faerbung
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Border color	flugtimer rahmen rand farbe rahmenfarbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Travel bar color	flugtimer reise balken fuellung fortschritt farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Secondary text color	flugtimer zusatztext textfarbe zwischenstopps route details farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Spark color	flugtimer funke leuchtpunkt glanz farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Destination color	flugtimer ziel flugziel titel textfarbe schriftfarbe name
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Timer color	flugtimer zeit restzeit uhr countdown textfarbe schriftfarbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Track color	flugtimer balkenhintergrund farbe spur leerer balken
+msufsuite.objectives.backgroundTexture	questtracker questverfolgung liste hintergrundtextur textur muster aufgaben hintergrund
+msufsuite.objectives.headerOpacity	questtracker ueberschrift titel kopfzeile hintergrund deckkraft transparenz kopfzeilendeckkraft
+msufsuite.objectives.headerTexture	questtracker ueberschrift titel hintergrund kopfzeile textur hintergrundtextur
+msufsuite.objectives.headerGradient	questtracker titel kopfzeile hintergrund farbverlauf verlauf staerke vertikal
+msufsuite.objectives.headerAccent	questtracker kopfzeile titel akzentlinie linie rand unterstreichen trennlinie
+msufsuite.announcements.backgroundTexture	ankuendigung zone gebiet banner hintergrund hintergrundtextur textur muster
+msufsuite.questProgress.backgroundTexture	questfortschritt questmeldung karte hintergrund hintergrundtextur textur muster
+msufsuite.questProgress.trackTexture	questfortschritt balkenhintergrund leere leiste muster textur hintergrund
+msufsuite.questProgress.trackOpacity	questfortschritt balkenhintergrund leiste deckkraft hintergrund transparenz
+msufsuite.xpBar.panelTexture	xp erfahrung erfahrungsleiste rahmen hintergrund hintergrundtextur panel textur
+msufsuite.xpBar.panelOpacity	xp erfahrung erfahrungsleiste rahmen hintergrund deckkraft transparenz
+msufsuite.xpBar.trackOpacity	xp erfahrungsleiste balkenhintergrund deckkraft leer leiste transparenz
+msufsuite.skyriding.panelTexture	himmelsreiten dynamisches fliegen hintergrund hintergrundtextur textur panel
+msufsuite.skyriding.trackTexture	himmelsreiten elan tempo leere leiste balkenhintergrund hintergrund textur
+msufsuite.lootToastFilter.backgroundTexture	beute benachrichtigung loothinweis beutehinweis hintergrundtextur textur muster
+msufsuite.lootToastFilter.backgroundOpacity	beute beutehinweis loot beutemeldung hintergrund deckkraft transparenz alpha
+msufsuite.objectives.headerColor	questtracker kopfzeile ueberschrift titelfarbe hintergrundfarbe
+msufsuite.objectives.headerAccentColor	questtracker kopfzeile akzentfarbe farbe akzentlinie
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Background color	beutehinweis hintergrundfarbe beute meldung hintergrund farbe
+menu2.suite.hud.suite.loot.toast.filter.action.colors.enabled	beute beutemeldung farben einfaerben hintergrund beutefenster farbe
+msufsuite.announcements.artAccentColor	ankuendigung gebiet banner akzentfarbe linie unterstreichung farbe
+msufsuite.announcements.surfaceDirection	ankuendigung gebiet banner verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten
+msufsuite.announcements.surfaceGradient	ankuendigung gebiet banner verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.announcements.surfaceTint	ankuendigung gebiet banner verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.chat.headerAccentColor	chat reiter tabs kopfzeile titel ueberschrift akzentfarbe linie unterstreichung farbe
+msufsuite.chat.headerBorderColor	chat reiter tabs kopfzeile titel ueberschrift rahmenfarbe rand kontur farbe
+msufsuite.chat.headerBorderSize	chat reiter tabs kopfzeile titel ueberschrift rahmen rand staerke breite dicke
+msufsuite.chat.headerColor	chat reiter tabs kopfzeile titel ueberschrift hintergrundfarbe farbe flaeche
+msufsuite.chat.headerDirection	chat reiter tabs kopfzeile titel ueberschrift verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren einfuegen
+msufsuite.chat.headerGradient	chat reiter tabs kopfzeile titel ueberschrift verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.chat.headerLine	chat reiter tabs kopfzeile titel ueberschrift akzentlinie linie oben unten unterstreichen
+msufsuite.chat.headerOpacity	chat reiter tabs kopfzeile titel ueberschrift hintergrund deckkraft transparenz alpha
+msufsuite.chat.headerTint	chat reiter tabs kopfzeile titel ueberschrift verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.damageMeter.headerAccentColor	schadensanzeige schadensmesser kopfzeile titel ueberschrift akzentfarbe linie unterstreichung farbe
+msufsuite.damageMeter.headerBorderColor	schadensanzeige schadensmesser kopfzeile titel ueberschrift rahmenfarbe rand kontur farbe
+msufsuite.damageMeter.headerBorderSize	schadensanzeige schadensmesser kopfzeile titel ueberschrift rahmen rand staerke breite dicke
+msufsuite.damageMeter.headerDirection	schadensanzeige schadensmesser kopfzeile titel ueberschrift verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren einfuegen
+msufsuite.damageMeter.headerGradient	schadensanzeige schadensmesser kopfzeile titel ueberschrift verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.damageMeter.headerLine	schadensanzeige schadensmesser kopfzeile titel ueberschrift akzentlinie linie oben unten unterstreichen
+msufsuite.damageMeter.headerTint	schadensanzeige schadensmesser kopfzeile titel ueberschrift verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.dataTexts.surfaceDirection	datenleiste hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren einfuegen
+msufsuite.dataTexts.surfaceGradient	datenleiste hintergrund verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.flightTimer.surfaceDirection	flugtimer taxi reise hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten
+msufsuite.flightTimer.surfaceGradient	flugtimer taxi reise hintergrund verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.lootToastFilter.surfaceDirection	beutehinweis beute fenster verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten
+msufsuite.lootToastFilter.surfaceGradient	beutehinweis beute fenster verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.objectives.groupHeaderAccentColor	questtracker questverfolgung gruppe gruppenueberschrift kategorie akzentfarbe linie unterstreichung farbe
+msufsuite.objectives.groupHeaderBorderColor	questtracker questverfolgung gruppe gruppenueberschrift kategorie rahmenfarbe rand kontur farbe
+msufsuite.objectives.groupHeaderBorderSize	questtracker questverfolgung gruppe gruppenueberschrift kategorie rahmen rand staerke breite dicke
+msufsuite.objectives.groupHeaderColor	questtracker questverfolgung gruppe gruppenueberschrift kategorie hintergrundfarbe farbe flaeche
+msufsuite.objectives.groupHeaderDirection	questtracker questverfolgung gruppe gruppenueberschrift kategorie verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren einfuegen
+msufsuite.objectives.groupHeaderGradient	questtracker questverfolgung gruppe gruppenueberschrift kategorie verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.objectives.groupHeaderLine	questtracker questverfolgung gruppe gruppenueberschrift kategorie akzentlinie linie oben unten unterstreichen
+msufsuite.objectives.groupHeaderOpacity	questtracker questverfolgung gruppe gruppenueberschrift kategorie hintergrund deckkraft transparenz alpha
+msufsuite.objectives.groupHeaderTint	questtracker questverfolgung gruppe gruppenueberschrift kategorie verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.objectives.headerBorderColor	questtracker questverfolgung kopfzeile titel ueberschrift rahmenfarbe rand kontur farbe
+msufsuite.objectives.headerBorderSize	questtracker questverfolgung kopfzeile titel ueberschrift rahmen rand staerke breite dicke
+msufsuite.objectives.headerDirection	questtracker questverfolgung kopfzeile titel ueberschrift verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren einfuegen
+msufsuite.objectives.headerLine	questtracker questverfolgung kopfzeile titel ueberschrift akzentlinie linie oben unten unterstreichen
+msufsuite.objectives.headerTint	questtracker questverfolgung kopfzeile titel ueberschrift verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.questProgress.surfaceDirection	questfortschritt hinweis verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten
+msufsuite.questProgress.surfaceGradient	questfortschritt hinweis verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.questProgress.surfaceTint	questfortschritt hinweis verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.skyriding.surfaceDirection	himmelsreiten drachenreiten hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten
+msufsuite.skyriding.surfaceGradient	himmelsreiten drachenreiten hintergrund verlauf farbverlauf staerke intensitaet verblassen
+msufsuite.xpBar.surfaceDirection	erfahrungsleiste xp hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten
+msufsuite.xpBar.surfaceGradient	erfahrungsleiste xp hintergrund verlauf farbverlauf staerke intensitaet verblassen
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Gradient color	flugtimer taxi reise hintergrund verlauf farbverlauf verlaufsfarbe farbe
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Gradient color	beutehinweis beute fenster verlauf farbverlauf verlaufsfarbe farbe
+suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	himmelsreiten drachenreiten hintergrund verlauf farbverlauf verlaufsfarbe farbe
+suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	erfahrungsleiste xp hintergrund verlauf farbverlauf verlaufsfarbe farbe
+msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,msufsuite.nameplates.friendlyNpcHoverPatternEnabled	maus mouseover muster textur einblenden anzeigen aktivieren
+msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled	maus mouseover markierung symbol indikator anzeigen aktivieren

@@ -788,6 +788,7 @@ msufsuite.bags.windowY	up down higher lower further raise drop bottom high value
 msufsuite.bags.inventoryColumns	columns column count cells across many more fewer side wide cell slots grid width cols number window items bag row
 msufsuite.bags.inventoryRows	lines many more fewer shown line count stacks stack number max limit displayed grid cap bag rows
 msufsuite.bags.autoSizeWindow	shrink size snug auto hug wrap tight trim cling box autosize grow items self resize window bag inside fit contents
+msufsuite.bags.bagWheel	scroll scrolling mousewheel wheel backpack pages rows
 msufsuite.bags.look	template pattern pack look design scheme base recipe model blueprint preset theme ready skin premade pick looks window bag
 msufsuite.bags.backgroundColor	fill tint base panel box hue plate color bg bottom window backdrop background bag
 msufsuite.bags.backgroundOpacity	transparency see through solid opaque dim faded dark box shade translucent translucency dimmer fainter lighter transparent window alpha pale bag background
@@ -4713,6 +4714,7 @@ msufsuite.skin.theme.dropdownTexture	pulldown backdrop menu fill list background
 msufsuite.nameplates.enemyMouseoverBorderSize,msufsuite.nameplates.neutralMouseoverBorderSize,msufsuite.nameplates.friendlyMouseoverBorderSize,msufsuite.nameplates.friendlyNpcMouseoverBorderSize	hover border outline width rim thickness thicker thinner shared size mouse over
 msufsuite.nameplates.enemyMouseoverBorderHideTarget,msufsuite.nameplates.neutralMouseoverBorderHideTarget,msufsuite.nameplates.friendlyMouseoverBorderHideTarget,msufsuite.nameplates.friendlyNpcMouseoverBorderHideTarget	mouse over hide outline exclude target selected enemy no hover border
 msufsuite.nameplates.enemyMouseoverHighlightAlpha,msufsuite.nameplates.neutralMouseoverHighlightAlpha,msufsuite.nameplates.friendlyMouseoverHighlightAlpha,msufsuite.nameplates.friendlyNpcMouseoverHighlightAlpha	mouse over highlight strength brightness lighten hover intensity wash
+msufsuite.nameplates.enemyMouseoverTextureEnabled,msufsuite.nameplates.neutralMouseoverTextureEnabled,msufsuite.nameplates.friendlyMouseoverTextureEnabled,msufsuite.nameplates.friendlyNpcMouseoverTextureEnabled	mouse over hover texture overlay toggle enable disable on off
 msufsuite.nameplates.enemyMouseoverTexture,msufsuite.nameplates.neutralMouseoverTexture,msufsuite.nameplates.friendlyMouseoverTexture,msufsuite.nameplates.friendlyNpcMouseoverTexture	mouse over hover texture health bar overlay shared media lsm fill skin
 msufsuite.nameplates.enemyMouseoverTextureColor,msufsuite.nameplates.neutralMouseoverTextureColor,msufsuite.nameplates.friendlyMouseoverTextureColor,msufsuite.nameplates.friendlyNpcMouseoverTextureColor	hover tint mouse over texture colour dye hue overlay color
 msufsuite.nameplates.enemyMouseoverTextureAlpha,msufsuite.nameplates.neutralMouseoverTextureAlpha,msufsuite.nameplates.friendlyMouseoverTextureAlpha,msufsuite.nameplates.friendlyNpcMouseoverTextureAlpha	hover opacity mouse over texture transparency alpha overlay strength
@@ -4720,3 +4722,93 @@ msufsuite.nameplates.enemyMouseoverGlow,msufsuite.nameplates.neutralMouseoverGlo
 msufsuite.nameplates.enemyMouseoverGlowColor,msufsuite.nameplates.neutralMouseoverGlowColor,msufsuite.nameplates.friendlyMouseoverGlowColor,msufsuite.nameplates.friendlyNpcMouseoverGlowColor	mouse over glow tint hue halo colour hover light color
 msufsuite.nameplates.enemyMouseoverGlowAlpha,msufsuite.nameplates.neutralMouseoverGlowAlpha,msufsuite.nameplates.friendlyMouseoverGlowAlpha,msufsuite.nameplates.friendlyNpcMouseoverGlowAlpha	mouse over glow intensity hover halo opacity strength alpha transparency
 msufsuite.nameplates.enemyMouseoverGlowSize,msufsuite.nameplates.neutralMouseoverGlowSize,msufsuite.nameplates.friendlyMouseoverGlowSize,msufsuite.nameplates.friendlyNpcMouseoverGlowSize	mouse over glow width hover halo size spread radius thickness
+msufsuite.flightTimer.backgroundOpacity	flight timer background opacity transparency see through invisible alpha panel box clear
+msufsuite.flightTimer.backgroundTexture	flight timer panel background texture material skin image surface pattern
+msufsuite.flightTimer.borderSize	flight timer border width thickness frame outline size hide pixels
+msufsuite.flightTimer.borderOpacity	flight timer border opacity transparency edge alpha frame
+msufsuite.flightTimer.barOpacity	flight timer fill progress bar opacity transparency fade alpha
+msufsuite.flightTimer.trackOpacity	flight timer empty bar track background opacity transparency alpha unfilled
+msufsuite.flightTimer.trackTexture	flight timer empty bar track texture background pattern unfilled
+msufsuite.flightTimer.font	flight timer font typeface family letters text style
+msufsuite.flightTimer.timerFontSize	flight timer clock countdown time remaining size bigger smaller text digits
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Background color	flight timer panel tint backdrop colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Border color	flight timer outline border colour frame
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Travel bar color	flight timer rpg classic bar progress fill colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Secondary text color	flight timer route stops text colour details
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Spark color	flight timer spark glow colour moving tip
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Destination color	flight timer destination title text colour name
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Timer color	flight timer clock countdown remaining time text colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Track color	flight timer empty track bar background colour
+msufsuite.objectives.backgroundTexture	tracker list quest log background texture material surface panel
+msufsuite.objectives.headerOpacity	quest tracker heading title header opacity background alpha transparency separate
+msufsuite.objectives.headerTexture	quest tracker heading title background header texture pattern
+msufsuite.objectives.headerGradient	quest tracker heading header gradient strength fade vertical title tint
+msufsuite.objectives.headerAccent	quest tracker heading bottom line underline border accent stripe
+msufsuite.announcements.backgroundTexture	announcement zone banner background texture image skin backdrop
+msufsuite.questProgress.backgroundTexture	quest progress notice card background texture image backdrop surface
+msufsuite.questProgress.trackTexture	quest progress empty bar track background texture pattern
+msufsuite.questProgress.trackOpacity	quest progress bar track opacity empty fill background transparency
+msufsuite.xpBar.panelTexture	xp experience bar panel backdrop frame texture surface
+msufsuite.xpBar.panelOpacity	xp experience bar panel background opacity frame transparency
+msufsuite.xpBar.trackOpacity	xp experience bar background opacity empty track transparency
+msufsuite.skyriding.panelTexture	skyriding dragonriding flight panel backdrop background texture
+msufsuite.skyriding.trackTexture	skyriding dragonriding vigor speed empty track bar background texture
+msufsuite.lootToastFilter.backgroundTexture	loot notice toast alert background texture backdrop skin material
+msufsuite.lootToastFilter.backgroundOpacity	loot notice toast background opacity alpha transparency fade
+msufsuite.objectives.headerColor	tracker heading title background tint colour
+msufsuite.objectives.headerAccentColor	tracker header accent stripe line underline colour
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Background color	loot toast background tint colour
+menu2.suite.hud.suite.loot.toast.filter.action.colors.enabled	loot toast notice colors colours palette background tint
+msufsuite.announcements.artAccentColor	announcement zone banner accent line stripe tint color underline
+msufsuite.announcements.surfaceDirection	announcement zone banner gradient direction dpad arrows edges horizontal vertical left right up down
+msufsuite.announcements.surfaceGradient	announcement zone banner gradient strength amount fade shading opacity intensity
+msufsuite.announcements.surfaceTint	announcement zone banner gradient end tint fade color colour
+msufsuite.chat.headerAccentColor	chat tabs heading title header accent line stripe tint color underline
+msufsuite.chat.headerBorderColor	chat tabs heading title header border color outline frame tint
+msufsuite.chat.headerBorderSize	chat tabs heading title header border thickness frame outline size width
+msufsuite.chat.headerColor	chat tabs heading title header background color tint fill
+msufsuite.chat.headerDirection	chat tabs heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style
+msufsuite.chat.headerGradient	chat tabs heading title header gradient strength amount fade shading opacity intensity
+msufsuite.chat.headerLine	chat tabs heading title header accent stripe line top bottom underline
+msufsuite.chat.headerOpacity	chat tabs heading title header background opacity alpha transparent
+msufsuite.chat.headerTint	chat tabs heading title header gradient end tint fade color colour
+msufsuite.damageMeter.headerAccentColor	damage meter dps heading title header accent line stripe tint color underline
+msufsuite.damageMeter.headerBorderColor	damage meter dps heading title header border color outline frame tint
+msufsuite.damageMeter.headerBorderSize	damage meter dps heading title header border thickness frame outline size width
+msufsuite.damageMeter.headerDirection	damage meter dps heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style
+msufsuite.damageMeter.headerGradient	damage meter dps heading title header gradient strength amount fade shading opacity intensity
+msufsuite.damageMeter.headerLine	damage meter dps heading title header accent stripe line top bottom underline
+msufsuite.damageMeter.headerTint	damage meter dps heading title header gradient end tint fade color colour
+msufsuite.dataTexts.surfaceDirection	data text bar background gradient direction dpad arrows edges horizontal vertical left right up down copy paste style
+msufsuite.dataTexts.surfaceGradient	data text bar background gradient strength amount fade shading opacity intensity
+msufsuite.flightTimer.surfaceDirection	flight route timer taxi panel gradient direction dpad arrows edges horizontal vertical left right up down
+msufsuite.flightTimer.surfaceGradient	flight route timer taxi panel gradient strength amount fade shading opacity intensity
+msufsuite.lootToastFilter.surfaceDirection	loot notice toast panel gradient direction dpad arrows edges horizontal vertical left right up down
+msufsuite.lootToastFilter.surfaceGradient	loot notice toast panel gradient strength amount fade shading opacity intensity
+msufsuite.objectives.groupHeaderAccentColor	quest tracker objectives group heading category accent line stripe tint color underline
+msufsuite.objectives.groupHeaderBorderColor	quest tracker objectives group heading category border color outline frame tint
+msufsuite.objectives.groupHeaderBorderSize	quest tracker objectives group heading category border thickness frame outline size width
+msufsuite.objectives.groupHeaderColor	quest tracker objectives group heading category background color tint fill
+msufsuite.objectives.groupHeaderDirection	quest tracker objectives group heading category gradient direction dpad arrows edges horizontal vertical left right up down copy paste style
+msufsuite.objectives.groupHeaderGradient	quest tracker objectives group heading category gradient strength amount fade shading opacity intensity
+msufsuite.objectives.groupHeaderLine	quest tracker objectives group heading category accent stripe line top bottom underline
+msufsuite.objectives.groupHeaderOpacity	quest tracker objectives group heading category background opacity alpha transparent
+msufsuite.objectives.groupHeaderTint	quest tracker objectives group heading category gradient end tint fade color colour
+msufsuite.objectives.headerBorderColor	quest tracker objectives heading title header border color outline frame tint
+msufsuite.objectives.headerBorderSize	quest tracker objectives heading title header border thickness frame outline size width
+msufsuite.objectives.headerDirection	quest tracker objectives heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style
+msufsuite.objectives.headerLine	quest tracker objectives heading title header accent stripe line top bottom underline
+msufsuite.objectives.headerTint	quest tracker objectives heading title header gradient end tint fade color colour
+msufsuite.questProgress.surfaceDirection	quest progress notice gradient direction dpad arrows edges horizontal vertical left right up down
+msufsuite.questProgress.surfaceGradient	quest progress notice gradient strength amount fade shading opacity intensity
+msufsuite.questProgress.surfaceTint	quest progress notice gradient end tint fade color colour
+msufsuite.skyriding.surfaceDirection	skyriding dragonriding flight panel gradient direction dpad arrows edges horizontal vertical left right up down
+msufsuite.skyriding.surfaceGradient	skyriding dragonriding flight panel gradient strength amount fade shading opacity intensity
+msufsuite.xpBar.surfaceDirection	experience xp bar panel gradient direction dpad arrows edges horizontal vertical left right up down
+msufsuite.xpBar.surfaceGradient	experience xp bar panel gradient strength amount fade shading opacity intensity
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Gradient color	flight route timer taxi panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Gradient color	loot notice toast panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	skyriding dragonriding flight panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	experience xp bar panel gradient end tint fade color colour
+msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,msufsuite.nameplates.friendlyNpcHoverPatternEnabled	hover mouseover pattern texture overlay show hide enable
+msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled	hover mouseover marker indicator symbol show hide enable

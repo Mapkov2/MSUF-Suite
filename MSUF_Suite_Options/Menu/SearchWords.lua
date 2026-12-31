@@ -832,6 +832,7 @@ msufsuite.bags.windowY,msufsuite.bags.reagentWindowY,msufsuite.bags.bankWindowY
 msufsuite.bags.inventoryColumns
 msufsuite.bags.inventoryRows
 msufsuite.bags.autoSizeWindow
+msufsuite.bags.bagWheel
 msufsuite.bags.look
 msufsuite.bags.backgroundColor
 msufsuite.bags.backgroundOpacity
@@ -4833,6 +4834,8 @@ msufsuite.nameplates.enemyMouseoverBorderHideTarget,msufsuite.nameplates.neutral
 msufsuite.nameplates.friendlyMouseoverBorderHideTarget,msufsuite.nameplates.friendlyNpcMouseoverBorderHideTarget
 msufsuite.nameplates.enemyMouseoverHighlightAlpha,msufsuite.nameplates.neutralMouseoverHighlightAlpha,msufsuite.nameplates.friendlyMouseoverHighlightAlpha,
 msufsuite.nameplates.friendlyNpcMouseoverHighlightAlpha
+msufsuite.nameplates.enemyMouseoverTextureEnabled,msufsuite.nameplates.neutralMouseoverTextureEnabled,msufsuite.nameplates.friendlyMouseoverTextureEnabled,
+msufsuite.nameplates.friendlyNpcMouseoverTextureEnabled
 msufsuite.nameplates.enemyMouseoverTexture,msufsuite.nameplates.neutralMouseoverTexture,msufsuite.nameplates.friendlyMouseoverTexture,
 msufsuite.nameplates.friendlyNpcMouseoverTexture
 msufsuite.nameplates.enemyMouseoverTextureColor,msufsuite.nameplates.neutralMouseoverTextureColor,msufsuite.nameplates.friendlyMouseoverTextureColor,
@@ -4847,6 +4850,85 @@ msufsuite.nameplates.enemyMouseoverGlowAlpha,msufsuite.nameplates.neutralMouseov
 msufsuite.nameplates.friendlyNpcMouseoverGlowAlpha
 msufsuite.nameplates.enemyMouseoverGlowSize,msufsuite.nameplates.neutralMouseoverGlowSize,msufsuite.nameplates.friendlyMouseoverGlowSize,
 msufsuite.nameplates.friendlyNpcMouseoverGlowSize
+msufsuite.flightTimer.backgroundOpacity
+msufsuite.flightTimer.backgroundTexture
+msufsuite.flightTimer.borderSize
+msufsuite.flightTimer.borderOpacity
+msufsuite.flightTimer.barOpacity
+msufsuite.flightTimer.trackOpacity
+msufsuite.flightTimer.trackTexture
+msufsuite.flightTimer.font
+msufsuite.flightTimer.timerFontSize
+msufsuite.objectives.backgroundTexture
+msufsuite.objectives.headerOpacity
+msufsuite.objectives.headerTexture
+msufsuite.objectives.headerGradient
+msufsuite.objectives.headerAccent
+msufsuite.announcements.backgroundTexture
+msufsuite.questProgress.backgroundTexture
+msufsuite.questProgress.trackTexture
+msufsuite.questProgress.trackOpacity
+msufsuite.xpBar.panelTexture
+msufsuite.xpBar.panelOpacity
+msufsuite.xpBar.trackOpacity
+msufsuite.skyriding.panelTexture
+msufsuite.skyriding.trackTexture
+msufsuite.lootToastFilter.backgroundTexture
+msufsuite.lootToastFilter.backgroundOpacity
+msufsuite.objectives.headerColor
+msufsuite.objectives.headerAccentColor
+menu2.suite.hud.suite.loot.toast.filter.action.colors.enabled
+msufsuite.announcements.artAccentColor
+msufsuite.announcements.surfaceDirection
+msufsuite.announcements.surfaceGradient
+msufsuite.announcements.surfaceTint
+msufsuite.chat.headerAccentColor
+msufsuite.chat.headerBorderColor
+msufsuite.chat.headerBorderSize
+msufsuite.chat.headerColor
+msufsuite.chat.headerDirection
+msufsuite.chat.headerGradient
+msufsuite.chat.headerLine
+msufsuite.chat.headerOpacity
+msufsuite.chat.headerTint
+msufsuite.damageMeter.headerAccentColor
+msufsuite.damageMeter.headerBorderColor
+msufsuite.damageMeter.headerBorderSize
+msufsuite.damageMeter.headerDirection
+msufsuite.damageMeter.headerGradient
+msufsuite.damageMeter.headerLine
+msufsuite.damageMeter.headerTint
+msufsuite.dataTexts.surfaceDirection
+msufsuite.dataTexts.surfaceGradient
+msufsuite.flightTimer.surfaceDirection
+msufsuite.flightTimer.surfaceGradient
+msufsuite.lootToastFilter.surfaceDirection
+msufsuite.lootToastFilter.surfaceGradient
+msufsuite.objectives.groupHeaderAccentColor
+msufsuite.objectives.groupHeaderBorderColor
+msufsuite.objectives.groupHeaderBorderSize
+msufsuite.objectives.groupHeaderColor
+msufsuite.objectives.groupHeaderDirection
+msufsuite.objectives.groupHeaderGradient
+msufsuite.objectives.groupHeaderLine
+msufsuite.objectives.groupHeaderOpacity
+msufsuite.objectives.groupHeaderTint
+msufsuite.objectives.headerBorderColor
+msufsuite.objectives.headerBorderSize
+msufsuite.objectives.headerDirection
+msufsuite.objectives.headerLine
+msufsuite.objectives.headerTint
+msufsuite.questProgress.surfaceDirection
+msufsuite.questProgress.surfaceGradient
+msufsuite.questProgress.surfaceTint
+msufsuite.skyriding.surfaceDirection
+msufsuite.skyriding.surfaceGradient
+msufsuite.xpBar.surfaceDirection
+msufsuite.xpBar.surfaceGradient
+msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,
+msufsuite.nameplates.friendlyNpcHoverPatternEnabled
+msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,
+msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled
 ]==], words = [==[
  theme skin template premade ready made appearance design pack |
  typeface lettering typography letter style font face writing letters glyph |
@@ -5491,6 +5573,7 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  columns slots across grid width how many count per line wide |
  rows shown row count height in how many limit scroll showing on screen |
  auto size autosize shrink to fit snug wrap hug height no empty space |
+ scroll bags mousewheel mouse wheel scrolling page through items |
  theme skin template appearance look pick ready default |
  backdrop colour panel back fill tint box bag |
  see through transparency alpha fade translucent dim percent backdrop |
@@ -9187,6 +9270,7 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  hover border outline width rim thickness thicker thinner shared size mouse over |
  mouse over hide outline exclude target selected enemy no hover border |
  mouse over highlight strength brightness lighten hover intensity wash |
+ mouse over hover texture overlay enable disable toggle |
  mouse over hover texture health bar overlay shared media lsm fill skin |
  hover tint mouse over texture colour dye hue overlay color |
  hover opacity mouse over texture transparency alpha overlay strength |
@@ -9194,6 +9278,83 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  mouse over glow tint hue halo colour hover light color |
  mouse over glow intensity hover halo opacity strength alpha transparency |
  mouse over glow width hover halo size spread radius thickness |
+ flight timer background opacity transparency see through invisible alpha panel box clear |
+ flight timer panel background texture material skin image surface pattern |
+ flight timer border width thickness frame outline size hide pixels |
+ flight timer border opacity transparency edge alpha frame |
+ flight timer fill progress bar opacity transparency fade alpha |
+ flight timer empty bar track background opacity transparency alpha unfilled |
+ flight timer empty bar track texture background pattern unfilled |
+ flight timer font typeface family letters text style |
+ flight timer clock countdown time remaining size bigger smaller text digits |
+ tracker list quest log background texture material surface panel |
+ quest tracker heading title header opacity background alpha transparency separate |
+ quest tracker heading title background header texture pattern |
+ quest tracker heading header gradient strength fade vertical title tint |
+ quest tracker heading bottom line underline border accent stripe |
+ announcement zone banner background texture image skin backdrop |
+ quest progress notice card background texture image backdrop surface |
+ quest progress empty bar track background texture pattern |
+ quest progress bar track opacity empty fill background transparency |
+ xp experience bar panel backdrop frame texture surface |
+ xp experience bar panel background opacity frame transparency |
+ xp experience bar background opacity empty track transparency |
+ skyriding dragonriding flight panel backdrop background texture |
+ skyriding dragonriding vigor speed empty track bar background texture |
+ loot notice toast alert background texture backdrop skin material |
+ loot notice toast background opacity alpha transparency fade |
+ tracker heading title background tint colour |
+ tracker header accent stripe line underline colour |
+ loot toast notice colors colours palette background tint |
+ announcement zone banner accent line stripe tint color underline |
+ announcement zone banner gradient direction dpad arrows edges horizontal vertical left right up down |
+ announcement zone banner gradient strength amount fade shading opacity intensity |
+ announcement zone banner gradient end tint fade color colour |
+ chat tabs heading title header accent line stripe tint color underline |
+ chat tabs heading title header border color outline frame tint |
+ chat tabs heading title header border thickness frame outline size width |
+ chat tabs heading title header background color tint fill |
+ chat tabs heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ chat tabs heading title header gradient strength amount fade shading opacity intensity |
+ chat tabs heading title header accent stripe line top bottom underline |
+ chat tabs heading title header background opacity alpha transparent |
+ chat tabs heading title header gradient end tint fade color colour |
+ damage meter dps heading title header accent line stripe tint color underline |
+ damage meter dps heading title header border color outline frame tint |
+ damage meter dps heading title header border thickness frame outline size width |
+ damage meter dps heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ damage meter dps heading title header gradient strength amount fade shading opacity intensity |
+ damage meter dps heading title header accent stripe line top bottom underline |
+ damage meter dps heading title header gradient end tint fade color colour |
+ data text bar background gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ data text bar background gradient strength amount fade shading opacity intensity |
+ flight route timer taxi panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ flight route timer taxi panel gradient strength amount fade shading opacity intensity |
+ loot notice toast panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ loot notice toast panel gradient strength amount fade shading opacity intensity |
+ quest tracker objectives group heading category accent line stripe tint color underline |
+ quest tracker objectives group heading category border color outline frame tint |
+ quest tracker objectives group heading category border thickness frame outline size width |
+ quest tracker objectives group heading category background color tint fill |
+ quest tracker objectives group heading category gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ quest tracker objectives group heading category gradient strength amount fade shading opacity intensity |
+ quest tracker objectives group heading category accent stripe line top bottom underline |
+ quest tracker objectives group heading category background opacity alpha transparent |
+ quest tracker objectives group heading category gradient end tint fade color colour |
+ quest tracker objectives heading title header border color outline frame tint |
+ quest tracker objectives heading title header border thickness frame outline size width |
+ quest tracker objectives heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ quest tracker objectives heading title header accent stripe line top bottom underline |
+ quest tracker objectives heading title header gradient end tint fade color colour |
+ quest progress notice gradient direction dpad arrows edges horizontal vertical left right up down |
+ quest progress notice gradient strength amount fade shading opacity intensity |
+ quest progress notice gradient end tint fade color colour |
+ skyriding dragonriding flight panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ skyriding dragonriding flight panel gradient strength amount fade shading opacity intensity |
+ experience xp bar panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ experience xp bar panel gradient strength amount fade shading opacity intensity |
+ hover mouseover pattern texture overlay show hide enable |
+ hover mouseover marker indicator symbol show hide enable |
 ]==], distinct = [==[
 0 00 1 10 1000s 10th 11th 12 12k 12th 13 1k 1s 1st 2 20 24 24h 25 2m 2nd 2v2 3 3d 3rd 3v3 3x3 40 4th 5 5th 6th 7th 80 8th 90 9th a aa abbrev abbreviate
 abbreviated abbreviation abbreviations abilities ability about above absent absorb absorbed accent accept access accidental account accuracy ace ace3 acegui
@@ -9201,170 +9362,171 @@ achievement achievements across action actions activate activation active activi
 advertising advisor aegis aerial aesthetic afk after aggregate aggressive aggro agi agility ah ahead aim aimed aims air airborne airships alarm alchemist
 alchemy alert alerts alias aliases aliasing align aligned alignment all allegiance alliance allies allow allowed allowlist ally almost aloft alone along alpha
 alphabetical already alt altar alternate alts always am amber ambience ambient ammo amount anchor anchored and angle angled angler angles angling animate
-animated animation animations anniversary announce announcements another answer anti antialias antialiasing anticlockwise apart app appear appearance
-appearances appears applicant applicants application applications apply appointments appraise apr apricot arc arcane archive are area areas arena arenas armor
-armory armour around arrange arrangement arranging arrival arrive arrived arriving arrow arrows art artisans artwork as asc ascend ascending aspect assign
-assist assistant assisted at atlas atmosphere atop attach attachment attack attacker attacking attacks attempt attention attributes auction auctioneer auctions
-audible audio audit aug augmentation aura auras auto autoaccept autofill autoinvite automate automation autoplace autoquest autoresponder autosize autoturnin
-available avatar average averages avg avoid avoidance award away axis b back backdrop background backing backlog backpack backplate backup backwards bad badge
-badges bag bags balance band bandages bands bang bank banker banned banner banners bar bare barrier bars base baseline bases battle battleground battlegrounds
-battlenet beacon beam bear bearing beast beasts beat beep before behaviour behind below benchmark bend beneath beneficial berserk berserker berserking beside
-best better between bevel beyond bezel bg bgm bgs bidding big bigger biggest bind binding binds birds bite bitmap bl black blacklist blacksmith blacksmithing
-blank blanks bleed bleeds blend blending blink blinking blip blitz blizzard bloat block blocked blockers blocking blocks bloodlust bloom blue blur blurb blurry
-bn bnet board boat bobber body boe bof boilerplate bol bold bolder boldness bond bones bonfire bonus book bookmark bookmarks boost bop border bordered boss
-bosses bot botany both bots bottle bottom bounce bound boundary bounded bountiful bov box boxed boxes bracket brackets brand brawl brawler brawlers brawling
-breadth break breakdown breakpoints breathe breathing bres brez brief bright brighten brighter brightness bring broad broaden broader broken broker brotherhood
-browser bruiser btag bubble bubbles budget buff buffer buffs build builder built bulk bullets bullseye bump bundle bundles buried busy button buttonforge
-buttons buy buzz by c cache calendar call calm camera camouflage camp campfire can cancel canned cannon cannot cap capacity capital capitals capped caps
-capsule captain caption captions capture car card cardinal cards caret carets carried carry cartography cash casing cast castable castbar caster casting casts
-casual catch categories category caution cave cavern caves cc cd cdm ceiling cell censor center centered centre centred chain challenge champion chance change
-changed channel channeling channelling channels char character characters charge charges chars chat chatbox chats chatter cheap check checked checklist cheetah
-chef chest chests chevron chevrons chi chime chips choice choices choose chop choppy chosen chunkiness chunky cinematic circle circles circular cities city
-claimed clamp clan clash class classic classification classify clean cleanup clear clearance clearness click clickable clicked clicks clickthrough clip
-clipboard cloaked clock clocks clockwise close closed closeness closer closest closeup closing cloth clothes cloud club clubs clutter co code coded codes
-coding coin coins collapse collapsed collect collected collectibles collection collections collision colon color colored colour coloured colourless colours
-column columns combat combined combo come comet comfort coming comma command commas comments commodities common communities community comp compact companion
-companions compare comparison compartment compass compatibility complementary complete completion compositing composition compress computer con conceal
-concentration condense condensed condition conditional conditions config confirm confirmation conflict connect connected connection connections conquest
-consistent console constant consumable consumables contained container containers content contents contested context continent continue contour contrast
-control controlled controller controls convenience conversation conversations cook cooking cooldown cooldowns cooling coordinate coordinates coords copies
-copper copy core corner corners corpse cosmetic cosmetics cost costume count countdown counter counterclockwise counts cover covered covers cpu cracked craft
-crafted crafters crafting crafts creature creatures crest crests crippling crisp crit critical crits critter crop cross crossed crosshair crowd crowding crown
-crusader ctrl cue currency current currently curse cursor curve curved cushion custom cut cutoff cutscene cycle dailies daily damage damaged dance danger
-dangerous dark darken darkest darkness dash dashed data date dateline dates dawn day dc de deactivate dead deadlines deadly death deaths debuff debuffs debug
-decay decimal decimals decline decor decorate decoration dedicated dedupe deepest default defaults defence defense defensive deflect degrade delay delete
-deletion delimiter deliver delve delver delves demon dense deny depart depleted deposit deposits depressed depth desaturate desc descend descending description
-descriptions design designs desired destination destroy detach detached detail detailed details detect dev device devotion dex dexterity diagonal dial dialog
-dialogs dialogue diameter diamond dice died dies different difficulty dig digit digital digits dim dimension dimensions dimmed dimness ding direct direction
-directions disable disabled disappear disconnect disconnected discrete disease disengaged disguise dislike dismiss dismounted disorient dispel dispellable
-displacement display dissolve distance distant distinct district disturb divide divider dividers dividing dm dmg dms do dock docked dodge doll don done doors
-dormant dot dots dotted double down downed downrank downranking downward downwards dps dr draft drag dragging dragon dragonflight dragonriding drain draining
-drains draw drawer drift drink drinks driving drop dropdown dropdowns dropped drops dropshade dropshadow drs druid drums dry dual duel dull dungeon dungeons
-dupes duplicate duplicates dura durability duration during dusk dust dye dying dynamic e each early earned earnings earthliving ease easing east easy eat
-eating edge edges edging edit editbox editmode editor effect effects eighth ej elapsed elastic element elemental elevated elevation eleventh elite elites
-elixir elixirs ellipsis embedded emblem emblems emboss embossed emergency emote emphasis emphasise emphasize empties empty enable enabled enchant enchanter
-enchanting enchants encloses enclosure encounter encounters end endgame ending endless ends endurance enemies enemy energy engaged engine engineer engineering
-enhancement enhancements enlarge enmity enough enraged enter entering entrance entrances entries entry envelope environment epic epithet equal equip equipment
-equippables equipped era error errors esc escalate escape essence estimate eta european evades evasion even event events every everything everywhere exact
-exalted exceptions exclamation exclude excluded exclusion execute exempt exhaustion exists exit exits exp expac expand expanded expanding expands expansion
-expected expedition expensive experience expire expired expires expiring expiry exploration explorers export extend extensions extent exterior external extra
-extras eye eyedropper face facelift facing faction factions fade faded fading fail failed failing faint faintness faith fake fall fallback fallen falloff
-family far farm fast fasten faster fat fatigue fatter favorites favourite favourites fct fd fears feast feather feature featured features feed feedback feeding
-feel feigned fellowship ferries fetch fewer field fifth fight fighter fighters fighting fights figure figures file fileid filename fill filled filler filling
-fills filter filtered filters final find finder fine finish finished finisher fire firm first fish fit fits five fix fixed fixes flag flagged flags flametongue
-flash flashing flask flasks flat flatten flavour flex flexible flick flicker flight flightmaster flip float floaters floating flood floor flow flowers fluid
-flush fly flying flyout focus focused foe foes fold folded folder folding follow font food for forecast foreground forge forget forgot form format formulas
-fortitude forward found four fourth fp fps fraction fractional fractions frame framerate frames fray free freeform freely freeze frenzy frequency fresh friend
-friendly friends friendship from front frontline frost frozen full fullness fullscreen fully funds funnel further fuse fuzz fx gadget gain gained game gamepad
-gap gaps gate gates gather gatherable gathering gauge gbank gc gcd gchat gear gem gemming gems general gently gesture gestures get ghost ghosting giver givers
-glare glass glassy glaze gleam glide gliding glint global gloss glossiness glossy glow glowing glue glyph glyphs gm go goal goals gold golden gone good gossip
-got gps grab grace gradation grade gradient gradual gradually grain grand graphic graphics graveyard gray grayscale great greed green greenery grey greyed
-greyscale grid grievous grind grip ground group grouped grouping groups grow gryphon guard guardian guardians guessed guidance guide guiding guild guildies
-guildmates gutter h half halloween hallows halo halts hammer hand handed handin handing handle hands handy hang happy hard hardest harmful harvest has haste
-hate hated hawk hc hd head headcount header headers heading headline heads heal healed healer healing heals health healthy heart heartbeat hearth heartstone
-heatmap heavier heavy height held help helper helpers helpful herb herbalism herbalist herbs here hero heroic heroism hex hh hidden hide hiding high higher
-highest highlight highlighted hint hints history hit hitbox hitpoints hits hitters hk hn hold holder holders holds holiday holidays holy home homestead honor
-honorific honour honourable honoured hook hop hops horde horizontal horizontally horse host hostile hostility hotbar hotbars hotkey hotkeys hour hourly hours
-house housing hover hovered how hp hps hr hs hub hubs hud hue hues hug hunger hungry hunt hunter hurt hyperlink hyperlinks hz i ice icon icons id identifier
-identity idle ids if ignore ilevel ilv ilvl image images imbue immersion immersive immovable immune immunity imperial import imported in inactive inbox
-incapacitate include incognito income incoming incomplete incorrect increase indefinite indent independent index indicator indicators individual indoors
-inertia infinite inflate info inherit inherits initial initials injured ink inline inn inner input insanity inscriber inscription insert inset inside inspect
-instance instanced instances instant instead insufficient int integrated integration intellect intelligence intensity interact interaction interactive interest
-interface interior internal interpolate interrupt interrupter interruptible interval intro invalid inventory invert invisible invite invites io is issues it
-italic item items its j jagged jewel jeweler jeweller jewelry jewels job jobs join joint journal journey joypad jump jumpy junk just justification justified
-justify k keep key keybind keybinds keyboard keyline keypress keys keystone keyterms keyword keywords kick kickable kicked kicker kill killed kills kilo
-kilobyte kind kinds kings kitchen knife know known label labels ladder lag lamp landing landmarks landscape lanes large larger largest last lasts late latency
-lateral latest launcher layer layering layers layout layovers ldb lead leader leaderboard leaders leadership leading leads lean leap learn learnables learned
-least leather leatherworker leatherworking leave leaving ledger leech left leftmost leftovers leftward leftwards legacy legendary legibility legible legs
-length lengthen less lesser let lethal letter lettering letters level leveled leveling levelling levels levers lfd lfg lfr libdatabroker libraries library life
-lifespan lifesteal lifetime lift lifted light lighten lighter lighting lights liked limit line liner liners lines linger lingering link linked links list
-listing listings lists lit lite live lmb loaded loading loadout loadouts loc local locale locate location locations lock lockbox lockboxes lockdown locked
-lockout lockouts locks log logbook logged logging logic logo logos logout logs lone long longest look looking lookup looser loot looted looting lore los losing
-loss lost lottery lotus loud louder loudness low lower lowest loyalty lsm ltr lua luminous lump lust luster lustre lvl m m0 macro macros made mage mages magic
-magnification magnifier magnify mail mailbox main mainhand major make makro man mana management manager manual many map mapping margin mark marked marker
-markers market marking marks marksman mask masque master masters mastery match matching material materials mats matte max maxed maximize maximum mb me meal
-measure measuring meat media medium megabyte melee members memo memory mend mention mentions menu merchant merge merged message messages metal meter meters
-metres metric mh mid middle middling midline midpoint might milestone military milliseconds min mind mine miner mineral mini minimal minimap minimise minimised
-minimize minimum mining minion minor minus mirror misc misclick mismatch mismatched miss missed missing mission mistweaver mitigation mix mm mmb mob mobility
-mobs mod mode model modifier mods molten momentum money mono monochrome monster monsters month mood moon more most motion mount mounted mounting mounts mouse
-mouseover mousewheel move movement moves movie moving mp3 mplus mr ms mt much multi multiplayer multiple multiplier music must mute muted my myself myth mythic
-n nag name named nameplate names naming narrow narrower native nature nausea nav navigate navigation nbg near nearby nearly need needed needle needs negative
-neighborhood neighbors neighbourhood neighbours neon nested net network neutral neutrals never new newest next nick nickname nicknames ninth no node nodes
-noise non none nonlethal normal north not notches note notes nothing notice notices notification notifications notify nourish now npc npcs nr nudge number
-numbered numbering numbers numbing numeric numpad o objective objectives objects obscure obsolete of off offence offense offer offers offhand office officer
-officers offline offscreen offset offtank often ogg oh oil ok old older oldest ombre on onboarding once one ones only oom opacity opaque open opening opens
-opponent opponents opposing option optional options or orange orb orbs order ordering orders ordinal ore org organise organization organize orientation origin
-original ornament other others out outbox outcome outdated outdoor outdoors outer outfit outfits outline outlined outlines output outro outset outside oval
-over overall overflow overhang overhead overlap overlay overpull override overscroll overtime overview overworld overwrite owl own owned owning p pace pack
-packing packs pad padding padlock padlocks page pageup paging paint pair pairing pairs pal paladin pale palette pally pan pane panel panels panes paper
-paperdoll par paragon parent parry parse parses part partial particles partition partner parts party pass passenger passive passives passthrough past paste
-pasted patch path pathfinding pathing paths pattern patterns pause pay payout pc pct peace peaceful peak peek pen per percent percentage perf perfect
-performance performed perimeter period permanent persist persistence persistent person personal perspective pet pets pgup phase phases phial photo phrase
-phrases physical pic pick pickaxe picked picker picks pickup pickups pictogram pictograms picture pictures pie piece pile pill pillar pilot pin ping pinned
-pinpoint pins pip pipe pips pit pitch pivot pixel pixelated pixels place placeholder placeholders placement places placings plain plan planner plans plant
-plants plate plates played player players playing playstation playtime plot plugin plugins plus pm pms poi point pointer pointers pointing points pois poison
-poisons pole policy polish polished polling pool poor pop popout popup popups port portal portals portion portrait portraits position positions positive
-possessed post postal poster posture pot potion potions pouches power pre prebuilt precedence precise precision predict predicted prediction preferences
-preferred prefix prefs premade prep present presentation preservation preset presets press preview previews previous prewritten price prices priest primary
-print priority private probe problems proc procs prof profession professions profile prog progress progression projectiles projection projects promotion prompt
-prompts proof proportion proportional proportions props prot protect protection province prowl proximity public pull pulldown pulled pulling pulls pulse
-pulsing pumpkin punctuation purgeable purple purse push pushed put pve pvp px qol quadrant quality quantity query quest questgiver questgivers questie questing
-question questlog quests queue quick quickbar quiet quieter quit quiver quota race racial radar radial radius rage raid raider raiderio raiders raiding raids
-rail rain rainbow raise raised ram ramp random range ranged rank ranking ranks rare rares rarity rate rated rating ratings ratio ray rays rbg rc reach reached
-reaction read readability readable readiness reading readout reads ready reagent reagents real realm reappear reapply recall recap received recent recently
-recharge recharging recipe recipes recognised recoil recolor recolour recommended record records recovery recruiting rectangle recurring red redact reduce
-reduced reduction reel reference refill reflect reflection reflow refresh refuse regen regeneration region regular reject relative relaxed relaxing relay
-release released relief relocate remaining remarks remember remembered reminder reminders remote remove remover rename render renown reopen reorder rep repair
-repeat repeatables repeated repeating repeats replace replacement reply reposition reputation requests required res reserve reset reshuffle residence resist
-resistance resisted resize reskin resource respected respond responses ress rest rested resting resto restock restoration restore restyle resume resummon
-resurrect resurrection ret retarget retired retribution return reuse reveal reverse reversed revive reward rewards rez rezz rgb ride rider rides riding right
-rightmost rightward rim ring rio rise rising rival rivals rmb rockbiter rocks rod rods rogue role roleplay roles roll rolled rolling rollover rolls rollup room
-roots roster rotate rotating rotation round rounded rounding roundness route routes routing row rows rp rt rtl rubber rubbish rule rules run runes runic
-running runs rxp sac sacks safe safety sale sales salvation same sample sanctuary sated save saved saves savings say scale scaling scams scan scare scenario
-scenarios scene schedule schematics scheme school scope score screaming screen screenshot scribe scrim script scripting scroll scrollback scrolling scrollwheel
-sea seal seam seams search searches season seasonal seat seats sec second secondary seconds secs section sections secure seduce seduction see segment segments
-select selected selection selector self sell sellers selling send sensitivity sent separate separated separation separator separators sequence sequential
-server servers services session set setback sets settings setup seventh sewing sfx shade shades shading shadow shadowed shadowing shadowmeld shadows shake
-shaman shape shapeshift shard sharding shards share shared sharing sharp sharpen sharpening sharpness sheen sheet shell shield shielded shields shift shifting
-shimmer shine shininess shiny ships shop shopkeeper shopping short shortage shortcut shortcuts shorten shorter shortest shortfall shot shout shouting shouts
-show showing shown shows shrink shrinking shrunk shuffle shutdown side sidebar sides sideways siege sight sign signal signup silence silenced silences silver
-simple simulate simultaneous single sinking siren sit site sits sitting sixth size sizing skeleton skew skewed skill skills skin skinned skinner skinning
-skinny skins skip skipped skirmish skull sky skyriding slant slash sleep sleeping slice slide slider sliding slim slimmer slipping sloped slot slots slow
-slower slowness small smaller smallest smart smith smithing smooth smoothing snack snap snapshot sneak sneaking snippets snow snug soaring social society
-socket sockets soft softened softness sold solid solo soon sorcerer sorcerers sort sorting soul soulbound sound soundkit sounds soundscape soundtrack source
-south sp space spacebar spacer spacing spam span spare sparkle sparkles spawn spawns speakers spec specc special specialisation specialization species specific
-specs speech speed spell spellbook spellcast spellcaster spellcasters spellid spells spend spending spi spike spill spin spinner spiral spirit splash split
-spoofed spooky spot spotlight spots spread spreadsheet spring squad square squash squish ss sta stable stack stacked stacking stacks staff stage stages
-staggered stale stamina stamp stance stand standalone standard standing star starred start starters starting stash stat state static stations statistic stats
-stature status statusbar stay stays steal stealth steed steeds step stepped steps stick sticky still stock stockpile stone stop stoppable stopped stopper stops
-stopwatch storage store stored story storyline str straight strands strata strategy streak streamlined strength stretch stretched strftime string strip stripe
-stripes stripped strobe stroke stroked strong stronger structure stuck stuff stun stuns stutter style styled styling sub subarea subdued subgroup subline
-submenu subtext subtitle subtle subtype subzone succ success suffix suggest suggested suggestion sum summary summon summoned summoning summons sun sundial
-sunlight sunrise super superwatch support suppress sure surface surge surprise surround surrounding survivability sustain sw swap swapped swatch swatches sweep
-swipe switch switcher swords sym symbiosis symbol symbols sync synchronized system t tab tabbed table tables tabs tag tagged tagline tags tail tailor tailoring
-take taken takeover taking talent talents talk talking tall taller tallest tallies tally tangerine tank tanking tap target targeted targeting targetless
-targets task tasks taunt taunts tauren tavern taxi team teammate teammates teleport tell tells temp template templates temporary tent tenth tenths terminal
-terms test text texture textures tgt than thanks the theme themes there they thick thicker thickness thin thinner third this thousands threat three threshold
-thresholds thrill throb throttle through thumbnail thumbnails tick ticked ticker ticking ticks tidy tie tier tiers tight tighter tile tilt tilted time timed
-timeframe timeless timeline timeout timer timerless timers times timewalk timewalker timewalking timing tin tinker tint tinted tints tiny tip tips title titles
-tmog to toast toasts today todo together toggle toggles token tokens tom tomes tomtom tone too tool toolbar tools tooltip tooltips toon toons top topmost tot
-total totals totems touching toughness towards tower town townsfolk toxin toy toys track tracked tracker tracking tradability tradable trade tradeable trader
-tradeskill trading traffic trail trailing train trainer transcribe transcript transfer transfers transit transition transitions translucency translucent
-transmog transparency transparent transport trash travel traveling traveller travelling tray treasure treasury tree triage triangle trick trigger trim trinket
-trinkets trip trophies trophy trough truncate truncated truncation tsm ttf ttl tts tuck tucked tunes turn turning turtle tutorial tw twd tweak tweaks tween
-twelfth twenty twice twistie two twr type typed typeface typing typography ui uimap unaffected unavailable unbound unbroken unbuffed unclear unclickable
-uncollected undead under underground underline undermine underneath underscore underside undim undiscovered unfade unfaded unfilled unfinished unfocus
-unfocused unfold ungrouped unhappy unhide unhovered unified uniform unify unimportant unique unit unitframe units unkickable unknown unlearned unlink unlock
-unlocked unmovable unowned unpin unregistered unseen unselected unset unsocketed unspent unstoppable unsummoned untagged untargetable untargeted until untimed
-untouched untrack unusable unused up update updates upgrade upgrades upper upright ups uptime upward upwards urgent usable use used user users uses utc
-utilities vacancy vacant value values vamp vanish vanity variant variety vault vehicle vendor vendoring vendors venom verbose vers versatility version vertical
-vertically vessels veteran vial victim video view viewer viewport vigor village villain virtue visibility visible visual visuals vitality vivid voice voices
-void volume votes vs vulnerability wait waiting wake walk walking walkthrough wall wallet wallpaper war warband warbank warbound warcraft warding wardrobe
-warfront warfronts warlock warm warmth warn warning warnings warns warp warrior warzone wash washed watch watched water wav way waypoint waypoints wcl weak
-weaker wealth weapon weapons wear wearable wearables web week weeklies weekly weight weights weightstone west what wheel when where whetstone which whiffs
-while whirl whisper whispers white whitelist whitespace who whole wide widen wider widescreen widest widget widgets width wild wind windfury window windows
-winner wins wipe wiped wisdom witch with within without wizard wizards won wood word wording words work world worldmap worn worst worth wound wounded wow wq
-wqs wrap wrapped wrapping wraps writing written wrong x x2 xbox xp xpac xy y yards yd yell yellow yes you your yours yourself z zero zone zones zoning zoom zzz
+animated animation animations anniversary announce announcement announcements another answer anti antialias antialiasing anticlockwise apart app appear
+appearance appearances appears applicant applicants application applications apply appointments appraise apr apricot arc arcane archive are area areas arena
+arenas armor armory armour around arrange arrangement arranging arrival arrive arrived arriving arrow arrows art artisans artwork as asc ascend ascending
+aspect assign assist assistant assisted at atlas atmosphere atop attach attachment attack attacker attacking attacks attempt attention attributes auction
+auctioneer auctions audible audio audit aug augmentation aura auras auto autoaccept autofill autoinvite automate automation autoplace autoquest autoresponder
+autosize autoturnin available avatar average averages avg avoid avoidance award away axis b back backdrop background backing backlog backpack backplate backup
+backwards bad badge badges bag bags balance band bandages bands bang bank banker banned banner banners bar bare barrier bars base baseline bases battle
+battleground battlegrounds battlenet beacon beam bear bearing beast beasts beat beep before behaviour behind below benchmark bend beneath beneficial berserk
+berserker berserking beside best better between bevel beyond bezel bg bgm bgs bidding big bigger biggest bind binding binds birds bite bitmap bl black
+blacklist blacksmith blacksmithing blank blanks bleed bleeds blend blending blink blinking blip blitz blizzard bloat block blocked blockers blocking blocks
+bloodlust bloom blue blur blurb blurry bn bnet board boat bobber body boe bof boilerplate bol bold bolder boldness bond bones bonfire bonus book bookmark
+bookmarks boost bop border bordered boss bosses bot botany both bots bottle bottom bounce bound boundary bounded bountiful bov box boxed boxes bracket brackets
+brand brawl brawler brawlers brawling breadth break breakdown breakpoints breathe breathing bres brez brief bright brighten brighter brightness bring broad
+broaden broader broken broker brotherhood browser bruiser btag bubble bubbles budget buff buffer buffs build builder built bulk bullets bullseye bump bundle
+bundles buried busy button buttonforge buttons buy buzz by c cache calendar call calm camera camouflage camp campfire can cancel canned cannon cannot cap
+capacity capital capitals capped caps capsule captain caption captions capture car card cardinal cards caret carets carried carry cartography cash casing cast
+castable castbar caster casting casts casual catch categories category caution cave cavern caves cc cd cdm ceiling cell censor center centered centre centred
+chain challenge champion chance change changed channel channeling channelling channels char character characters charge charges chars chat chatbox chats
+chatter cheap check checked checklist cheetah chef chest chests chevron chevrons chi chime chips choice choices choose chop choppy chosen chunkiness chunky
+cinematic circle circles circular cities city claimed clamp clan clash class classic classification classify clean cleanup clear clearance clearness click
+clickable clicked clicks clickthrough clip clipboard cloaked clock clocks clockwise close closed closeness closer closest closeup closing cloth clothes cloud
+club clubs clutter co code coded codes coding coin coins collapse collapsed collect collected collectibles collection collections collision colon color colored
+colors colour coloured colourless colours column columns combat combined combo come comet comfort coming comma command commas comments commodities common
+communities community comp compact companion companions compare comparison compartment compass compatibility complementary complete completion compositing
+composition compress computer con conceal concentration condense condensed condition conditional conditions config confirm confirmation conflict connect
+connected connection connections conquest consistent console constant consumable consumables contained container containers content contents contested context
+continent continue contour contrast control controlled controller controls convenience conversation conversations cook cooking cooldown cooldowns cooling
+coordinate coordinates coords copies copper copy core corner corners corpse cosmetic cosmetics cost costume count countdown counter counterclockwise counts
+cover covered covers cpu cracked craft crafted crafters crafting crafts creature creatures crest crests crippling crisp crit critical crits critter crop cross
+crossed crosshair crowd crowding crown crusader ctrl cue currency current currently curse cursor curve curved cushion custom cut cutoff cutscene cycle dailies
+daily damage damaged dance danger dangerous dark darken darkest darkness dash dashed data date dateline dates dawn day dc de deactivate dead deadlines deadly
+death deaths debuff debuffs debug decay decimal decimals decline decor decorate decoration dedicated dedupe deepest default defaults defence defense defensive
+deflect degrade delay delete deletion delimiter deliver delve delver delves demon dense deny depart depleted deposit deposits depressed depth desaturate desc
+descend descending description descriptions design designs desired destination destroy detach detached detail detailed details detect dev device devotion dex
+dexterity diagonal dial dialog dialogs dialogue diameter diamond dice died dies different difficulty dig digit digital digits dim dimension dimensions dimmed
+dimness ding direct direction directions disable disabled disappear disconnect disconnected discrete disease disengaged disguise dislike dismiss dismounted
+disorient dispel dispellable displacement display dissolve distance distant distinct district disturb divide divider dividers dividing dm dmg dms do dock
+docked dodge doll don done doors dormant dot dots dotted double down downed downrank downranking downward downwards dpad dps dr draft drag dragging dragon
+dragonflight dragonriding drain draining drains draw drawer drift drink drinks driving drop dropdown dropdowns dropped drops dropshade dropshadow drs druid
+drums dry dual duel dull dungeon dungeons dupes duplicate duplicates dura durability duration during dusk dust dye dying dynamic e each early earned earnings
+earthliving ease easing east easy eat eating edge edges edging edit editbox editmode editor effect effects eighth ej elapsed elastic element elemental elevated
+elevation eleventh elite elites elixir elixirs ellipsis embedded emblem emblems emboss embossed emergency emote emphasis emphasise emphasize empties empty
+enable enabled enchant enchanter enchanting enchants encloses enclosure encounter encounters end endgame ending endless ends endurance enemies enemy energy
+engaged engine engineer engineering enhancement enhancements enlarge enmity enough enraged enter entering entrance entrances entries entry envelope environment
+epic epithet equal equip equipment equippables equipped era error errors esc escalate escape essence estimate eta european evades evasion even event events
+every everything everywhere exact exalted exceptions exclamation exclude excluded exclusion execute exempt exhaustion exists exit exits exp expac expand
+expanded expanding expands expansion expected expedition expensive experience expire expired expires expiring expiry exploration explorers export extend
+extensions extent exterior external extra extras eye eyedropper face facelift facing faction factions fade faded fading fail failed failing faint faintness
+faith fake fall fallback fallen falloff family far farm fast fasten faster fat fatigue fatter favorites favourite favourites fct fd fears feast feather feature
+featured features feed feedback feeding feel feigned fellowship ferries fetch fewer field fifth fight fighter fighters fighting fights figure figures file
+fileid filename fill filled filler filling fills filter filtered filters final find finder fine finish finished finisher fire firm first fish fit fits five fix
+fixed fixes flag flagged flags flametongue flash flashing flask flasks flat flatten flavour flex flexible flick flicker flight flightmaster flip float floaters
+floating flood floor flow flowers fluid flush fly flying flyout focus focused foe foes fold folded folder folding follow font food for forecast foreground
+forge forget forgot form format formulas fortitude forward found four fourth fp fps fraction fractional fractions frame framerate frames fray free freeform
+freely freeze frenzy frequency fresh friend friendly friends friendship from front frontline frost frozen full fullness fullscreen fully funds funnel further
+fuse fuzz fx gadget gain gained game gamepad gap gaps gate gates gather gatherable gathering gauge gbank gc gcd gchat gear gem gemming gems general gently
+gesture gestures get ghost ghosting giver givers glare glass glassy glaze gleam glide gliding glint global gloss glossiness glossy glow glowing glue glyph
+glyphs gm go goal goals gold golden gone good gossip got gps grab grace gradation grade gradient gradual gradually grain grand graphic graphics graveyard gray
+grayscale great greed green greenery grey greyed greyscale grid grievous grind grip ground group grouped grouping groups grow gryphon guard guardian guardians
+guessed guidance guide guiding guild guildies guildmates gutter h half halloween hallows halo halts hammer hand handed handin handing handle hands handy hang
+happy hard hardest harmful harvest has haste hate hated hawk hc hd head headcount header headers heading headline heads heal healed healer healing heals health
+healthy heart heartbeat hearth heartstone heatmap heavier heavy height held help helper helpers helpful herb herbalism herbalist herbs here hero heroic heroism
+hex hh hidden hide hiding high higher highest highlight highlighted hint hints history hit hitbox hitpoints hits hitters hk hn hold holder holders holds
+holiday holidays holy home homestead honor honorific honour honourable honoured hook hop hops horde horizontal horizontally horse host hostile hostility hotbar
+hotbars hotkey hotkeys hour hourly hours house housing hover hovered how hp hps hr hs hub hubs hud hue hues hug hunger hungry hunt hunter hurt hyperlink
+hyperlinks hz i ice icon icons id identifier identity idle ids if ignore ilevel ilv ilvl image images imbue immersion immersive immovable immune immunity
+imperial import imported in inactive inbox incapacitate include incognito income incoming incomplete incorrect increase indefinite indent independent index
+indicator indicators individual indoors inertia infinite inflate info inherit inherits initial initials injured ink inline inn inner input insanity inscriber
+inscription insert inset inside inspect instance instanced instances instant instead insufficient int integrated integration intellect intelligence intensity
+interact interaction interactive interest interface interior internal interpolate interrupt interrupter interruptible interval intro invalid inventory invert
+invisible invite invites io is issues it italic item items its j jagged jewel jeweler jeweller jewelry jewels job jobs join joint journal journey joypad jump
+jumpy junk just justification justified justify k keep key keybind keybinds keyboard keyline keypress keys keystone keyterms keyword keywords kick kickable
+kicked kicker kill killed kills kilo kilobyte kind kinds kings kitchen knife know known label labels ladder lag lamp landing landmarks landscape lanes large
+larger largest last lasts late latency lateral latest launcher layer layering layers layout layovers ldb lead leader leaderboard leaders leadership leading
+leads lean leap learn learnables learned least leather leatherworker leatherworking leave leaving ledger leech left leftmost leftovers leftward leftwards
+legacy legendary legibility legible legs length lengthen less lesser let lethal letter lettering letters level leveled leveling levelling levels levers lfd lfg
+lfr libdatabroker libraries library life lifespan lifesteal lifetime lift lifted light lighten lighter lighting lights liked limit line liner liners lines
+linger lingering link linked links list listing listings lists lit lite live lmb loaded loading loadout loadouts loc local locale locate location locations
+lock lockbox lockboxes lockdown locked lockout lockouts locks log logbook logged logging logic logo logos logout logs lone long longest look looking lookup
+looser loot looted looting lore los losing loss lost lottery lotus loud louder loudness low lower lowest loyalty lsm ltr lua luminous lump lust luster lustre
+lvl m m0 macro macros made mage mages magic magnification magnifier magnify mail mailbox main mainhand major make makro man mana management manager manual many
+map mapping margin mark marked marker markers market marking marks marksman mask masque master masters mastery match matching material materials mats matte max
+maxed maximize maximum mb me meal measure measuring meat media medium megabyte melee members memo memory mend mention mentions menu merchant merge merged
+message messages metal meter meters metres metric mh mid middle middling midline midpoint might milestone military milliseconds min mind mine miner mineral
+mini minimal minimap minimise minimised minimize minimum mining minion minor minus mirror misc misclick mismatch mismatched miss missed missing mission
+mistweaver mitigation mix mm mmb mob mobility mobs mod mode model modifier mods molten momentum money mono monochrome monster monsters month mood moon more
+most motion mount mounted mounting mounts mouse mouseover mousewheel move movement moves movie moving mp3 mplus mr ms mt much multi multiplayer multiple
+multiplier music must mute muted my myself myth mythic n nag name named nameplate names naming narrow narrower native nature nausea nav navigate navigation nbg
+near nearby nearly need needed needle needs negative neighborhood neighbors neighbourhood neighbours neon nested net network neutral neutrals never new newest
+next nick nickname nicknames ninth no node nodes noise non none nonlethal normal north not notches note notes nothing notice notices notification notifications
+notify nourish now npc npcs nr nudge number numbered numbering numbers numbing numeric numpad o objective objectives objects obscure obsolete of off offence
+offense offer offers offhand office officer officers offline offscreen offset offtank often ogg oh oil ok old older oldest ombre on onboarding once one ones
+only oom opacity opaque open opening opens opponent opponents opposing option optional options or orange orb orbs order ordering orders ordinal ore org
+organise organization organize orientation origin original ornament other others out outbox outcome outdated outdoor outdoors outer outfit outfits outline
+outlined outlines output outro outset outside oval over overall overflow overhang overhead overlap overlay overpull override overscroll overtime overview
+overworld overwrite owl own owned owning p pace pack packing packs pad padding padlock padlocks page pageup paging paint pair pairing pairs pal paladin pale
+palette pally pan pane panel panels panes paper paperdoll par paragon parent parry parse parses part partial particles partition partner parts party pass
+passenger passive passives passthrough past paste pasted patch path pathfinding pathing paths pattern patterns pause pay payout pc pct peace peaceful peak peek
+pen per percent percentage perf perfect performance performed perimeter period permanent persist persistence persistent person personal perspective pet pets
+pgup phase phases phial photo phrase phrases physical pic pick pickaxe picked picker picks pickup pickups pictogram pictograms picture pictures pie piece pile
+pill pillar pilot pin ping pinned pinpoint pins pip pipe pips pit pitch pivot pixel pixelated pixels place placeholder placeholders placement places placings
+plain plan planner plans plant plants plate plates played player players playing playstation playtime plot plugin plugins plus pm pms poi point pointer
+pointers pointing points pois poison poisons pole policy polish polished polling pool poor pop popout popup popups port portal portals portion portrait
+portraits position positions positive possessed post postal poster posture pot potion potions pouches power pre prebuilt precedence precise precision predict
+predicted prediction preferences preferred prefix prefs premade prep present presentation preservation preset presets press preview previews previous
+prewritten price prices priest primary print priority private probe problems proc procs prof profession professions profile prog progress progression
+projectiles projection projects promotion prompt prompts proof proportion proportional proportions props prot protect protection province prowl proximity
+public pull pulldown pulled pulling pulls pulse pulsing pumpkin punctuation purgeable purple purse push pushed put pve pvp px qol quadrant quality quantity
+query quest questgiver questgivers questie questing question questlog quests queue quick quickbar quiet quieter quit quiver quota race racial radar radial
+radius rage raid raider raiderio raiders raiding raids rail rain rainbow raise raised ram ramp random range ranged rank ranking ranks rare rares rarity rate
+rated rating ratings ratio ray rays rbg rc reach reached reaction read readability readable readiness reading readout reads ready reagent reagents real realm
+reappear reapply recall recap received recent recently recharge recharging recipe recipes recognised recoil recolor recolour recommended record records
+recovery recruiting rectangle recurring red redact reduce reduced reduction reel reference refill reflect reflection reflow refresh refuse regen regeneration
+region regular reject relative relaxed relaxing relay release released relief relocate remaining remarks remember remembered reminder reminders remote remove
+remover rename render renown reopen reorder rep repair repeat repeatables repeated repeating repeats replace replacement reply reposition reputation requests
+required res reserve reset reshuffle residence resist resistance resisted resize reskin resource respected respond responses ress rest rested resting resto
+restock restoration restore restyle resume resummon resurrect resurrection ret retarget retired retribution return reuse reveal reverse reversed revive reward
+rewards rez rezz rgb ride rider rides riding right rightmost rightward rim ring rio rise rising rival rivals rmb rockbiter rocks rod rods rogue role roleplay
+roles roll rolled rolling rollover rolls rollup room roots roster rotate rotating rotation round rounded rounding roundness route routes routing row rows rp rt
+rtl rubber rubbish rule rules run runes runic running runs rxp sac sacks safe safety sale sales salvation same sample sanctuary sated save saved saves savings
+say scale scaling scams scan scare scenario scenarios scene schedule schematics scheme school scope score screaming screen screenshot scribe scrim script
+scripting scroll scrollback scrolling scrollwheel sea seal seam seams search searches season seasonal seat seats sec second secondary seconds secs section
+sections secure seduce seduction see segment segments select selected selection selector self sell sellers selling send sensitivity sent separate separated
+separation separator separators sequence sequential server servers services session set setback sets settings setup seventh sewing sfx shade shades shading
+shadow shadowed shadowing shadowmeld shadows shake shaman shape shapeshift shard sharding shards share shared sharing sharp sharpen sharpening sharpness sheen
+sheet shell shield shielded shields shift shifting shimmer shine shininess shiny ships shop shopkeeper shopping short shortage shortcut shortcuts shorten
+shorter shortest shortfall shot shout shouting shouts show showing shown shows shrink shrinking shrunk shuffle shutdown side sidebar sides sideways siege sight
+sign signal signup silence silenced silences silver simple simulate simultaneous single sinking siren sit site sits sitting sixth size sizing skeleton skew
+skewed skill skills skin skinned skinner skinning skinny skins skip skipped skirmish skull sky skyriding slant slash sleep sleeping slice slide slider sliding
+slim slimmer slipping sloped slot slots slow slower slowness small smaller smallest smart smith smithing smooth smoothing snack snap snapshot sneak sneaking
+snippets snow snug soaring social society socket sockets soft softened softness sold solid solo soon sorcerer sorcerers sort sorting soul soulbound sound
+soundkit sounds soundscape soundtrack source south sp space spacebar spacer spacing spam span spare sparkle sparkles spawn spawns speakers spec specc special
+specialisation specialization species specific specs speech speed spell spellbook spellcast spellcaster spellcasters spellid spells spend spending spi spike
+spill spin spinner spiral spirit splash split spoofed spooky spot spotlight spots spread spreadsheet spring squad square squash squish ss sta stable stack
+stacked stacking stacks staff stage stages staggered stale stamina stamp stance stand standalone standard standing star starred start starters starting stash
+stat state static stations statistic stats stature status statusbar stay stays steal stealth steed steeds step stepped steps stick sticky still stock stockpile
+stone stop stoppable stopped stopper stops stopwatch storage store stored story storyline str straight strands strata strategy streak streamlined strength
+stretch stretched strftime string strip stripe stripes stripped strobe stroke stroked strong stronger structure stuck stuff stun stuns stutter style styled
+styling sub subarea subdued subgroup subline submenu subtext subtitle subtle subtype subzone succ success suffix suggest suggested suggestion sum summary
+summon summoned summoning summons sun sundial sunlight sunrise super superwatch support suppress sure surface surge surprise surround surrounding survivability
+sustain sw swap swapped swatch swatches sweep swipe switch switcher swords sym symbiosis symbol symbols sync synchronized system t tab tabbed table tables tabs
+tag tagged tagline tags tail tailor tailoring take taken takeover taking talent talents talk talking tall taller tallest tallies tally tangerine tank tanking
+tap target targeted targeting targetless targets task tasks taunt taunts tauren tavern taxi team teammate teammates teleport tell tells temp template templates
+temporary tent tenth tenths terminal terms test text texture textures tgt than thanks the theme themes there they thick thicker thickness thin thinner third
+this thousands threat three threshold thresholds thrill throb throttle through thumbnail thumbnails tick ticked ticker ticking ticks tidy tie tier tiers tight
+tighter tile tilt tilted time timed timeframe timeless timeline timeout timer timerless timers times timewalk timewalker timewalking timing tin tinker tint
+tinted tints tiny tip tips title titles tmog to toast toasts today todo together toggle toggles token tokens tom tomes tomtom tone too tool toolbar tools
+tooltip tooltips toon toons top topmost tot total totals totems touching toughness towards tower town townsfolk toxin toy toys track tracked tracker tracking
+tradability tradable trade tradeable trader tradeskill trading traffic trail trailing train trainer transcribe transcript transfer transfers transit transition
+transitions translucency translucent transmog transparency transparent transport trash travel traveling traveller travelling tray treasure treasury tree triage
+triangle trick trigger trim trinket trinkets trip trophies trophy trough truncate truncated truncation tsm ttf ttl tts tuck tucked tunes turn turning turtle
+tutorial tw twd tweak tweaks tween twelfth twenty twice twistie two twr type typed typeface typing typography ui uimap unaffected unavailable unbound unbroken
+unbuffed unclear unclickable uncollected undead under underground underline undermine underneath underscore underside undim undiscovered unfade unfaded
+unfilled unfinished unfocus unfocused unfold ungrouped unhappy unhide unhovered unified uniform unify unimportant unique unit unitframe units unkickable
+unknown unlearned unlink unlock unlocked unmovable unowned unpin unregistered unseen unselected unset unsocketed unspent unstoppable unsummoned untagged
+untargetable untargeted until untimed untouched untrack unusable unused up update updates upgrade upgrades upper upright ups uptime upward upwards urgent
+usable use used user users uses utc utilities vacancy vacant value values vamp vanish vanity variant variety vault vehicle vendor vendoring vendors venom
+verbose vers versatility version vertical vertically vessels veteran vial victim video view viewer viewport vigor village villain virtue visibility visible
+visual visuals vitality vivid voice voices void volume votes vs vulnerability wait waiting wake walk walking walkthrough wall wallet wallpaper war warband
+warbank warbound warcraft warding wardrobe warfront warfronts warlock warm warmth warn warning warnings warns warp warrior warzone wash washed watch watched
+water wav way waypoint waypoints wcl weak weaker wealth weapon weapons wear wearable wearables web week weeklies weekly weight weights weightstone west what
+wheel when where whetstone which whiffs while whirl whisper whispers white whitelist whitespace who whole wide widen wider widescreen widest widget widgets
+width wild wind windfury window windows winner wins wipe wiped wisdom witch with within without wizard wizards won wood word wording words work world worldmap
+worn worst worth wound wounded wow wq wqs wrap wrapped wrapping wraps writing written wrong x x2 xbox xp xpac xy y yards yd yell yellow yes you your yours
+yourself z zero zone zones zoning zoom zzz
 ]==],
 rows = [==[
 suite_actionbars|suite_actionbars_keybind_shown|Show keybinds on all bars	hotkeys, hotkey labels, key labels, show hotkeys, keys visible, key text, display keys, bind labels
@@ -9478,7 +9640,7 @@ suite_tooltips|suite_tooltips_background_look|Background texture	backdrop, fill 
 suite_tooltips|suite_tooltips_background_colors|Background	fill, backdrop colour, base colour, tint, transparency, see-through, opacity, panel colour
 suite_tooltips|suite_tooltips_background_colors|Shaded surfaces	shading, shadows, depth, shade, inner shadow, darkening, dark areas, tone
 suite_tooltips|suite_tooltips_background_colors|Gradient color	fade colour, blend, second colour, two tone, fade to, end colour, tint
-suite_tooltips|suite_tooltips_background_colors|Gradient direction	fade direction, top to bottom, left right, angle, diagonal, orientation, sweep
+suite_tooltips|suite_tooltips_background_colors|Gradient direction	fade direction, dpad, arrows, horizontal, vertical, left, right, up, down, orientation, verlaufsrichtung, pfeile, links, rechts, oben, unten
 suite_tooltips|suite_tooltips_icon_size|Icon size	bigger, smaller, scale, pixels, thumbnail, artwork, zoom, picture
 suite_tooltips|suite_tooltips_icon_shown|Icon	picture, artwork, thumbnail, symbol, graphic, glyph, show, hide
 suite_tooltips|suite_tooltips_meta_text|Item level	ilvl, ilevel, power level, gear score, gear level, rating, ilvl number, lvl
@@ -9670,6 +9832,7 @@ gameplay|suite_qualityOfLife_targetDistance_target_distance|Target spell-range e
 suite_cooldownManager|suite_cooldownManager_spells|Ready when	available when, usable when, condition, trigger, when shown, rule
 suite_cooldownManager|suite_cooldownManager_spells|Action-bar glow when usable	highlight, button glow, spell glow, usable highlight, proc glow, ready glow
 suite_cooldownManager|suite_cooldownManager_spells|Show global cooldown	gcd, gcd swipe, gcd timer, shared timer, lag cooldown, spinner
+suite_cooldownManager|suite_cooldownManager_spells|Countdown during effect	buff timer, debuff timer, spell cooldown, aura duration, overlapping numbers
 suite_cooldownManager|suite_cooldownManager_spells|Estimated next totem pulse	totem timer, totem countdown, totem tick, shaman, totem duration, totem clock
 suite_cooldownManager|suite_cooldownManager_spells|Show totem coverage	totem range, totem radius, totem area, totem zone, totem reach, totem footprint
 suite_cooldownManager|suite_cooldownManager_spells|Track on	track target, track unit, watch on, which unit, aura target, follow
@@ -9745,6 +9908,19 @@ suite_buffReminders|suite_buffReminders_tracking|Shadow Protection	priest, praye
 suite_cooldownManager|suite_cooldownManager_spells|Sound on proc	proc sound, spell alert sound, glow sound, spell activation, proc audio
 suite_cooldownManager|suite_cooldownManager_spells|Sound on spell replacement	spell override, override sound, spell swap, heroic strike, slam
 suite_cooldownManager|suite_cooldownManager_spells|Only for this replacement	override spell id, replacement spell id, spell override filter
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Background color	flight timer panel tint backdrop colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Border color	flight timer outline border colour frame
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Travel bar color	flight timer rpg classic bar progress fill colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Secondary text color	flight timer route stops text colour details
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Spark color	flight timer spark glow colour moving tip
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Destination color	flight timer destination title text colour name
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Timer color	flight timer clock countdown remaining time text colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Track color	flight timer empty track bar background colour
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Background color	loot toast background tint colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Gradient color	flight route timer taxi panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Gradient color	loot notice toast panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	skyriding dragonriding flight panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	experience xp bar panel gradient end tint fade color colour
 ]==] } }
 if LOCALE == "deDE" then DATA[2] = { ids = [==[
 msufsuite.actionbars.look
@@ -10689,6 +10865,7 @@ msufsuite.bags.windowY
 msufsuite.bags.inventoryColumns
 msufsuite.bags.inventoryRows
 msufsuite.bags.autoSizeWindow
+msufsuite.bags.bagWheel
 msufsuite.bags.look
 msufsuite.bags.backgroundColor
 msufsuite.bags.backgroundOpacity
@@ -15049,6 +15226,8 @@ msufsuite.nameplates.enemyMouseoverBorderHideTarget,msufsuite.nameplates.neutral
 msufsuite.nameplates.friendlyMouseoverBorderHideTarget,msufsuite.nameplates.friendlyNpcMouseoverBorderHideTarget
 msufsuite.nameplates.enemyMouseoverHighlightAlpha,msufsuite.nameplates.neutralMouseoverHighlightAlpha,msufsuite.nameplates.friendlyMouseoverHighlightAlpha,
 msufsuite.nameplates.friendlyNpcMouseoverHighlightAlpha
+msufsuite.nameplates.enemyMouseoverTextureEnabled,msufsuite.nameplates.neutralMouseoverTextureEnabled,msufsuite.nameplates.friendlyMouseoverTextureEnabled,
+msufsuite.nameplates.friendlyNpcMouseoverTextureEnabled
 msufsuite.nameplates.enemyMouseoverTexture,msufsuite.nameplates.neutralMouseoverTexture,msufsuite.nameplates.friendlyMouseoverTexture,
 msufsuite.nameplates.friendlyNpcMouseoverTexture
 msufsuite.nameplates.enemyMouseoverTextureColor,msufsuite.nameplates.neutralMouseoverTextureColor,msufsuite.nameplates.friendlyMouseoverTextureColor,
@@ -15063,6 +15242,85 @@ msufsuite.nameplates.enemyMouseoverGlowAlpha,msufsuite.nameplates.neutralMouseov
 msufsuite.nameplates.friendlyNpcMouseoverGlowAlpha
 msufsuite.nameplates.enemyMouseoverGlowSize,msufsuite.nameplates.neutralMouseoverGlowSize,msufsuite.nameplates.friendlyMouseoverGlowSize,
 msufsuite.nameplates.friendlyNpcMouseoverGlowSize
+msufsuite.flightTimer.backgroundOpacity
+msufsuite.flightTimer.backgroundTexture
+msufsuite.flightTimer.borderSize
+msufsuite.flightTimer.borderOpacity
+msufsuite.flightTimer.barOpacity
+msufsuite.flightTimer.trackOpacity
+msufsuite.flightTimer.trackTexture
+msufsuite.flightTimer.font
+msufsuite.flightTimer.timerFontSize
+msufsuite.objectives.backgroundTexture
+msufsuite.objectives.headerOpacity
+msufsuite.objectives.headerTexture
+msufsuite.objectives.headerGradient
+msufsuite.objectives.headerAccent
+msufsuite.announcements.backgroundTexture
+msufsuite.questProgress.backgroundTexture
+msufsuite.questProgress.trackTexture
+msufsuite.questProgress.trackOpacity
+msufsuite.xpBar.panelTexture
+msufsuite.xpBar.panelOpacity
+msufsuite.xpBar.trackOpacity
+msufsuite.skyriding.panelTexture
+msufsuite.skyriding.trackTexture
+msufsuite.lootToastFilter.backgroundTexture
+msufsuite.lootToastFilter.backgroundOpacity
+msufsuite.objectives.headerColor
+msufsuite.objectives.headerAccentColor
+menu2.suite.hud.suite.loot.toast.filter.action.colors.enabled
+msufsuite.announcements.artAccentColor
+msufsuite.announcements.surfaceDirection
+msufsuite.announcements.surfaceGradient
+msufsuite.announcements.surfaceTint
+msufsuite.chat.headerAccentColor
+msufsuite.chat.headerBorderColor
+msufsuite.chat.headerBorderSize
+msufsuite.chat.headerColor
+msufsuite.chat.headerDirection
+msufsuite.chat.headerGradient
+msufsuite.chat.headerLine
+msufsuite.chat.headerOpacity
+msufsuite.chat.headerTint
+msufsuite.damageMeter.headerAccentColor
+msufsuite.damageMeter.headerBorderColor
+msufsuite.damageMeter.headerBorderSize
+msufsuite.damageMeter.headerDirection
+msufsuite.damageMeter.headerGradient
+msufsuite.damageMeter.headerLine
+msufsuite.damageMeter.headerTint
+msufsuite.dataTexts.surfaceDirection
+msufsuite.dataTexts.surfaceGradient
+msufsuite.flightTimer.surfaceDirection
+msufsuite.flightTimer.surfaceGradient
+msufsuite.lootToastFilter.surfaceDirection
+msufsuite.lootToastFilter.surfaceGradient
+msufsuite.objectives.groupHeaderAccentColor
+msufsuite.objectives.groupHeaderBorderColor
+msufsuite.objectives.groupHeaderBorderSize
+msufsuite.objectives.groupHeaderColor
+msufsuite.objectives.groupHeaderDirection
+msufsuite.objectives.groupHeaderGradient
+msufsuite.objectives.groupHeaderLine
+msufsuite.objectives.groupHeaderOpacity
+msufsuite.objectives.groupHeaderTint
+msufsuite.objectives.headerBorderColor
+msufsuite.objectives.headerBorderSize
+msufsuite.objectives.headerDirection
+msufsuite.objectives.headerLine
+msufsuite.objectives.headerTint
+msufsuite.questProgress.surfaceDirection
+msufsuite.questProgress.surfaceGradient
+msufsuite.questProgress.surfaceTint
+msufsuite.skyriding.surfaceDirection
+msufsuite.skyriding.surfaceGradient
+msufsuite.xpBar.surfaceDirection
+msufsuite.xpBar.surfaceGradient
+msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,
+msufsuite.nameplates.friendlyNpcHoverPatternEnabled
+msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,
+msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled
 ]==], words = [==[
  design schablone paket look thema fertiger aussehen theme vorgaben muster voreinstellung preset fertiges fertig schnellwahl alle leiste |
  buchstaben schrift schrifttyp lettern textart textstil zeichenform schriftstil typografie textform typ zeichensatz font schriftbild buchstabenform +
@@ -16198,6 +16456,7 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  reihen anzahl viele weniger zeigen reihenzahl hoch lagen max sichtbar reihenanzahl begrenzen limit tasche |
  passt schrumpfen automatisch klein auto groesse gross passend zuschneiden zusammenziehen eng umschliessen an nach inhalt wachsen skalieren taschenfenster +
  fenster anpassen |
+ mausrad scrollrad scrollen scrolling blaettern seiten zeilen tasche rucksack |
  schablone muster vorgabe paket look design schema grundlage rezept vorbild vorlage voreinstellung preset fertige optik fertiger auswahlvorlage taschenfenster +
  looks |
  flaeche boden fond fuellung box farbe kastenfarbe panelfarbe rueckseite fuellfarbe flaechenfarbe fensterfarbe grundfarbe bgfarbe untergrund grundton +
@@ -21699,6 +21958,7 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  mauszeiger rahmen dicke breite randstaerke randstärke hover dicker dünner kontur |
  mauszeiger ziel ausblenden rahmen verbergen aktuelles ausnahme rand hover |
  mauszeiger aufhellen intensitaet heller dunkler staerke helligkeit hover |
+ mauszeiger maus über textur balken overlay hover ein aus einschalten ausschalten aktivieren deaktivieren |
  mauszeiger maus über textur balken oberfläche overlay füllung muster sharedmedia lsm hover |
  mauszeiger texturfarbe farbton farbe hover einfärben overlay |
  mauszeiger textur transparenz deckkraft sichtbar stärke alpha hover overlay |
@@ -21706,6 +21966,87 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  mauszeiger leuchtfarbe glühen glow einfärben farbton hover |
  mauszeiger leuchtstärke leuchten glow transparenz deckkraft intensität alpha hover |
  mauszeiger leuchten glow breite größe groesse dicke radius hover |
+ flugtimer hintergrund deckkraft transparenz durchsichtig unsichtbar ausblenden alpha hintergrundtransparenz flugzeit |
+ flugtimer hintergrund textur muster oberflaeche hintergrundtextur grafik flugzeit |
+ flugtimer rahmen rand breite dicke staerke rahmenbreite ausblenden groesse |
+ flugtimer rahmen rand deckkraft transparenz durchsichtig alpha |
+ flugtimer fortschritt fuellung leiste balken deckkraft transparenz alpha |
+ flugtimer balkenhintergrund leerer balken spur hintergrund deckkraft transparenz alpha |
+ flugtimer balkenhintergrund leerer balken textur spur hintergrund muster |
+ flugtimer schrift schriftart schriftbild font text stil |
+ flugtimer uhr zeit restzeit countdown schriftgroesse groesse ziffern groesser kleiner |
+ questtracker questverfolgung liste hintergrundtextur textur muster aufgaben hintergrund |
+ questtracker ueberschrift titel kopfzeile hintergrund deckkraft transparenz kopfzeilendeckkraft |
+ questtracker ueberschrift titel hintergrund kopfzeile textur hintergrundtextur |
+ questtracker titel kopfzeile hintergrund farbverlauf verlauf staerke vertikal |
+ questtracker kopfzeile titel akzentlinie linie rand unterstreichen trennlinie |
+ ankuendigung zone gebiet banner hintergrund hintergrundtextur textur muster |
+ questfortschritt questmeldung karte hintergrund hintergrundtextur textur muster |
+ questfortschritt balkenhintergrund leere leiste muster textur hintergrund |
+ questfortschritt balkenhintergrund leiste deckkraft hintergrund transparenz |
+ xp erfahrung erfahrungsleiste rahmen hintergrund hintergrundtextur panel textur |
+ xp erfahrung erfahrungsleiste rahmen hintergrund deckkraft transparenz |
+ xp erfahrungsleiste balkenhintergrund deckkraft leer leiste transparenz |
+ himmelsreiten dynamisches fliegen hintergrund hintergrundtextur textur panel |
+ himmelsreiten elan tempo leere leiste balkenhintergrund hintergrund textur |
+ beute benachrichtigung loothinweis beutehinweis hintergrundtextur textur muster |
+ beute beutehinweis loot beutemeldung hintergrund deckkraft transparenz alpha |
+ questtracker kopfzeile ueberschrift titelfarbe hintergrundfarbe |
+ questtracker kopfzeile akzentfarbe farbe akzentlinie |
+ beute beutemeldung farben einfaerben hintergrund beutefenster farbe |
+ ankuendigung gebiet banner akzentfarbe linie unterstreichung farbe |
+ ankuendigung gebiet banner verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten |
+ ankuendigung gebiet banner verlauf farbverlauf staerke intensitaet verblassen |
+ ankuendigung gebiet banner verlauf farbverlauf verlaufsfarbe farbe |
+ chat reiter tabs kopfzeile titel ueberschrift akzentfarbe linie unterstreichung farbe |
+ chat reiter tabs kopfzeile titel ueberschrift rahmenfarbe rand kontur farbe |
+ chat reiter tabs kopfzeile titel ueberschrift rahmen rand staerke breite dicke |
+ chat reiter tabs kopfzeile titel ueberschrift hintergrundfarbe farbe flaeche |
+ chat reiter tabs kopfzeile titel ueberschrift verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren +
+ einfuegen |
+ chat reiter tabs kopfzeile titel ueberschrift verlauf farbverlauf staerke intensitaet verblassen |
+ chat reiter tabs kopfzeile titel ueberschrift akzentlinie linie oben unten unterstreichen |
+ chat reiter tabs kopfzeile titel ueberschrift hintergrund deckkraft transparenz alpha |
+ chat reiter tabs kopfzeile titel ueberschrift verlauf farbverlauf verlaufsfarbe farbe |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift akzentfarbe linie unterstreichung farbe |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift rahmenfarbe rand kontur farbe |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift rahmen rand staerke breite dicke |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten +
+ stil kopieren einfuegen |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift verlauf farbverlauf staerke intensitaet verblassen |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift akzentlinie linie oben unten unterstreichen |
+ schadensanzeige schadensmesser kopfzeile titel ueberschrift verlauf farbverlauf verlaufsfarbe farbe |
+ datenleiste hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten stil kopieren einfuegen |
+ datenleiste hintergrund verlauf farbverlauf staerke intensitaet verblassen |
+ flugtimer taxi reise hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten |
+ flugtimer taxi reise hintergrund verlauf farbverlauf staerke intensitaet verblassen |
+ beutehinweis beute fenster verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten |
+ beutehinweis beute fenster verlauf farbverlauf staerke intensitaet verblassen |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie akzentfarbe linie unterstreichung farbe |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie rahmenfarbe rand kontur farbe |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie rahmen rand staerke breite dicke |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie hintergrundfarbe farbe flaeche |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben +
+ unten stil kopieren einfuegen |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie verlauf farbverlauf staerke intensitaet verblassen |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie akzentlinie linie oben unten unterstreichen |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie hintergrund deckkraft transparenz alpha |
+ questtracker questverfolgung gruppe gruppenueberschrift kategorie verlauf farbverlauf verlaufsfarbe farbe |
+ questtracker questverfolgung kopfzeile titel ueberschrift rahmenfarbe rand kontur farbe |
+ questtracker questverfolgung kopfzeile titel ueberschrift rahmen rand staerke breite dicke |
+ questtracker questverfolgung kopfzeile titel ueberschrift verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten +
+ stil kopieren einfuegen |
+ questtracker questverfolgung kopfzeile titel ueberschrift akzentlinie linie oben unten unterstreichen |
+ questtracker questverfolgung kopfzeile titel ueberschrift verlauf farbverlauf verlaufsfarbe farbe |
+ questfortschritt hinweis verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten |
+ questfortschritt hinweis verlauf farbverlauf staerke intensitaet verblassen |
+ questfortschritt hinweis verlauf farbverlauf verlaufsfarbe farbe |
+ himmelsreiten drachenreiten hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten |
+ himmelsreiten drachenreiten hintergrund verlauf farbverlauf staerke intensitaet verblassen |
+ erfahrungsleiste xp hintergrund verlauf richtung verlaufsrichtung pfeile dpad kanten horizontal vertikal links rechts oben unten |
+ erfahrungsleiste xp hintergrund verlauf farbverlauf staerke intensitaet verblassen |
+ maus mouseover muster textur einblenden anzeigen aktivieren |
+ maus mouseover markierung symbol indikator anzeigen aktivieren |
 ]==], distinct = [==[
 0er 10 100 100er 10er 13 14 17 1er 1h30 1k 1m 20er 21 24 24er 24h 25er 2k 2v2 3d 3v3 5er 5k ab abbauen abbaustellen abbekommt abbild abblend abblenden
 abblendung abblendzeit abbrechbar abbrechen abbrecher abbruch abbruchfest abbruchfrei abbruchrot abbruchsignal abbruchton abdecken abdeckung abdruck abdunkeln
@@ -21773,7 +22114,7 @@ auftragen auftragsbild auftragsbuch auftragsfarbe auftragsfeind auftragsfenster 
 auftragsmarkierung auftragspunkt auftragsstand auftragssymbol auftragsteile auftragstext auftragston auftragszeichen auftragszeug auftragsziel auftragsziele
 auftreten auftritt aufwachen aufwaerts aufwecken aufwerten aufwertung aufwertungen aufwertungshaendler aufwertungsrang aufwertungsstufe aufwertungsstufen
 aufwertungsweg aufzaehlung aufzeichnen aufzeichnung aufzeichnungen aufzeigen aufziehen aufzucken auge augensymbol augmentationsrune auktion auktionen
-auktionsfenster auktionshaus auktionspreis aura auraleiste aurareihe auras aurasymbole auratyp auren aurenreihe aurenstapel aurenzeile aurenzeit aurora
+auktionsfenster auktionshaus auktionspreis aura auraleiste aurareihe auras aurasymbole auratyp auren aurenreihe aurenstapel aurenzeile aurenzeit aurora aus
 ausbalancieren ausbau ausbaustufe ausbessern ausbeute ausbilder ausblend ausblenden ausblendung ausblendzeit ausbreiten ausbreitung ausdauer ausdehnen
 ausdehnung ausdruck ausdruecke auseinander auseinandersetzung ausfaden ausfahren ausfall ausfiltern ausfindig ausfuehren ausfuehrlich ausfuehrung ausfuellen
 ausgabe ausgabeform ausgabeweg ausgang ausgangsdauer ausgangsfarbe ausgangspunkt ausgeben ausgeblendet ausgeblendete ausgebreitet ausgegangen ausgeglichen
@@ -21794,13 +22135,13 @@ ausweichwert auswertung auswertungen auswertungsseite auswuerfeln auswählen aus
 autolog autoloot automatik automatisch automatische automatischen automatisieren autopotion autoquest autoreply autosell autoturnin autovendor
 autovervollstaendigung autowuerfe avatar avoidance away azeroth azp back backdrop background backup badge baender baerenform bag baganator bagform bagnon
 bagsync bahn bahnabstand bahnen bald balken balkenabstand balkenansicht balkenbeschriftung balkenbewegung balkenbezeichnung balkenbild balkenbreite
-balkendesign balkendicke balkenfarbe balkenfond balkenform balkenfuellung balkengrafik balkengroesse balkenhoehe balkenlaenge balkenlage balkenlinie balkenlook
-balkenmuster balkenoptik balkenplatz balkenrichtung balkenrueckseite balkens balkenseite balkenstaerke balkenstil balkentint balkentitel balkenton
-balkenvorderseite banal band bank bankbestand bankfach bankfaecher bankfenster bankieren bankinhalt bankort banktransfer bankvorschau bann bannart bannbar
-banner bannerform bannerrahmen bannertext bannerton bannrahmen bannrand bar bars bartender bartender4 barvermoegen basar baseline basicminimap basis basisfarbe
-basislinie basispunkt basisraid basiston basteln bastler battle battlenet battlerezz battletag bau bauart bauch bauen baumfarbe bauplaene bauplan bauplanliste
-bauprojekte bausatz bauweise bazooka beamen bearbeiten bearbeitungsmodus bedarf bedarfsliste bedarfszahl bedeutend bedienblau bedienelemente bedienen
-bedienknoepfe bedienung bedingt bedingung bedingungen bedrohlich bedroht bedrohung bedrohungs bedrohungsanzeige bedrohungsbalken bedrohungsbonus
+balkendesign balkendicke balkenfarbe balkenfond balkenform balkenfuellung balkengrafik balkengroesse balkenhintergrund balkenhoehe balkenlaenge balkenlage
+balkenlinie balkenlook balkenmuster balkenoptik balkenplatz balkenrichtung balkenrueckseite balkens balkenseite balkenstaerke balkenstil balkentint balkentitel
+balkenton balkenvorderseite banal band bank bankbestand bankfach bankfaecher bankfenster bankieren bankinhalt bankort banktransfer bankvorschau bann bannart
+bannbar banner bannerform bannerrahmen bannertext bannerton bannrahmen bannrand bar bars bartender bartender4 barvermoegen basar baseline basicminimap basis
+basisfarbe basislinie basispunkt basisraid basiston basteln bastler battle battlenet battlerezz battletag bau bauart bauch bauen baumfarbe bauplaene bauplan
+bauplanliste bauprojekte bausatz bauweise bazooka beamen bearbeiten bearbeitungsmodus bedarf bedarfsliste bedarfszahl bedeutend bedienblau bedienelemente
+bedienen bedienknoepfe bedienung bedingt bedingung bedingungen bedrohlich bedroht bedrohung bedrohungs bedrohungsanzeige bedrohungsbalken bedrohungsbonus
 bedrohungsfarbe bedrohungsfarbton bedrohungsrahmen bedrohungsstufe bedrohungston bedrohungswarnung bedrohungswarnungen bedrohungswert bedrohungszeile beenden
 beendet beep beeren befehl befehle befehlstasten befestigen befestigt befestigung befestigungspunkt befoerdert befristete begegnung begegnungen begegnungsliste
 beginn beginnt begleitende begleiter begleiterleiste begleiterwarnung begleitgeist begleittext begrenzen begrenzt begrenzung begriff begriffe begriffen behaelt
@@ -21879,7 +22220,7 @@ dialoge dialogen dialogfenster dialogkey dialogkopf dialogtext dialogue dialogze
 dickes diener dienstleister dieselbe differenz digitalanzeige dim dimension dimensionen dimmen dimmer direkt direktnachricht direktnachrichten direkttasten
 direktwahl dispel display distanz distanzfarbe distanziert distanzzauber diverses dk dlc dm dmg dms dock dodge doesitdie dolch dolchgift doll dominos domizil
 donner doom doppel doppelhoehe doppelklick doppelpunkt doppelt doppelte doppelten doppeltes doppeltipp doppeltreffer doppelungen doppelzeile dopplung
-dopplungen dorf dornen dorthin dosen dosieren dot dots doubletten down downgrade dps dr drache drachen drachenbeschwoerer dracheneinheit drachenflug
+dopplungen dorf dornen dorthin dosen dosieren dot dots doubletten down downgrade dpad dps dr drache drachen drachenbeschwoerer dracheneinheit drachenflug
 drachenflugmodus drachengeschenk drachenhaut drachenkopf drachenkraft drachenmodus drachenreiten drachenreiter drachenritt drachenstein drachenzauber drag
 dragon dragonriding dran dranbleiben dranhaengen dranlassen drauf draufhalten draufliegen draufzeigen draussen drawer drehanimation drehanzeige drehe drehen
 drehend drehende drehgeschwindigkeit drehkreis drehpunkt drehrichtung drehsinn dreht drehtempo drehuhr drehung drehweise drehzeiger drei dreidimensional
@@ -21896,7 +22237,7 @@ ebenenwechsel ebenfalls eck ecke ecken eckenform eckenradius eckenstil eckform e
 edit editor edle effekt effektart effektcodes effekte effekteliste effektfarbe effektgruppe effektklasse effektlautstaerke effektliste effektpegel effektregler
 effektsorte effektspur effektstaerke effekttyp effektzeit egal ehre ehrenkampf ehrenmeter ehrenmodus ehrenpunkte ehrentitel ehrenzeichen ehrenzuwachs
 ehrfuerchtig ehrfurcht eigen eigenfarbe eigenhaendig eigenheim eigenschaft eigenschaften eigenschaftswert eigenstaendig eigenton eigentum eigenwirkung eile
-eilig eilrot eilt einander einbetten einbeziehen einbinden einblend einblenden einblendezeit einblendregel einblendung einblendungen einblendzeit einbruch
+eilig eilrot eilt ein einander einbetten einbeziehen einbinden einblend einblenden einblendezeit einblendregel einblendung einblendungen einblendzeit einbruch
 eindeutig einfache einfacher einfaches einfachste einfaden einfaerben einfaerbung einfahren einfangen einfarbig einfass einfassen einfassung einfassungsfarbe
 einfliegen einfliegend einflug einfrieren einfuegen einfuehrung einfärben eingabe eingabefeld eingabefelder eingabezeile eingaenge eingang eingangs
 eingangszeit eingebaut eingebaute eingebauter eingeben eingebettet eingeblendet eingedrueckt eingefaerbt eingefasst eingefroren eingehende eingeklappt
@@ -22041,10 +22382,10 @@ gruppeneinladung gruppeneinladungen gruppenerinnerungen gruppenfarbe gruppenfarb
 gruppenhintergrund gruppeninhalt gruppeninhalte gruppeninstanz gruppenkarten gruppenkollegen gruppenlabel gruppenlauf gruppenleiter gruppenleiters gruppenliste
 gruppenloot gruppenmeldungen gruppenmissionen gruppenmitglied gruppenmitglieder gruppenmodus gruppenname gruppennamen gruppennotiz gruppennummer gruppenquest
 gruppenschimmer gruppenschrift gruppenstaerke gruppenstaerkung gruppenstand gruppensuche gruppensumme gruppensymbole gruppentext gruppentitel gruppentod
-gruppentode gruppenton gruppenwuerfe gruppenwuerfel gruppenwurf gruppenzeichen gruppenzeit gruppieren gruppierung grusel gruselig gruselkostuem größe gs guckt
-gueltig gueltiges guenstig guenstigstes guete guide guides gunst gut gute guter gutfarbe guthaben gutwert haekchen haelt haendisch haendische haendler
-haendlerfenster haendlerliste haendlerseiten haendlerware haendlerweg haendlerwert haengen haengt haerte haeufigkeit haeuser haeute haeuten haeuter haftet
-haken halb halbdurchsichtig halbe halbfertig halbgewaehlt halbhart halbtransparent halbwarnung halbwegs halloween halo haltbarkeit haltbarkeits
+gruppentode gruppenton gruppenueberschrift gruppenwuerfe gruppenwuerfel gruppenwurf gruppenzeichen gruppenzeit gruppieren gruppierung grusel gruselig
+gruselkostuem größe gs guckt gueltig gueltiges guenstig guenstigstes guete guide guides gunst gut gute guter gutfarbe guthaben gutwert haekchen haelt haendisch
+haendische haendler haendlerfenster haendlerliste haendlerseiten haendlerware haendlerweg haendlerwert haengen haengt haerte haeufigkeit haeuser haeute haeuten
+haeuter haftet haken halb halbdurchsichtig halbe halbfertig halbgewaehlt halbhart halbtransparent halbwarnung halbwegs halloween halo haltbarkeit haltbarkeits
 haltbarkeitsanzeige haltbarkeitsschrift haltbarkeitstext haltbarkeitswarnung haltbarkeitszahl haltbarkeitszahlen halte halteknopf halten haltepunkt haltepunkte
 halter halterung haltung haltungen haltungsleiste hand handbuch handbuecher handel handelbar handeln handelschannel handelschat handelsfenster handelsmann
 handelsmarkt handelsnachrichten handelspreis handelsspam handelsverlauf handelswert handgemacht handgemenge handgewaehlt handlanger handlung handlungen
@@ -22067,204 +22408,204 @@ hervorgehobene hervorgehobenen hervorheben hervorhebung hervorhebungen hervorheb
 herz herzbalken herzleiste herzschlag heute hexe hexenmeister hexer hexerport hh hide hidingbar hiesig high highlight hilfe hilfekasten hilfen hilfetext
 hilfsfenster hilfsicon hilfsmittel hilfssymbol himmel himmelsreit himmelsreiten himmelsrichtung himmelssegler hinauf hindurch hinein hinholen hinrichtbar
 hinrichtbare hinrichtung hinrichtungs hinten hinter hintere hintereinander hinterer hintergruende hintergrund hintergrundbild hintergrundfarbe
-hintergrundflaeche hintergrundgeraeusche hintergrundlied hintergrundlook hintergrundmusik hintergrundmuster hintergrundplatte hintergrundton hinterher
-hinterlage hinterlegen hinterlegt hinterlegung hinterlegungsfarbe hinterlegungston hinterm hinterste hinueber hinunter hinweis hinweisbox hinweisdesign
-hinweise hinweisen hinweisfarbe hinweisfarbton hinweisfeld hinweisfenster hinweisfleck hinweisform hinweiskarte hinweisklang hinweisleuchten hinweisliste
-hinweispunkt hinweisrand hinweistext hinweiston hinweisverlauf hinweisvorlage hinweiszettel hinzu hinzufuegen hirsch historie historisch history hit hitbox
-hits hitzig hoch hochfahren hochfliegen hochformat hochgesetzt hochgestuft hochgezogen hochglanz hochgroesse hochholen hochkant hochladen hochlaufen hochleveln
-hochrechnung hochruecken hochrutschen hochschieben hochschweben hochscrollen hochsetzen hochskalieren hochstehend hochstufen hochstufig hochziehen hochzoomen
-hoechst hoechstanzahl hoechstbetrag hoechstdauer hoechste hoechsten hoechstens hoechster hoechstes hoechstgrenze hoechstlaenge hoechstmoeglich hoechstpreis
-hoechstwert hoechstzahl hoechstzeit hoehe hoehenabstand hoehenlage hoehenversatz hoeher hoehere hoeheren hoeherlegen hoehle hoehlen hoehleneingang hoehlenfarbe
-hoehleninstanz hoehlenkrieg hoehlentour hoerbar hoerbereich hoere hoeren hof hohe hoher hohes holen holte holz honor horde horizontal horizontale horizontaler
-hostil hotbar hotkey hotkeys hots housing hover hovereffekt hovern hp hps hs hud huebsch huelle huellenschutz huepfen huette hund hundeartig hundert hunger
-hunter hupe hupen hut hyperlinks hz höhe icon icons id ident identifikation identische idle ids idtip ignoriere ignorieren ignoriert ihre ihrer ikon
-illustration ilvl im imbue immersion immersiver immun imp imperial import importieren impraegnierung impuls inaktiv inaktive inaktiver index indikator
-individuell individuelle ineinander info infobox infofeld infofenster infogroesse infokasten infoleiste infoleisten infoliste infomenge infopunkt informationen
-informationsleiste infos infotext infotexte infozeile infozeilen ingame ingenieur ingenieurskunst inhalt inhalte inhalten ini inis initialen inkubus innen
-innenabstand innenbereich innenbild innenfarbe innenflaeche innenflamme innenleben innenlinie innenluft innenrand innenraum innenseite innenton innere inneren
-innerer ins inschrift inschriften inschriftenkittel inschriftenkleidung insgesamt inspizieren instand instanz instanzanzeige instanzaufgaben instanzauswahl
-instanzbeschreibung instanzbuch instanzeinstieg instanzen instanzfarbe instanzfilter instanzfinder instanzfuehrer instanzgebiet instanzgegner instanzgruppe
-instanzinfo instanzliste instanzmobs instanzmodus instanzportal instanzschwierigkeit instanzsperren instanztore instanzverlauf instanzwege instanzziele
-instanzzonen int integrieren intellekt intelligenz intensitaet intensity intensität intensiver interagieren interaktion interaktionen interessante
-interessanten interessenpunkte interface internetadresse internetlink internetseite interrupt interruptbar intervall intro intros inv invasion inventar
-inventararchiv invite io item itembild itemcode itemcount itemid itemlevel itemname itemnummer items itemsortierung itemstufe itemwert itemwerte jaeger
-jaegerhaus jaegerlodge jaegers jaegertier jaegerzauber jagd jagdanzeige jagdbelohnung jagdfortschritt jagdhaus jagdhilfe jagdhuette jagdhund jagdlager
-jagdpfeil jagdquest jagdstation jagdtier jagdziel jahr jc je jederzeit jetzige jeweils jingle job jobbunt jobfarbe jobfarben jobs jobtoenung jobton join
-journal journey joypad jubel juengere juengst juengste junge junk juwel juwelen juwelier kabine kachel kachelbild kacheln kadaver kaempfe kaempfen kaempfer
-kaempft kaestchen kaestchenfarbe kaestchenton kaesten kalender kalenderanzeige kalenderblatt kalenderdatum kalenderschrift kalendertag kaliels kalt kamera
-kamin kampagne kampagnen kampagnentext kampf kampfanfrage kampfarena kampfassistent kampfauswertung kampfbahn kampfbegleiter kampfbereit kampfbereitschaft
-kampfberichte kampfbeute kampfbrez kampfdaten kampfdauer kampfende kampfes kampfform kampffrei kampfgebiet kampfgebiete kampfgeraeusche kampfhaustiere
-kampfhinweis kampfhinweise kampfkante kampfleiste kampfliste kampflog kampfmarke kampfmeldung kampfmeldungen kampfmodus kampfpause kampfprotokoll
-kampfprotokolle kampfpunkte kampfrausch kampfregister kampfres kampfrez kampfrezz kampfsachen kampfsichtbar kampfsound kampfsounds kampfstaerke kampfstand
-kampfstart kampfstatistik kampfstatus kampfstellung kampfstil kampfstopp kampfstufe kampfsumme kampfsymbol kampftext kampftimer kampfuhr kampfumrandung
-kampfwahl kampfwarnung kampfwarnungen kampfwert kampfwerte kampfwiederbelebung kampfzahl kampfzahlen kampfzeichen kampfzeit kampfzone kampfzustand kanaele
-kanal kanalisieren kanalname kanalnamen kanalton kante kanten kantenart kantenbild kantenbreite kantendicke kantenfarbe kantenform kantenglaette
-kantenglaettung kantenglanz kantenhell kantenlicht kantenlinie kantenlook kantenmuster kantenradius kantenrundung kantenstaerke kantenstil kantenstreifen
-kantentoenung kantenton kantentyp kantig kapitel kapitelfarbe kappe kappen kapsel kapselform kapseln kaputt kaputte kaputtgehen kariert karo karofarbe karre
-karren karte karteikarte karten kartenabstand kartenanhang kartenansicht kartenanzeige kartenbild kartenbreite kartenecke kartenfenster kartenformat
-kartengroesse kartenhelfer kartenhinweise kartenknoepfe kartenkompass kartenkoordinaten kartenliste kartenmarker kartenmarkierung kartenmarkierungen
-kartenmenue kartennadel kartennotizen kartenoverlay kartenpartner kartenpin kartenposition kartenpunkte kartenrahmen kartenrand kartenschicht kartenskalierung
-kartenstand kartenstelle kartensymbole kartentexte kartenzahlen kartenzeichen kartenzoom kartons kasse kassieren kasten kastenart kastenbild kastenfarbe
-kastenform kastengrafik kastenintensitaet kastenkante kastenlinie kastenlook kastenname kastenrand kastenschatten kastentitel kastenton kaster katakomben
-katalog kategorie kategorien kategoriezeile kategorisieren katze katzenform kauf kaufen kaufleute kaufleuten kaufliste kaufmann kaufmannspreis kaum kb keil
-kein keller kenncodes kenne kennfarbe kennnummer kennnummern kennton kennung kennungen kennungs kennungsliste kennwert kennwerte kennzahl kennzahlen
-kennzeichen kennzeichnen kennzeichnung kennziffern kerbe kerben kerker kern kernschrift kerzo kette ketten key keybind keybinds keyliste keys keystone
-keystones keyword keywords kick kickbar kickbare kicken kicker kickfenster kicks kicksperre kill killgrenze kills kilo kilometer kinosequenz kippen kiste
-kisten kistenbild kistenknopf kistenspec kit kittel klaenge klammern klamotten klang klangdatei klangpaket klangteppich klangzeit klappdreieck klappe klappen
-klappfenster klappliste klappmarke klappmenue klappsymbol klar klare klarer klarheit klartext klasse klassen klassenabzeichen klassenanzeige klassenbalken
-klassenbild klassenbonus klassenbuchstaben klassenbuff klassenbuffs klassenbunt klassenfaerbung klassenfarbe klassenfarben klassenfarbig klassenflaeche
-klassenglanz klassenicon klassenkontur klassenlehrer klassenlettern klassenlicht klassenlinie klassenlogo klassenlook klassenname klassennamen klassenrand
-klassenressource klassenring klassenrolle klassenschatten klassenschattierung klassenschrift klassenschriftart klassensegen klassenstil klassensymbol
-klassensymbole klassentext klassentint klassentoenung klassenton klassentyp klassenumrandung klassenwahl klassenzahlen klassenzauber klassenzeichen
-klassifizierung klassisch klassische klatsch klauen klebe kleben klebt klecks kleid kleider kleiderschrank kleiderwahl kleidung klein kleine kleinen kleiner
-kleinere kleines kleinkarte kleinkram kleinste kleinster kleinstes kleintext kleinvieh klemmen klick klickaktion klickareal klickbar klickbare klickbaren
-klickbarer klickbares klickdurch klickdurchlass klicke klickeffekt klicken klickfarbe klickfeld klickflaeche klickflaechen klickfrei klickmenue klickpunkt
-klicks klicksound klickt klickton klickverhalten klickzone klickzustand klinge klingel klingeln klingelton klingen klingengift klingenlack klingenoel
-klinglaenge klingt klip klobig klonen klopfen kluft km kmh knall knapp knipsmeldung knochen knochenmann knoepfe knoepfen knopf knopfabstand knopfanzahl
-knopfart knopfbelegung knopfbeschriftung knopfbild knopfbilder knopfblock knopfbreite knopfdesign knopfdicke knopfdruck knopfecken knopfform knopfgeraeusch
-knopfgroesse knopfgruppe knopfinnen knopfkante knopfkanten knopfkern knopfleiste knopfleisten knopfluecke knopfmenue knopfname knopfoptik knopfrand knopfreihe
-knopfreihen knopfs knopfsammlung knopfschrift knopfschublade knopfstil knopftext knopfton knopfvorlage knoten knubbel kobold koch kochen kochfeuer kochhut
-kochkleidung kochkluft kochkostuem kochmantel kochmuetze kochoutfit kochschuerze kochuniform koecher koenig koenige koepfchen koepfen koernig koernung koerper
-koerperkraft koerperschutz koffer kolben kollegen kollektion kolon koloriert kolumne kombi kombination kombinationen kombiniert kombipaket kombis kombiteile
-kombopunkte komet komfort komfortfenster komfortfunktionen komfortleiste komfortoptionen komfortpaket komma kommaliste kommando kommaplatz kommas kommastelle
-kommastellen kommawerte kommazahl kommazahlen kommende kommentar kompakt kompakte kompakter kompaktes kompass kompassmodus kompassnadel kompatibel
-kompatibilitaet kompetenz komplett komplette komplettes komplettpaket komponenten kondition konfig konfiguration konfigurationsfenster konfigurieren konflikt
-konsole konsolenbefehl konstant kontakt kontakte kontaktliste kontextmenue kontinent kontinentaufgaben kontinentkarte konto kontostaende kontostand kontrast
-kontrastfarbe kontrastrand kontroll kontrolle kontroller kontrollieren kontrollnummer kontrollsymbol kontrollverlust kontur konturdicke konturen konturfarbe
-konturlinie konturrand konversation koordinate koordinaten koordinatenliste kopf kopfbalken kopfbereich kopfbild kopfbuttons kopfgroesse kopfkante kopfleiste
-kopfleisten kopfnamen kopfpunkt kopfrand kopfschild kopfschilder kopfstreifen kopfstrich kopftext kopfzeiger kopfzeile kopfzeilen kopie kopien kopier kopierbox
-kopieren kopierkuerzel kopiersymbol kopiertaste koppeln korb korn korrektur kosmetik kosten kostenbremse kostendeckel kostuem kostueme kraefte kraeftig
-kraeftiger kraeuter kraeuterinfo kraeuterkostuem kraeuterkunde kraeuterpunkte kraft kraftform kraftgewinn kraftladungen kraftpunkte kraftstapel kraftvorrat
-kraftwarnung kram krankheit kraut kreatur kreaturen kreis kreisanimation kreisanzeige kreisbewegung kreisdrehung kreise kreisen kreisfarbe kreisfoermig
-kreisform kreisfuellung kreiskarte kreislauf kreislinie kreisrahmen kreisrichtung kreisring kreisrund kreisteil kreiswisch kreiswischer krempel kreuz kreuzchen
-kreuzform kreuzmuster kreuzschwerter kreuzton krieger kriegerstellung kriegsflagge kriegsgebiet kriegsmeuten kriegsmeutenbank kriegsmodus kriegspunkte
-kriegsstatus kristall kristalle krit kriterien kritisch kritische kritischer kritrate krits kritwert krone kronen kronenposition kueche kuechenhelfer
-kuechenschuerze kuehl kuehler kuerbis kuerbiskopf kuerschner kuerschnerbare kuerschnerei kuerschnerkleidung kuerzel kuerzen kuerzer kuerzeste kuerzester
-kuerzlich kuerzung kuerzungslaenge kuerzungszeichen kugel kugeln kui kuinameplates kumpel kumpels kumuliert kunst kupfer kuriositaeten kurs kursiv kursor kurve
-kurz kurzbefehl kurzbefehle kurzbuchstaben kurze kurzen kurzer kurzform kurzinfo kurzinstanzen kurzknoepfe kurzname kurznamen kurzschreibweise kurzwahl
-kurzzahlen kurzzeit kutsche kutte label labels labelton labor laborkleid lack lade ladeanzeige ladeleiste laden ladezeit ladung ladungen ladungs ladungsanzahl
-ladungsanzeige ladungsmodus ladungszaehler ladungszahl laedt laehmung laenge laenger laenglich laengs laengst laengste laengstens laerm laestig laestige laeufe
-laeufen laeuft lag lage lagehinweis lagen lagename lagepunkt lager lagerarchiv lagerbestand lagerfenster lagerfeuer lagerfeuerbuff lagerkiste lagermenge lagern
-lagername lagerort lagerraum lagerseite lagerwunsch lagerzahl lagerziel lagerziele lagg lags lakaien land landezeit landing landkarte landmarken landschaft
-landschaftsname landstrich landung landwege lang lange langer langsam langsamer langzeit lasche laschen latenz latenzanzeige latenzfeld laubfarbe lauf
-laufbalken laufbalkenfarbe laufen laufend laufende laufenden laufender laufrichtung laufzeit laufzeitbalken laufzeitleiste laune laut laute lauter lautes
-lautheit lautlos lautsprecher lautstaerke lautstaerkeanzeige lautstaerkeprofil lautstark lautstarke layer layerswap layout layoutfenster layoutvorgabe ldb
-leader leaders leatrix leben lebend lebendig lebens lebensalarm lebensanzeige lebensbalken lebensband lebensblitz lebensbonus lebensdauer lebensfarbe
-lebensfuellung lebensgefahr lebensgewinn lebensgrenze lebenskritisch lebensleiste lebensplus lebenspunkte lebensqualitaet lebensraub lebensrechner
-lebensreserve lebensrest lebensschwelle lebensstand lebensstein lebenstext lebenston lebensverlust lebenswert lebenswerte lebenszahl lebenszeit lebenszuwachs
-leblos leder lederer lederverarbeitung leech leer leere leeren leerer leeres leerfeld leergespielt leerlauf leerlaufen leerlaufmodus leerlaufzeit leermachen
-leerplaetze leerplatz leerraum leerstand leerstelle leert leertaste leerteil leerwandler leerzahl leerzeichen legen legendaer legendaere legende lehrbuecher
-lehrer lehrfenster lehrtexte lehrtipps leiche leichen leichname leicht leichte leichter leichtes leidet leinwand leise leiser leisere leistbar leiste leisten
-leistenbezeichnung leistenfarbe leistenflaeche leistenform leistenhoehe leistenlayout leistenlinie leistenmuster leistenrahmen leistenrand leistentext
-leistentint leistenton leistung leistungen leistungsdaten leistungsfenster leistungsseite leiten leiter leiters leitfaden leitfarbe leitlinie leitton leitung
-lektionen lernbox lernen lernfenster lernhilfe lernhinweise lerntipps lernzeug lesbar lesbare lesbarer lesbarkeit leseart lesefont lesegroesse lesen leserand
-leserlich lesezeichen lesezeit letter letterform lettering lettern letternfarbe letternform lettertyp lettertype letzte letzten letzter leucht leuchtart
-leuchtdauer leuchte leuchteffekt leuchteffekte leuchten leuchtend leuchtende leuchtender leuchtet leuchtfarbe leuchtfarbton leuchtfeuer leuchtform leuchtkraft
-leuchtlicht leuchtlinie leuchtlinien leuchtmodus leuchtpunkt leuchtpunkte leuchtradius leuchtrahmen leuchtrand leuchtring leuchtsaeule leuchtspur leuchtstaerke
-leuchtstrahl leuchtstärke leuchtteile leuchtton leuchtturm leuten leutnant leutnants level levelanzeige levelart levelaufstieg levelbalken levelbild
-levelerhoehung levelfarbe levelfarben levelfortschritt levelfoto levelgewinn levelguide levelhilfe leveling levelleiste levelmeldung leveln levelnummer
-levelpfad levels levelschrift levelsprung levelup levelweg levelzahl levelzeit lfg lfm lfr library licht lichtbahnen lichtbewegung lichtblitz lichtbonus
-lichteffekt lichteinfall lichter lichtfarbe lichtgroesse lichtpunkt lichtquelle lichtradius lichtrahmen lichtrand lichtreflex lichtsaeule lichtschein
-lichtsignal lichtspiel lichtstaerke lichtstrahl lichtstreifen lichtton lichtverlauf lichtwinkel lieber lieblings lieblingsattribut lieblingsbelohnung
-lieblingsgericht lieblingsoben lieblingsoel lieblingsstaerkung lieblingsstein lieblingstrank liebsten lied lieder lieferant liefert liegen liegend liegende
-life lifesteal lila limit limitieren lineal linie linien linienart linienbild linienbreite linienfarbe linienform linienglanz linienhelligkeit linienhoehe
-linienkante linienlaenge linienmuster linienrand linienstaerke linienstil linientoenung linienton linientyp linienumriss link linke linken linker linkfenster
-links linksbuendig linksfade linksklick linksrand list liste listen listenansicht listenende listenform listenhoehe listenkopf listenlaenge listenmenue
-listenname live loadout loch lock lockdown locken lockere lockerin loesch loeschen loesen log logbuch loggen loggerhead logging logik login logo logoff logout
-logs lohn lokal lokale lokalen lokaler lokalisieren lokalsystem lokalverlauf lokalzeit look looks loot lootbox looten lootfenster lootfilter lootmaster
-lootmeldung lootspec loottriage los lose losgeloest loslassen losmachen losreissen loswerden lotsen low lp ls lsm lua luecke luecken lueckenanzeige
-lueckenfueller lueckenhaft lueckenliste luefte luft luftbetrieb luftig luftiger luftleiste luftmodus luftraum luftreise luftreiten luftschiffe luftstatus
-lufttransport lupe lupen lupenknoepfe lupensymbol lupentasten lust lvl lösen m0 machtwort macrocode maennchen mage magie magiebuch magiegegner magier magierand
-magierbrot magieressen magierkleid magiertisch magierwasser magiewert magiewirker magisch magische magischer magisches magus mahl mahlcode mahlzeit mahlzeiten
-mahnen mahnfarbe mahnton mahnung mail mailbausteine mails mailtexte mailvorlage makro makronamen makros makroschrift makrotext malus mampf mana manabalken
-manager manastein manateil manatrank mangel mantel manuell manuelle manuelles map mapzeroth mark marke marken marker markerform markieren markierfarbe markiert
-markierte markierten markierter markiertes markierung markierungen markierungs markierungsbefehle markierungsdicke markierungsfarbe markierungsfarbton
-markierungshilfe markierungsinfo markierungskreuz markierungsmass markierungspfeil markierungsring markierungsstrich markierungssymbol markierungstipps
-markierungston markt marktpreis marktwert maserung maske masken masque mass masse masseinheit massiv massstab masssystem master mastercraft mastery match
-matches material materialbedarf materialien materialliste materialtyp mats matt maus mausabstand mausberuehrung mausdruck mausdurchgang mausdurchlass mausfahrt
-mausfarbe mausfrei mausgroesse mausinfo mausklick mausklicks mauskoordinaten mauskreis mausposition mausrad mausrand mausring mausrolle mausschaden mausschweif
-mausscroll mausspitze mausspur maustaste mauszeiger mauszentrum max maximal maximale maximalen maximallaenge maximalstufe maximieren maximum mb me medaillen
-medaillon medaillonkreis medizinmann mega megabyte mehrere mehreren mehrfach mehrfache mehrfigur mehrkomfort mehrzeilig meilen meilenstein meilensteine meines
-meins meisten meister meisterlaeufe meisterschaft meisterschaftswert meisterstufe meisterung meisterwert melden meldet meldung meldungen meldungs
-meldungsanzahl meldungsarchiv meldungsfenster meldungsform meldungslaenge meldungsschrift meldungstext meldungsverlauf melodie memo memory menge mengen
-mengenangabe mengenfarbe mengenschrift mengenton mengenwert mengenzahl menschen menuefeld menueflaeche menueflut menueform menuefuellung menuegroesse
-menuehintergrund menueknoepfe menueknoepfen menueknopf menueleiste menuepunkt menues menuesymbol menuesymbole menuetaste menueton merchant merk merkbar
-merkdauer merken merker merkfarbe merkliste merkmal merkmale merkorte merkplaetze merkpunkt merkpunkte merkrouten merkseite merkton merkzeile merkzettel
-merkziel messart messen messenger messer messfeld messfenster messnummer messung messwert messwerte messzauber metall metallisch meter method methode metrik
-metrisch metropole meute meuten meutenkiste meutenkisten mich mickrig micro midnight mikro mikroknoepfe mikroknopf mikroleiste mikromenue mikrotaste
-mikrotasten mikscrollingbattletext milchig militaer militaerisch militaerische militaerzeit millisekunden min minder mindest mindestanzahl mindestbestand
-mindestdauer mindestens mindestgeld mindestgroesse mindesthoehe mindestlaufzeit mindestlevel mindestmass mindestpunkte mindestraritaet mindeststufe mindestwert
-mine minen mineralien mini miniatur miniaturbild minidungeons minikarte minikarten minimal minimalwert minimap minimapbuttonbag minimapbuttonbutton
-minimapknoepfe minimieren minimiert minimierte minimierten minimum mining minis minus minuten mischen mischer mischpult mischung miss mission missionen
-missions missionsbuch missionsdinge missionsecke missionserweiterung missionsfarbe missionsfeind missionsgegner missionsliste missionsobjekte missionsort
-missionssachen missionsstand missionsteile missionston missionszeug missionsziel missionsziele misstrauisch mitbewegen mitbringen mitdrehen mitfahren mitfolgen
-mitgeben mitgehen mitglied mitglieder mitgliederliste mitkommen mitlaufen mitlesen mitliefern mitloggen mitmelden mitnehmen mitrechnen mitreisende mitschalten
-mitschicken mitschneiden mitschreiben mitschrift mitspieler mitspielerliste mitspielern mitte mitteilen mitteilung mitteilungen mitteilungsform
-mitteilungsverlauf mittel mittelgelb mittelhart mittelklick mittelmaessig mittelpunkt mittelrang mittelschwer mittelschwere mittelschwerer mittelstufe
-mitteltaste mittelwert mitten mittenausrichtung mittendrin mittig mittlere mittlerer mittwochskiste mitwachsen mitwandern mitwechseln mitzaehlen mitziehen mix
-mixen mixer mixtur mm mob mobilitaet mobility mobs mod mode model modell moderner modifier modifikator modmenue mods modueberblick modul module modulliste
-modus moebel moebelmenue moeglichen momentane monat mond mondkin mondsymbol monitor monochrom monster monsterart monsterkaesten monstern monsterrahmen
-monstertext monstertexte montur moonkin moor moorgruen moosgruen morast motiv mount mounts mountsammlung mouse mouseover movement mp3 mplus mplustimer mrt ms
-msbt msuf muede muell muenz muenzanzeige muenzauswahl muenzbetrag muenzbild muenzbildchen muenzbilder muenze muenzen muenzfarbe muenzglanz muenzgrafik
-muenzgrenze muenzlimit muenzliste muenzpreis muenzrahmen muenzrand muenzsorte muenzsymbolchen muenzumrandung muenzzahl muenzziele muetze munition musik
-musikdatei musiklautstaerke musikpegel muskelkraft muskeln muster musters mythic mythisch mythische mythischen mythischer nach nachbarn nachbarschaft nachbau
-nachbestellen nachbild nachbuffen nachdunkeln nacheinander nachfrage nachfragen nachfrischen nachfrist nachfuellen nachfuellziel nachgluehen nachhaken nachhall
-nachhalten nachjustieren nachkaufen nachklingen nachkomma nachkommastelle nachkommastellen nachlade nachladefarbe nachladefenster nachladen nachladezeit
-nachladung nachlaesst nachlassend nachlauf nachlaufen nachlaufzeit nachlegen nachlesen nachleuchten nachleuchtspur nachmittags nachrechnen nachricht
-nachrichten nachrichtenentwurf nachrichtenfenster nachrichtenform nachrichteninhalt nachrichtenkasten nachrichtenlimit nachrichtenmenge nachrichtenoptik
-nachrichtentext nachrichtenverlauf nachrichtenvorlagen nachschauen nachschub nachschubsoll nachsehen nachstellen nacht nachtblau nachteil nachteile nachteilen
-nachteils nachteilsbilder nachteilscountdown nachteilsreihe nachteilsschrift nachteilszeit nachtmodus nachtragen nachverfolgen nachwirken nachwirkung nachzieh
-nachzieheffekt nachziehen nachzieher nachzug nackt nadel nadeln nadelspitze naechste naechsten naechster naechstes naehe naehen naeher naeherin naehern nah
-nahansicht nahaufnahme nahbereich nahbereichs nahe nahen nahkaempfer nahkampf nahrung nahrungsmakro nahton name namen namenfarbe namenfarbton namens namensart
-namensausrichtung namensbuchstaben namenschild namenschrift namensfarbe namensfeld namensformat namensformate namensgroesse namenskarten namenslaenge
-namenslimit namensliste namensping namensplakette namensplaketten namensschatten namensschild namensschilder namensschildern namensschildes namensschrift
-namensschriftart namenstafel namenstafeln namenstext namenstil namenstint namenstitel namenstyp namenszeile namenszusatz namenton nameplate nameplates
-nameplatesct nameschild nameschilder narcissus nass nasse nat nativ natur naturtoene naturton nav navi navigation navigationsleiste navigationsname
-navigationspfeil navigieren navipfeil neatplates nebel neben nebenakzent nebenan nebenaufgaben nebenauftrag nebenbereich nebenbetonung nebeneinander nebenfarbe
-nebenhand nebenher nebenmission nebenquests nebenreiter nebensache nebensaechlich nebensaechliche nebenstats nebentext nebentoene nebenton nebenwaffe
-nebenwerte nebenzauber nebenziel nebenziele need negativ negative negativen neigung nennung nervenkitzel nervig nervige nerviger net nett nettes netz netzwerk
-netzwerkwert neu neue neuem neuen neuer neues neueste neuesten neuester neuheit neuheitszeichen neuigkeiten neuling neustart neuste neuster neutral neutrale
-neutralen neutraler neutrales neuzugang new news next nicht nichtspieler nichtstun nick nickname nie niedere niederlage niedrig niedrige niedrigen niedriger
-niedriges niedrigschwelle niemandem niveau nix nm nochmal nodes noetig noetige noggen noggenfogger noggenfoggers nord nordanzeige nordausrichtung norden
-nordpfeil nordzeiger normal normale normalen normaler normalpunkt normalzustand nostalgie nostalgisch not notes notfall notfarbe notiz notizblock notizen
-notizfeld notloesung notton notwert npc npcs nsc nuance nudge nuechtern nuetzlich nuetzliche null nullbestand nullen nullwerte number nummer nummerfarbe
-nummerierung nummerliste nummern nummernfeld nummernform nummernliste nummernpaare nummerntasten numpad nutzbar nutzbare nutzt nutzungen oben obenan obenauf
-obendrauf obere oberer oberes oberflaeche oberflaechen oberflaechenbild oberfläche obergrenze oberhalb oberkante oberseite oberste oberster oberzeile objective
-objekt objekte objekten objektnummer obs oedland oeffentlich oeffentliche oeffentlichen oeffentlicher oeffne oeffnen oeffnet oeffnungs oeffnungsknopf
-oeffnungsrichtung oefter oel oele of ofen off offen offene offenen offener offenes offhand offi offizier offiziere offiziers offiziersnotizen offiziersverlauf
-offizierverlauf offline offscreen offset offtank ohnmaechtig oil oldschool on onboarding one oneforall online only opacity opak opazitaet open opener openmap
-opfer opferbonus opfergabe opferliste optik optikstatus optimieren optimierer optimierung optionsbox optionsfenster optisch orange orangen orb orchester orden
-ordenshalle ordnen ordner ordnung organisierte orientiert orientierung orig original originalbalken originale originaleinstellungen originalen originalfont
-originalknoepfe originalleiste originalleisten originalmenue originalposition originalreihe originalschrift originalschriftart originalsymbole originaltext
-originaltypo originalzahlen ornament ornamente ort orte orten ortsabhaengig ortsangabe ortsanzeige ortsauswahl ortsbuchstaben ortschaft ortschaften ortsdaten
-ortsfest ortsfilter ortsgruppe ortsgruppen ortsmeldung ortsname ortsnamen ortsnummern ortsordnung ortsreihe ortsschild ortsschrift ortsteil ortstitel
-ortszahlen ortszeit osten out outdoor outfit outfitliste outfits outgoing outline output oval over overall overlay overworld paar paare paarweise pace packen
-packliste packung packungsbild pad padding padlock paeckchen page paging paint paket paketfenster paketlook paketmenue paktsanktum paladin palette pandemic
-pandemie pandemisch panel panelfarbe panelrand panels panik panning panzer panzerung panzerwert paper paperdoll papier parade paragonkiste parallel
-parallelogramm parieren parken parrot parse parsen parses partei partikel partikelgroesse partner party passen passend passenden passiv passive passt
-passthrough patch path pattern pauschal pause pausenansicht pausenbild pausenfenster pausenzeit pausieren pausiert pawn pc pech pegel peon per perfekte
-performance pergament periode perle permanent permanente persoenlich persoenliche persoenlicher persoenliches person personalisieren personalisiert personen
-pet petleiste petlos pets pfad pfade pfadfinder pfadlisten pfadsammlung pfeifen pfeil pfeilart pfeile pfeilform pfeilmenue pfeilnavigation pfeilspitze
-pfeiltasten pfeilvorlage pferd pferde pferdesammlung pflanzen pflanzenschutz pflaster pflege pflegerin pflicht pflichtauswahl pfluecker pgf phase phasen phiole
-picture piep piepen pieper pieps piepton piktogramm piktogramme piktogrammfarbe pille pillen pillenform pilot pilze pin ping pingschattens pingtext pingzahl
-pinnadeln pinnen pinnliste pinnwand pins pipe pips pirschhuette pixel pixelglaettung pixelig pixelkanten pixelschrift plaene plaetschern plaettchen
-plaettchenfarbe plaettchenkante plaetze plaetzen plagen plakette plaketten plakettenfarbe plakettenform plakettengrund plakettentext plakettentoenung plan
-planen planer planung plastik plastisch plate plater plates platsch platschen platt platte plattenfarbe plattenton platynator platz platzalarm platzbedarf
-platzhalter platzieren platziert platzierung platzsparend platzzahl plauderei playtime pling ploetzlich pluender pluenderfenster pluendermeister pluendern
-pluenderregel pluenderung pluenderverlauf plugin plugins plunder plus pluslaeufe plusstufe pm pn pochen podest poi poison pokal polestar poliert politur
-polster polsterung pop poppt popup popupfenster popupposition popups port portal portale portalknoepfe portalknopf portalleiste portalliste portalmenue
-portraet portrait pos position positionen positionieren positions positionsangabe positionsanzeige positionsfehler positionslink positionszahlen positiv
-positive positivliste post postal postanzeige postausgang postempfaenger posten postfach postkasten postsymbol postverlauf postvorlage potion potionsliste
-power powerbar praefix praegung praemie praezise praezision prallen prallt prat pre prediction preis preisangabe preisanzeige preisbremse preise preisgrenze
-preisspalte premade preset presets press pressed prey priester primaerfarbe primal prio priorisieren prioritaer prioritaet prioritaetsliste privat privatbox
-privatchat private privaten privatfeld privatfenster privatnachricht privatnachrichten privatsphaere privatverlauf pro probe probeanzeige probelauf probleme
-proc procs produktbild profession profil profile profiler profilseite profilverlinkung prognose programme programmfenster programmmenue programmuebersicht
-projekte prominent prompt proportionen protokoll protokolle protokollieren prozent prozentangabe prozentanteil prozentanzeige prozentbalken prozentbreite
-prozente prozentfarbe prozentgrenze prozentgroesse prozenthoehe prozentsatz prozentschwelle prozentspalte prozentstand prozentton prozentual prozentwert
-prozentzahl prozentzeichen prozess pruef pruefcode pruefen pruefer pruefnummer pruefung pruefzauber pruegelei prunk ps public puenktchen puffer pufferladungen
-puffern pull pulldown pulls pulltimer puls pulsanimation pulsart pulse pulsen pulsende pulsfarbe pulsieren pulsierend pulsiert pulsrand pulston pumpen punkt
-punkte punktegrenze punkten punktestand punktiert punktzahl pupille pur puristisch pushed pvp qol quadrat quadratisch quadratische qualitaet qualitaetsboost
-qualitaetsgrenze qualitaetsname quality quell quelle quellen quer querbalken querformat querlage quest questanzeige questart questautomatik
+hintergrundflaeche hintergrundgeraeusche hintergrundlied hintergrundlook hintergrundmusik hintergrundmuster hintergrundplatte hintergrundtextur hintergrundton
+hintergrundtransparenz hinterher hinterlage hinterlegen hinterlegt hinterlegung hinterlegungsfarbe hinterlegungston hinterm hinterste hinueber hinunter hinweis
+hinweisbox hinweisdesign hinweise hinweisen hinweisfarbe hinweisfarbton hinweisfeld hinweisfenster hinweisfleck hinweisform hinweiskarte hinweisklang
+hinweisleuchten hinweisliste hinweispunkt hinweisrand hinweistext hinweiston hinweisverlauf hinweisvorlage hinweiszettel hinzu hinzufuegen hirsch historie
+historisch history hit hitbox hits hitzig hoch hochfahren hochfliegen hochformat hochgesetzt hochgestuft hochgezogen hochglanz hochgroesse hochholen hochkant
+hochladen hochlaufen hochleveln hochrechnung hochruecken hochrutschen hochschieben hochschweben hochscrollen hochsetzen hochskalieren hochstehend hochstufen
+hochstufig hochziehen hochzoomen hoechst hoechstanzahl hoechstbetrag hoechstdauer hoechste hoechsten hoechstens hoechster hoechstes hoechstgrenze hoechstlaenge
+hoechstmoeglich hoechstpreis hoechstwert hoechstzahl hoechstzeit hoehe hoehenabstand hoehenlage hoehenversatz hoeher hoehere hoeheren hoeherlegen hoehle
+hoehlen hoehleneingang hoehlenfarbe hoehleninstanz hoehlenkrieg hoehlentour hoerbar hoerbereich hoere hoeren hof hohe hoher hohes holen holte holz honor horde
+horizontal horizontale horizontaler hostil hotbar hotkey hotkeys hots housing hover hovereffekt hovern hp hps hs hud huebsch huelle huellenschutz huepfen
+huette hund hundeartig hundert hunger hunter hupe hupen hut hyperlinks hz höhe icon icons id ident identifikation identische idle ids idtip ignoriere
+ignorieren ignoriert ihre ihrer ikon illustration ilvl im imbue immersion immersiver immun imp imperial import importieren impraegnierung impuls inaktiv
+inaktive inaktiver index indikator individuell individuelle ineinander info infobox infofeld infofenster infogroesse infokasten infoleiste infoleisten
+infoliste infomenge infopunkt informationen informationsleiste infos infotext infotexte infozeile infozeilen ingame ingenieur ingenieurskunst inhalt inhalte
+inhalten ini inis initialen inkubus innen innenabstand innenbereich innenbild innenfarbe innenflaeche innenflamme innenleben innenlinie innenluft innenrand
+innenraum innenseite innenton innere inneren innerer ins inschrift inschriften inschriftenkittel inschriftenkleidung insgesamt inspizieren instand instanz
+instanzanzeige instanzaufgaben instanzauswahl instanzbeschreibung instanzbuch instanzeinstieg instanzen instanzfarbe instanzfilter instanzfinder instanzfuehrer
+instanzgebiet instanzgegner instanzgruppe instanzinfo instanzliste instanzmobs instanzmodus instanzportal instanzschwierigkeit instanzsperren instanztore
+instanzverlauf instanzwege instanzziele instanzzonen int integrieren intellekt intelligenz intensitaet intensity intensität intensiver interagieren interaktion
+interaktionen interessante interessanten interessenpunkte interface internetadresse internetlink internetseite interrupt interruptbar intervall intro intros
+inv invasion inventar inventararchiv invite io item itembild itemcode itemcount itemid itemlevel itemname itemnummer items itemsortierung itemstufe itemwert
+itemwerte jaeger jaegerhaus jaegerlodge jaegers jaegertier jaegerzauber jagd jagdanzeige jagdbelohnung jagdfortschritt jagdhaus jagdhilfe jagdhuette jagdhund
+jagdlager jagdpfeil jagdquest jagdstation jagdtier jagdziel jahr jc je jederzeit jetzige jeweils jingle job jobbunt jobfarbe jobfarben jobs jobtoenung jobton
+join journal journey joypad jubel juengere juengst juengste junge junk juwel juwelen juwelier kabine kachel kachelbild kacheln kadaver kaempfe kaempfen
+kaempfer kaempft kaestchen kaestchenfarbe kaestchenton kaesten kalender kalenderanzeige kalenderblatt kalenderdatum kalenderschrift kalendertag kaliels kalt
+kamera kamin kampagne kampagnen kampagnentext kampf kampfanfrage kampfarena kampfassistent kampfauswertung kampfbahn kampfbegleiter kampfbereit
+kampfbereitschaft kampfberichte kampfbeute kampfbrez kampfdaten kampfdauer kampfende kampfes kampfform kampffrei kampfgebiet kampfgebiete kampfgeraeusche
+kampfhaustiere kampfhinweis kampfhinweise kampfkante kampfleiste kampfliste kampflog kampfmarke kampfmeldung kampfmeldungen kampfmodus kampfpause
+kampfprotokoll kampfprotokolle kampfpunkte kampfrausch kampfregister kampfres kampfrez kampfrezz kampfsachen kampfsichtbar kampfsound kampfsounds kampfstaerke
+kampfstand kampfstart kampfstatistik kampfstatus kampfstellung kampfstil kampfstopp kampfstufe kampfsumme kampfsymbol kampftext kampftimer kampfuhr
+kampfumrandung kampfwahl kampfwarnung kampfwarnungen kampfwert kampfwerte kampfwiederbelebung kampfzahl kampfzahlen kampfzeichen kampfzeit kampfzone
+kampfzustand kanaele kanal kanalisieren kanalname kanalnamen kanalton kante kanten kantenart kantenbild kantenbreite kantendicke kantenfarbe kantenform
+kantenglaette kantenglaettung kantenglanz kantenhell kantenlicht kantenlinie kantenlook kantenmuster kantenradius kantenrundung kantenstaerke kantenstil
+kantenstreifen kantentoenung kantenton kantentyp kantig kapitel kapitelfarbe kappe kappen kapsel kapselform kapseln kaputt kaputte kaputtgehen kariert karo
+karofarbe karre karren karte karteikarte karten kartenabstand kartenanhang kartenansicht kartenanzeige kartenbild kartenbreite kartenecke kartenfenster
+kartenformat kartengroesse kartenhelfer kartenhinweise kartenknoepfe kartenkompass kartenkoordinaten kartenliste kartenmarker kartenmarkierung
+kartenmarkierungen kartenmenue kartennadel kartennotizen kartenoverlay kartenpartner kartenpin kartenposition kartenpunkte kartenrahmen kartenrand
+kartenschicht kartenskalierung kartenstand kartenstelle kartensymbole kartentexte kartenzahlen kartenzeichen kartenzoom kartons kasse kassieren kasten
+kastenart kastenbild kastenfarbe kastenform kastengrafik kastenintensitaet kastenkante kastenlinie kastenlook kastenname kastenrand kastenschatten kastentitel
+kastenton kaster katakomben katalog kategorie kategorien kategoriezeile kategorisieren katze katzenform kauf kaufen kaufleute kaufleuten kaufliste kaufmann
+kaufmannspreis kaum kb keil kein keller kenncodes kenne kennfarbe kennnummer kennnummern kennton kennung kennungen kennungs kennungsliste kennwert kennwerte
+kennzahl kennzahlen kennzeichen kennzeichnen kennzeichnung kennziffern kerbe kerben kerker kern kernschrift kerzo kette ketten key keybind keybinds keyliste
+keys keystone keystones keyword keywords kick kickbar kickbare kicken kicker kickfenster kicks kicksperre kill killgrenze kills kilo kilometer kinosequenz
+kippen kiste kisten kistenbild kistenknopf kistenspec kit kittel klaenge klammern klamotten klang klangdatei klangpaket klangteppich klangzeit klappdreieck
+klappe klappen klappfenster klappliste klappmarke klappmenue klappsymbol klar klare klarer klarheit klartext klasse klassen klassenabzeichen klassenanzeige
+klassenbalken klassenbild klassenbonus klassenbuchstaben klassenbuff klassenbuffs klassenbunt klassenfaerbung klassenfarbe klassenfarben klassenfarbig
+klassenflaeche klassenglanz klassenicon klassenkontur klassenlehrer klassenlettern klassenlicht klassenlinie klassenlogo klassenlook klassenname klassennamen
+klassenrand klassenressource klassenring klassenrolle klassenschatten klassenschattierung klassenschrift klassenschriftart klassensegen klassenstil
+klassensymbol klassensymbole klassentext klassentint klassentoenung klassenton klassentyp klassenumrandung klassenwahl klassenzahlen klassenzauber
+klassenzeichen klassifizierung klassisch klassische klatsch klauen klebe kleben klebt klecks kleid kleider kleiderschrank kleiderwahl kleidung klein kleine
+kleinen kleiner kleinere kleines kleinkarte kleinkram kleinste kleinster kleinstes kleintext kleinvieh klemmen klick klickaktion klickareal klickbar klickbare
+klickbaren klickbarer klickbares klickdurch klickdurchlass klicke klickeffekt klicken klickfarbe klickfeld klickflaeche klickflaechen klickfrei klickmenue
+klickpunkt klicks klicksound klickt klickton klickverhalten klickzone klickzustand klinge klingel klingeln klingelton klingen klingengift klingenlack
+klingenoel klinglaenge klingt klip klobig klonen klopfen kluft km kmh knall knapp knipsmeldung knochen knochenmann knoepfe knoepfen knopf knopfabstand
+knopfanzahl knopfart knopfbelegung knopfbeschriftung knopfbild knopfbilder knopfblock knopfbreite knopfdesign knopfdicke knopfdruck knopfecken knopfform
+knopfgeraeusch knopfgroesse knopfgruppe knopfinnen knopfkante knopfkanten knopfkern knopfleiste knopfleisten knopfluecke knopfmenue knopfname knopfoptik
+knopfrand knopfreihe knopfreihen knopfs knopfsammlung knopfschrift knopfschublade knopfstil knopftext knopfton knopfvorlage knoten knubbel kobold koch kochen
+kochfeuer kochhut kochkleidung kochkluft kochkostuem kochmantel kochmuetze kochoutfit kochschuerze kochuniform koecher koenig koenige koepfchen koepfen koernig
+koernung koerper koerperkraft koerperschutz koffer kolben kollegen kollektion kolon koloriert kolumne kombi kombination kombinationen kombiniert kombipaket
+kombis kombiteile kombopunkte komet komfort komfortfenster komfortfunktionen komfortleiste komfortoptionen komfortpaket komma kommaliste kommando kommaplatz
+kommas kommastelle kommastellen kommawerte kommazahl kommazahlen kommende kommentar kompakt kompakte kompakter kompaktes kompass kompassmodus kompassnadel
+kompatibel kompatibilitaet kompetenz komplett komplette komplettes komplettpaket komponenten kondition konfig konfiguration konfigurationsfenster konfigurieren
+konflikt konsole konsolenbefehl konstant kontakt kontakte kontaktliste kontextmenue kontinent kontinentaufgaben kontinentkarte konto kontostaende kontostand
+kontrast kontrastfarbe kontrastrand kontroll kontrolle kontroller kontrollieren kontrollnummer kontrollsymbol kontrollverlust kontur konturdicke konturen
+konturfarbe konturlinie konturrand konversation koordinate koordinaten koordinatenliste kopf kopfbalken kopfbereich kopfbild kopfbuttons kopfgroesse kopfkante
+kopfleiste kopfleisten kopfnamen kopfpunkt kopfrand kopfschild kopfschilder kopfstreifen kopfstrich kopftext kopfzeiger kopfzeile kopfzeilen
+kopfzeilendeckkraft kopie kopien kopier kopierbox kopieren kopierkuerzel kopiersymbol kopiertaste koppeln korb korn korrektur kosmetik kosten kostenbremse
+kostendeckel kostuem kostueme kraefte kraeftig kraeftiger kraeuter kraeuterinfo kraeuterkostuem kraeuterkunde kraeuterpunkte kraft kraftform kraftgewinn
+kraftladungen kraftpunkte kraftstapel kraftvorrat kraftwarnung kram krankheit kraut kreatur kreaturen kreis kreisanimation kreisanzeige kreisbewegung
+kreisdrehung kreise kreisen kreisfarbe kreisfoermig kreisform kreisfuellung kreiskarte kreislauf kreislinie kreisrahmen kreisrichtung kreisring kreisrund
+kreisteil kreiswisch kreiswischer krempel kreuz kreuzchen kreuzform kreuzmuster kreuzschwerter kreuzton krieger kriegerstellung kriegsflagge kriegsgebiet
+kriegsmeuten kriegsmeutenbank kriegsmodus kriegspunkte kriegsstatus kristall kristalle krit kriterien kritisch kritische kritischer kritrate krits kritwert
+krone kronen kronenposition kueche kuechenhelfer kuechenschuerze kuehl kuehler kuerbis kuerbiskopf kuerschner kuerschnerbare kuerschnerei kuerschnerkleidung
+kuerzel kuerzen kuerzer kuerzeste kuerzester kuerzlich kuerzung kuerzungslaenge kuerzungszeichen kugel kugeln kui kuinameplates kumpel kumpels kumuliert kunst
+kupfer kuriositaeten kurs kursiv kursor kurve kurz kurzbefehl kurzbefehle kurzbuchstaben kurze kurzen kurzer kurzform kurzinfo kurzinstanzen kurzknoepfe
+kurzname kurznamen kurzschreibweise kurzwahl kurzzahlen kurzzeit kutsche kutte label labels labelton labor laborkleid lack lade ladeanzeige ladeleiste laden
+ladezeit ladung ladungen ladungs ladungsanzahl ladungsanzeige ladungsmodus ladungszaehler ladungszahl laedt laehmung laenge laenger laenglich laengs laengst
+laengste laengstens laerm laestig laestige laeufe laeufen laeuft lag lage lagehinweis lagen lagename lagepunkt lager lagerarchiv lagerbestand lagerfenster
+lagerfeuer lagerfeuerbuff lagerkiste lagermenge lagern lagername lagerort lagerraum lagerseite lagerwunsch lagerzahl lagerziel lagerziele lagg lags lakaien
+land landezeit landing landkarte landmarken landschaft landschaftsname landstrich landung landwege lang lange langer langsam langsamer langzeit lasche laschen
+latenz latenzanzeige latenzfeld laubfarbe lauf laufbalken laufbalkenfarbe laufen laufend laufende laufenden laufender laufrichtung laufzeit laufzeitbalken
+laufzeitleiste laune laut laute lauter lautes lautheit lautlos lautsprecher lautstaerke lautstaerkeanzeige lautstaerkeprofil lautstark lautstarke layer
+layerswap layout layoutfenster layoutvorgabe ldb leader leaders leatrix leben lebend lebendig lebens lebensalarm lebensanzeige lebensbalken lebensband
+lebensblitz lebensbonus lebensdauer lebensfarbe lebensfuellung lebensgefahr lebensgewinn lebensgrenze lebenskritisch lebensleiste lebensplus lebenspunkte
+lebensqualitaet lebensraub lebensrechner lebensreserve lebensrest lebensschwelle lebensstand lebensstein lebenstext lebenston lebensverlust lebenswert
+lebenswerte lebenszahl lebenszeit lebenszuwachs leblos leder lederer lederverarbeitung leech leer leere leeren leerer leeres leerfeld leergespielt leerlauf
+leerlaufen leerlaufmodus leerlaufzeit leermachen leerplaetze leerplatz leerraum leerstand leerstelle leert leertaste leerteil leerwandler leerzahl leerzeichen
+legen legendaer legendaere legende lehrbuecher lehrer lehrfenster lehrtexte lehrtipps leiche leichen leichname leicht leichte leichter leichtes leidet leinwand
+leise leiser leisere leistbar leiste leisten leistenbezeichnung leistenfarbe leistenflaeche leistenform leistenhoehe leistenlayout leistenlinie leistenmuster
+leistenrahmen leistenrand leistentext leistentint leistenton leistung leistungen leistungsdaten leistungsfenster leistungsseite leiten leiter leiters leitfaden
+leitfarbe leitlinie leitton leitung lektionen lernbox lernen lernfenster lernhilfe lernhinweise lerntipps lernzeug lesbar lesbare lesbarer lesbarkeit leseart
+lesefont lesegroesse lesen leserand leserlich lesezeichen lesezeit letter letterform lettering lettern letternfarbe letternform lettertyp lettertype letzte
+letzten letzter leucht leuchtart leuchtdauer leuchte leuchteffekt leuchteffekte leuchten leuchtend leuchtende leuchtender leuchtet leuchtfarbe leuchtfarbton
+leuchtfeuer leuchtform leuchtkraft leuchtlicht leuchtlinie leuchtlinien leuchtmodus leuchtpunkt leuchtpunkte leuchtradius leuchtrahmen leuchtrand leuchtring
+leuchtsaeule leuchtspur leuchtstaerke leuchtstrahl leuchtstärke leuchtteile leuchtton leuchtturm leuten leutnant leutnants level levelanzeige levelart
+levelaufstieg levelbalken levelbild levelerhoehung levelfarbe levelfarben levelfortschritt levelfoto levelgewinn levelguide levelhilfe leveling levelleiste
+levelmeldung leveln levelnummer levelpfad levels levelschrift levelsprung levelup levelweg levelzahl levelzeit lfg lfm lfr library licht lichtbahnen
+lichtbewegung lichtblitz lichtbonus lichteffekt lichteinfall lichter lichtfarbe lichtgroesse lichtpunkt lichtquelle lichtradius lichtrahmen lichtrand
+lichtreflex lichtsaeule lichtschein lichtsignal lichtspiel lichtstaerke lichtstrahl lichtstreifen lichtton lichtverlauf lichtwinkel lieber lieblings
+lieblingsattribut lieblingsbelohnung lieblingsgericht lieblingsoben lieblingsoel lieblingsstaerkung lieblingsstein lieblingstrank liebsten lied lieder
+lieferant liefert liegen liegend liegende life lifesteal lila limit limitieren lineal linie linien linienart linienbild linienbreite linienfarbe linienform
+linienglanz linienhelligkeit linienhoehe linienkante linienlaenge linienmuster linienrand linienstaerke linienstil linientoenung linienton linientyp
+linienumriss link linke linken linker linkfenster links linksbuendig linksfade linksklick linksrand list liste listen listenansicht listenende listenform
+listenhoehe listenkopf listenlaenge listenmenue listenname live loadout loch lock lockdown locken lockere lockerin loesch loeschen loesen log logbuch loggen
+loggerhead logging logik login logo logoff logout logs lohn lokal lokale lokalen lokaler lokalisieren lokalsystem lokalverlauf lokalzeit look looks loot
+lootbox looten lootfenster lootfilter loothinweis lootmaster lootmeldung lootspec loottriage los lose losgeloest loslassen losmachen losreissen loswerden
+lotsen low lp ls lsm lua luecke luecken lueckenanzeige lueckenfueller lueckenhaft lueckenliste luefte luft luftbetrieb luftig luftiger luftleiste luftmodus
+luftraum luftreise luftreiten luftschiffe luftstatus lufttransport lupe lupen lupenknoepfe lupensymbol lupentasten lust lvl lösen m0 machtwort macrocode
+maennchen mage magie magiebuch magiegegner magier magierand magierbrot magieressen magierkleid magiertisch magierwasser magiewert magiewirker magisch magische
+magischer magisches magus mahl mahlcode mahlzeit mahlzeiten mahnen mahnfarbe mahnton mahnung mail mailbausteine mails mailtexte mailvorlage makro makronamen
+makros makroschrift makrotext malus mampf mana manabalken manager manastein manateil manatrank mangel mantel manuell manuelle manuelles map mapzeroth mark
+marke marken marker markerform markieren markierfarbe markiert markierte markierten markierter markiertes markierung markierungen markierungs
+markierungsbefehle markierungsdicke markierungsfarbe markierungsfarbton markierungshilfe markierungsinfo markierungskreuz markierungsmass markierungspfeil
+markierungsring markierungsstrich markierungssymbol markierungstipps markierungston markt marktpreis marktwert maserung maske masken masque mass masse
+masseinheit massiv massstab masssystem master mastercraft mastery match matches material materialbedarf materialien materialliste materialtyp mats matt maus
+mausabstand mausberuehrung mausdruck mausdurchgang mausdurchlass mausfahrt mausfarbe mausfrei mausgroesse mausinfo mausklick mausklicks mauskoordinaten
+mauskreis mausposition mausrad mausrand mausring mausrolle mausschaden mausschweif mausscroll mausspitze mausspur maustaste mauszeiger mauszentrum max maximal
+maximale maximalen maximallaenge maximalstufe maximieren maximum mb me medaillen medaillon medaillonkreis medizinmann mega megabyte mehrere mehreren mehrfach
+mehrfache mehrfigur mehrkomfort mehrzeilig meilen meilenstein meilensteine meines meins meisten meister meisterlaeufe meisterschaft meisterschaftswert
+meisterstufe meisterung meisterwert melden meldet meldung meldungen meldungs meldungsanzahl meldungsarchiv meldungsfenster meldungsform meldungslaenge
+meldungsschrift meldungstext meldungsverlauf melodie memo memory menge mengen mengenangabe mengenfarbe mengenschrift mengenton mengenwert mengenzahl menschen
+menuefeld menueflaeche menueflut menueform menuefuellung menuegroesse menuehintergrund menueknoepfe menueknoepfen menueknopf menueleiste menuepunkt menues
+menuesymbol menuesymbole menuetaste menueton merchant merk merkbar merkdauer merken merker merkfarbe merkliste merkmal merkmale merkorte merkplaetze merkpunkt
+merkpunkte merkrouten merkseite merkton merkzeile merkzettel merkziel messart messen messenger messer messfeld messfenster messnummer messung messwert
+messwerte messzauber metall metallisch meter method methode metrik metrisch metropole meute meuten meutenkiste meutenkisten mich mickrig micro midnight mikro
+mikroknoepfe mikroknopf mikroleiste mikromenue mikrotaste mikrotasten mikscrollingbattletext milchig militaer militaerisch militaerische militaerzeit
+millisekunden min minder mindest mindestanzahl mindestbestand mindestdauer mindestens mindestgeld mindestgroesse mindesthoehe mindestlaufzeit mindestlevel
+mindestmass mindestpunkte mindestraritaet mindeststufe mindestwert mine minen mineralien mini miniatur miniaturbild minidungeons minikarte minikarten minimal
+minimalwert minimap minimapbuttonbag minimapbuttonbutton minimapknoepfe minimieren minimiert minimierte minimierten minimum mining minis minus minuten mischen
+mischer mischpult mischung miss mission missionen missions missionsbuch missionsdinge missionsecke missionserweiterung missionsfarbe missionsfeind
+missionsgegner missionsliste missionsobjekte missionsort missionssachen missionsstand missionsteile missionston missionszeug missionsziel missionsziele
+misstrauisch mitbewegen mitbringen mitdrehen mitfahren mitfolgen mitgeben mitgehen mitglied mitglieder mitgliederliste mitkommen mitlaufen mitlesen mitliefern
+mitloggen mitmelden mitnehmen mitrechnen mitreisende mitschalten mitschicken mitschneiden mitschreiben mitschrift mitspieler mitspielerliste mitspielern mitte
+mitteilen mitteilung mitteilungen mitteilungsform mitteilungsverlauf mittel mittelgelb mittelhart mittelklick mittelmaessig mittelpunkt mittelrang mittelschwer
+mittelschwere mittelschwerer mittelstufe mitteltaste mittelwert mitten mittenausrichtung mittendrin mittig mittlere mittlerer mittwochskiste mitwachsen
+mitwandern mitwechseln mitzaehlen mitziehen mix mixen mixer mixtur mm mob mobilitaet mobility mobs mod mode model modell moderner modifier modifikator modmenue
+mods modueberblick modul module modulliste modus moebel moebelmenue moeglichen momentane monat mond mondkin mondsymbol monitor monochrom monster monsterart
+monsterkaesten monstern monsterrahmen monstertext monstertexte montur moonkin moor moorgruen moosgruen morast motiv mount mounts mountsammlung mouse mouseover
+movement mp3 mplus mplustimer mrt ms msbt msuf muede muell muenz muenzanzeige muenzauswahl muenzbetrag muenzbild muenzbildchen muenzbilder muenze muenzen
+muenzfarbe muenzglanz muenzgrafik muenzgrenze muenzlimit muenzliste muenzpreis muenzrahmen muenzrand muenzsorte muenzsymbolchen muenzumrandung muenzzahl
+muenzziele muetze munition musik musikdatei musiklautstaerke musikpegel muskelkraft muskeln muster musters mythic mythisch mythische mythischen mythischer nach
+nachbarn nachbarschaft nachbau nachbestellen nachbild nachbuffen nachdunkeln nacheinander nachfrage nachfragen nachfrischen nachfrist nachfuellen nachfuellziel
+nachgluehen nachhaken nachhall nachhalten nachjustieren nachkaufen nachklingen nachkomma nachkommastelle nachkommastellen nachlade nachladefarbe
+nachladefenster nachladen nachladezeit nachladung nachlaesst nachlassend nachlauf nachlaufen nachlaufzeit nachlegen nachlesen nachleuchten nachleuchtspur
+nachmittags nachrechnen nachricht nachrichten nachrichtenentwurf nachrichtenfenster nachrichtenform nachrichteninhalt nachrichtenkasten nachrichtenlimit
+nachrichtenmenge nachrichtenoptik nachrichtentext nachrichtenverlauf nachrichtenvorlagen nachschauen nachschub nachschubsoll nachsehen nachstellen nacht
+nachtblau nachteil nachteile nachteilen nachteils nachteilsbilder nachteilscountdown nachteilsreihe nachteilsschrift nachteilszeit nachtmodus nachtragen
+nachverfolgen nachwirken nachwirkung nachzieh nachzieheffekt nachziehen nachzieher nachzug nackt nadel nadeln nadelspitze naechste naechsten naechster
+naechstes naehe naehen naeher naeherin naehern nah nahansicht nahaufnahme nahbereich nahbereichs nahe nahen nahkaempfer nahkampf nahrung nahrungsmakro nahton
+name namen namenfarbe namenfarbton namens namensart namensausrichtung namensbuchstaben namenschild namenschrift namensfarbe namensfeld namensformat
+namensformate namensgroesse namenskarten namenslaenge namenslimit namensliste namensping namensplakette namensplaketten namensschatten namensschild
+namensschilder namensschildern namensschildes namensschrift namensschriftart namenstafel namenstafeln namenstext namenstil namenstint namenstitel namenstyp
+namenszeile namenszusatz namenton nameplate nameplates nameplatesct nameschild nameschilder narcissus nass nasse nat nativ natur naturtoene naturton nav navi
+navigation navigationsleiste navigationsname navigationspfeil navigieren navipfeil neatplates nebel neben nebenakzent nebenan nebenaufgaben nebenauftrag
+nebenbereich nebenbetonung nebeneinander nebenfarbe nebenhand nebenher nebenmission nebenquests nebenreiter nebensache nebensaechlich nebensaechliche
+nebenstats nebentext nebentoene nebenton nebenwaffe nebenwerte nebenzauber nebenziel nebenziele need negativ negative negativen neigung nennung nervenkitzel
+nervig nervige nerviger net nett nettes netz netzwerk netzwerkwert neu neue neuem neuen neuer neues neueste neuesten neuester neuheit neuheitszeichen
+neuigkeiten neuling neustart neuste neuster neutral neutrale neutralen neutraler neutrales neuzugang new news next nicht nichtspieler nichtstun nick nickname
+nie niedere niederlage niedrig niedrige niedrigen niedriger niedriges niedrigschwelle niemandem niveau nix nm nochmal nodes noetig noetige noggen noggenfogger
+noggenfoggers nord nordanzeige nordausrichtung norden nordpfeil nordzeiger normal normale normalen normaler normalpunkt normalzustand nostalgie nostalgisch not
+notes notfall notfarbe notiz notizblock notizen notizfeld notloesung notton notwert npc npcs nsc nuance nudge nuechtern nuetzlich nuetzliche null nullbestand
+nullen nullwerte number nummer nummerfarbe nummerierung nummerliste nummern nummernfeld nummernform nummernliste nummernpaare nummerntasten numpad nutzbar
+nutzbare nutzt nutzungen oben obenan obenauf obendrauf obere oberer oberes oberflaeche oberflaechen oberflaechenbild oberfläche obergrenze oberhalb oberkante
+oberseite oberste oberster oberzeile objective objekt objekte objekten objektnummer obs oedland oeffentlich oeffentliche oeffentlichen oeffentlicher oeffne
+oeffnen oeffnet oeffnungs oeffnungsknopf oeffnungsrichtung oefter oel oele of ofen off offen offene offenen offener offenes offhand offi offizier offiziere
+offiziers offiziersnotizen offiziersverlauf offizierverlauf offline offscreen offset offtank ohnmaechtig oil oldschool on onboarding one oneforall online only
+opacity opak opazitaet open opener openmap opfer opferbonus opfergabe opferliste optik optikstatus optimieren optimierer optimierung optionsbox optionsfenster
+optisch orange orangen orb orchester orden ordenshalle ordnen ordner ordnung organisierte orientiert orientierung orig original originalbalken originale
+originaleinstellungen originalen originalfont originalknoepfe originalleiste originalleisten originalmenue originalposition originalreihe originalschrift
+originalschriftart originalsymbole originaltext originaltypo originalzahlen ornament ornamente ort orte orten ortsabhaengig ortsangabe ortsanzeige ortsauswahl
+ortsbuchstaben ortschaft ortschaften ortsdaten ortsfest ortsfilter ortsgruppe ortsgruppen ortsmeldung ortsname ortsnamen ortsnummern ortsordnung ortsreihe
+ortsschild ortsschrift ortsteil ortstitel ortszahlen ortszeit osten out outdoor outfit outfitliste outfits outgoing outline output oval over overall overlay
+overworld paar paare paarweise pace packen packliste packung packungsbild pad padding padlock paeckchen page paging paint paket paketfenster paketlook
+paketmenue paktsanktum paladin palette pandemic pandemie pandemisch panel panelfarbe panelrand panels panik panning panzer panzerung panzerwert paper paperdoll
+papier parade paragonkiste parallel parallelogramm parieren parken parrot parse parsen parses partei partikel partikelgroesse partner party passen passend
+passenden passiv passive passt passthrough patch path pattern pauschal pause pausenansicht pausenbild pausenfenster pausenzeit pausieren pausiert pawn pc pech
+pegel peon per perfekte performance pergament periode perle permanent permanente persoenlich persoenliche persoenlicher persoenliches person personalisieren
+personalisiert personen pet petleiste petlos pets pfad pfade pfadfinder pfadlisten pfadsammlung pfeifen pfeil pfeilart pfeile pfeilform pfeilmenue
+pfeilnavigation pfeilspitze pfeiltasten pfeilvorlage pferd pferde pferdesammlung pflanzen pflanzenschutz pflaster pflege pflegerin pflicht pflichtauswahl
+pfluecker pgf phase phasen phiole picture piep piepen pieper pieps piepton piktogramm piktogramme piktogrammfarbe pille pillen pillenform pilot pilze pin ping
+pingschattens pingtext pingzahl pinnadeln pinnen pinnliste pinnwand pins pipe pips pirschhuette pixel pixelglaettung pixelig pixelkanten pixelschrift plaene
+plaetschern plaettchen plaettchenfarbe plaettchenkante plaetze plaetzen plagen plakette plaketten plakettenfarbe plakettenform plakettengrund plakettentext
+plakettentoenung plan planen planer planung plastik plastisch plate plater plates platsch platschen platt platte plattenfarbe plattenton platynator platz
+platzalarm platzbedarf platzhalter platzieren platziert platzierung platzsparend platzzahl plauderei playtime pling ploetzlich pluender pluenderfenster
+pluendermeister pluendern pluenderregel pluenderung pluenderverlauf plugin plugins plunder plus pluslaeufe plusstufe pm pn pochen podest poi poison pokal
+polestar poliert politur polster polsterung pop poppt popup popupfenster popupposition popups port portal portale portalknoepfe portalknopf portalleiste
+portalliste portalmenue portraet portrait pos position positionen positionieren positions positionsangabe positionsanzeige positionsfehler positionslink
+positionszahlen positiv positive positivliste post postal postanzeige postausgang postempfaenger posten postfach postkasten postsymbol postverlauf postvorlage
+potion potionsliste power powerbar praefix praegung praemie praezise praezision prallen prallt prat pre prediction preis preisangabe preisanzeige preisbremse
+preise preisgrenze preisspalte premade preset presets press pressed prey priester primaerfarbe primal prio priorisieren prioritaer prioritaet prioritaetsliste
+privat privatbox privatchat private privaten privatfeld privatfenster privatnachricht privatnachrichten privatsphaere privatverlauf pro probe probeanzeige
+probelauf probleme proc procs produktbild profession profil profile profiler profilseite profilverlinkung prognose programme programmfenster programmmenue
+programmuebersicht projekte prominent prompt proportionen protokoll protokolle protokollieren prozent prozentangabe prozentanteil prozentanzeige prozentbalken
+prozentbreite prozente prozentfarbe prozentgrenze prozentgroesse prozenthoehe prozentsatz prozentschwelle prozentspalte prozentstand prozentton prozentual
+prozentwert prozentzahl prozentzeichen prozess pruef pruefcode pruefen pruefer pruefnummer pruefung pruefzauber pruegelei prunk ps public puenktchen puffer
+pufferladungen puffern pull pulldown pulls pulltimer puls pulsanimation pulsart pulse pulsen pulsende pulsfarbe pulsieren pulsierend pulsiert pulsrand pulston
+pumpen punkt punkte punktegrenze punkten punktestand punktiert punktzahl pupille pur puristisch pushed pvp qol quadrat quadratisch quadratische qualitaet
+qualitaetsboost qualitaetsgrenze qualitaetsname quality quell quelle quellen quer querbalken querformat querlage quest questanzeige questart questautomatik
 questautomatisierung questbalken questbanner questbelohnung questbelohnungen questbenachrichtigung questbox questbuch questbutton questen questerweiterung
 questerweiterungs questfarbe questfenster questfortschritt questfortschrittsbalken questfuehrer questgeber questgegenstaende questgegenstand questgegner
 questgruppe questgruppen questguide questhelfer questhilfe questhilfen questhinweise questicons questie questitem questitems questknopf questkopf questlevel
@@ -22272,9 +22613,9 @@ questliste questlog questmarker questmarkierung questmeldung questmeldungen ques
 questplaner questpunkte quests questsache questsachen questschrift questsound questsymbol questtaste questtext questtitel questtracker questtyp
 questueberschrift questuebersicht questverfolger questverfolgung questzaehler questzeichen questzeilen questziel questziele quetschen queue quick quickbar
 quickinfo quittung quote rad radanzeige radar radbewegung radius raedchen raender raenge raetsel raeumlich rage ragt rahmen rahmenabstand rahmenart rahmenbild
-rahmendicke rahmenende rahmenfarbe rahmenform rahmenkante rahmenlicht rahmenlinie rahmenlinien rahmenlook rahmenmuster rahmenname rahmenoptik rahmens
-rahmenstaerke rahmenton rahmenverzierung rahmung rahmungsart raid raidalarm raidarchiv raidbericht raidbild raidbosse raidbossen raidbox raidbrowser raidbuff
-raidbuffs raidchat raidchef raider raiderio raidfinder raidfortschritt raidfoto raidfuehrer raidgegner raidgruppe raidinstanz raidinstanzen raidkiste
+rahmenbreite rahmendicke rahmenende rahmenfarbe rahmenform rahmenkante rahmenlicht rahmenlinie rahmenlinien rahmenlook rahmenmuster rahmenname rahmenoptik
+rahmens rahmenstaerke rahmenton rahmenverzierung rahmung rahmungsart raid raidalarm raidarchiv raidbericht raidbild raidbosse raidbossen raidbox raidbrowser
+raidbuff raidbuffs raidchat raidchef raider raiderio raidfinder raidfortschritt raidfoto raidfuehrer raidgegner raidgruppe raidinstanz raidinstanzen raidkiste
 raidlaeufe raidleiter raidler raidliste raidmarker raidmitglieder raidmitspieler raidmodus raidnotizen raidprotokoll raidrahmen raidruf raids raidschrift
 raidsuche raidteam raidtools raidverlauf raidversuche raidwerkzeuge raidzeichen raidzone raidzonen ram ramponiert ramsch rand randart randbreite randdicke
 randeffekt randes randfarbe randlinie randlos randpfeil rands randschein randstaerke randstrich randstärke randtextur randtoenung randton randtransparenz
@@ -22615,7 +22956,20 @@ zwischenstationen zwischenstopp zwischenstopps zwischenstrich zwischenstriche zw
 zwischenziele öffnen über übergang
 ]==],
 rows = [==[
-
+suite_cooldownManager|suite_cooldownManager_spells|Countdown during effect	Buffdauer, Debuffdauer, Abklingzeit, doppelte Zahlen, Restzeit, Zieldebuff
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Background color	flugtimer hintergrund hintergrundfarbe faerbung
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Border color	flugtimer rahmen rand farbe rahmenfarbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Travel bar color	flugtimer reise balken fuellung fortschritt farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Secondary text color	flugtimer zusatztext textfarbe zwischenstopps route details farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Spark color	flugtimer funke leuchtpunkt glanz farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Destination color	flugtimer ziel flugziel titel textfarbe schriftfarbe name
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Timer color	flugtimer zeit restzeit uhr countdown textfarbe schriftfarbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Track color	flugtimer balkenhintergrund farbe spur leerer balken
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Background color	beutehinweis hintergrundfarbe beute meldung hintergrund farbe
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Gradient color	flugtimer taxi reise hintergrund verlauf farbverlauf verlaufsfarbe farbe
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Gradient color	beutehinweis beute fenster verlauf farbverlauf verlaufsfarbe farbe
+suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	himmelsreiten drachenreiten hintergrund verlauf farbverlauf verlaufsfarbe farbe
+suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	erfahrungsleiste xp hintergrund verlauf farbverlauf verlaufsfarbe farbe
 ]==] } end
 if LOCALE == "enUS" or LOCALE == "enGB" then DATA[2] = { ids = [==[
 msufsuite.actionbars.look
@@ -23560,6 +23914,7 @@ msufsuite.bags.windowY
 msufsuite.bags.inventoryColumns
 msufsuite.bags.inventoryRows
 msufsuite.bags.autoSizeWindow
+msufsuite.bags.bagWheel
 msufsuite.bags.look
 msufsuite.bags.backgroundColor
 msufsuite.bags.backgroundOpacity
@@ -27920,6 +28275,8 @@ msufsuite.nameplates.enemyMouseoverBorderHideTarget,msufsuite.nameplates.neutral
 msufsuite.nameplates.friendlyMouseoverBorderHideTarget,msufsuite.nameplates.friendlyNpcMouseoverBorderHideTarget
 msufsuite.nameplates.enemyMouseoverHighlightAlpha,msufsuite.nameplates.neutralMouseoverHighlightAlpha,msufsuite.nameplates.friendlyMouseoverHighlightAlpha,
 msufsuite.nameplates.friendlyNpcMouseoverHighlightAlpha
+msufsuite.nameplates.enemyMouseoverTextureEnabled,msufsuite.nameplates.neutralMouseoverTextureEnabled,msufsuite.nameplates.friendlyMouseoverTextureEnabled,
+msufsuite.nameplates.friendlyNpcMouseoverTextureEnabled
 msufsuite.nameplates.enemyMouseoverTexture,msufsuite.nameplates.neutralMouseoverTexture,msufsuite.nameplates.friendlyMouseoverTexture,
 msufsuite.nameplates.friendlyNpcMouseoverTexture
 msufsuite.nameplates.enemyMouseoverTextureColor,msufsuite.nameplates.neutralMouseoverTextureColor,msufsuite.nameplates.friendlyMouseoverTextureColor,
@@ -27934,6 +28291,85 @@ msufsuite.nameplates.enemyMouseoverGlowAlpha,msufsuite.nameplates.neutralMouseov
 msufsuite.nameplates.friendlyNpcMouseoverGlowAlpha
 msufsuite.nameplates.enemyMouseoverGlowSize,msufsuite.nameplates.neutralMouseoverGlowSize,msufsuite.nameplates.friendlyMouseoverGlowSize,
 msufsuite.nameplates.friendlyNpcMouseoverGlowSize
+msufsuite.flightTimer.backgroundOpacity
+msufsuite.flightTimer.backgroundTexture
+msufsuite.flightTimer.borderSize
+msufsuite.flightTimer.borderOpacity
+msufsuite.flightTimer.barOpacity
+msufsuite.flightTimer.trackOpacity
+msufsuite.flightTimer.trackTexture
+msufsuite.flightTimer.font
+msufsuite.flightTimer.timerFontSize
+msufsuite.objectives.backgroundTexture
+msufsuite.objectives.headerOpacity
+msufsuite.objectives.headerTexture
+msufsuite.objectives.headerGradient
+msufsuite.objectives.headerAccent
+msufsuite.announcements.backgroundTexture
+msufsuite.questProgress.backgroundTexture
+msufsuite.questProgress.trackTexture
+msufsuite.questProgress.trackOpacity
+msufsuite.xpBar.panelTexture
+msufsuite.xpBar.panelOpacity
+msufsuite.xpBar.trackOpacity
+msufsuite.skyriding.panelTexture
+msufsuite.skyriding.trackTexture
+msufsuite.lootToastFilter.backgroundTexture
+msufsuite.lootToastFilter.backgroundOpacity
+msufsuite.objectives.headerColor
+msufsuite.objectives.headerAccentColor
+menu2.suite.hud.suite.loot.toast.filter.action.colors.enabled
+msufsuite.announcements.artAccentColor
+msufsuite.announcements.surfaceDirection
+msufsuite.announcements.surfaceGradient
+msufsuite.announcements.surfaceTint
+msufsuite.chat.headerAccentColor
+msufsuite.chat.headerBorderColor
+msufsuite.chat.headerBorderSize
+msufsuite.chat.headerColor
+msufsuite.chat.headerDirection
+msufsuite.chat.headerGradient
+msufsuite.chat.headerLine
+msufsuite.chat.headerOpacity
+msufsuite.chat.headerTint
+msufsuite.damageMeter.headerAccentColor
+msufsuite.damageMeter.headerBorderColor
+msufsuite.damageMeter.headerBorderSize
+msufsuite.damageMeter.headerDirection
+msufsuite.damageMeter.headerGradient
+msufsuite.damageMeter.headerLine
+msufsuite.damageMeter.headerTint
+msufsuite.dataTexts.surfaceDirection
+msufsuite.dataTexts.surfaceGradient
+msufsuite.flightTimer.surfaceDirection
+msufsuite.flightTimer.surfaceGradient
+msufsuite.lootToastFilter.surfaceDirection
+msufsuite.lootToastFilter.surfaceGradient
+msufsuite.objectives.groupHeaderAccentColor
+msufsuite.objectives.groupHeaderBorderColor
+msufsuite.objectives.groupHeaderBorderSize
+msufsuite.objectives.groupHeaderColor
+msufsuite.objectives.groupHeaderDirection
+msufsuite.objectives.groupHeaderGradient
+msufsuite.objectives.groupHeaderLine
+msufsuite.objectives.groupHeaderOpacity
+msufsuite.objectives.groupHeaderTint
+msufsuite.objectives.headerBorderColor
+msufsuite.objectives.headerBorderSize
+msufsuite.objectives.headerDirection
+msufsuite.objectives.headerLine
+msufsuite.objectives.headerTint
+msufsuite.questProgress.surfaceDirection
+msufsuite.questProgress.surfaceGradient
+msufsuite.questProgress.surfaceTint
+msufsuite.skyriding.surfaceDirection
+msufsuite.skyriding.surfaceGradient
+msufsuite.xpBar.surfaceDirection
+msufsuite.xpBar.surfaceGradient
+msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,
+msufsuite.nameplates.friendlyNpcHoverPatternEnabled
+msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,
+msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled
 ]==], words = [==[
  theme template skin look set design premade ready package layout pattern pack default quick setup action bar style preset |
  typeface lettering text style writing letters typography glyph look letter type typeset glyphs action bars labels bar font |
@@ -28788,6 +29224,7 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  columns column count cells across many more fewer side wide cell slots grid width cols number window items bag row |
  lines many more fewer shown line count stacks stack number max limit displayed grid cap bag rows |
  shrink size snug auto hug wrap tight trim cling box autosize grow items self resize window bag inside fit contents |
+ scroll scrolling mousewheel wheel backpack pages rows |
  template pattern pack look design scheme base recipe model blueprint preset theme ready skin premade pick looks window bag |
  fill tint base panel box hue plate color bg bottom window backdrop background bag |
  transparency see through solid opaque dim faded dark box shade translucent translucency dimmer fainter lighter transparent window alpha pale bag background |
@@ -33022,6 +33459,7 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  hover border outline width rim thickness thicker thinner shared size mouse over |
  mouse over hide outline exclude target selected enemy no hover border |
  mouse over highlight strength brightness lighten hover intensity wash |
+ mouse over hover texture overlay toggle enable disable on off |
  mouse over hover texture health bar overlay shared media lsm fill skin |
  hover tint mouse over texture colour dye hue overlay color |
  hover opacity mouse over texture transparency alpha overlay strength |
@@ -33029,6 +33467,83 @@ msufsuite.nameplates.friendlyNpcMouseoverGlowSize
  mouse over glow tint hue halo colour hover light color |
  mouse over glow intensity hover halo opacity strength alpha transparency |
  mouse over glow width hover halo size spread radius thickness |
+ flight timer background opacity transparency see through invisible alpha panel box clear |
+ flight timer panel background texture material skin image surface pattern |
+ flight timer border width thickness frame outline size hide pixels |
+ flight timer border opacity transparency edge alpha frame |
+ flight timer fill progress bar opacity transparency fade alpha |
+ flight timer empty bar track background opacity transparency alpha unfilled |
+ flight timer empty bar track texture background pattern unfilled |
+ flight timer font typeface family letters text style |
+ flight timer clock countdown time remaining size bigger smaller text digits |
+ tracker list quest log background texture material surface panel |
+ quest tracker heading title header opacity background alpha transparency separate |
+ quest tracker heading title background header texture pattern |
+ quest tracker heading header gradient strength fade vertical title tint |
+ quest tracker heading bottom line underline border accent stripe |
+ announcement zone banner background texture image skin backdrop |
+ quest progress notice card background texture image backdrop surface |
+ quest progress empty bar track background texture pattern |
+ quest progress bar track opacity empty fill background transparency |
+ xp experience bar panel backdrop frame texture surface |
+ xp experience bar panel background opacity frame transparency |
+ xp experience bar background opacity empty track transparency |
+ skyriding dragonriding flight panel backdrop background texture |
+ skyriding dragonriding vigor speed empty track bar background texture |
+ loot notice toast alert background texture backdrop skin material |
+ loot notice toast background opacity alpha transparency fade |
+ tracker heading title background tint colour |
+ tracker header accent stripe line underline colour |
+ loot toast notice colors colours palette background tint |
+ announcement zone banner accent line stripe tint color underline |
+ announcement zone banner gradient direction dpad arrows edges horizontal vertical left right up down |
+ announcement zone banner gradient strength amount fade shading opacity intensity |
+ announcement zone banner gradient end tint fade color colour |
+ chat tabs heading title header accent line stripe tint color underline |
+ chat tabs heading title header border color outline frame tint |
+ chat tabs heading title header border thickness frame outline size width |
+ chat tabs heading title header background color tint fill |
+ chat tabs heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ chat tabs heading title header gradient strength amount fade shading opacity intensity |
+ chat tabs heading title header accent stripe line top bottom underline |
+ chat tabs heading title header background opacity alpha transparent |
+ chat tabs heading title header gradient end tint fade color colour |
+ damage meter dps heading title header accent line stripe tint color underline |
+ damage meter dps heading title header border color outline frame tint |
+ damage meter dps heading title header border thickness frame outline size width |
+ damage meter dps heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ damage meter dps heading title header gradient strength amount fade shading opacity intensity |
+ damage meter dps heading title header accent stripe line top bottom underline |
+ damage meter dps heading title header gradient end tint fade color colour |
+ data text bar background gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ data text bar background gradient strength amount fade shading opacity intensity |
+ flight route timer taxi panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ flight route timer taxi panel gradient strength amount fade shading opacity intensity |
+ loot notice toast panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ loot notice toast panel gradient strength amount fade shading opacity intensity |
+ quest tracker objectives group heading category accent line stripe tint color underline |
+ quest tracker objectives group heading category border color outline frame tint |
+ quest tracker objectives group heading category border thickness frame outline size width |
+ quest tracker objectives group heading category background color tint fill |
+ quest tracker objectives group heading category gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ quest tracker objectives group heading category gradient strength amount fade shading opacity intensity |
+ quest tracker objectives group heading category accent stripe line top bottom underline |
+ quest tracker objectives group heading category background opacity alpha transparent |
+ quest tracker objectives group heading category gradient end tint fade color colour |
+ quest tracker objectives heading title header border color outline frame tint |
+ quest tracker objectives heading title header border thickness frame outline size width |
+ quest tracker objectives heading title header gradient direction dpad arrows edges horizontal vertical left right up down copy paste style |
+ quest tracker objectives heading title header accent stripe line top bottom underline |
+ quest tracker objectives heading title header gradient end tint fade color colour |
+ quest progress notice gradient direction dpad arrows edges horizontal vertical left right up down |
+ quest progress notice gradient strength amount fade shading opacity intensity |
+ quest progress notice gradient end tint fade color colour |
+ skyriding dragonriding flight panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ skyriding dragonriding flight panel gradient strength amount fade shading opacity intensity |
+ experience xp bar panel gradient direction dpad arrows edges horizontal vertical left right up down |
+ experience xp bar panel gradient strength amount fade shading opacity intensity |
+ hover mouseover pattern texture overlay show hide enable |
+ hover mouseover marker indicator symbol show hide enable |
 ]==], distinct = [==[
 10 100 13 1h30 1k 1m 20 24 2400 24h 2d 2k 2nd 2v2 3d 3v3 40 5er 5k abbreviate abbreviated abbreviation abbreviations abilities ability abode abort about above
 absent absorb absorbs abyss abyssal accent accept accepted access accident accidental accidentally accomplishments account accuracy ace achieved achievement
@@ -33102,9 +33617,9 @@ disable disabled disappear disappeared disappears disc discard discarded disconn
 dislike disliked dislocation dismiss dismounted disorder disorient dispel dispellable displacement display displayed displays dissolve dissolving dist distance
 distant distinct distinguish distribution district distrustful disturb disturbing divide divider dividers dividing dizzy dk dlc dm dmg dms do dock docked dodge
 dodged does doesitdie doesn dog doll domain dominos don done donut doom door doors dot dots dotted double doubles doubt doubtful down downed downgrade
-downsides downtime downward downwards dps dr drab draft drafts drag dragging dragon dragonflight dragonriding drain drained draining drains drake draw drawer
-drawing drawn dread dress dressed drift drifting drifts drink drinking drinks drive drives driving drop dropdown dropdowns dropoff dropped dropping drops
-dropshadow dropthecheapestthing dross drown drs druid drums dry dual due duel duels dull duller dump dundun dune dungeon dungeons dupe dupes duplicate
+downsides downtime downward downwards dpad dps dr drab draft drafts drag dragging dragon dragonflight dragonriding drain drained draining drains drake draw
+drawer drawing drawn dread dress dressed drift drifting drifts drink drinking drinks drive drives driving drop dropdown dropdowns dropoff dropped dropping
+drops dropshadow dropthecheapestthing dross drown drs druid drums dry dual due duel duels dull duller dump dundun dune dungeon dungeons dupe dupes duplicate
 duplicates durability duration during dust dusty duty dwelling dye dying dynamic each earlier early earned earnings earth ease eased easier easiest easing east
 eastward easy eat eaten eating ebbing edge edged edgeless edges edging edit editor eerie effect effects egg elapsed elastic electric element elemental elements
 elevated elevation eligible elite elixir elixirs elkbuffbars ellipsis else elses elsewhere elvui embed embedded embellish embellishment emblem emblems emboss
@@ -33179,15 +33694,15 @@ milestones military milky milliseconds min mind mine miner mineral mines mini mi
 minimum mining minion minions minis minor minus minute minutes mire mirror mis misc miscellaneous misclick misclicks mismatch mismatched mismatches miss missed
 misses missing mission missions mist mistake mistakes mitigation mix mixed mixer mm mob mobility mobs mock mod mode model moderate modern modes modifier modify
 mods module moist moment moments money moniker monitor monochrome monster monsters month mood moon moonkin more most motif motion mould mount mountain mounted
-mounts mouse mouseover mousescroll mousing movable move moveable moved movement moves movie movies moving mp3 mph mplus mplustimer mrt ms msbt msgs msuf much
-muddy multi multiple multiples multiplier multiply murky muscle music must mute muted myself mythic nag nail name nameplate nameplates nameplatesct names
-nametags nap narcissus narration narrative narrator narrow narrower narrowing nat native nature nav navi navigate navigation navy near nearby nearer nearly
-neaten neatplates necklace need needed needle needs negative negatives neighbor neighborhood neighboring neighbour neighbourhood neighbours nest net network
-neutral never new newbie newbies newer newest newly news next nib nice nicer nick nickname nicknames nicks night nightfall nimble nm no nobody node nodes
-noggen noggenfogger noise noiseless noises non none nonstop normal normally north nostalgia nostalgic not notable notation notch notches note notepad notes
-nothing notice noticeable notices notification notifications notify nourish nourishment now nowhere npc npcs nub nubs nudge nuisance num number numbers numeral
-numerals numeric numpad nums object objective objectives objects obliqueness obs obscure obscures observe observed obstructs occasion oddities odds of off
-offense offer offered offering offers offhand offi office officer officers offline offload offscreen offset offspec offtank often oil oils ok old older
+mounts mouse mouseover mousescroll mousewheel mousing movable move moveable moved movement moves movie movies moving mp3 mph mplus mplustimer mrt ms msbt msgs
+msuf much muddy multi multiple multiples multiplier multiply murky muscle music must mute muted myself mythic nag nail name nameplate nameplates nameplatesct
+names nametags nap narcissus narration narrative narrator narrow narrower narrowing nat native nature nav navi navigate navigation navy near nearby nearer
+nearly neaten neatplates necklace need needed needle needs negative negatives neighbor neighborhood neighboring neighbour neighbourhood neighbours nest net
+network neutral never new newbie newbies newer newest newly news next nib nice nicer nick nickname nicknames nicks night nightfall nimble nm no nobody node
+nodes noggen noggenfogger noise noiseless noises non none nonstop normal normally north nostalgia nostalgic not notable notation notch notches note notepad
+notes nothing notice noticeable notices notification notifications notify nourish nourishment now nowhere npc npcs nub nubs nudge nuisance num number numbers
+numeral numerals numeric numpad nums object objective objectives objects obliqueness obs obscure obscures observe observed obstructs occasion oddities odds of
+off offense offer offered offering offers offhand offi office officer officers offline offload offscreen offset offspec offtank often oil oils ok old older
 omission on onboarding once one one4all oneforall ones ongoing online only ons onward opacity opaque open opened opener opening openmap opens operation
 operations opponent opponents opposing opposite optimizer option optional options orange orb orbit orbs orchestra order ordered ordering orders ordinals
 ordinary ore ores organise organize orient orientation origin original ornament ornaments ornate ost other others otherwise our out outbox outcome outdated
@@ -33309,7 +33824,19 @@ yank yardage yards year yell yelling yellow yells yes yet yield you your yours y
 zooms
 ]==],
 rows = [==[
-
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Background color	flight timer panel tint backdrop colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Border color	flight timer outline border colour frame
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Travel bar color	flight timer rpg classic bar progress fill colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Secondary text color	flight timer route stops text colour details
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Spark color	flight timer spark glow colour moving tip
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Destination color	flight timer destination title text colour name
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Timer color	flight timer clock countdown remaining time text colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Track color	flight timer empty track bar background colour
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Background color	loot toast background tint colour
+suite_hud|suite_qualityOfLife_flightTimer_flight_route|Gradient color	flight route timer taxi panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Gradient color	loot notice toast panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	skyriding dragonriding flight panel gradient end tint fade color colour
+suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	experience xp bar panel gradient end tint fade color colour
 ]==] } end
 
 -- The word index of MSUF's menu search files the setting lists by themselves. Its clause matcher reads the first too.

@@ -327,8 +327,9 @@ local function ActionTargets(page)
             Add("planningTools", "action.open." .. tab.key, "planningTools_module", "action." .. action)
         end
         for id, key in pairs({ objectives = "backgroundColor", announcements = "backgroundColor",
-                xpBar = "customFill", skyriding = "thrillColor" }) do
-            local old = (id == "xpBar" or id == "skyriding") and "action.colors.enabled" or "action.colors"
+                xpBar = "customFill", skyriding = "thrillColor", flightTimer = "backgroundColor",
+                lootToastFilter = "backgroundColor" }) do
+            local old = (id == "objectives" or id == "announcements") and "action.colors" or "action.colors.enabled"
             local control = P.Meta(page, id, old, "action").controlId
             if control then targets[control] = { owner = id, color = key } end
         end
