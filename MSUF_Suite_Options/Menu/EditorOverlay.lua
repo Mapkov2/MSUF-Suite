@@ -193,6 +193,8 @@ local function Dismiss(mod, ui, frame)
     if frame:IsShown() then frame:Hide() end
     if frame.restoreInspector then
         frame.restoreInspector = nil
+        -- A shared overlay can outlive a tab switch to the look page.
+        if ui.lookPage and ui.lookPage.active then return end
         ui.inspector:Show()
         -- Shown again it holds no part: paint it now, or its header buttons answer for none.
         if ui.inspector:IsVisible() then mod.inspector.Refresh(ui) end

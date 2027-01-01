@@ -163,6 +163,50 @@ local function RowsAfterRestore(X, page, id, first, second, part)
     Rows(normal, second, "after Restore")
 end
 
+-- Suite hides the fixed preview. A cached page must still follow a tab picked at the other window size.
+local function ColorsAfterRestore(X)
+    local M = X.M
+    assert(M.SelectPage("opt_colors"))
+    X.Run()
+    local normal = M.cache.opt_colors
+    local function Select(key)
+        M.ColorsSetPainterCategory(key)
+        X.Run()
+    end
+    local function CheckColors(group)
+        local entry = M.cache.opt_colors
+        local groups, suite = 0, 0
+        for id, section in pairs(entry.sections) do
+            local row = section._msuf2CollapsibleEntry
+            if row and row.header:IsVisible() then
+                if id:find("^colors_group_frames") then groups = groups + 1 end
+                if id:find("^colors_suite_") then suite = suite + 1 end
+            end
+        end
+        X.Expect(M.colorsPainterCategory == (group and "group" or "suite"), "Colors lost the selected tab")
+        X.Expect(groups == (group and 5 or 0) and (suite > 0) ~= group, "Colors kept the other tab's sections")
+        for _, record in ipairs(entry.pageHeaders) do
+            if record.isFixedPreview then
+                X.Expect(record.section:IsVisible() == group, "Colors kept the other tab's preview visibility")
+                return
+            end
+        end
+        error("Colors has no fixed preview")
+    end
+    Select("suite")
+    CheckColors(false)
+    X.Window("maximized")
+    Select("group")
+    CheckColors(true)
+    X.Window("normal")
+    X.Expect(M.cache.opt_colors == normal, "fixture: Colors was not restored from the cache")
+    CheckColors(true)
+    X.Window("maximized")
+    Select("suite")
+    X.Window("normal")
+    CheckColors(false)
+end
+
 -- A chip of the Looks tab writes a setting whose row the hidden column keeps.
 local function RowAfterLooks(X, page, id, key)
     local P = X.P
@@ -261,6 +305,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local X = Open(flavor)
     for _, parentFirst in ipairs({ false, true }) do
         X.order.parentFirst = parentFirst
+        ColorsAfterRestore(X)
         ResetAfterReturn(X, "suite_bags", "bags", "autoSizeWindow")
         RowsAfterRestore(X, "suite_damageMeter", "damageMeter", "w1", "w2")
         RowsAfterRestore(X, "suite_actionbars", "actionbars", "bar1", "bar3", "pageArrows")

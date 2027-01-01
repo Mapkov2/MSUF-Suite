@@ -830,6 +830,128 @@ do
     equal(W.config.customCategories, "1|Mine|10", "the saved data of a category without a rule")
 end
 
+local function CheckSearchTarget(W, search)
+    local editor, builder = W.P.InventoryEditor, W.P.QueryEditor
+    builder.Open(assert(search))
+    editor.Show(false, 1)
+    editor.ShowPinned()
+    editor.Hide()
+    assert(builder.open and builder.target == search, "category actions closed a separate search")
+    builder.Close()
+end
+
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local saved = "1|A||quality>=3\n1|B||is:junk"
+    local W = Bags(client, { config = { inventoryView = 3, customCategories = saved } })
+    W.Put(0, 1, 10, 5)
+    W.Apply()
+    W.OpenBags()
+    W.Settle()
+    local editor, builder = W.P.InventoryEditor, W.P.QueryEditor
+    local function Click(button)
+        assert(button:IsVisible() and button:IsEnabled(), "unavailable editor action")
+        W.Insecure(button.scripts.OnClick, button, "LeftButton")
+    end
+    local function Closed(why)
+        assert(not builder.frame:IsVisible() and not builder.target, client .. ": " .. why)
+    end
+    editor.Show(false, 1)
+    builder.Open(editor.rule)
+    Click(builder.clear)
+    Click(editor.frame.close)
+    Closed("builder still bound to a closed category")
+    editor.Show(false, 1)
+    equal(editor.rule:GetText(), "quality>=3", "closing discarded the unapplied draft")
+    builder.Open(editor.rule)
+    Click(builder.clear)
+    Click(editor.rows[1])
+    assert(builder.open and builder.current == "", "same category discarded the draft")
+    Click(editor.rows[2])
+    Closed("A draft followed the rule box to B")
+    equal(editor.rule:GetText(), "is:junk", "B retained its own rule")
+    builder.Open(editor.rule)
+    editor.Show(false, 1)
+    Closed("direct selection retained the previous draft")
+    builder.Open(editor.rule)
+    editor.ShowPinned()
+    Closed("category draft followed the rule box to pins")
+    editor.Show(false, 2)
+    builder.Open(editor.rule)
+    Click(builder.clear)
+    Click(builder.apply)
+    equal(editor.rule:GetText(), "", "Apply updates the active rule")
+    equal(W.config.customCategories, saved, "Apply alone changed saved rules")
+    Click(editor.save)
+    local list = W.P.InventoryModel.DecodeCategories(W.config.customCategories)
+    assert(list[1].query == "quality>=3" and list[2].query == nil, "Save must clear only B")
+    Click(editor.rows[1])
+    builder.Open(editor.rule)
+    Click(builder.clear)
+    Click(editor.down)
+    editor.name:SetText("Renamed")
+    Click(editor.save)
+    assert(editor.selected == 2 and editor.name:GetText() == "Renamed" and builder.open and builder.current == "",
+        "moving and renaming the same category discarded its draft")
+    local S = W.P.Suite
+    local first = "1|New category||quality>=3"
+    assert(S.Set("bags", "customCategories", first))
+    editor.Show(false, 1)
+    builder.Open(editor.rule)
+    local set = S.Set
+    S.Set = function() return false end
+    Click(editor.add)
+    S.Set = set
+    assert(builder.open and builder.current == "quality>=3", "rejected addition lost the draft")
+    assert(S.Set("bags", "customCategories", ""))
+    Click(editor.add)
+    assert(editor.selected == 1 and editor.name:GetText() == "New category", "replacement changed identity fields")
+    Closed("new category reused the prior draft after a reset at the same name and index")
+    equal(editor.rule:GetText(), "", "the new category must start without a rule")
+    assert(S.Set("bags", "customCategories", first .. "\n1|New category||is:junk"))
+    editor.Show(false, 1)
+    builder.Open(editor.rule)
+    local confirm
+    S.Confirm = function(_, data) confirm = data.callback end
+    Click(editor.remove)
+    assert(confirm and builder.open, "pending deletion lost the draft")
+    W.Insecure(confirm)
+    Closed("deletion transferred the draft to a same-name replacement")
+    equal(editor.rule:GetText(), "is:junk", "the remaining category keeps its own rule")
+    local function ImportThenClick(button)
+        assert(S.Set("bags", "customCategories", first))
+        editor.Show(false, 1)
+        builder.Open(editor.rule)
+        Click(builder.clear)
+        local imported = "1|New category||is:junk"
+        assert(S.SetMany("bags", { customCategories = imported }))
+        local model, count = W.P.InventoryModel, 0
+        local decode = model.DecodeCategories
+        model.DecodeCategories = function(...)
+            count = count + 1
+            return decode(...)
+        end
+        Click(button)
+        model.DecodeCategories = decode
+        equal(count, 1, "read the imported category list once")
+        return not builder.target and not builder.frame:IsVisible() and editor.rule:GetText() == "is:junk"
+            and W.config.customCategories == imported
+    end
+    local reselected = ImportThenClick(editor.rows[1])
+    local protectedSave = ImportThenClick(editor.save)
+    assert(reselected and protectedSave, client .. ": imported rule protected on reselect=" .. tostring(reselected)
+        .. " and direct Save=" .. tostring(protectedSave))
+    builder.Open(editor.rule)
+    Click(builder.clear)
+    assert(S.SetMany("bags", { customCategories = "1|New category|10|is:junk" }))
+    Click(editor.rows[1])
+    assert(builder.open and builder.current == "", "item drop discarded the draft on reselect")
+    assert(S.SetMany("bags", { customCategories = "1|New category|10,20|is:junk" }))
+    Click(editor.save)
+    assert(builder.open and builder.current == "" and W.config.customCategories == "1|New category|10,20|is:junk",
+        "saving after an item drop lost the draft or the dropped item")
+    CheckSearchTarget(W, W.P.InventoryView.smartSearch)
+end
+
 ---------------------------------------------------------------- the bank view
 do
     local W = H.New(root, { config = { bankView = 2, hideEmptyCategories = true, bankGroupEquipmentSlots = false,
@@ -850,6 +972,7 @@ do
     W.Settle()
     local B = W.P.BankInventory
     assert(B.active and B.smartSearch, "the bank view has no smart search")
+    CheckSearchTarget(W, B.smartSearch)
     assert(B.free and B.free.shown and B.free.text == "3 free", "the bank view's free slot count: " .. tostring(B.free and B.free.text))
     local function Shown()
         local names = {}

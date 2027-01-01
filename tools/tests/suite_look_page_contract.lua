@@ -79,6 +79,7 @@ local parent = env.CreateFrame("Frame", nil, env.UIParent)
 parent:SetSize(900, 700)
 -- Opening on a named palette must not let the baseline hide it, even after Undo.
 do
+    P.S.Config("dataTexts").enabled = true
     assert(M.SelectPage("suite_dataTexts"))
     F.mw:RunTimers(1000)
     local ui = P.EditorRegistry.Module("dataTexts").nav.ui
@@ -107,6 +108,34 @@ do
     Check(dark.selected and not blue.selected, "Undo did not mark the first palette")
     Check(M.Undo(), "first palette did not undo")
     Check(clean.selected and not current.selected, "Undo to the starting palette lost its mark")
+
+    -- Add bar stays open across tabs. Back must respect the view now occupying the settings column.
+    local overlay, tabs = ui.mod.overlay, ui.selector.buttons
+    local function AddBar()
+        Click(ui.topActions.addBar)
+        Check(overlay.IsOpen() and not ui.inspector:IsShown(), "Add bar did not replace the inspector")
+    end
+    local function Back()
+        Click(overlay.frame.back)
+        Check(not overlay.IsOpen(), "Back left the gallery open")
+    end
+    Click(tabs[2])
+    AddBar()
+    Back()
+    Check(ui.scope == "bar1" and ui.inspector:IsShown(), "Back lost the individual bar inspector")
+    AddBar()
+    Click(tabs[1])
+    Check(overlay.IsOpen() and palette.active and not ui.inspector:IsShown(), "All data bars lost the open gallery")
+    Back()
+    Check(palette.frame:IsShown() and not ui.elementPanel:IsShown() and not ui.inspector:IsShown(),
+        "gallery Back restored the inspector over All data bars")
+    AddBar()
+    Back()
+    Check(palette.active and not ui.inspector:IsShown(), "Back did not return to the opening palette")
+    Click(palette.wide)
+    AddBar()
+    Back()
+    Check(ui.scope == "allBars" and not palette.active and ui.inspector:IsShown(), "Back lost shared bar settings")
     palette.frame:Hide()
 end
 local page = Page.New(parent, spec)

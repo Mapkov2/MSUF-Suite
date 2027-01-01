@@ -4,9 +4,14 @@ local Editor = { selected = 1, rows = {} }
 P.InventoryEditor = Editor
 local Refresh
 
+local function CloseRuleBuilder()
+    if P.QueryEditor.target == Editor.rule then P.QueryEditor.Close() end
+end
+
 function Editor.Hide()
     if not Editor.open then return end
     Editor.profile, Editor.open = nil, nil
+    CloseRuleBuilder()
     Editor.frame:UnregisterEvent("PLAYER_REGEN_DISABLED")
     NS.Registry.RemoveListener(Editor)
     P.BagTabSelection.HideList(Editor)
@@ -49,6 +54,10 @@ local function Load()
     return { { name = S.Text("Pinned items"), enabled = true, items = items } }
 end
 
+local function SameRule(shown, saved)
+    return shown and saved and shown.name == saved.name and shown.query == saved.query
+end
+
 -- Sidebar drops and the settings write the same list while the window is
 -- open: every action starts from the saved one. Returns it with its selected
 -- category, or nothing when that one is gone (the window then shows the list).
@@ -60,8 +69,8 @@ local function Current()
     end
     local list, shown = Load(), Editor.categories[Editor.selected]
     local saved = list[Editor.selected]
-    if not shown or saved and saved.name == shown.name then return list, saved end
-    Refresh()
+    if not shown or SameRule(shown, saved) then return list, saved end
+    Refresh(nil, false, list)
 end
 
 local function SamePins(current, pins)
@@ -92,8 +101,7 @@ end
 
 local function Select(button)
     Editor.animateSelection = true
-    Editor.selected = button.index
-    Refresh()
+    Refresh(button.index)
 end
 
 local function ItemText(items)
@@ -103,11 +111,17 @@ local function ItemText(items)
     return table.concat(ids, ", ")
 end
 
-Refresh = function()
+Refresh = function(index, keepDraft, loaded)
+    local previous = Editor.categories and Editor.categories[Editor.selected]
     Editor.status:SetText("")
     Editor.pinOwner = Editor.editPins and (S.Config("bags").personalPins == true)
-    Editor.categories = Load()
-    Editor.selected = Editor.editPins and 1 or math.min(math.max(Editor.selected, 1), #Editor.categories)
+    Editor.categories = loaded or Load()
+    index = Editor.editPins and 1 or math.min(math.max(index or Editor.selected, 1), #Editor.categories)
+    local category = Editor.categories[index]
+    -- Save and move keep the draft, add and delete replace it. Otherwise compare the saved rule.
+    if keepDraft == nil then keepDraft = index == Editor.selected and SameRule(previous, category) end
+    if not keepDraft then CloseRuleBuilder() end
+    Editor.selected = index
     for i = 1, #Editor.rows do Editor.rows[i]:Hide() end
     for i = 1, #Editor.categories do
         local row = Editor.rows[i]
@@ -126,7 +140,6 @@ Refresh = function()
     P.BagWidgets.UpdateScroll(Editor.scroll)
     P.BagTabSelection.List(Editor, Editor.child, Editor.rows, Editor.selected, S.Config("bags"), Editor.animateSelection)
     Editor.animateSelection = false
-    local category = Editor.categories[Editor.selected]
     Editor.name:SetText(category and category.name or "")
     Editor.items:SetText(category and ItemText(category.items) or "")
     Editor.rule:SetText(category and category.query or "")
@@ -147,8 +160,7 @@ local function AddCategory(query)
     if #list >= 24 then return end
     list[#list + 1] = { name = S.Text("New category"), enabled = true, items = {}, query = query }
     if Store(list) then
-        Editor.selected = #list
-        Refresh()
+        Refresh(#list, false)
         Editor.name:SetFocus()
         Editor.name:HighlightText()
     end
@@ -195,7 +207,7 @@ local function SaveCategory()
     category.name, category.items = name, typed.items
     local enabled = Editor.enabled:GetChecked() == true
     if enabled ~= shown.enabled then category.enabled = enabled end
-    if Store(list) then Refresh() end
+    if Store(list) then Refresh(Editor.selected, true) end
 end
 
 local function RemoveCategory()
@@ -208,7 +220,7 @@ local function RemoveCategory()
         local list = Current()
         if not list then return end
         table.remove(list, index)
-        if Store(list) then Refresh() end
+        if Store(list) then Refresh(index, false) end
     end
     local label = tostring(target.name or "")
     S.Confirm("bags-delete-category", {
@@ -226,8 +238,7 @@ local function MoveCategory(button)
     if not list or not list[to] then return end
     list[from], list[to] = list[to], list[from]
     if Store(list) then
-        Editor.selected = to
-        Refresh()
+        Refresh(to, true)
     end
 end
 
@@ -263,6 +274,8 @@ end
 
 function Editor.Show(pinned, index, rename)
     if NS.InCombat() or not UIParent:IsVisible() then return end
+    local keepDraft
+    if Editor.open and Editor.editPins ~= (pinned == true) then keepDraft = false end
     Editor.editPins = pinned == true
     if not Editor.frame then Create() end
     if not Editor.open then
@@ -270,8 +283,7 @@ function Editor.Show(pinned, index, rename)
         NS.Registry.AddListener(Editor, ProfileChanged)
     end
     Editor.profile, Editor.open = NS.DB, true
-    if index then Editor.selected = index end
-    Refresh()
+    Refresh(index, keepDraft)
     Editor.frame:Show()
     P.BagWidgets.RaiseWindow(Editor.frame)
     if rename and Editor.categories[Editor.selected] then
