@@ -378,7 +378,8 @@ function Page.ColumnTools(ui, body)
     local help = "Click an icon for spell options, or drag it to reorder or move it to another bar."
     ui.zoom.actions[#ui.zoom.actions + 1] = { id = "help", label = "?", title = "Bar preview", tip = help,
         run = function(button)
-            if ui.scope == "multiDot" then Page.ShowTip(button, Tr("Multi-DoT"), Tr("Drag to move. Click an enemy to change its DoTs."))
+            if ui.scope == "multiDot" then
+                Page.ShowTip(button, Tr("Multi-DoT"), Tr("Click a DoT for spell options. Right-click to change the preview. Drag to move."))
             else Page.ShowTip(button, Tr("Bar preview"), Tr(help)) end
         end }
     ui.geometry = P.PreviewFields.New(ui.ctx, body, { columns = function(width)
@@ -659,7 +660,7 @@ function Page.PaintColumn(ui)
     local w = max(180, floor(ui.previewW or 0) - 12)
     if ui.targets:IsShown() then Page.PaintTargetPicker(ui) end
     ui.summary = all and ui.sampleNote or not all and Page.SampleHint(ui) or nil
-    if dots then ui.summary = Tr("Drag to move. Click an enemy to change its DoTs.") end
+    if dots then ui.summary = Tr("Click a DoT for spell options. Right-click to change the preview. Drag to move.") end
     ui.geometry:SetShown(not all)
     local label = FieldSuffixes(ui).label
     if not all then Page.SetRaw(ui.fieldLabel, label and Tr(label) or Page.ShortName(Page.selected)) end

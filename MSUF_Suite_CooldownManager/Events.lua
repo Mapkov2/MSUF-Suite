@@ -429,6 +429,7 @@ local function OnCatalog(_, event)
             learnedProbe = true
         else
             dirty.resolve = true
+            if C.MultiDot.conditions then C.MultiDot.Refresh(Settings.Source(M.config)) end
         end
     end
     Schedule()
@@ -599,6 +600,7 @@ local function OnCombatEnd()
     C.Preview.PaintLabels(true)
     C.ActionUsableGlows.Repaint()
     if C.Resolve.ResumeConditions() then
+        if C.MultiDot.conditions then C.MultiDot.Refresh(Settings.Source(M.config)) end
         dirty.resolve = true
         Schedule()
     end

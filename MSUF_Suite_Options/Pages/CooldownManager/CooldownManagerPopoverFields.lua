@@ -562,6 +562,29 @@ function Page.BuildSpellScope(pop, width)
     end
 end
 
+-- The same popup is reused for every preview icon. Ignore a late menu
+-- response once another spell, specialization or profile owns it.
+function Page.PinSpellChoice(pop)
+    if not pop.dot then return end
+    local key, spec, scope, profile = pop.key, Page.Spec(), Page.spellSpecScope, P.Suite.DB
+    return function()
+        return pop:IsShown() and pop.key == key and Page.Spec() == spec
+            and Page.spellSpecScope == scope and P.Suite.DB == profile
+    end
+end
+function Page.SpellContext(pop, kind, fields, barSetting)
+    pop.dot = kind == "m"
+    pop.move:SetShown(not pop.dot)
+    pop.remove:SetShown(not pop.dot)
+    Page.DotActions(pop)
+    local barKind = not pop.dot and Page.Kind(pop.slot)
+    pop.bars = pop.dot and P.Get(Page.ID, "multiDotStyle") ~= 1 or barKind == CDM.KIND.AURA_BAR
+        or barKind == CDM.KIND.COOLDOWN and barSetting("cooldownDuration") == true
+    pop.item = kind == "i" or kind == "e"
+    pop.placeOwner, pop.placeStyle, pop.stylePartner, pop.countdownSource = Page.PlaceOwner(pop.key)
+    pop.resources = pop.family == CDM.FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
+    return barKind
+end
 function Page.PaintSpellScope(pop)
     local id, name = Page.Spec()
     local personal = Page.spellSpecScope == true
@@ -573,13 +596,14 @@ function Page.PaintSpellScope(pop)
     pop.spec:SetActive(personal)
     local height = math.max(22, pop.scope:GetStringHeight() or 14)
     pop.scope:ClearAllPoints()
-    pop.scope:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -82)
+    local top = 82
+    pop.scope:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -top)
     pop.scope:SetHeight(height)
     pop.all:ClearAllPoints()
     pop.all:SetPoint("LEFT", pop.scope, "RIGHT", 6, 0)
     pop.spec:ClearAllPoints()
     pop.spec:SetPoint("LEFT", pop.all, "RIGHT", 8, 0)
-    pop.quickTop = 90 + height
+    pop.quickTop = top + 8 + height
     pop.pages.quick:ClearAllPoints()
     pop.pages.quick:SetPoint("TOPLEFT", pop, "TOPLEFT", 12, -pop.quickTop)
 end

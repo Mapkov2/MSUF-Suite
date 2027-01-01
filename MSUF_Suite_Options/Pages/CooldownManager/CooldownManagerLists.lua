@@ -761,7 +761,7 @@ Page.EditSpells = EditSpells
 function Page.SetSpellField(key, field, value)
     if P.Combat() then return false, COMBAT end
     local valid = CDM.SPELL_FIELDS[field]
-    if not CDM.ValidEntryKey(key) or not valid or (value ~= nil and not valid(value)) then return false, "Invalid value." end
+    if not valid or not (CDM.ValidEntryKey(key) or CDM.MultiDotOption(key, field)) or value ~= nil and not valid(value) then return false, "Invalid value." end
     local spells, lists = EditSpells()
     local map = SpellEditMap(spells, value ~= nil)
     if not map then return value == nil, "Your specialization is not known yet." end

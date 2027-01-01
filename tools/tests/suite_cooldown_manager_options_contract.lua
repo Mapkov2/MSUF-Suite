@@ -707,6 +707,7 @@ for _, file in ipairs({ "Menu/Bridge.lua", "Menu/StepLabels.lua", "Menu/Dropdown
     "Pages/CooldownManager/CooldownManagerPlaces.lua", "Pages/CooldownManager/CooldownManagerPickerStock.lua", "Pages/CooldownManager/CooldownManagerPicker.lua",
     "Pages/CooldownManager/CooldownManagerSounds.lua", "Pages/CooldownManager/CooldownManagerTools.lua", "Pages/CooldownManager/CooldownManagerSamples.lua", "Pages/CooldownManager/CooldownManagerPopoverFields.lua",
     "Pages/CooldownManager/CooldownManagerPopoverInputs.lua", "Pages/CooldownManager/CooldownManagerPopover.lua",
+    "Pages/CooldownManager/CooldownManagerMultiDot.lua",
     "Pages/CooldownManager/CooldownManagerPreviewIcons.lua", "Pages/CooldownManager/CooldownManagerScreen.lua", "Pages/CooldownManager/CooldownManagerPreview.lua", "Pages/CooldownManager/CooldownManagerOverrides.lua", "Pages/CooldownManager/CooldownManagerInspection.lua", "Pages/CooldownManager/CooldownManager.lua",
     "Pages/Appearance/AppearanceKit.lua", "Pages/Appearance/Appearance.lua", "Pages/Gameplay.lua", "Pages/Nameplates/NameplateBarTextures.lua", "Pages/Nameplates/NameplateBarsHostScope.lua", "Pages/Nameplates/NameplateFonts.lua", "Pages/QualityOfLife/QualityOfLifeOwners.lua", "Menu/OutlineOverview.lua", "Menu/ModuleSwitch.lua", "Menu/Register.lua" }) do
     local chunk = assert(loadfile(root .. "/MSUF_Suite_Options/" .. file))
@@ -848,9 +849,9 @@ for _, child in ipairs(ctx.sections[1].children or {}) do
         assert(child._msuf2SkipHistoryCheckpoint, "module card action takes a history snapshot: " .. tostring(child.text))
     end
 end
-assert(cardButtons == 4 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
+assert(cardButtons == 6 and registered["menu2." .. PAGE .. ".cooldownManager.editor.add"].parent == ctx.sections[1]
     and registered["menu2." .. PAGE .. ".cooldownManager.editor.actions"].parent == ctx.sections[1],
-    "Basics must hold Blizzard's settings, the pulse mover, + Add bar and Bar actions")
+    "Basics must hold Blizzard's settings, the pulse mover, Add bar, Bar actions and the DoT picker/preset")
 -- Edit Mode is the host toolbar's button (UX12 D2): the card has no move action.
 assert(registered["menu2." .. PAGE .. ".cooldownManager.action.move"] == nil
     and registered["menu2." .. PAGE .. ".cooldownManager.action.blizzard"], "the card still offers its own Edit Mode button")

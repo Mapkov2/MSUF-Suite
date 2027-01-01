@@ -140,9 +140,9 @@ end
 local function MultiDotSpells(env, row)
     local input = Page.MultiDotInput(env.ctx, row.frame, 0, env.controlWidth, env.sectionId)
     P.StyleMenuControl(input)
-    P.SetTextPlaceholder(input, "703, 1943")
+    P.SetTextPlaceholder(input, "589, 34914, 335467")
     row.widgets[1] = input
-    return -91
+    return -114
 end
 
 -- These shortcuts use the same reveal path as a spell-option search. The

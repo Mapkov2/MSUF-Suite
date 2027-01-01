@@ -6,7 +6,7 @@ local Number, Bool, Choice, String, Color = B.Number, B.Bool, B.Choice, B.String
 B.Section("cooldownManager", "multiDot", "Multi-DoT", {
     Bool("multiDotEnabled", "Enable Multi-DoT tracking", false),
     B.Tooltip(String("multiDotSpells", "DoT spell IDs for this specialization", "", 2048),
-        "Enter one or two debuff IDs in display order, separated by a comma. Clear both to disable this specialization."),
+        "Add up to six DoTs or enter debuff IDs in display order. Clear the list to disable tracking for this specialization."),
     B.Tooltip(Number("multiDotThreshold", "Show from this many enemies", 2, 2, 5),
         "Counts visible hostile nameplates in combat, including enemies without your DoTs."),
     Number("multiDotLimit", "Maximum tracked enemies", 5, 3, 5),
@@ -42,7 +42,25 @@ B.Section("cooldownManager", "multiDot", "Multi-DoT", {
 local D = {}
 NS.CDM.MultiDot = D
 local floor, max = math.floor, math.max
-function D.Layout(p, config, second)
+local EMPTY = {}
+-- One style per tracked spell, shared by every enemy. The combined
+-- nameplate timer deliberately keeps the tracker's own defaults.
+function D.Spell(p, fields)
+    local ov = fields or EMPTY
+    local pandemic = ov.pandemic
+    if pandemic == nil then pandemic = p.pandemic end
+    return {
+        ov = ov, countdown = ov.timeText ~= NS.CDM.CHOICE.NO, stacks = ov.stackText == NS.CDM.CHOICE.YES,
+        showMissing = ov.showMissing ~= false or ov.missingGlow == true,
+        barColor = ov.barColor and ov.barColor ~= "" and ov.barColor or p.barColor,
+        warn = ov.threshold or p.warn, tenths = ov.tenthsSeconds or 5,
+        warnColor = ov.thresholdColor and ov.thresholdColor ~= "" and ov.thresholdColor or p.warnColor,
+        ringColor = ov.glowColor and ov.glowColor ~= "" and ov.glowColor or p.ringColor,
+        pandemic = pandemic, gStyle = 4, lk = p,
+    }
+end
+function D.Layout(p, config, count)
+    local extra = max(0, (count == true and 2 or count or 1) - 1)
     local list = config.multiDotStyle == 3
     local bars = list or config.multiDotStyle == 2
     local size, labels = config.multiDotSize, config.multiDotLabels
@@ -54,8 +72,8 @@ function D.Layout(p, config, second)
     p.list, p.bars, p.labels, p.labelSize = list, bars, labels, labelSize
     p.w, p.h, p.left, p.top = w, h, left, top
     p.dx, p.dy = bars and not list and 0 or w + 2, bars and not list and h + 2 or 0
-    p.width = left + w + 2 + (second and p.dx or 0)
-    p.height = top + h + 2 + (second and p.dy or 0)
+    p.width = left + w + 2 + extra * p.dx
+    p.height = top + h + 2 + extra * p.dy
     p.header = config.multiDotCounter == false and 0 or 17
     p.gap = config.multiDotGap or 5
     p.background = (config.multiDotBackground or 91) / 100

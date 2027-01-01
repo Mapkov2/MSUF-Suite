@@ -499,35 +499,32 @@ function Page.EditorBlocked()
     return nil, spec, name
 end
 
--- Only expose the active specialization's ordered pair, never the serialized
--- map. Keep an edit on the specialization which owned the focused field.
+-- Bind direct ID edits to the specialization which owned the focused field.
 function Page.MultiDotInput(ctx, parent, y, width, sectionId)
     local rule = RULES.multiDotSpells
     local input, owner
     local info = Page.Label(parent, "GameFontHighlightSmall", "", "muted")
-    info:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 57)
+    info:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 84)
     info:SetWidth(width)
+    info:SetWordWrap(false)
     info:SetJustifyH("LEFT")
     local function Get()
-        local a, b = CDM.MultiDotIDs(P.Get(ID, rule.key), owner or Page.Spec())
-        return a and (b and a .. ", " .. b or tostring(a)) or ""
+        return table.concat({ CDM.MultiDotIDs(P.Get(ID, rule.key), owner or Page.Spec()) }, ", ")
     end
     local function Set(value)
         if P.Combat() then return end
         local spec = owner or Page.Spec()
         local updated = CDM.SetMultiDotIDs(P.Get(ID, rule.key), spec, value or "")
         if not updated then
-            info:SetText(Tr("Enter one or two different spell IDs, separated by a comma."))
+            info:SetText(Tr("Enter up to six different debuff IDs, separated by commas."))
             return
         end
-        local a, b = CDM.MultiDotIDs(updated, spec)
-        local function Known(id)
+        for _, id in ipairs({ CDM.MultiDotIDs(updated, spec) }) do
             local spell = C_Spell.GetSpellName(id)
-            return Suite.Public(spell) and type(spell) == "string" and spell ~= ""
-        end
-        if a and (not Known(a) or b and not Known(b)) then
-            info:SetText(Tr("Unknown spell ID. Check the debuff IDs."))
-            return
+            if not Public(spell) or type(spell) ~= "string" or spell == "" then
+                info:SetText(Tr("Unknown spell ID. Check the debuff IDs."))
+                return
+            end
         end
         return P.Set(ID, rule.key, updated)
     end
@@ -537,17 +534,19 @@ function Page.MultiDotInput(ctx, parent, y, width, sectionId)
     input:HookScript("OnEditFocusGained", function() owner = Page.Spec() end)
     input:HookScript("OnEditFocusLost", function() owner = nil end)
     P.M.AddTooltip(input, Tr(rule.label), Tr(rule.tooltip), { hook = true })
+    input.dotAdd, input.dotPreset = Page.DotControls(parent, y, width)
     P.GateControls(ctx, ID, { { rule = rule, widget = input } })
     P.M.TrackRefresh(ctx, function()
         if P.Combat() then return end
         local spec, name = Page.Spec()
-        local a, b = CDM.MultiDotIDs(P.Get(ID, rule.key), spec)
-        local function Title(id)
-            local spell = C_Spell.GetSpellName(id)
-            return Suite.Public(spell) and spell or tostring(id)
+        local ids = { CDM.MultiDotIDs(P.Get(ID, rule.key), spec) }
+        input.dotAdd:SetEnabled(spec ~= nil and #ids < CDM.MAX_DOTS)
+        input.dotPreset:SetEnabled(CDM.MultiDotPreset(spec) ~= nil)
+        for i, id in ipairs(ids) do
+            local spell = Page.Plain(C_Spell.GetSpellName(id))
+            ids[i] = type(spell) == "string" and spell or tostring(id)
         end
-        local line = a and Title(a) or Tr("No DoTs selected")
-        if b then line = line .. "  /  " .. Title(b) end
+        local line = #ids > 0 and table.concat(ids, "  /  ") or Tr("No DoTs selected")
         info:SetText(name and (name .. "  ·  " .. line) or line)
     end)
     return input

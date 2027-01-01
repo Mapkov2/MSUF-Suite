@@ -336,17 +336,32 @@ function CDM.CleanLists(data)
     return out
 end
 
+-- m<ID> is an option key only. A tracker never becomes a draggable bar
+-- entry, nor does it inherit a regular target debuff's d<ID> overrides.
+local DOT_FIELDS = {
+    auraGlow=true, missingGlow=true, glowStyle=true, glowColor=true, pandemic=true,
+    sound=true, lossSound=true, showMissing=true, timeText=true, stackText=true,
+    threshold=true, thresholdColor=true, tenthsSeconds=true, barColor=true, activeBorder=true,
+    stackGlow=true, stackGlowOp=true,
+    requireSpell1=true, requireSpell2=true, requireSpell3=true,
+    excludeSpell1=true, excludeSpell2=true, excludeSpell3=true,
+}
+function CDM.MultiDotOption(key, field)
+    return type(key) == "string" and #key <= 10 and key:match("^m[1-9]%d*$") ~= nil
+        and (not field or DOT_FIELDS[field] == true)
+end
 local function CleanSpellMap(source)
     local out = {}
     if type(source) ~= "table" then return out end
     local count = 0
     for key, fields in pairs(source) do
         if count >= CDM.LIMITS.spells then break end
-        if CDM.ValidEntryKey(key) and type(fields) == "table" then
+        local regular = CDM.ValidEntryKey(key)
+        if (regular or CDM.MultiDotOption(key)) and type(fields) == "table" then
             local clean, any = {}, false
             for field, value in pairs(fields) do
                 local valid = CDM.SPELL_FIELDS[field]
-                if valid then
+                if valid and (regular or DOT_FIELDS[field]) then
                     local ok, whole = valid(value)
                     if whole then value = value:sub(1, whole) end
                     if ok or whole then clean[field], any = value, true end
@@ -426,24 +441,37 @@ function CDM.BaseSpec(spec)
     return spec
 end
 
--- Each talent group owns an ordered pair of public debuff IDs. An explicit
--- empty pair ("-") must survive profile export, even on a rogue.
+-- A saved list, even an empty one, overrides the preset for one talent group.
+CDM.MAX_DOTS = 6
+local retailDots = { [103] = "155722,1079", [258] = "589,34914,335467", [259] = "703,1943",
+    [262] = "188389", [263] = "188389", [265] = "980" }
+local foreverDots = {
+    ROGUE = "703,1943", PRIEST = "589,2944", WARLOCK = "172,348", DRUID = "8921,5570",
+    SHAMAN = "8050", HUNTER = "1978", WARRIOR = "772",
+}
+function CDM.MultiDotPreset(spec)
+    if not spec then return end
+    if not NS.Client.isForever or CDM.BaseSpec(spec) == 259 then return retailDots[CDM.BaseSpec(spec)] end
+    local _, class = UnitClass("player")
+    if NS.Public(class) then return foreverDots[class] end
+end
+local function ParseDots(value)
+    if not value or value == "-" then return end
+    local ids, seen = {}, {}
+    for part in (value .. ","):gmatch("([^,]*),") do
+        local token = part:match("^%s*(%d+)%s*$")
+        if not token or #token > 9 or #ids == CDM.MAX_DOTS then return end
+        local id = tonumber(token)
+        if id == 0 or seen[id] then return end
+        ids[#ids + 1], seen[id] = id, true
+    end
+    return ids
+end
 function CDM.MultiDotIDs(text, spec)
     if not spec then return end
-    local pair = ("|" .. (text or "")):match("|" .. spec .. "=([^|]*)")
-    if pair then
-        local a, b = pair:match("^(%d+),(%d+)$")
-        if not a then a = pair:match("^(%d+)$") end
-        if not a or #a > 9 or b and #b > 9 then return end
-        a, b = tonumber(a), tonumber(b)
-        if a == 0 or b == 0 or a == b then return end
-        return a, b
-    end
-    if CDM.BaseSpec(spec) == 259 then return 703, 1943 end
-    if NS.Client.isForever then
-        local _, class = UnitClass("player")
-        if NS.Public(class) and class == "ROGUE" then return 703, 1943 end
-    end
+    local value = ("|" .. (text or "")):match("|" .. spec .. "=([^|]*)")
+    local ids = ParseDots(value or CDM.MultiDotPreset(spec))
+    if ids then return unpack(ids) end
 end
 
 -- The editor and the display must agree when two ranks cover the same DoT.
@@ -453,30 +481,25 @@ function CDM.MultiDotFamily(id, all)
         local aliases = NS.HostBridge.ForeverAuraAliases(id)
         if aliases then for _, spell in ipairs(aliases) do set[spell] = true end end
     end
-    for spell in pairs(set) do
-        if all[spell] then return end
-        all[spell] = true
-    end
+    for spell in pairs(set) do if all[spell] then return end end
+    for spell in pairs(set) do all[spell] = true end
     return { includeSpellIDs = set }
 end
 function CDM.SetMultiDotIDs(text, spec, value)
     if not spec then return end
-    local pair = "-"
-    if not value:match("^%s*$") then
-        local a, b = value:match("^%s*(%d+)%s*,%s*(%d+)%s*$")
-        if not a then a = value:match("^%s*(%d+)%s*$") end
-        if not a or #a > 9 or b and #b > 9 then return end
-        a, b = tonumber(a), tonumber(b)
-        if a == 0 or b == 0 or a == b then return end
-        if b and NS.Client.isForever then
-            local all = {}
-            CDM.MultiDotFamily(a, all)
-            if not CDM.MultiDotFamily(b, all) then return end
-        end
-        pair = b and (a .. "," .. b) or tostring(a)
-    end
     local keep = ("|" .. (text or "")):gsub("|" .. spec .. "=[^|]*", "")
-    local result = spec .. "=" .. pair .. keep
+    if value == nil then return keep:sub(2) end
+    local list = "-"
+    if not value:match("^%s*$") then
+        local ids = ParseDots(value)
+        if not ids then return end
+        if NS.Client.isForever then
+            local all = {}
+            for _, id in ipairs(ids) do if not CDM.MultiDotFamily(id, all) then return end end
+        end
+        list = table.concat(ids, ",")
+    end
+    local result = spec .. "=" .. list .. keep
     if #result <= 2048 then return result end
 end
 function CDM.SpecGroup(spec) return CDM.BaseSpec(spec) ~= spec and 2 or 1 end

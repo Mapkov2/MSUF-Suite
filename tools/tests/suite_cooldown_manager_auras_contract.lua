@@ -167,9 +167,10 @@ function Methods:Stop() stop(self);R[self].playing=false end
 function Methods:CreateAnimationGroup() return New("AnimationGroup",self) end
 function Methods:CreateAnimation(kind)
     assert(R[self].kind=="AnimationGroup","animations live in groups")
-    assert(kind=="Alpha" or kind=="FlipBook","animation type "..tostring(kind))
+    assert(kind=="Alpha" or kind=="FlipBook" or kind=="Translation","animation type "..tostring(kind))
     return New(kind,self)
 end
+Methods.SetOffset=Record("SetOffset")
 -- The fill texture a StatusBar sizes from its value (Blizzard's side).
 function Methods:GetStatusBarTexture()
     local s=R[self]
@@ -5348,6 +5349,8 @@ end
     end
     C.Events.MultiDotWatch = function(on) watch = on end
     C.Events.MultiDotContext = function(on) context = on end
+    local priorChoices, dotFields = C.Choices, {}
+    C.Choices = function() return dotFields end
     LoadRuntime("MultiDotDisplay.lua")
     LoadRuntime("MultiDot.lua")
     local T,V = C.MultiDot,C.MultiDotDisplay
@@ -5367,6 +5370,11 @@ end
     assert(not CDM.SetMultiDotIDs(pair,259,"703,703") and not CDM.SetMultiDotIDs(pair,259,"703, nope"),"invalid IDs")
     assert(not CDM.MultiDotIDs("259=703,",259) and not CDM.MultiDotIDs("259=703,703",259),"malformed imported pair")
     if NS.Client.isForever then assert(not CDM.SetMultiDotIDs(pair,259,"703,8631"),"two ranks are one DoT") end
+    local editable = assert(CDM.SetMultiDotIDs(pair,258,"589,34914,335467,15407"))
+    assert(table.concat({CDM.MultiDotIDs(editable,258)},",")=="589,34914,335467,15407")
+    assert(not CDM.SetMultiDotIDs(pair,258,"1,2,3,4,5,6,7") and not CDM.SetMultiDotIDs(pair,258,"1,2,3,1"))
+    assert(CDM.SetMultiDotIDs(editable,258,nil)==pair)
+    if not NS.Client.isForever then assert(select(3,CDM.MultiDotIDs("",258))==335467) end
     T.Refresh(config)
     config.multiDotEnabled,kind=true,"raid"
     T.Refresh(config)
@@ -5547,7 +5555,84 @@ end
     T.Combat()
     Frames(2)
     assert(Count()==0 and not V.Frame():IsShown(),"idle outdoor plates after combat")
+    -- Grow a prepared two-slot pool, then turn on sound on an existing
+    -- (sealed, silent) slot. The combined warning must never get sensors.
+    config.multiDotSpells, config.multiDotLow, config.multiDotPlates = "259=589,34914,335467,1943,703,15407", false, 1
+    dotFields.m589 = { sound="kit:8959", lossSound="kit:8960", timeText=CDM.CHOICE.NO, stackText=CDM.CHOICE.YES,
+        stackGlow=3, auraGlow=true, missingGlow=true, glowStyle=5, glowColor="ff3300", activeBorder="0066ff" }
+    dotFields.m335467 = { threshold=4, tenthsSeconds=2, barColor="1111aa", pandemic=false }
+    T.Refresh(config)
+    Frames(6)
+    assert(one.slots.dot6.cand.includeSpellIDs[15407] and warning.slots.dot1.cand.includeSpellIDs[335467])
+    assert(warning.slots.dot1.cand.includeSpellIDs[15407] and not warning.slots.alert1)
+    assert(one.slots.alert1 and not one.slots.dot1.enabled, "upgrade never attaches scripts to a sealed child")
+    local active=R[one.slots.alert1.buttons[1]].bind
+    assert(not active.text and active.count and active.bar and active.appBar and active.pandemic==1)
+    assert(not R[one.slots.dot3.buttons[1]].bind.pandemic and R[one.slots.dot3.buttons[1]].bind.text)
+    local played, oldPlay = {}, C.Alerts.Play
+    C.Alerts.Play = function(value) played[#played+1]=value end
+    local function Edge(i, which)
+        local button=R[containers[before+2*i-1]].slots.alert1.buttons[1]
+        for _, kid in ipairs(R[button].kids) do
+            local scripts=R[kid].scripts
+            if scripts and scripts[which] then scripts[which](kid) return end
+        end
+        error("no DoT alert sensor")
+    end
+    COMBAT,ACCESS,AURAS_SECRET=true,false,true
+    V.Count(5,5,5)
+    for i=1,5 do V.Bind(i,"nameplate"..i,i) Edge(i,"OnShow") end
+    Step(.4)
+    assert(#played==0, "a bind is not a gain")
+    local watchRoot=R[V.Frame()].scripts
+    assert(watchRoot and watchRoot.OnShow and watchRoot.OnHide, "hide/show of the UI must hush alerts")
+    Edge(1,"OnHide")
+    watchRoot.OnHide(V.Frame())
+    Step()
+    Step(.5)
+    Edge(1,"OnShow")
+    watchRoot.OnShow(V.Frame())
+    Step()
+    assert(#played==0, "ancestor visibility is not an aura transition")
+    Step(.4)
+    for i=1,5 do Edge(i,"OnShow") end
+    Step()
+    assert(#played==1 and played[1]=="kit:8959","one gain for five simultaneous applications")
+    Edge(1,"OnHide") Edge(1,"OnShow") Edge(2,"OnShow")
+    Step()
+    assert(#played==1,"refresh and throttled gain")
+    Edge(1,"OnHide") V.Unbind(1)
+    dead.nameplate2=Secret()
+    Edge(2,"OnHide")
+    dead.nameplate3=true
+    Edge(3,"OnHide")
+    Step()
+    assert(#played==1,"no loss on recycle, private health or death")
+    Edge(4,"OnHide") Edge(5,"OnHide")
+    Step()
+    assert(#played==2 and played[2]=="kit:8960")
+    for i=1,5 do V.Unbind(i) end
+    COMBAT,ACCESS,AURAS_SECRET=false,true,false
+    C.Alerts.Play=oldPlay
+    local adds=one.adds
+    config.multiDotSpells, dotFields.m589 = "259=589", nil
+    T.Refresh(config)
+    Frames(6)
+    assert(not one.slots.dot6.enabled and one.adds==adds and not warning.slots.dot1.cand.includeSpellIDs[335467])
+    assert(active.text and not active.count and not T.pending,"old display bindings must clear")
+    local priorResolve, allowed = C.Resolve, false
+    C.Resolve = { ConditionsAllow=function(ov) return allowed and ov.requireSpell1==123 end }
+    dotFields.m589 = { requireSpell1=123 }
+    T.Refresh(config)
+    assert(T.conditions and not T.enabled, "empty filtered tracker must keep a talent watch")
+    allowed=true
+    T.Refresh(config)
+    Frames(5)
+    assert(T.enabled and not T.pending and T.conditions, "the only DoT can become available again")
+    C.Resolve=priorResolve
+    C.Choices=priorChoices
     T.Release()
+    assert(not T.conditions)
     S.editMode=priorEdit
     NOW,COMBAT,ACCESS,AURAS_SECRET,V125,C.state.inCombat,C.state.specID=unpack(saved)
     C.Wake,S.NameplateUnit,C_Spell.GetSpellTexture,NS.HostBridge.ForeverAuraAliases=oldWake,lookup,texture,priorAlias

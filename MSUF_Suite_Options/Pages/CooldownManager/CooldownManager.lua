@@ -524,7 +524,7 @@ local function BuildGeneral(ctx, card, y, width)
     local native = "nativeCooldownVisibility"
     local rule = P.catalog[native].rules.enabled
     local row = P.RuleRow(PAGE, native, rule, nil, MODULE_SECTION)
-    local grid = W.SettingsRows(ctx, card, { x = 16, y = y - 91, width = width, columns = 1, rows = { row } })
+    local grid = W.SettingsRows(ctx, card, { x = 16, y = y - 114, width = width, columns = 1, rows = { row } })
     P.GateControls(ctx, native, { { rule = rule, widget = grid.controls[rule.key] } })
     P.AttachRuleColors(card, "Basics", ID, rules, nil, ColorEnabled, nil, nil, ColorValue)
     return grid.bottomY

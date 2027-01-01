@@ -398,9 +398,33 @@ local keys = { "multiDotLimit", "multiDotLabels", "multiDotPlates", "multiDotLow
     "multiDotGap", "multiDotLabelSize", "multiDotTimeSize", "multiDotBarWidth", "multiDotCounter",
     "multiDotBackground", "multiDotMissing", "multiDotSide", "multiDotBarColor", "multiDotWarnColor", "multiDotRingColor",
     "font", "fontOutline", "fontRendering", "fontShadow", "fontShadowOpacity", "fontShadowDistance" }
-local function Same(config)
-    if not plan or plan.spec ~= C.state.specID or plan.fontPath ~= C.state.font then return false end
+local function Selection(config)
+    local choices, ids, fields = C.Choices(), {}, {}
+    T.conditions = nil
+    for _, id in ipairs({ NS.CDM.MultiDotIDs(config.multiDotSpells, C.state.specID) }) do
+        local ov = choices["m" .. id]
+        local gated = ov and (ov.requireSpell1 or ov.requireSpell2 or ov.requireSpell3
+            or ov.excludeSpell1 or ov.excludeSpell2 or ov.excludeSpell3)
+        if gated then T.conditions = true end
+        if not gated or C.Resolve.ConditionsAllow(ov) then
+            ids[#ids + 1], fields[id] = id, ov
+        end
+    end
+    return ids, fields
+end
+local function SameFields(old, new)
+    if old == new then return true end
+    if not old or not new then return false end
+    for key, value in pairs(old) do if new[key] ~= value then return false end end
+    for key in pairs(new) do if old[key] == nil then return false end end
+    return true
+end
+local function Same(config, ids, fields)
+    if not plan or plan.spec ~= C.state.specID or plan.fontPath ~= C.state.font or #ids ~= #plan.ids then return false end
     for i = 1, #keys do if plan[keys[i]] ~= config[keys[i]] then return false end end
+    for i, id in ipairs(ids) do
+        if plan.ids[i] ~= id or not SameFields(plan.fields[id], fields[id]) then return false end
+    end
     return true
 end
 local warmArmed
@@ -461,6 +485,7 @@ local function Stop()
     plan, T.enabled, T.pending, T.deferred = nil, nil, nil, nil
 end
 function T.Release()
+    T.conditions = nil
     if not plan then return end
     Stop()
     encounter = nil
@@ -485,7 +510,8 @@ function T.Refresh(config)
             Queue(true)
         end
     end
-    if Same(config) then
+    local ids, fields = Selection(config)
+    if Same(config, ids, fields) then
         T.deferred = nil
         if plan.threshold ~= config.multiDotThreshold then
             plan.threshold = config.multiDotThreshold
@@ -506,8 +532,12 @@ function T.Refresh(config)
         end
         return
     end
-    local a, b = NS.CDM.MultiDotIDs(config.multiDotSpells, C.state.specID)
-    if not a then T.Release() return end
+    if not ids[1] then
+        local gated = T.conditions
+        T.Release()
+        T.conditions = gated
+        return
+    end
     if plan and plan.ready and plan.spec == C.state.specID then
         local secret = C_Secrets.ShouldAurasBeSecret()
         if NS.InCombat() or not Public(secret) or secret then
@@ -516,7 +546,7 @@ function T.Refresh(config)
         end
     end
     Stop()
-    local p = { spec = C.state.specID, a = a, b = b, built = 0, edit = S.editMode, fontPath = C.state.font,
+    local p = { spec = C.state.specID, ids = ids, fields = fields, built = 0, edit = S.editMode, fontPath = C.state.font,
         practice = outdoor, threshold = config.multiDotThreshold,
         x = config.multiDotX, y = config.multiDotY }
     for i = 1, #keys do p[keys[i]] = config[keys[i]] end

@@ -65,8 +65,185 @@ local function Border(button, cell)
     end
     return ring
 end
+-- Only configured cells get a sensor. Blizzard drives the child scripts,
+-- just as for CDM kit alerts. Never inspect a button, aura or duration.
+local heard, queued, scheduled = {}, {}, false
+local hidden
+-- Ancestors (including UIParent) also show/hide every child. Discard
+-- edges already heard in this frame, regardless of script order.
+local function Visibility(off)
+    hidden = off
+    if not plan or not plan.hasAlerts then return end
+    for cell in pairs(queued) do queued[cell] = nil end
+    for i = 1, plan.limit do
+        local rec = pool[i] and pool[i].dots
+        if rec and rec.unit then C.Alerts.Hush(rec) end
+    end
+end
+local function Alert(cell, field)
+    local rec, look = cell.owner, cell.look
+    local unit = rec.unit
+    if hidden or not unit or rec.serial ~= cell.serial or S.editMode or not look or cell.off then return end
+    local value = look.ov[field]
+    if not value or value == "" then return end
+    local now = GetTime()
+    if now < rec.hushUntil or look[field] and now - look[field] < 1 then return end
+    local dead = UnitIsDeadOrGhost(unit)
+    if not Public(dead) or dead ~= false then return end
+    local attack = UnitCanAttack("player", unit)
+    if Public(attack) and attack == true then
+        look[field] = now
+        C.Alerts.Play(value)
+    end
+end
+local soundWake = C.NewWake(function()
+    scheduled = false
+    for cell, field in pairs(queued) do
+        queued[cell] = nil
+        Alert(cell, field)
+    end
+end)
+local function Sound(sensor, field)
+    local cell = heard[sensor]
+    if hidden or not cell then return end
+    local rec = cell.owner
+    if not rec.unit or not cell.look or not cell.look.alerts or cell.off or GetTime() < rec.hushUntil then return end
+    if queued[cell] and queued[cell] ~= field and cell.serial == rec.serial then
+        queued[cell] = nil
+        return
+    end
+    queued[cell], cell.serial = field, rec.serial
+    if not scheduled then scheduled = true C.Wake(soundWake, 0) end
+end
+local function Gain(sensor) Sound(sensor, "sound") end
+local function Loss(sensor) Sound(sensor, "lossSound") end
+local function Listen(cell, button)
+    local sensor = K.Child("Frame", button)
+    sensor:SetAllPoints(button)
+    cell.sensor, heard[sensor] = sensor, cell
+    sensor:SetScript("OnShow", Gain)
+    sensor:SetScript("OnHide", Loss)
+end
+
+local G = C.AuraGlows
+local function Lines(glow, level)
+    if not glow.lines then glow.lines = C.GlowLines.New(glow.frame, false, level) end
+end
+-- The menu passes sample stacks and time only. Its buttons are ordinary
+-- Suite widgets and share the glow renderer with the native tracker.
+function S.CooldownManagerMultiDotSample(frame, look, stacks, pandemic, hover)
+    if not look then
+        if frame.gOn then G.ApplyGlow({}, frame, {}) end
+        return
+    end
+    local ov = look.ov
+    local lo, hi = G.StackRange(ov.stackGlow, ov.stackGlowOp)
+    local on = hover or pandemic or not stacks and ov.missingGlow
+        or stacks and (ov.auraGlow or lo and stacks >= lo and (not hi or stacks <= hi))
+    if not on and not frame.gOn then return end
+    local level = frame:GetFrameLevel() + 2
+    frame.glow = frame.glow or G.NewGlow(frame, frame, level)
+    local style = hover or not stacks and look.lk.cfg.multiDotLow and 4 or ov.glowStyle
+    if style and K.GLOW[style] and K.GLOW[style].lines then Lines(frame.glow, level) end
+    look.lk.px = K.Px()
+    local atlas = style and K.GLOW[style] and K.GLOW[style].atlas
+    G.ApplyGlow(look, frame, { auraGlow = not not on, glowStyle = style,
+        glowColor = pandemic and not atlas and look.ringColor or ov.glowColor })
+end
+local function Edges(part, hex)
+    local r, g, b = K.HexRGB(hex)
+    for _, edge in ipairs(part.edges) do edge:SetColorTexture(r, g, b, 1) end
+end
+local function Pandemic(cell, button, look)
+    if look.pandemic and not cell.ring then
+        cell.ring = Border(button, cell)
+        cell.ring:Hide()
+        button:AddPandemicRegion(cell.ring)
+    end
+    if not cell.ring then return end
+    local custom = look.pandemic and look.pStyle and look.pStyle ~= 4
+    if custom then
+        local level = button:GetFrameLevel() + 4
+        cell.pan = cell.pan or G.NewGlow(button, cell.ring, level, nil, true)
+        if look.lines then Lines(cell.pan, level) end
+    end
+    if cell.pan then G.ApplyPandemic(look, cell, custom and look.ov or { pandemic = false }) end
+    -- The outer region's visibility belongs exclusively to the client.
+    Edges(cell, look.ringColor)
+    for _, edge in ipairs(cell.edges) do edge:SetShown(look.pandemic and not custom) end
+end
+local function Effects(cell, button, look)
+    local ov, level = look.ov, button:GetFrameLevel() + 2
+    if look.alerts and not cell.sensor then Listen(cell, button) end
+    if ov.activeBorder and ov.activeBorder ~= "" then
+        if not cell.active then
+            cell.active = {}
+            cell.active.frame = Border(button, cell.active)
+            cell.active.frame:SetFrameLevel(level)
+        end
+        Edges(cell.active, ov.activeBorder)
+        cell.active.frame:Show()
+    elseif cell.active then cell.active.frame:Hide() end
+    if ov.auraGlow and not cell.glow then cell.glow = G.NewGlow(button, button, level) end
+    if cell.glow then
+        if ov.auraGlow and look.lines then Lines(cell.glow, level) end
+        G.ApplyGlow(look, cell, ov)
+    end
+    if ov.stackGlow and ov.stackGlow > 0 and not cell.stack then
+        cell.stack = G.NewStack(button, button, level)
+    end
+    if cell.stack then
+        if look.lines then Lines(cell.stack.glow, level) end
+        G.ApplyStack(look, cell, ov)
+        if not cell.stack.bound then G.BindStack(button, cell.stack) end
+    end
+    if look.stacks then
+        if not cell.count then
+            cell.count = cell.textLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            cell.count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+        end
+        Text(cell.count, math.max(9, plan.timeSize - 2))
+        cell.count:Show()
+        if not cell.countBound then button:SetApplicationCount(cell.count) cell.countBound = true end
+    elseif cell.countBound then
+        button:ClearApplicationCount()
+        cell.count:Hide()
+        cell.countBound = nil
+    end
+end
+local function Missing(cell, look)
+    local anchor = cell.anchor
+    local level = anchor:GetFrameLevel()
+    if look.ov.missingGlow then
+        if not cell.miss then
+            cell.miss = { glow = G.NewGlow(anchor, anchor, level) }
+            cell.miss.glow.frame:SetClipsChildren(true)
+        end
+        if look.lines and not plan.multiDotLow then Lines(cell.miss.glow, level) end
+    end
+    if cell.miss then
+        G.ApplyGlow(look, cell.miss, look.missing)
+        if cell.miss.gOn and K.GLOW[look.missing.glowStyle].atlas then
+            cell.miss.glow.flip:SetSize(plan.w, plan.h)
+        end
+        local anim = cell.miss.glow.anim
+        if anim then
+            anim:Stop()
+            local rec = cell.owner
+            rec.loops = rec.loops or {}
+            rec.loops[#rec.loops + 1] = anim
+        end
+    end
+end
+local function Disable(rec, cell)
+    cell.anchor:Hide()
+    if rec.frame.SetAuraSlotEnabled then rec.frame:SetAuraSlotEnabled(cell.key, false)
+    else rec.frame:SetAuraSlotCandidateFilters(cell.key, NONE) end
+    cell.off = true
+end
 local function Style(cell, button)
     local small, bars = cell.small, plan.bars and not cell.small
+    local look = cell.look
     local h = small and 20 or plan.h
     local icon = cell.icon
     if not icon then
@@ -79,8 +256,9 @@ local function Style(cell, button)
         icon:SetPoint("LEFT", button, "LEFT", 0, 0)
         cell.icon, cell.button = icon, button
         local textLayer = CreateFrame("Frame", nil, button)
+        cell.textLayer = textLayer
         textLayer:SetAllPoints(button)
-        textLayer:SetFrameLevel(button:GetFrameLevel() + 3)
+        textLayer:SetFrameLevel(button:GetFrameLevel() + 5)
         cell.text = textLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     end
     cell.bg:SetAlpha(small and plan.background or 1)
@@ -93,7 +271,7 @@ local function Style(cell, button)
             bar:SetStatusBarTexture(K.WHITE)
             bar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
         end
-        bar:SetStatusBarColor(K.HexRGB(plan.barColor))
+        bar:SetStatusBarColor(K.HexRGB(look.barColor))
         bar:ClearAllPoints()
         bar:SetPoint("TOPLEFT", button, "TOPLEFT", h, 0)
         bar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
@@ -113,23 +291,31 @@ local function Style(cell, button)
     else time:SetPoint("CENTER", button, "CENTER", 0, 0) end
     Text(time, small and 13 or plan.timeSize)
     if not cell.bound then button:SetIcon(icon) end
-    button:SetDurationText(time, plan.time)
-    if plan.pandemic and not cell.ring then
-        cell.ring = Border(button, cell)
-        button:AddPandemicRegion(cell.ring)
-    end
-    if cell.ring then
-        local r, g, b = K.HexRGB(plan.ringColor)
-        for _, edge in ipairs(cell.edges) do edge:SetColorTexture(r, g, b, 1) end
-        cell.ring:SetAlpha(plan.pandemic and 1 or 0)
-    end
+    if small or look.countdown then
+        time:Show()
+        button:SetDurationText(time, look.time)
+        cell.timeBound = true
+    elseif cell.timeBound then
+        button:ClearDurationText()
+        cell.timeBound = nil
+        time:Hide()
+    else time:Hide() end
+    if not small then Effects(cell, button, look) end
+    Pandemic(cell, button, look)
     cell.bound = true
 end
-local function Cell(rec, i, candidate, art)
+local function Cell(rec, i, candidate, look)
     local cell = rec[i]
+    -- Scripts can only be attached in initializeFrame. Upgrade a silent
+    -- slot once, reusing the new slot on every subsequent sound change.
+    if cell and look and look.alerts and not cell.sensor then
+        Disable(rec, cell)
+        cell = nil
+    end
     if not cell then
         local anchor = Layer(rec.frame:GetParent())
-        cell = { anchor = anchor, small = rec.small, key = "dot" .. i }
+        local key = look.alerts and "alert" .. i or "dot" .. i
+        cell = { anchor = anchor, small = rec.small, owner = rec, key = key }
         rec[i] = cell
         if not rec.small then
             local shadow = anchor:CreateTexture(nil, "ARTWORK")
@@ -143,12 +329,10 @@ local function Cell(rec, i, candidate, art)
         end
     end
     if not candidate then
-        cell.anchor:Hide()
-        if rec.frame.SetAuraSlotEnabled then rec.frame:SetAuraSlotEnabled(cell.key, false)
-        else rec.frame:SetAuraSlotCandidateFilters(cell.key, NONE) end
-        cell.off = true
+        if not cell.off then Disable(rec, cell) end
         return
     end
+    cell.look = look
     if rec.small then
         cell.anchor:SetAllPoints(rec.frame)
     else
@@ -157,8 +341,10 @@ local function Cell(rec, i, candidate, art)
         Box(cell.anchor, plan.w, plan.h, x, y)
         Text(cell.dash, 13)
         cell.shadow:SetSize(plan.h, plan.h)
-        cell.shadow:SetAlpha(plan.missing)
-        cell.shadow:SetTexture(art)
+        cell.shadow:SetAlpha(look.showMissing and plan.missing or 0)
+        cell.dash:SetText(look.showMissing and "–" or "")
+        cell.shadow:SetTexture(look.art)
+        Missing(cell, look)
     end
     cell.anchor:Show()
     if not cell.button then
@@ -185,18 +371,41 @@ local function Art(id)
     local value = C_Spell.GetSpellTexture(id)
     if Public(value) then return value end
 end
+local function Timer(look)
+    local r, g, b = K.HexRGB(look.warnColor)
+    return { textFormatter = K.CountdownFormatter(look.warn, r, g, b, look.tenths or 5, 0) }
+end
+local function Appearance(p, id)
+    local look = D.Spell(p, p.fields[id])
+    local ov = look.ov
+    look.art, look.time = Art(id), Timer(look)
+    look.alerts = ov.sound and ov.sound ~= "" or ov.lossSound and ov.lossSound ~= ""
+    look.panAll, look.pStyle = look.pandemic, K.GlowSpec(ov, 4)
+    if not K.GLOW[look.pStyle].atlas or ov.glowColor and ov.glowColor ~= "" then
+        look.pR, look.pG, look.pB = K.HexRGB(look.ringColor)
+    end
+    look.lines = K.GLOW[look.pStyle].lines
+    look.missing = { auraGlow = ov.missingGlow, glowColor = ov.glowColor, glowStyle = p.multiDotLow and 4 or look.pStyle }
+    return look
+end
 function V.Begin(p)
     local all = {}
-    p.first = NS.CDM.MultiDotFamily(p.a, all)
-    if p.b then p.second = NS.CDM.MultiDotFamily(p.b, all) end
-    if p.b and not p.second then return false end
+    D.Layout(p, p, #p.ids)
+    p.looks, p.px = {}, C.state.px or 1
+    for i, id in ipairs(p.ids) do
+        local candidate = NS.CDM.MultiDotFamily(id, all)
+        if not candidate then return false end
+        local look = Appearance(p, id)
+        if look.alerts then p.hasAlerts = true end
+        look.candidate = candidate
+        p.looks[i] = look
+    end
     p.union = { includeSpellIDs = all }
-    p.artA, p.artB = Art(p.a), p.b and Art(p.b)
-    D.Layout(p, p, p.b)
-    local r, g, b = K.HexRGB(p.warnColor)
-    p.time = { textFormatter = K.CountdownFormatter(p.warn, r, g, b, 5, 0) }
+    p.time = Timer(p)
     if not root then
         root = Layer(UIParent)
+        root:SetScript("OnHide", function() Visibility(true) end)
+        root:SetScript("OnShow", function() Visibility(false) end)
         root:SetClampedToScreen(true)
         root:SetFrameStrata("MEDIUM")
         counter = Label(root, 12)
@@ -228,6 +437,9 @@ function V.Prepare(i, retry, restricted)
         -- Only after a quiet, unrestricted retry. Never touch sealed children.
         if not retry then return false end
         V.Unbind(i)
+        for _, cell in ipairs(col.dots) do
+            if cell.sensor then heard[cell.sensor], queued[cell] = nil, nil end
+        end
         col = nil
     end
     if not col then
@@ -241,8 +453,9 @@ function V.Prepare(i, retry, restricted)
     Box(col.holder, plan.width, plan.height, D.Place(plan, i))
     col.bg:SetAlpha(plan.background)
     D.Title(plan, col.title, col.holder)
-    Cell(col.dots, 1, plan.first, plan.artA)
-    if plan.second or col.dots[2] then Cell(col.dots, 2, plan.second, plan.artB) end
+    col.dots.loops = nil
+    for j, look in ipairs(plan.looks) do Cell(col.dots, j, look.candidate, look) end
+    for j = #plan.looks + 1, #col.dots do Cell(col.dots, j) end
     if plan.mark and not col.tag then
         col.tag = Layer(UIParent)
         col.tag:Hide()
@@ -265,7 +478,7 @@ function V.Prepare(i, retry, restricted)
             col.timer = Container(warn)
             col.timer.small, col.warn = true, warn
         end
-        Cell(col.timer, 1, plan.union)
+        Cell(col.timer, 1, plan.union, plan)
     end
     return true
 end
@@ -291,8 +504,12 @@ function V.Bind(i, unit, id, bar)
     local col = pool[i]
     local title = D.Caption(plan, id)
     col.title:SetText(title)
-    col.dots.frame:SetUnit(unit)
-    col.dots.frame:SetEnabled(true)
+    local rec = col.dots
+    rec.unit, rec.serial = unit, (rec.serial or 0) + 1
+    if plan.hasAlerts then C.Alerts.Hush(rec) end
+    if rec.loops then for _, anim in ipairs(rec.loops) do anim:Play() end end
+    rec.frame:SetUnit(unit)
+    rec.frame:SetEnabled(true)
     col.holder:Show()
     if bar and plan.mark then
         col.number:SetText(title)
@@ -313,8 +530,11 @@ end
 function V.Unbind(i)
     local col = pool[i]
     if not col then return end
+    local rec = col.dots
+    rec.unit = nil
+    if rec.loops then for _, anim in ipairs(rec.loops) do anim:Stop() end end
     col.holder:Hide()
-    if col.bound then col.dots.frame:SetEnabled(false) end
+    if col.bound then rec.frame:SetEnabled(false) end
     if col.warning then
         col.warn:Hide()
         col.warn:ClearAllPoints()
@@ -337,11 +557,12 @@ end
 local editing
 local function Sample(cell, seconds)
     if not cell or cell.off then return end
+    local look = cell.look
     cell.shadow:SetDesaturated(not seconds)
-    cell.shadow:SetAlpha(seconds and 1 or plan.missing)
+    cell.shadow:SetAlpha(seconds and 1 or look.showMissing and plan.missing or 0)
     Text(cell.dash, seconds and plan.timeSize or 13)
-    cell.dash:SetText(seconds and tostring(seconds) or "–")
-    if seconds and seconds < plan.warn then cell.dash:SetTextColor(K.HexRGB(plan.warnColor))
+    cell.dash:SetText(seconds and look.countdown and tostring(seconds) or not seconds and look.showMissing and "–" or "")
+    if seconds and seconds < look.warn then cell.dash:SetTextColor(K.HexRGB(look.warnColor))
     else cell.dash:SetTextColor(1, 1, 1) end
     if seconds and plan.bars then
         local fill = cell.fill
@@ -350,7 +571,7 @@ local function Sample(cell, seconds)
             fill:SetPoint("LEFT", cell.shadow, "RIGHT")
             cell.fill = fill
         end
-        fill:SetColorTexture(K.HexRGB(plan.barColor))
+        fill:SetColorTexture(K.HexRGB(look.barColor))
         fill:SetSize((plan.w - plan.h) * seconds / 18, plan.h)
         fill:Show()
     elseif cell.fill then cell.fill:Hide() end
@@ -362,8 +583,7 @@ function V.Hide()
         for i = 1, 3 do
             local col = pool[i]
             col.holder:Hide()
-            Sample(col.dots[1])
-            Sample(col.dots[2])
+            for _, cell in ipairs(col.dots) do Sample(cell) end
         end
         editing = nil
     end
@@ -374,8 +594,9 @@ function V.Edit()
     for i = 1, 3 do
         local col = pool[i]
         col.title:SetText(D.Caption(plan, i))
-        Sample(col.dots[1], i == 1 and 13 or i == 2 and not plan.b and 1.8 or nil)
-        Sample(col.dots[2], i == 1 and 8 or i == 2 and 1.8 or nil)
+        for j, cell in ipairs(col.dots) do
+            Sample(cell, i == 1 and (j == 1 and 13 or 10 - j) or i == 2 and j == math.min(2, #plan.ids) and 1.8 or nil)
+        end
         col.holder:Show()
     end
     V.Count(3, 3, 3)

@@ -187,8 +187,8 @@ local function Note(name, owner, slot, fields)
     end
     local key = owner == "shared" and name or KEYS[slot][name]
     if key == "multiDotSpells" then
-        local a, b = CDM.MultiDotIDs(P.Get(ID, key), Page.Spec())
-        local value = a and (b and a .. ", " .. b or tostring(a)) or Tr("No DoTs selected")
+        local ids = { CDM.MultiDotIDs(P.Get(ID, key), Page.Spec()) }
+        local value = ids[1] and table.concat(ids, ", ") or Tr("No DoTs selected")
         return Tr("Multi-DoT") .. "  " .. value
     end
     local text = P.RuleValueText(ID, rules[key], P.Get(ID, key))

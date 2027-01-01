@@ -45,6 +45,7 @@ local function CoverageSlot(key)
 end
 -- aura includes linked cooldowns. Bars include cooldowns drawn as timers.
 local function Applies(field, family, kind, aura, barKind, bars, key)
+    if kind == "m" then return CDM.MultiDotOption(key, field.key) and (not field.bars or bars) end
     if kind == "x" then return field.section and field.section.add ~= nil or false end
     if field.dynamic and not Page.DynamicChoices(field, key) then return false end
     if field.key == "totemPulse" then
@@ -66,10 +67,12 @@ local function Applies(field, family, kind, aura, barKind, bars, key)
 end
 Page.FieldApplies = Applies
 local function BarSetting(suffix)
+    if pop.dot then return Page.DotDefault(suffix) end
     local key = KEYS[pop.slot] and KEYS[pop.slot][suffix]
     if key then return P.Get(ID, key) end
 end
 local function BarValue(field)
+    if pop.dot then return Page.DotDefault(field.key) end
     if field.global then return P.Get(ID, field.global) end
     if field.key == "showGCD" then return P.Get(ID, "showGCD") end
     -- Match K.BarTime and K.BarStacks. Timer bars also follow "Show time",
@@ -154,10 +157,11 @@ end
 -- The first choice clears a shared choice; a specialization stores it
 -- (field.zero), so it does not inherit the shared one.
 local function ChoiceClick(self)
-    local field = self.field or self.row.field
+    local field, currentOwner = self.field or self.row.field, Page.PinSpellChoice(pop)
     local current = Page.SpellField(pop.key, field.key) or 0
     if current == field.zero then current = 0 end
     local function Pick(value)
+        if currentOwner and not currentOwner() then return end
         value = tonumber(value) or 0
         if value == 0 then value = Page.spellSpecScope and field.zero or nil end
         SetField(field, value)
@@ -196,11 +200,12 @@ local function SwatchClick(self)
     end
 end
 local function DefaultColor(field)
+    if pop.dot and field.color == "thresholdColor" then return P.Get(ID, "multiDotWarnColor") end
     return field.colorGlobal and P.Get(ID, field.colorGlobal) or STACK_COLOR
 end
 -- An inherited color ("") clears a shared choice; a specialization stores it.
 local function ColorClick(self)
-    local field, key = self.row.field, pop.key
+    local field, key, currentOwner = self.row.field, pop.key, Page.PinSpellChoice(pop)
     local name, menu = field.color, COLOR_MENU
     local current = Page.SpellField(key, name) or ""
     if field.colorGlobal then
@@ -209,6 +214,7 @@ local function ColorClick(self)
         menu = Page.PopoverWarningColors(inherited)
     end
     local function Pick(value)
+        if currentOwner and not currentOwner() then return end
         local ok, reason = Page.SetSpellField(key, name, (value ~= "" or Page.spellSpecScope) and value or nil)
         if not ok then Page.Fail(reason) end
     end
@@ -233,8 +239,9 @@ local function ColorEnter(self)
 end
 -- None clears a shared sound; a specialization stores it ("", silent).
 local function SoundClick(self)
-    local field = self.row.field
+    local field, currentOwner = self.row.field, Page.PinSpellChoice(pop)
     Page.OpenSoundPicker(self, Page.SpellField(pop.key, field.key) or "", function(value)
+        if currentOwner and not currentOwner() then return end
         SetField(field, (value ~= "" or Page.spellSpecScope) and value or nil)
     end)
 end
@@ -447,7 +454,7 @@ local function PaintNumber(row, field, value, companion, custom)
     row.value:SetAlpha(value ~= nil and 1 or 0.6)
     if row.hint then
         local showHint = value == nil and not (row.swatch and custom)
-        SetRaw(row.hint, showHint and Tr(field.fallback) or "")
+        SetRaw(row.hint, showHint and Tr(pop.dot and "Multi-DoT" or field.fallback) or "")
     end
     local swatch = row.swatch
     if swatch then
@@ -736,25 +743,21 @@ function Page.PaintPopover()
     if not pop then return end
     local fields = Page.SpellFields(pop.key)
     local kind = CDM.EntryKind(pop.key)
-    local barKind = Page.Kind(pop.slot)
-    pop.bars = barKind == CDM.KIND.AURA_BAR or barKind == CDM.KIND.COOLDOWN and BarSetting("cooldownDuration") == true
-    pop.item = kind == "i" or kind == "e"
-    pop.placeOwner, pop.placeStyle, pop.stylePartner, pop.countdownSource = Page.PlaceOwner(pop.key)
-    pop.resources = pop.family == FAMILY.COOLDOWN and not pop.item and kind ~= "t" and Page.ResourceMode(pop.key, fields)
+    local barKind = Page.SpellContext(pop, kind, fields, BarSetting)
     SetIcon(pop.icon, pop.texture)
     SetRaw(pop.title, Public(pop.entryName) and pop.entryName or pop.key)
-    SetRaw(pop.sub, Page.BarName(pop.slot) .. "  \194\183  " .. Subtitle(kind))
+    SetRaw(pop.sub, (pop.dot and Tr("Multi-DoT") or Page.BarName(pop.slot)) .. "  \194\183  " .. Subtitle(kind))
     local custom = Page.OwnSpellFields(pop.key) ~= nil
     pop.reset:SetEnabled(custom)
     pop.reset.icon:SetAlpha(custom and 1 or 0.4)
-    pop.actions[4] = (kind ~= "b" or custom and Page.SpellLook(pop.key)) and pop.more or nil
+    pop.actions[4] = not pop.dot and (kind ~= "b" or custom and Page.SpellLook(pop.key)) and pop.more or nil
     pop.more:SetShown(pop.actions[4] ~= nil)
     local titleWidth = POP_W - 130 - (pop.actions[4] and 30 or 0)
     pop.title:SetWidth(titleWidth)
     pop.sub:SetWidth(titleWidth)
     Page.PaintSpellScope(pop)
     local hasAura = pop.hasAura or fields and (fields.replaceAura or 0) > 0
-    local search = Page.searchSpellSlot == Page.selected and Page.searchSpellOption
+    local search = not pop.dot and Page.searchSpellSlot == Page.selected and Page.searchSpellOption
     for _, header in pairs(pop.headers) do header:Hide() end
     for _, page in pairs(pop.pages) do page.rowsHeight = 0 end
     pop.pages.talents.rowsHeight = 24
@@ -767,7 +770,8 @@ end
 -- (its icon in the preview). The same spell clicked there again closes it.
 function Page.TogglePopover(tile, anchor)
     anchor = anchor or tile
-    if pop and pop:IsShown() and pop.key == tile.key and pop.slot == Page.selected and pop.anchor == anchor then
+    local slot = tile.multiDot and "multiDot" or Page.selected
+    if pop and pop:IsShown() and pop.key == tile.key and pop.slot == slot and pop.anchor == anchor then
         pop:Hide()
         return false
     end
@@ -779,7 +783,7 @@ function Page.TogglePopover(tile, anchor)
     pop.draft = nil
     Page.ClosePopups(pop)
     if pop:IsShown() and pop.anchor ~= anchor then Light(pop.anchor, false) end
-    pop.key, pop.slot, pop.family, pop.hasAura = tile.key, Page.selected, tile.family, tile.aura == true
+    pop.key, pop.slot, pop.family, pop.hasAura = tile.key, slot, tile.family, tile.aura == true
     if tile.key:sub(1, 1) == "x" then pop.tab = "talents" end
     pop.auraHelpful = tile.auraHelpful
     pop.entryName, pop.texture, pop.unit = tile.name, tile.texture, tile.unit
@@ -787,7 +791,7 @@ function Page.TogglePopover(tile, anchor)
     pop.scroll:SetVerticalScroll(0)
     Page.PaintPopover()
     pop:Show()
-    if Page.ui and not Page.OpenSpellSample(Page.ui, pop) then return false end
+    if not pop.dot and Page.ui and not Page.OpenSpellSample(Page.ui, pop) then return false end
     Page.SpellPointer(pop)
     -- The host already smooths this ScrollFrame: the skin adopts the authored
     -- content only, or it adds a second translation to every scroll update.

@@ -575,8 +575,17 @@ do
     assert(ui.multiDotTab and ui.multiDotTab:IsVisible(), "Multi-DoT needs a visible tab beside the bars")
     local before, cursor = {}, Page.Cursor
     for _, key in ipairs({"multiDotSpells","multiDotEnabled","multiDotStyle","multiDotX","multiDotY","multiDotLabels",
-        "multiDotLimit","multiDotThreshold","multiDotSize","multiDotLow","multiDotGap","enabled"}) do
+        "multiDotLimit","multiDotThreshold","multiDotSize","multiDotLow","multiDotGap","enabled","spellsData"}) do
         before[key] = P.Get(ID, key)
+    end
+    local oldEncode, oldDecode, store = F.env.MSUF_EncodeCompactTable, F.env.MSUF_TryDecodeCompactString, {}
+    F.env.MSUF_EncodeCompactTable = function(tbl, prefix)
+        store[#store+1] = P.Suite.CopyValue(tbl)
+        return prefix .. ":" .. #store
+    end
+    F.env.MSUF_TryDecodeCompactString = function(text)
+        local n = tonumber(text:match("^MSUF3:(%d+)$"))
+        return n and P.Suite.CopyValue(store[n])
     end
     assert(P.SetMany(ID, { multiDotSpells = "71=703,1943", multiDotStyle = 1, multiDotX = 0, multiDotY = 0,
         multiDotThreshold = 2, multiDotLimit = 5, multiDotLow = false, multiDotSize = 32, multiDotGap = 7, multiDotLabels = 2 }))
@@ -589,6 +598,82 @@ do
     Click(ui.dotEnable)
     assert(P.Get(ID, "multiDotEnabled") ~= before.multiDotEnabled, "toggle the tracker directly from its tab")
     assert(view.columns[2].title:GetText()=="B" and view.columns[2].cells[2].time:GetText()=="1.8")
+    local icon = view.columns[1].cells[1].frame
+    assert(icon:GetScript("OnClick"), "a DoT icon should open the regular CDM spell popover")
+    Click(icon)
+    local pop = Page.popover
+    assert(pop:IsShown() and pop.slot=="multiDot" and pop.key=="m703" and pop.anchor==icon)
+    assert(not pop.move:IsShown() and not pop.remove:IsShown())
+    assert(not pop.detach or not pop.detach:IsShown(), "Multi-DoT must not offer a detach action")
+    assert(pop.rows.auraGlow:IsShown() and pop.rows.timeText:IsShown() and pop.rows.pandemic:IsShown())
+    assert(pop.rows.sound:IsShown() and pop.rows.lossSound:IsShown() and pop.tabs.glow:IsShown())
+    assert(not pop.rows.readyGlow or not pop.rows.readyGlow:IsShown())
+    local other = Page.SpellField("d703","auraGlow")
+    Click(pop.rows.auraGlow.on)
+    assert(Page.SpellField("m703","auraGlow")==true and Page.SpellField("d703","auraGlow")==other)
+    assert(pop:IsShown() and pop.key=="m703","editing does not close the spell window")
+    Click(pop.tabs.glow)
+    assert(pop.pages.glow:IsShown())
+    Click(pop.rows.sound.choice)
+    assert(Page.soundPicker:IsShown(), "use the CDM sound list")
+    local pickSound = Page.soundPicker.onPick
+    Page.soundPicker:Hide()
+    pickSound("kit:8959")
+    assert(Page.SpellField("m703","sound")=="kit:8959")
+    Click(pop.spec)
+    Click(pop.rows.auraGlow.off)
+    assert(Page.SpellField("m703","auraGlow")==false and Page.EffectiveSpells(72).m703.auraGlow==true)
+    Click(pop.rows.auraGlow.reset)
+    Click(pop.all)
+    assert(Page.SetSpellField("m703","timeText",3))
+    ui.PaintPreview()
+    assert(not view.columns[1].cells[1].time:IsShown() and view.columns[1].cells[2].time:IsShown())
+    Click(view.columns[2].cells[2].frame)
+    pickSound("kit:8960")
+    assert(pop.key=="m1943" and not Page.SpellField("m1943","sound"))
+    Click(view.columns[2].cells[1].frame)
+    assert(pop.key=="m703" and Page.SpellField("m703","sound")=="kit:8959")
+    Click(pop.rows.auraGlow.reset)
+    assert(not Page.SpellField("m703","auraGlow") and Page.SpellField("m703","sound"))
+    assert(Page.ResetSpell("m703"))
+    assert(not Page.SetSpellField("m703","readyGlow",true) and not CDM.ValidEntryKey("m703"))
+    pop:Hide()
+    local add = Page.DotControls(view, 0, 300)
+    local oldBook, oldAlias = Page.PickerStock.EachBookSpell, P.Suite.HostBridge.ForeverAuraAliases
+    local oldSpell = F.env.C_Spell
+    Page.PickerStock.EachBookSpell = function(visit) visit(703) visit(8631) visit(589) visit(594) end
+    P.Suite.HostBridge.ForeverAuraAliases = function(id)
+        if id==703 or id==8631 then return {703,8631} end
+        if id==589 or id==594 then return {589,594} end
+    end
+    F.env.C_Spell = setmetatable({ GetSpellName = function(id) return "Test "..id end }, { __index = oldSpell })
+    Click(add)
+    assert(Page.picker:IsShown() and Page.picker.choose and Page.picker.choose.Pick(703))
+    local offered = {}
+    for i=1,Page.picker.count do
+        local item=Page.picker.items[i]
+        if item.kind=="entry" then offered[item.key]=true end
+    end
+    assert(offered[589] and not offered[703], "offer new DoTs only")
+    if P.Suite.Client.isForever then assert(not offered[8631] and not offered[594],"skip duplicate Forever ranks") end
+    Page.PickerStock.EachBookSpell, P.Suite.HostBridge.ForeverAuraAliases = oldBook, oldAlias
+    F.env.C_Spell = oldSpell
+    assert(not Page.picker.choose.Pick(589))
+    Page.picker:Hide()
+    ui.PaintPreview()
+    assert(view.columns[1].cells[3].frame.spell==589, "the picker adds a third editable DoT")
+    Click(view.columns[1].cells[3].frame)
+    assert(pop.dotIndex==3 and pop.key=="m589" and pop.dotActions[1]:IsShown())
+    Click(pop.dotActions[1])
+    ui.PaintPreview()
+    assert(P.Get(ID,"multiDotSpells")=="71=703,589,1943" and not pop:IsShown())
+    Click(view.columns[2].cells[2].frame)
+    Click(pop.dotActions[3])
+    ui.PaintPreview()
+    assert(not view.columns[1].cells[3].frame:IsShown())
+    add:Hide()
+    F.env.MSUF_EncodeCompactTable, F.env.MSUF_TryDecodeCompactString = oldEncode, oldDecode
+    pop:Hide()
     Click(view.columns[2])
     assert(view.columns[2].cells[2].time:GetText()=="–" and P.Get(ID,"multiDotSpells")=="71=703,1943")
     Click(view.minus) Click(view.minus)

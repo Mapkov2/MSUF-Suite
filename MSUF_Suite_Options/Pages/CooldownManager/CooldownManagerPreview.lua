@@ -27,6 +27,7 @@ local TIP = "Left-click: settings \194\183 Drag: reorder \194\183 Middle-click: 
 -- list row or even a live HUD icon rather than the canvas being edited.
 local glowStage
 function Page.EndGlowPreview()
+    if Page.dotGlowKey then Page.DotGlow() end
     if glowStage then
         S.CooldownManagerPreviewGlow(glowStage)
         glowStage = nil
@@ -40,7 +41,9 @@ function Page.OpenGlowStyles(button, menu, current, pick)
         notified = true
         local ui = Page.ui
         if not item or not ui or not ui.live or not ui.stage or P.Combat() or not pop:IsShown()
-            or pop.key ~= key or pop.slot ~= slot or Page.selected ~= slot then return Page.EndGlowPreview() end
+            or pop.key ~= key or pop.slot ~= slot then return Page.EndGlowPreview() end
+        if pop.dot then return Page.DotGlow(key, item.value) end
+        if Page.selected ~= slot then return Page.EndGlowPreview() end
         if glowStage ~= ui.stage then Page.EndGlowPreview() end
         glowStage = ui.stage
         S.CooldownManagerPreviewGlow(glowStage, slot, key, item.value)
@@ -60,7 +63,7 @@ function Page.BindSpellChoice(owner, field, zero)
     local pop = Page.popover
     local slot, key, scope, spec = pop.slot, pop.key, Page.spellSpecScope, Page.Spec()
     local function Trial(value)
-        if not pop:IsShown() or pop.key ~= key or pop.slot ~= slot or Page.selected ~= slot
+        if not pop:IsShown() or pop.key ~= key or pop.slot ~= slot or not pop.dot and Page.selected ~= slot
             or scope ~= Page.spellSpecScope or Page.Spec() ~= spec then return end
         if zero == "" then
             if value == "" and not scope then value = nil end
