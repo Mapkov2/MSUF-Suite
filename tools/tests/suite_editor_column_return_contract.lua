@@ -192,6 +192,23 @@ local function RowAfterLooks(X, page, id, key)
     Shows(not on, "after its chip on the Looks tab")
 end
 
+-- The first layout can run before the main bar paints. No write or resize should be needed to see the other bar.
+local function AllDataBars(X)
+    local P, M = X.P, X.M
+    local cfg = P.S.Config("dataTexts")
+    cfg.enabled, cfg.barIds, cfg.bar1Enabled, cfg.bar2Enabled = true, "1,2", true, true
+    cfg.bar2Slot1 = P.Suite.DataTextSourceIndex.clock
+    for _, visit in ipairs({ "on first show", "after return" }) do
+        local _, ui = X.Page("suite_dataTexts", "dataTexts")
+        local view = ui.preview
+        X.Expect(ui.dataTextLooks.active and view.sample:IsVisible() and view.mainName:IsVisible()
+            and view.strips[1] and view.strips[1]:IsVisible() and view.strips[1].bar ~= view.bar,
+            "All data bars lost a bar " .. visit)
+        assert(M.SelectPage("home"))
+        X.Run()
+    end
+end
+
 -- "Stacking and distance" and "Visibility rules" stand on every plate type's tab; the line under each names its plates.
 local function HintsPerTab(X)
     local mod, ui = X.Page("suite_nameplates", "nameplates")
@@ -248,6 +265,7 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         RowsAfterRestore(X, "suite_damageMeter", "damageMeter", "w1", "w2")
         RowsAfterRestore(X, "suite_actionbars", "actionbars", "bar1", "bar3", "pageArrows")
         RowAfterLooks(X, "suite_chat", "chat", "shortenChannels")
+        AllDataBars(X)
     end
     HintsPerTab(X)
     LinkNamesSwitch(X)

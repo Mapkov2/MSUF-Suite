@@ -599,7 +599,9 @@ end
 local function Overview(ui, active)
     local view = ui.preview
     if not view then return end
-    if active and view.strips and view.overviewWidth == view.width and view.overviewHeight == view.height
+    -- A hidden first paint creates the strip pool before the main bar has dimensions.
+    -- Only a completed layout can be reused when the page becomes visible.
+    if active and view.layoutOverview and view.overviewWidth == view.width and view.overviewHeight == view.height
         and view.overviewRevision == P.dataRevision and view.overviewActive then return end
     local changed = view.overviewActive ~= active
     view.overviewActive = active
@@ -736,6 +738,10 @@ function Looks.Attach(ctx, ui)
     page.OpenLooks = function() Looks.Show(ui, true) end
     page.frame:HookScript("OnShow", function() RefreshTiles(page) end)
     if ui.preview then
+        -- The host paints the main bar on show, even when its size has not changed.
+        ui.preview.host:HookScript("OnShow", function()
+            if page.active then Overview(ui, true) end
+        end)
         ui.preview.host:HookScript("OnSizeChanged", function()
             if page.active and page.frame:IsVisible() then Overview(ui, true) end
         end)
