@@ -10,7 +10,7 @@
 --      order puts it first.
 local root, mode = assert(arg[1]):gsub("\\", "/"), arg[4]
 arg[4] = "fixture"
-local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))()
+local F = assert(loadfile(root .. "/tools/tests/suite_menu_geometry_contract.lua"))({ nativeUnitInputs = true })
 arg[4] = mode
 local env, M, P = F.env, F.M, F.P
 local checks = 0
@@ -616,4 +616,34 @@ do
     P.Refresh()
     ResetsTo("cooldownManager", ess, P.Suite.DataTextLooks[3].border, "a look picked in an older release")
 end
+-- A delayed page refresh may land between a native thumb sample and
+-- the host's next-frame write. Keep the sample and its label together.
+do
+    local function Text(v) return "Step " .. v end
+    local box = Page.Slider({ key = M.activeKey, refreshers = {} }, parent,
+        { id = "shapes", key = "roundness", page = "suite_shapes", text = Text, scope = false })
+    local slider = box.slider
+    box:Refresh()
+    local before = P.Get("shapes", "roundness")
+    local target = before == 3 and 4 or 3
+    F.MenuWorld.FireScript(slider, "OnMouseDown", "LeftButton")
+    slider:SetValue(target)
+    F.MenuWorld.FireScript(slider, "OnValueChanged", target)
+    Check(P.Get("shapes", "roundness") == before, "native slider saved before its scheduled pass")
+    Check(box.text:GetText() == Text(target), "pending thumb and value label disagree")
+    box:Refresh()
+    Check(slider:GetValue() == target and box.text:GetText() == Text(target), "page refresh reverted the native drag")
+    F.MenuWorld.FireScript(slider, "OnMouseUp", "LeftButton")
+    Check(P.Get("shapes", "roundness") == target, "page refresh dropped the final value")
+    F.mw:RunTimers()
+    -- Combat can start between the host's input check and the Suite setter.
+    -- The outer event still carries the rejected value after the thumb resets.
+    P.Combat = function() return true end
+    slider:SetValue(before)
+    F.MenuWorld.FireScript(slider, "OnValueChanged", before)
+    P.Combat = combat
+    Check(P.Get("shapes", "roundness") == target and slider:GetValue() == target, "combat did not restore the thumb")
+    Check(box.text:GetText() == Text(target), "combat left the rejected value on the slider label")
+end
+
 print(("suite look page contract (%s): %d checks"):format(arg[2] or "Mainline", checks))

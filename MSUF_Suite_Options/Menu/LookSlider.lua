@@ -2,8 +2,7 @@ local _, P = ...
 -- The look column's slider box (Menu/LookPage.lua): the Cooldown manager's scale and zoom above its cards, STYLE >
 -- Shapes' Roundness and Slant strength. The setting's name, its value in the accent colour and a plain slider
 -- (track, fill, thumb) on whole steps; with ticks, a mark per step and the first and last choice under its ends.
--- Each step the thumb reaches is one write; the host's BindSlider makes the whole drag one undo step (an older host:
--- one per step). Refresh moves the thumb and never writes.
+-- The host owns drag batching and Undo. Keep the label with the thumb while a write is pending.
 local Page, Suite, T, Tr = P.LookPage, P.Suite, P.T, P.Tr
 local PixelLayoutRegion = Suite.PixelLayoutRegion or function(region) return region end
 local THUMB_W = 10
@@ -88,12 +87,25 @@ function Page.Slider(ctx, parent, spec)
     Track(slider)
     if spec.ticks then Ticks(box, slider, rule, max - min + 1) end
     box.slider, box.text = slider, value
+    local shown
+    local function ShowValue()
+        -- The setter may already have rejected or clamped the event value.
+        local number = slider:GetValue()
+        if not Suite.Public(number) or type(number) ~= "number" then return end
+        number = math.floor(number + .5)
+        if shown == number then return end
+        shown = number
+        value:SetText(text(number))
+    end
     function box:Refresh()
-        local current = P.Get(id, key)
-        self.syncing = true
-        slider:SetValue(current)
-        self.syncing = nil
-        value:SetText(text(current))
+        if slider._msuf2RefreshFromModel then
+            slider:_msuf2RefreshFromModel()
+        else
+            self.syncing = true
+            slider:SetValue(P.Get(id, key))
+            self.syncing = nil
+        end
+        ShowValue()
         if self.info then self.info:Refresh() end
     end
     local function Set(number)
@@ -115,5 +127,6 @@ function Page.Slider(ctx, parent, spec)
     else
         slider:SetScript("OnValueChanged", function(_, number) Set(number) end)
     end
+    slider:HookScript("OnValueChanged", ShowValue)
     return box
 end
