@@ -178,6 +178,8 @@ local function MoreFields()
           help = "A charge spell plays it when its last charge is used." },
         { key = "chargeSound", label = "Sound when a charge returns", kind = "sound", cd = true, spellOnly = true },
         { key = "blackCooldown", label = "Black icon on cooldown", kind = "bool", cd = true, bar = "blackCooldown" },
+        { key = "blackNoCharges", label = "Black only at 0 charges", kind = "bool", cd = true, spellOnly = true, bar = "blackNoCharges",
+          help = "At 1/2 charges the icon won't turn black. If WoW hides the count, the main cooldown decides." },
         { key = "coolingGlow", label = "Glow on cooldown", kind = "bool", cd = true, switch = true },
         { key = "hideCooling", label = "Hide on cooldown", kind = "bool", cd = true, switch = true },
         { key = "reserve", label = "When hidden", kind = "choice", cd = true,
@@ -261,6 +263,8 @@ function Page.GateSpellRow(row, fields, barValue, barSetting, item)
         enabled = Shown(fields, timeField, barValue) and Shown(fields, stacksField, barValue)
     elseif key == "threshold" or key == "tenthsSeconds" then
         enabled = Shown(fields, timeField, barValue) or Page.OnActionBars(key, fields)
+    elseif key == "blackNoCharges" then
+        enabled = Effective(fields, "blackCooldown", barSetting)
     elseif key == "readyAlpha" then
         enabled = not Effective(fields, "hideReady", barSetting)
     elseif key == "readyResources" then
@@ -401,7 +405,7 @@ function Page.PreparePopoverFields()
     local sections = {
         { tab = "quick", label = "Quick settings", keys = "share shareMaster shareStyle timeText readyGlow auraGlow" },
         { tab = "display", label = "Appearance",
-          keys = "potionItem showGCD chargeSwipe chargeEdge swipe desat blackCooldown hideReady hideCooling "
+          keys = "potionItem showGCD chargeSwipe chargeEdge swipe desat blackCooldown blackNoCharges hideReady hideCooling "
               .. "hideAvailableCharges usableOnly procOnly reserve formRule formOutside readyAlpha cdAlpha "
               .. "showMissing barColor barText icon" },
         { tab = "display", label = "Buff and stacks",

@@ -6701,6 +6701,7 @@ msufsuite.cooldownManager.ess_strata	z order, depth, in front, behind, front bac
 msufsuite.cooldownManager.ess_layer	z order, depth, stacking, auto depth, draw order, in front
 msufsuite.cooldownManager.ess_alpha	transparency, see-through, fade, alpha, dim, translucent
 msufsuite.cooldownManager.ess_desat	grey out, gray out, black and white, greyscale, colourless, dull
+msufsuite.cooldownManager.ess_blackNoCharges	black icon on cooldown when no stacks, zero charges, out of charges, last charge spent, no charges left
 msufsuite.cooldownManager.ess_cooldownDuration	bars instead of icons, progress bars, bar mode, timer strip, bar view, time bars
 msufsuite.cooldownManager.ess_cooldownFixed	no shifting, stable slots, don't move, keep spots, fixed slots, no reflow
 msufsuite.cooldownManager.ess_swipeAlpha	swipe transparency, sweep see-through, sweep alpha, fade swipe, dim sweep, transparency

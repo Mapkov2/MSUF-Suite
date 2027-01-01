@@ -6,6 +6,19 @@ local HealthAlpha = NS.Client and NS.Client.HealthAlpha
 local Rules = {}
 C.DisplayRules = Rules
 
+-- Bind once per settings change. Hiding and tinting share the charge read,
+-- but tinting alone never hides the icon or needs a wake timer.
+function Rules.ConfigureCooldown(entry, icon, view, ov)
+    local bag = entry.src == "i" or entry.spellCategory ~= nil and entry.spellCategory ~= 0
+    local charged = entry.charges and not bag and not entry.equipSlot and entry.src ~= "e"
+    icon.checkStock = entry.hideEmpty or view.hideOutOfStock == true and bag
+    icon.hideNoCharges = charged and view.hideNoCharges
+    icon.blackMode = not view.numbers and C.Const.Pick(ov, view, "blackCooldown")
+    icon.blackNoCharges = icon.blackMode and charged and C.Const.Pick(ov, view, "blackNoCharges")
+    icon.checkCharges = icon.hideNoCharges or icon.blackNoCharges
+    if not icon.blackMode and icon.black then Rules.Black(entry, icon, false) end
+end
+
 -- Recharging alone does not mean empty. During restrictions use the main
 -- cooldown (without the GCD), never the longer recharge swipe.
 function Rules.NoCharges(charges, maximum, primary)

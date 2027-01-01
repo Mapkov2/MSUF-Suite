@@ -226,9 +226,12 @@ local function Charge(fake, n, spent)
     if not fake.pvMarked then return end
     local maximum, duration = icon.simMax or 2, Preview.Duration(icon)
     duration:SetTimeFromStart(GetTime() - Ago(n), Preview.HOLD_LENGTH)
-    icon.simMax, icon.simFull, icon.simCooling = maximum, false, spent == true
-    if spent then C.Time.Simulate(fake, duration) end
-    C.Time.SimulateCharges(fake, spent and 0 or maximum - 1, maximum, duration)
+    -- Both black-icon modes look the same at zero. Compare them with a
+    -- running main cooldown and one charge still available.
+    local compare = not spent and fake.pvSetting == "blackNoCharges"
+    icon.simMax, icon.simFull, icon.simCooling = maximum, false, spent == true or compare
+    if icon.simCooling then C.Time.Simulate(fake, duration) end
+    C.Time.SimulateCharges(fake, spent and 0 or compare and 1 or maximum - 1, maximum, duration)
 end
 
 local START = { cooldown = Cooldown, combat = Cooldown, active = Cooldown, buff = Cooldown, pandemic = Cooldown, recharge = Charge }
@@ -497,11 +500,12 @@ local function Hold(fake, state, n, marked, stamp, setting, fixed)
     fake.outOfRange = state == "range" and view.range == true or nil
     C.Effects.Tint(fake)
 end
-local function Same(fake, state, marked, stamp)
+local function Same(fake, state, marked, stamp, setting)
     local icon = fake.icon
     return icon.pvHold == state and icon.simReal == fake.real and icon.simSlot == fake.slot and icon.pvHoldOv == fake.ov
         and icon.pvView == fake.sampleView and icon.pvStyle == fake.sampleView.styleGen
-        and icon.pvHoldGen == fake.sampleView.behaviorGen and icon.pvHoldStamp == stamp and fake.pvMarked == marked
+        and icon.pvHoldGen == fake.sampleView.behaviorGen and icon.pvHoldStamp == stamp
+        and fake.pvMarked == marked and fake.pvSetting == setting
 end
 
 -- Outside combat the two "only in combat" switches hold the glows back.
@@ -526,7 +530,7 @@ local function HoldIcons(holder, state, focus, stamp, setting)
         if not icons then
             Release(fake)
         else
-            if not Same(fake, icons, marks[i], stamp) then Hold(fake, icons, i, marks[i], stamp, setting, fixed) end
+            if not Same(fake, icons, marks[i], stamp, setting) then Hold(fake, icons, i, marks[i], stamp, setting, fixed) end
             Paint(fake, icons)
             if state == "ooc" then OutOfCombat(fake.icon) end
         end

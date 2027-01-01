@@ -55,7 +55,7 @@ Home("icons", "Icons", "Shape, border, zoom", nil, {
     { "Layer", "strata layer" },
 })
 Home("cooldown", "Cooldown", "Swipe, gray, fading", nil, {
-    { title = "Appearance", fields = "usableColor desat blackCooldown" },
+    { title = "Appearance", fields = "usableColor desat blackCooldown blackNoCharges" },
     { title = "Swipe", fields = "swipeAlpha swipeClass swipeColor edge" },
     { title = "Icon opacity", fields = "cdAlpha readyAlpha" },
     { "When ready", "bling readyPulse readyTrigger flashStyle flashTime flashColor" },

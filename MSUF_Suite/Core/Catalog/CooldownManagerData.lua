@@ -188,7 +188,7 @@ CDM.SPELL_FIELDS = {
     usableOnly = Bool01, procOnly = Bool01, activeBorder = OwnHex, missingGlow = Bool01, itemAura = Bool01,
     barColor = OwnHex, barText = BarName, usedSound = Sound, chargeSound = Sound,
     -- Zero lets a specialization accept any replacement over a shared filter.
-    hideCooling = Bool01, coolingGlow = Bool01, blackCooldown = Bool01, reserve = Range(1, 3),
+    hideCooling = Bool01, coolingGlow = Bool01, blackCooldown = Bool01, blackNoCharges = Bool01, reserve = Range(1, 3),
     formRule = Range(0, 2147483647), formOutside = Bool01, activeSeconds = Range(0, 600),
     glowHealth = Range(0, 99), glowAbove = Bool01, glowHero = Range(0, 2147483647), glowWithout = Bool01,
     castSound = Sound, castUnit = Range(1, 2), castAny = Bool01,

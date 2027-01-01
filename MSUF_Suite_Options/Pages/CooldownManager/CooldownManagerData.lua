@@ -248,7 +248,7 @@ local LINES = { glowLines = true, glowThickness = true, glowSpeed = true }
 local function NeedsOff(key)
     return false, Tr("Turn off \"%s\" to change this."):format(Tr(RULES[key].label)), key, true
 end
-local ART = { blackCooldown=true, itemQuality=true, keybind=true, range=true, usable=true, showAura=true,
+local ART = { blackCooldown=true, blackNoCharges=true, itemQuality=true, keybind=true, range=true, usable=true, showAura=true,
     bling=true, flashColor=true, edge=true, chargeSwipe=true, chargeEdge=true, masque=true }
 local STACK_STEP = { barStackColor=1, barStackColorAt2=1, barStackColor2=2, barStackColorAt3=2, barStackColor3=3 }
 local function BarDependency(slot, suffix)

@@ -3742,6 +3742,7 @@ msufsuite.cooldownManager.ess_strata	stacking order front back above below rank 
 msufsuite.cooldownManager.ess_layer	icon stacking front back top order foreground background rank depth strata priority value sort layer icons spell cooldown
 msufsuite.cooldownManager.ess_desat	grayscale gray out greyscale grey color off dim cooldown icons fade black white muted icon dull washed greyed while waiting colour spells
 msufsuite.cooldownManager.ess_blackCooldown	dark darken dim grey symbol blacken blackout nightfall shade out dimmed shaded while waiting used ready icon black picture spell cooldown
+msufsuite.cooldownManager.ess_blackNoCharges	black icon cooldown stacks zero charges empty none left darken last spent recharge
 msufsuite.cooldownManager.ess_swipeAlpha	sweep transparency solid faint dark pale see through thin weak wipe dense overlay strength part shade hand dim alpha spell icon over picture cooldown veil
 msufsuite.cooldownManager.ess_swipeClass	cooldown sweep radial spiral clock dark animation class color wipe shadow spinning colored coloured colour fill swipe
 msufsuite.cooldownManager.ess_swipeColor	cooldown tint overlay color radial fill sweep spinner swirl circle dark colour swipe shade hue

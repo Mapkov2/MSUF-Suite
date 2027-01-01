@@ -311,7 +311,7 @@ end
 
 -- A bulk edit only copies appearance. Conditions, sounds and spell IDs stay
 -- individual. The currently selected shared/spec scope owns the changes.
-local LOOK = { "glowStyle", "glowColor", "desat", "swipe", "cdAlpha", "readyAlpha", "blackCooldown", "timeText",
+local LOOK = { "glowStyle", "glowColor", "desat", "swipe", "cdAlpha", "readyAlpha", "blackCooldown", "blackNoCharges", "timeText",
     "stackText", "textTop", "chargeSwipe", "chargeEdge", "threshold", "thresholdColor", "tenthsSeconds", "barColor", "showGCD" }
 function Page.SpellLook(key)
     local fields = Page.OwnSpellFields(key)
@@ -437,7 +437,9 @@ function Page.SampleHint(ui)
         end
     elseif Value("digitsOnly") then hints[#hints + 1] = Tr("Numbers only") end
     local numbers = Page.Relevant(slot, "digitsOnly") and Value("digitsOnly")
-    if kind == CDM.KIND.COOLDOWN and Value("blackCooldown") and not numbers then hints[#hints + 1] = Tr("Black icon on cooldown") end
+    if kind == CDM.KIND.COOLDOWN and Value("blackCooldown") and not numbers then
+        hints[#hints + 1] = Value("blackNoCharges") and Tr("Black only at 0 charges") or Tr("Black icon on cooldown")
+    end
     if kind == CDM.KIND.AURA_BAR and not Page.SharedList(slot) then
         local auto = Page.ListsView().autoBars
         if auto and auto[Page.Spec()] == slot then hints[#hints + 1] = Tr("Add new Blizzard buff bars here") end

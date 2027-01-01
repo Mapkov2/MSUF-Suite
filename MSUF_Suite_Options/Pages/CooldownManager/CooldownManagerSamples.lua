@@ -22,7 +22,7 @@ local STATES = {
     { "alert", nil, nil, "procGlow" },
     { "range", nil, nil, "range rangeColor" },
     { "spent", "Charges", " 0", "hideNoCharges" },
-    { "recharge", "Charges", "", "charges chargeSwipe chargeEdge hideAvailableCharges barChargeSegments barChargeDim" },
+    { "recharge", "Charges", "", "charges chargeSwipe chargeEdge blackNoCharges hideAvailableCharges barChargeSegments barChargeDim" },
     { "stock", "Item count", " 0", "hideOutOfStock" },
     { "power", "Resources", " 0", "usable readyResources readyMode powerAlpha powerDesat usableOnly" },
     { "gcd", "Global cooldown", "", "showGCD", "showGCD" },
@@ -228,7 +228,7 @@ end
 local function Closed()
     local ui = Page.ui
     if not ui or not ui.sampleFocus then return end
-    ui.sampleFocus = nil
+    ui.sampleFocus, ui.sampleSetting = nil, nil
     if titles[ui.sampleState] then ui.sampleState = nil end
     ui.PaintPreview()
 end
@@ -279,6 +279,20 @@ function Page.MatchSample(ui)
     ui.sampleFocus = owner == "spell" and key or nil
     if best == REST or not best and FAINT[ui.sampleState] then ui.sampleState = nil
     elseif best then ui.sampleState = best end
+end
+
+-- Clicking another spell reuses the popover without firing OnClosed.
+-- Clear the previous focus before the canvas can apply it to the whole bar.
+function Page.OpenSpellSample(ui, pop)
+    if ui.sampleFocus and ui.sampleFocus ~= pop.key then
+        Closed()
+        -- The redraw may have moved the anchor or closed the popover.
+        if not pop:IsShown() then return false end
+        -- PaintColumn normally calls MatchSample. A hidden canvas skips it.
+        if ui.sampleSeen and ui.sampleSeen.key == pop.key then return true end
+    end
+    Page.MatchSample(ui)
+    return true
 end
 
 -- The chip of a situation outside a bar's standard ones.

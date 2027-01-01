@@ -477,7 +477,7 @@ local function Samples(ui)
         local first = stacks and math.ceil(#states / 2) or 1
         -- Icons that hide while ready are edited on cooldown.
         if kind == CDM.KIND.COOLDOWN and P.Get(ID, keys.hideReady) then first = 2 end
-        ui.sampleState = states[first][1]
+        ui.sampleState, ui.sampleSetting = states[first][1], nil
     end
     if canShift then
         count = count + 1

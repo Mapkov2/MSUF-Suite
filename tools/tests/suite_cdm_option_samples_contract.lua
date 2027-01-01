@@ -193,6 +193,7 @@ do (function()
     local CASES={
         ess={ { { cooldownDuration=true, barClass=false }, TIMER }, { { cooldownDuration=true, barChargeSegments=true }, "barChargeDim" },
             { { glowTint=true }, "glowColor" }, { { glowStyle=5 }, "glowLines glowThickness glowSpeed" },
+            { { blackCooldown=true }, "blackNoCharges" },
             { { keybind=true }, "keybindSize keybindPos keybindBadge" },
             { { keybind=true, keybindBadge=true }, "keybindBackground keybindBorder keybindPadding" },
             { { readyGlow=true }, "readyResources" }, { { anchor=CDM.ANCHOR.FREE+2 }, "side gap" } },
@@ -245,7 +246,7 @@ do (function()
     -- What an option waits for: a companion's own row, the glow it styles.
     local WAITS={ stackColor={stackColorAt=2}, thresholdColor={threshold=5}, stackGlowOp={stackGlow=3}, stackIconOp={stackIcon=2,stackIconFile=4343},
         stackIconFile={stackIcon=2}, stackIcon={stackIconFile=4343}, powerAlpha={readyMode=2}, powerDesat={readyMode=2},
-        readyResources={readyGlow=true}, replaceAura={showAura=true}, activeBorder={showAura=true} }
+        blackNoCharges={blackCooldown=true}, readyResources={readyGlow=true}, replaceAura={showAura=true}, activeBorder={showAura=true} }
     local AURA_WAITS={ glowStyle={auraGlow=true}, glowColor={auraGlow=true}, icon={showMissing=true} }
     local function Applies(slot,field)
         -- Items and potions; a buff bar has no swipe (its row does nothing there).

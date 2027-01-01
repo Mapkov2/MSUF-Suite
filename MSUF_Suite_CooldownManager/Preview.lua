@@ -154,10 +154,13 @@ function Preview.Glows(entry)
     end
     fx.SetGlow(icon, "proc", icon.simProc == true and K.Pick(ov, view, "procGlow"))
     if icon.blackMode or icon.black then
-        icon.black = icon.blackMode and icon.simCooling
+        icon.black = icon.blackMode and icon.simCooling and (icon.pvHold ~= "recharge" or not K.Pick(ov, view, "blackNoCharges"))
         fx.Tint(entry)
     end
-    if (ov.hideCooling or view.hideNoCharges and icon.simMax) and icon.simCooling then icon:SetAlpha(.18) icon.fbAlpha = nil end
+    if icon.simCooling and (ov.hideCooling or view.hideNoCharges and icon.simMax and icon.pvHold ~= "recharge") then
+        icon:SetAlpha(.18)
+        icon.fbAlpha = nil
+    end
     fx.SetGlow(icon, "ready", ov.coolingGlow and icon.simCooling or fx.ReadyRule(ov, view, icon.simCooling, icon.simFull))
 end
 

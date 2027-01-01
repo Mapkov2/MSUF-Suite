@@ -41,6 +41,7 @@ do (function()
     chargeState[101].isActive=true
     cdState[101]=nil
     C.Time.Refresh(entry,"cooldown")
+    assert(not icon.black, "a recharge alone never blacks out the icon")
     local bar=assert(icon.timerBar)
     local writes, original=0,bar.SetTimerDuration
     bar.SetTimerDuration=function(self,...)
@@ -53,7 +54,40 @@ do (function()
     Check(writes==100 and bar.timerDuration==bar.duration,"one final charge timer per refresh")
     cdState[101]={start=now,length=8}
     C.Time.Refresh(entry,"cooldown")
-    assert(icon.black and entry.mainCooling)
+    assert(icon.black and entry.mainCooling, "default still follows the main cooldown at 1/2")
+    Set({blackNoCharges=true})
+    assert(not icon.black and entry.mainCooling and not entry.hidden, "keep a 1/2 spell visible without changing readiness")
+    local normal=assert(C.entries.b12)
+    cdState[normal.spell]={start=now,length=8}
+    C.Time.Refresh(normal,"cooldown")
+    assert(not normal.charges and normal.icon.black, "ordinary cooldowns still turn black")
+    cdState[normal.spell]=nil
+    C.Time.Refresh(normal,"cooldown")
+    steady={info={isActive=true,isOnGCD=false},duration=NewDuration(false,now,8),
+        charges={maxCharges=2,isActive=true,currentCharges=0}}
+    local chargeReads=cdSpells.charges
+    C.Time.Refresh(entry,"cooldown")
+    assert(icon.black and not entry.hidden and cdSpells.charges==chargeReads+1, "0/2 uses the existing charge read without hiding")
+    steady.charges.currentCharges=1
+    C.Time.Refresh(entry,"recharge")
+    assert(not icon.black and entry.mainCooling, "first charge restores color even while the main cooldown runs")
+    steady.charges.currentCharges,steady.charges.isActive=2,false
+    C.Time.Refresh(entry,"cooldown")
+    assert(not icon.black and entry.fullyCharged, "a full spell stays visible")
+    steady.charges.isActive=true
+    steady.charges.currentCharges=SECRET_NUM
+    C.Time.Refresh(entry,"cooldown")
+    assert(icon.black, "restricted charge counts follow the main cooldown")
+    steady.info.isOnGCD=true
+    C.Time.Refresh(entry,"cooldown")
+    assert(not icon.black, "a GCD alone must not black out a spell with restricted counts")
+    steady=nil
+    Set({}, {blackNoCharges=false})
+    assert(icon.black, "per-spell Off overrides the bar")
+    Set({blackNoCharges=false}, {blackNoCharges=true})
+    assert(not icon.black, "per-spell On overrides the bar")
+    Set({})
+    assert(icon.black, "reset inherits the bar")
     combat=true
     cdState[101]={start=now,length=1,gcd=true}
     chargeState[101].isActive=false
@@ -109,7 +143,16 @@ do (function()
         S.CooldownManagerPreviewState(stage,state)
         return panel
     end
-    Set({cooldownFixed=true,blackCooldown=false},{hideCooling=true,reserve=3})
+    Set({blackCooldown=true,blackNoCharges=true})
+    local charged=Draw("spent").icons[1]
+    assert(charged.black, "spent preview shows a black icon")
+    Draw("recharge")
+    assert(not charged.black, "partial recharge preview restores the icon")
+    S.CooldownManagerPreviewState(stage,"recharge",nil,nil,"blackNoCharges")
+    assert(charged.simCooling and not charged.black, "same state with the charge setting shows a running main cooldown")
+    S.CooldownManagerPreviewState(stage,"recharge")
+    assert(not charged.simCooling and not charged.black, "ordinary recharge must drop the comparison cooldown")
+    Set({cooldownFixed=true,blackCooldown=false,blackNoCharges=false},{hideCooling=true,reserve=3})
     local panel=Draw("ready")
     local first,second=panel.icons[1],panel.icons[2]
     local distance=math.abs(second.pvX-first.pvX)

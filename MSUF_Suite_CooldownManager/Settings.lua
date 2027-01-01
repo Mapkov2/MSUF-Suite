@@ -70,7 +70,7 @@ Work({ "swipeColor", "swipeClass", "auraSwipeColor", "barSpark", "glowLines", "g
 -- again (behavior) and use-count routing (index).
 Work({ "stackText" }, { style = true, behavior = true, index = true })
 Work({ "keybind" }, { style = true, keybind = true })
-Work({ "desat", "cdAlpha", "readyAlpha", "hideReady", "rangeColor", "usableColor" }, { behavior = true })
+Work({ "desat", "blackNoCharges", "cdAlpha", "readyAlpha", "hideReady", "rangeColor", "usableColor" }, { behavior = true })
 Work({ "bling", "readyPulse" }, { behavior = true, aura = true })
 Work({ "readyTrigger", "flashStyle" }, { behavior = true })
 Work({ "flashTime", "flashColor" }, {})

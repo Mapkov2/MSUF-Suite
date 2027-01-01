@@ -28,7 +28,7 @@ local function SectionDefinitions()
         { id = "text", title = "Text", module = "text", suffixes = { "cdText", "cdSize", "cdX", "cdY", "cdLayer", "stackText",
             "stackSize", "textTop", "stackPos", "stackX", "stackY", "stackLayer", "keybind", "keybindSize", "keybindPos",
             "keybindBadge", "keybindBackground", "keybindBorder", "keybindPadding" } },
-        { id = "effects", title = "Cooldown effects", suffixes = { "desat", "blackCooldown",
+        { id = "effects", title = "Cooldown effects", suffixes = { "desat", "blackCooldown", "blackNoCharges",
             "cdAlpha", "readyAlpha", "usableColor", "procGlow",
             "readyGlow", "readyResources", "fullChargeGlow", "glowStyle", "glowTint", "glowColor", "glowLines", "glowThickness", "glowSpeed", "usable", "range",
             "rangeColor", "showAura", "auraSwipeColor", "charges", "chargeSwipe", "chargeEdge",

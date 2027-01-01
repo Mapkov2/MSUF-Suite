@@ -457,6 +457,8 @@ local function InitCooldownProtos()
     Reg("readyAlpha", Number("", "Opacity when ready (%)", 100, 0, 100, 5))
     Reg("blackCooldown", B.Tooltip(Bool("", "Black icon on cooldown", false),
         "The timer stays visible and the global cooldown alone never turns the icon black."))
+    Reg("blackNoCharges", B.Tooltip(Bool("", "Black only at 0 charges", false),
+        "At 1/2 charges the icon won't turn black. If WoW hides the count, the main cooldown decides."))
     Reg("itemQuality", Bool("", "Show crafting quality", false))
     Reg("itemCountRest", Bool("", "Hide item counts in combat", false))
     Reg("hideOutOfStock", Bool("", "Hide when out of stock", false))
@@ -558,7 +560,7 @@ local ICON_ORDER = {
     "swipeAlpha", "swipeColor", "swipeClass", "edge",
 }
 local COOLDOWN_ORDER = {
-    "blackCooldown", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady",
+    "blackCooldown", "blackNoCharges", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady",
     "hideOutOfStock", "hideNoCharges", "cooldownFixed", "overflow",
     "laterPerRow", "laterSize", "procGlow", "readyGlow", "readyResources", "fullChargeGlow", "glowStyle",
     "glowTint", "glowColor", "usable", "usableColor", "range", "rangeColor", "showAura", "auraSwipeColor", "charges",
@@ -602,6 +604,7 @@ for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end
 
 local BUILTIN_HIDDEN = { name = true, kind = true }
 local ENABLE_SUFFIX = {
+    blackNoCharges = "blackCooldown",
     mouseX = "followCursor", mouseY = "followCursor",
     cdSize = "cdText", cdX = "cdText", cdY = "cdText", cdLayer = "cdText", barTime = "cdText", stackSize = "stackText",
     stackPos = "stackText", stackX = "stackText", stackY = "stackText", stackLayer = "stackText", textTop = "stackText",

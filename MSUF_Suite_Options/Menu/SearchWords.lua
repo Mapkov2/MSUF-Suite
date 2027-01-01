@@ -4303,6 +4303,7 @@ msufsuite.cooldownManager.ess_borderClass
 msufsuite.cooldownManager.ess_masque
 msufsuite.cooldownManager.ess_layer
 msufsuite.cooldownManager.ess_desat
+msufsuite.cooldownManager.ess_blackNoCharges
 msufsuite.cooldownManager.ess_cooldownDuration
 msufsuite.cooldownManager.ess_cooldownFixed
 msufsuite.cooldownManager.ess_swipeAlpha
@@ -8806,6 +8807,7 @@ msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled
  skinning icon theme masque skin pack |
  z order depth stacking auto draw in front |
  grey out gray black and white greyscale colourless dull |
+ black icon on cooldown when no stacks zero charges out of last charge spent left |
  bars instead of icons progress bar mode timer strip view time |
  no shifting stable slots don t move keep spots fixed reflow |
  swipe transparency sweep see through alpha fade dim |
@@ -9551,7 +9553,7 @@ sleep sleeping slice slide slider sliding slim slimmer slipping sloped slot slot
 smoothing snack snap snapshot sneak sneaking snippets snow snug soaring social society socket sockets soft softened softness sold solid solo soon sorcerer
 sorcerers sort sorting soul soulbound sound soundkit sounds soundscape soundtrack source south sp space spacebar spacer spacing spam span spare sparkle
 sparkles spawn spawns speakers spec specc special specialisation specialization species specific specs speech speed spell spellbook spellcast spellcaster
-spellcasters spellid spells spend spending spi spike spill spin spinner spiral spirit splash split spoofed spooky spot spotlight spots spread spreadsheet
+spellcasters spellid spells spend spending spent spi spike spill spin spinner spiral spirit splash split spoofed spooky spot spotlight spots spread spreadsheet
 spring squad square squash squish ss sta stable stack stacked stacking stacks staff stage stages staggered stale stamina stamp stance stand standalone standard
 standing star starred start starters starting stash stat state static stations statistic stats stature status statusbar stay stays steal stealth steed steeds
 step stepped steps stick sticky still stock stockpile stone stop stoppable stopped stopper stops stopwatch storage store stored story storyline str straight
@@ -14137,6 +14139,7 @@ msufsuite.cooldownManager.ess_strata
 msufsuite.cooldownManager.ess_layer
 msufsuite.cooldownManager.ess_desat
 msufsuite.cooldownManager.ess_blackCooldown
+msufsuite.cooldownManager.ess_blackNoCharges
 msufsuite.cooldownManager.ess_swipeAlpha
 msufsuite.cooldownManager.ess_swipeClass
 msufsuite.cooldownManager.ess_swipeColor
@@ -20715,6 +20718,7 @@ msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled
  abklingen warten waehrend zauber |
  dunkel verdunkeln abdunkeln grau dunkle symbole schwaerzen schwaerzung nachtmodus dunkelschaltung verduestern dunkler duester gedimmt schattiert symbol +
  waehrend schwarz zauber abklingzeit |
+ schwarz symbol icon abklingzeit keine null aufladungen ladungen stacks stapel leer letzte verbraucht nachladen abdunkeln |
  wischer transparent dicht stark dunkel blass durchsichtig duenn schwach schatten staerke dunkelheit zeiger ueberlagerung ueberdeckung dunkler teil +
  transparenz symbol verdeckt bild schleier |
  wisch animation rotierender schatten abklingzeit kreis dunkler klassenfarbe cooldown uhr effekt sweep farbiger wischer rotation uhrzeiger abklingkreis +
@@ -22561,15 +22565,15 @@ kartenmarkierungen kartenmenue kartennadel kartennotizen kartenoverlay kartenpar
 kartenschicht kartenskalierung kartenstand kartenstelle kartensymbole kartentexte kartenzahlen kartenzeichen kartenzoom kartons kasse kassieren kasten
 kastenart kastenbild kastenfarbe kastenform kastengrafik kastenintensitaet kastenkante kastenlinie kastenlook kastenname kastenrand kastenschatten kastentitel
 kastenton kaster katakomben katalog kategorie kategorien kategoriezeile kategorisieren katze katzenform kauf kaufen kaufleute kaufleuten kaufliste kaufmann
-kaufmannspreis kaum kb keil kein keller kenncodes kenne kennfarbe kennnummer kennnummern kennton kennung kennungen kennungs kennungsliste kennwert kennwerte
-kennzahl kennzahlen kennzeichen kennzeichnen kennzeichnung kennziffern kerbe kerben kerker kern kernschrift kerzo kette ketten key keybind keybinds keyliste
-keys keystone keystones keyword keywords kick kickbar kickbare kicken kicker kickfenster kicks kicksperre kill killgrenze kills kilo kilometer kinosequenz
-kippen kiste kisten kistenbild kistenknopf kistenspec kit kittel klaenge klammern klamotten klang klangdatei klangpaket klangteppich klangzeit klappdreieck
-klappe klappen klappfenster klappliste klappmarke klappmenue klappsymbol klar klare klarer klarheit klartext klasse klassen klassenabzeichen klassenanzeige
-klassenbalken klassenbild klassenbonus klassenbuchstaben klassenbuff klassenbuffs klassenbunt klassenfaerbung klassenfarbe klassenfarben klassenfarbig
-klassenflaeche klassenglanz klassenicon klassenkontur klassenlehrer klassenlettern klassenlicht klassenlinie klassenlogo klassenlook klassenname klassennamen
-klassenrand klassenressource klassenring klassenrolle klassenschatten klassenschattierung klassenschrift klassenschriftart klassensegen klassenstil
-klassensymbol klassensymbole klassentext klassentint klassentoenung klassenton klassentyp klassenumrandung klassenwahl klassenzahlen klassenzauber
+kaufmannspreis kaum kb keil kein keine keller kenncodes kenne kennfarbe kennnummer kennnummern kennton kennung kennungen kennungs kennungsliste kennwert
+kennwerte kennzahl kennzahlen kennzeichen kennzeichnen kennzeichnung kennziffern kerbe kerben kerker kern kernschrift kerzo kette ketten key keybind keybinds
+keyliste keys keystone keystones keyword keywords kick kickbar kickbare kicken kicker kickfenster kicks kicksperre kill killgrenze kills kilo kilometer
+kinosequenz kippen kiste kisten kistenbild kistenknopf kistenspec kit kittel klaenge klammern klamotten klang klangdatei klangpaket klangteppich klangzeit
+klappdreieck klappe klappen klappfenster klappliste klappmarke klappmenue klappsymbol klar klare klarer klarheit klartext klasse klassen klassenabzeichen
+klassenanzeige klassenbalken klassenbild klassenbonus klassenbuchstaben klassenbuff klassenbuffs klassenbunt klassenfaerbung klassenfarbe klassenfarben
+klassenfarbig klassenflaeche klassenglanz klassenicon klassenkontur klassenlehrer klassenlettern klassenlicht klassenlinie klassenlogo klassenlook klassenname
+klassennamen klassenrand klassenressource klassenring klassenrolle klassenschatten klassenschattierung klassenschrift klassenschriftart klassensegen
+klassenstil klassensymbol klassensymbole klassentext klassentint klassentoenung klassenton klassentyp klassenumrandung klassenwahl klassenzahlen klassenzauber
 klassenzeichen klassifizierung klassisch klassische klatsch klauen klebe kleben klebt klecks kleid kleider kleiderschrank kleiderwahl kleidung klein kleine
 kleinen kleiner kleinere kleines kleinkarte kleinkram kleinste kleinster kleinstes kleintext kleinvieh klemmen klick klickaktion klickareal klickbar klickbare
 klickbaren klickbarer klickbares klickdurch klickdurchlass klicke klickeffekt klicken klickfarbe klickfeld klickflaeche klickflaechen klickfrei klickmenue
@@ -27245,6 +27249,7 @@ msufsuite.cooldownManager.ess_strata
 msufsuite.cooldownManager.ess_layer
 msufsuite.cooldownManager.ess_desat
 msufsuite.cooldownManager.ess_blackCooldown
+msufsuite.cooldownManager.ess_blackNoCharges
 msufsuite.cooldownManager.ess_swipeAlpha
 msufsuite.cooldownManager.ess_swipeClass
 msufsuite.cooldownManager.ess_swipeColor
@@ -32527,6 +32532,7 @@ msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled
  icon stacking front back top order foreground background rank depth strata priority value sort layer icons spell cooldown |
  grayscale gray out greyscale grey color off dim cooldown icons fade black white muted icon dull washed greyed while waiting colour spells |
  dark darken dim grey symbol blacken blackout nightfall shade out dimmed shaded while waiting used ready icon black picture spell cooldown |
+ black icon cooldown stacks zero charges empty none left darken last spent recharge |
  sweep transparency solid faint dark pale see through thin weak wipe dense overlay strength part shade hand dim alpha spell icon over picture cooldown veil |
  cooldown sweep radial spiral clock dark animation class color wipe shadow spinning colored coloured colour fill swipe |
  cooldown tint overlay color radial fill sweep spinner swirl circle dark colour swipe shade hue |

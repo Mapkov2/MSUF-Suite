@@ -787,13 +787,13 @@ function Page.TogglePopover(tile, anchor)
     pop.scroll:SetVerticalScroll(0)
     Page.PaintPopover()
     pop:Show()
-    if Page.ui then Page.MatchSample(Page.ui) end
+    if Page.ui and not Page.OpenSpellSample(Page.ui, pop) then return false end
     Page.SpellPointer(pop)
     -- The host already smooths this ScrollFrame: the skin adopts the authored
     -- content only, or it adds a second translation to every scroll update.
     P.Suite.Skin.RegisterMenu(pop, "cdmMenuMotion", true)
     P.Suite.Skin.AnimateContent(pop.content, pop.key, "cdmMenuMotion")
-    Light(anchor, true)
+    if pop.anchor == anchor then Light(anchor, true) end
     return true
 end
 -- The preview moves the open popover to the icon that now holds its entry.

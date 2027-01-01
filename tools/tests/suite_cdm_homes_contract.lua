@@ -64,7 +64,7 @@ local expected = {
     rows = "cooldownDuration perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY name kind on size x y",
     visibility = "vis alpha hideReady cooldownFixed oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hideOutOfStock hideNoCharges hiddenAlpha fadeTime",
     icons = "digitsOnly iconShape zoom showIconBorder border borderTexture borderColor borderClass masque strata layer itemQuality itemCountRest",
-    cooldown = "usableColor blackCooldown desat swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha bling readyPulse"
+    cooldown = "usableColor blackCooldown blackNoCharges desat swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha bling readyPulse"
         .. " readyTrigger flashStyle flashTime flashColor",
     glow = "procGlow readyGlow readyResources fullChargeGlow auraGlow glowStyle glowTint glowColor glowLines glowThickness glowSpeed",
     range = "range usable rangeColor",
@@ -981,7 +981,9 @@ do
     local movedX,movedY=Position()
     assert(math.abs(movedX-x-60)<.01 and math.abs(movedY-y-20)<.01,"empty parent applies exactly one offset")
     assert(held=="ready" and ui.emptyExample and bar.chips[6].lit,"offset can be seen with Ready")
+    assert(rules[keys.blackNoCharges].enableKey==keys.blackCooldown,"explain the black icon prerequisite")
     config[keys.blackCooldown]=true
+    assert(P.Gates[ID](rules[keys.blackNoCharges]))
     ui.PaintPreview()
     assert(held=="cooldown" and bar.chips[2].lit and bar.chips[6].lit,"switch to the affected state when black is enabled")
     Click(bar.chips[1])
@@ -1003,7 +1005,7 @@ do
     local x1,y1=Position()
     assert(x1>x0 and y1<y0 and ui.stage:GetScale()<zoom,"cursor and bar fit together at 500 units")
     sample.cursorPadX,sample.cursorPadY=nil,nil
-    for _,suffix in ipairs({"hoverShow","tooltips","range","blackCooldown","keybind","itemQuality"}) do
+    for _,suffix in ipairs({"hoverShow","tooltips","range","blackCooldown","blackNoCharges","keybind","itemQuality"}) do
         local enabled,why,key,off=P.Gates[ID](rules[keys[suffix]])
         local cursor=suffix=="hoverShow" or suffix=="tooltips"
         assert(not enabled and why and key==(cursor and keys.followCursor or keys.digitsOnly) and off,"explain unavailable "..suffix)
@@ -1030,8 +1032,12 @@ do
     assert(held == "ready" and bar.count == plain + 1, "a hand-picked chip wins, the extra one stays to compare")
     Set(keys.strata, P.Get(ID, keys.strata) % #rules[keys.strata].choices + 1)
     assert(held == "ready" and ui.hint:GetText():find(P.Tr(rules[keys.strata].label), 1, true), "no picture: the value in words")
+    Set(keys.blackCooldown, true)
+    Set(keys.blackNoCharges, true)
+    assert(held == "recharge" and ui.sampleSetting == "blackNoCharges", "compare with a charge ready")
     Click(ui.chips.uti)
     ui.PaintPreview()
+    assert(not ui.sampleSetting, "changing bars must clear the charge comparison")
     assert(held == "ready" and bar.count == plain and not ui.sampleNote, "another bar starts with its own samples")
     Click(ui.allTab)
     Set("animateNewIcons", not P.Get(ID, "animateNewIcons"))

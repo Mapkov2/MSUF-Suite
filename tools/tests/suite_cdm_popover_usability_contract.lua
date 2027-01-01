@@ -74,6 +74,24 @@ local function SpecField(field, shared)
     assert(Page.spellSpecScope)
     return pop, pop.rows[field]
 end
+-- A redraw can move the selected icon to another button or hide it.
+local function CheckSampleAnchors(ui)
+    local paint, workspace = ui.PaintPreview, ui.workspace
+    local clicked, moved = world.Widget("Button"), world.Widget("Button")
+    function clicked:Light(on) self.lit = on end
+    moved.Light = clicked.Light
+    ui.workspace = true
+    ui.sampleFocus, ui.sampleState, ui.sampleSetting = "b2", "recharge", "blackNoCharges"
+    ui.PaintPreview = function() Page.MovePopover(moved) end
+    assert(Page.TogglePopover(tile, clicked))
+    assert(Page.popover.anchor == moved and moved.lit and not clicked.lit, "only the new anchor stays lit")
+    assert(ui.sampleSeen.key == key, "a skipped column repaint must still bind the new spell")
+    ui.sampleFocus, ui.sampleState, ui.sampleSetting = key, "recharge", "blackNoCharges"
+    ui.PaintPreview = function() Page.popover:Hide() end
+    assert(not Page.TogglePopover({ key = "b2", family = CDM.FAMILY.COOLDOWN }, clicked))
+    assert(not clicked.lit and not moved.lit, "closing during a repaint must not relight the anchor")
+    ui.PaintPreview, ui.workspace = paint, workspace
+end
 local tests = {}
 function tests.F01_bool()
     local bar=CDM.KEYS.bar
@@ -90,16 +108,35 @@ function tests.F01_bool()
     assert(demo.blocked,"toggle the condition without changing the saved spell")
     assert(Page.SpellField(key,"glowHealth")==35)
     local sample = { sampleState = "ready" }
-    Fresh()
+    local black = Fresh().rows.blackNoCharges
+    assert(black and not black.on:IsEnabled(), "only at zero needs Black icon on cooldown")
     Page.MatchSample(sample)
     assert(Page.SetSpellField(key, "blackCooldown", true))
     Page.MatchSample(sample)
     assert(sample.sampleState == "cooldown", "preview switches when black is enabled")
+    assert(black.on:IsEnabled())
+    Fire(black.on, "OnClick")
+    assert(Page.SpellLook(key).blackNoCharges, "copy the charge condition with the black icon")
+    Page.MatchSample(sample)
+    assert(sample.sampleState == "recharge" and sample.sampleSetting == "blackNoCharges", "compare at one charge left")
+    Fire(black.reset, "OnClick")
+    assert(Page.SpellField(key, "blackNoCharges") == nil, "reset returns to the bar setting")
+    Page.MatchSample(sample)
     sample.sampleState = "ready"
     Page.MatchSample(sample)
     assert(sample.sampleState == "ready", "respect a manual preview change")
     assert(Page.SetSpellField(key, "reserve", 2))
     assert(Page.CustomLine(key):find("Keep space", 1, true))
+    local ui = Page.ui
+    ui.sampleFocus, ui.sampleState, ui.sampleSetting = key, "recharge", "blackNoCharges"
+    assert(Page.TogglePopover({ key = "b2", family = CDM.FAMILY.COOLDOWN }, anchor))
+    assert(not ui.sampleFocus and not ui.sampleSetting and ui.sampleState ~= "recharge",
+        "switching spells without closing must not spread the comparison to the whole bar")
+    assert(ui.sampleSeen.key == "b2", "compare the new spell against its own settings")
+    ui.sampleFocus, ui.sampleState, ui.sampleSetting = "b2", "recharge", "blackNoCharges"
+    Page.popover:Hide()
+    assert(not ui.sampleFocus and not ui.sampleSetting, "closing a spell drops its charge comparison")
+    CheckSampleAnchors(ui)
     local pop, row = SpecField("tts", true)
     Fire(row.off, "OnClick")
     assert(Page.SpellField(key, "tts") == false, "F01: TTS Off inherited shared On")
