@@ -83,6 +83,11 @@ local expected = {
     time = "barTime",
     icon = "barIcon barIconSide",
     general = "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable soundChannel muteSounds",
+    multiDot = "multiDotEnabled multiDotSpells multiDotThreshold multiDotLimit multiDotStyle multiDotSize multiDotLabels multiDotCounter",
+    dotAppearance = "multiDotGap multiDotBarWidth multiDotLabelSize multiDotTimeSize multiDotBarColor multiDotBackground multiDotMissing",
+    dotAlerts = "multiDotPlates multiDotSide multiDotWarning multiDotWarnColor multiDotPandemic multiDotRingColor",
+    dotLoad = "multiDotWorld multiDotPractice multiDotDungeon multiDotRaid multiDotLow",
+    dotPosition = "multiDotX multiDotY",
     -- Own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
     gameBars = "blizzard nativeCooldownVisibility:enabled",
     iconZoom = "globalScale globalZoom globalBorderTexture uiShape",
@@ -120,9 +125,10 @@ local function Check()
     for key, rule in pairs(rules) do
         if not rule.hidden then
             local record, bits = registry.Setting(key)
-            assert(record and registry.HasScope(bits, rule.slot or "all"), key)
+            local owner = key:match("^multiDot") and "multiDot" or rule.slot or "all"
+            assert(record and registry.HasScope(bits, owner), key)
             for _, scope in ipairs(registry.Scopes()) do
-                assert(registry.HasScope(bits, scope) == (scope == (rule.slot or "all")), "scope " .. key)
+                assert(registry.HasScope(bits, scope) == (scope == owner), "scope " .. key)
             end
             checks = checks + 1
         end
@@ -565,6 +571,58 @@ assert(looks.cardWidth and looks.cardWidth > 0 and not looks.paintPending,
     "maximized All bars looks stayed un-laid-out after body settled")
 assert(ui.previewW == ui.columns.preview and ui.previewH == 852,
     "maximized All bars overview never repainted at its settled size")
+do
+    assert(ui.multiDotTab and ui.multiDotTab:IsVisible(), "Multi-DoT needs a visible tab beside the bars")
+    local before, cursor = {}, Page.Cursor
+    for _, key in ipairs({"multiDotSpells","multiDotEnabled","multiDotStyle","multiDotX","multiDotY","multiDotLabels",
+        "multiDotLimit","multiDotThreshold","multiDotSize","multiDotLow","multiDotGap","enabled"}) do
+        before[key] = P.Get(ID, key)
+    end
+    assert(P.SetMany(ID, { multiDotSpells = "71=703,1943", multiDotStyle = 1, multiDotX = 0, multiDotY = 0,
+        multiDotThreshold = 2, multiDotLimit = 5, multiDotLow = false, multiDotSize = 32, multiDotGap = 7, multiDotLabels = 2 }))
+    Click(ui.multiDotTab)
+    assert(ui.scope == "multiDot" and not ui.looks.active and ui.inspectedKey == "multiDot",
+        "Multi-DoT opens its own settings from All bars")
+    assert(ui.dotPreview and ui.dotPreview:IsShown(), "the tracker needs its own interactive preview")
+    local view = ui.dotPreview
+    assert(ui.dotEnable:IsVisible() and not ui.copy:IsShown() and not ui.resetBar:IsShown())
+    Click(ui.dotEnable)
+    assert(P.Get(ID, "multiDotEnabled") ~= before.multiDotEnabled, "toggle the tracker directly from its tab")
+    assert(view.columns[2].title:GetText()=="B" and view.columns[2].cells[2].time:GetText()=="1.8")
+    Click(view.columns[2])
+    assert(view.columns[2].cells[2].time:GetText()=="–" and P.Get(ID,"multiDotSpells")=="71=703,1943")
+    Click(view.minus) Click(view.minus)
+    assert(view.notice:IsShown() and not view.group:IsShown(), "demo respects enemy threshold")
+    Click(view.plus) Click(view.plus)
+    for style = 1,3 do
+        if style > 1 then assert(P.Set(ID,"multiDotStyle",style)) end
+        ui.PaintPreview()
+        local p = CDM.MultiDot.Layout({}, S.Config(ID), true)
+        local w,h = CDM.MultiDot.Bounds(p,3)
+        assert(view.group:GetWidth()==w and view.group:GetHeight()==h, "sample disagrees with live display")
+        local _,_,_,x,y = view.columns[2]:GetPoint(1)
+        assert((style==3 and x==0 and y < -p.header) or (style~=3 and x==p.width+7), "wrong display axis")
+    end
+    local x,y=120,100
+    Page.Cursor=function() return x,y end
+    fire(view.columns[1],"OnDragStart")
+    x,y=132,108
+    fire(view,"OnUpdate")
+    assert(P.Get(ID,"multiDotX")==0 and P.Get(ID,"multiDotY")==0, "drag must not save each frame")
+    fire(view.columns[1],"OnDragStop")
+    assert(P.Get(ID,"multiDotX")>0 and P.Get(ID,"multiDotY")>0 and not view:GetScript("OnUpdate"))
+    assert(P.SetMany(ID, {multiDotX=350, multiDotY=-280}))
+    ui.PaintPreview()
+    fire(view.columns[1],"OnDragStart")
+    x=x+12
+    fire(view.columns[1],"OnDragStop")
+    assert(P.Get(ID,"multiDotX")>350 and P.Get(ID,"multiDotY")==-280,
+        "a clamped miniature must not snap a distant HUD back to the center")
+    Page.Cursor=cursor
+    assert(P.SetMany(ID,before))
+    Click(ui.allTab)
+    assert(ui.looks.active and not ui.dotPreview:IsShown(), "leave tracker preview on All bars")
+end
 -- A choice under the pointer shows on every bar and the assisted icon, redraws only them and leaves with the pointer.
 if P.supportsDropdownPreview then
     local render, assist, sync = S.CooldownManagerRenderPreview, S.CooldownManagerPreviewAssist, Page.SyncScreenEditor
@@ -1688,6 +1746,7 @@ do
     ui.head.GetWidth = function() return 610 end
     Page.PaintTabs(ui, true)
     assert(ui.choose:IsShown() and ui.renameBar:IsShown() and ui.deleteBar:IsShown())
+    assert(ui.multiDotTab:IsVisible(),"compact bar picker must leave Multi-DoT visible")
     assert(ui.foldBarActions and not ui.copy:IsShown() and not ui.resetBar:IsShown())
     assert(select(2, ui.renameBar:GetPoint(1)) == ui.deleteBar)
     ui.head.GetWidth = function() return 1500 end

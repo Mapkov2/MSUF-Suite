@@ -106,6 +106,7 @@ Core\Catalog\NameplateProfiles.lua
 Core\Catalog\NameplateKinds.lua
 Core\Catalog\CooldownManager.lua
 Core\Catalog\CooldownManagerData.lua
+Core\Catalog\CooldownManagerMultiDot.lua
 Core\Catalog\Shapes.lua
 Core\Catalog\SurfaceLayers.lua
 Core\Shape.lua

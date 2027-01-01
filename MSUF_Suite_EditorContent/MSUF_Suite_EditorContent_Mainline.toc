@@ -307,6 +307,7 @@ NameplateEditorBindings.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerHomesData.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerLooks.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerColumn.lua
+..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerMultiDot.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerReady.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManagerWorkspace.lua
 ..\MSUF_Suite_Options\Pages\CooldownManager\CooldownManager.lua

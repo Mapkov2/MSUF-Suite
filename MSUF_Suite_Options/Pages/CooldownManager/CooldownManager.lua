@@ -514,10 +514,17 @@ local function BuildGeneral(ctx, card, y, width)
         end
     end
     y = y - 32
+    local dots = {}
+    for _, rule in ipairs(P.SectionRules(ID, "multiDot")) do
+        if rule.key ~= "multiDotSpells" then dots[#dots + 1] = rule end
+    end
+    y = RuleGrid(ctx, card, dots, y, width, MODULE_SECTION)
+    for _, dot in ipairs(dots) do rules[#rules + 1] = dot end
+    Page.MultiDotInput(ctx, card, y, width, MODULE_SECTION)
     local native = "nativeCooldownVisibility"
     local rule = P.catalog[native].rules.enabled
     local row = P.RuleRow(PAGE, native, rule, nil, MODULE_SECTION)
-    local grid = W.SettingsRows(ctx, card, { x = 16, y = y, width = width, columns = 1, rows = { row } })
+    local grid = W.SettingsRows(ctx, card, { x = 16, y = y - 91, width = width, columns = 1, rows = { row } })
     P.GateControls(ctx, native, { { rule = rule, widget = grid.controls[rule.key] } })
     P.AttachRuleColors(card, "Basics", ID, rules, nil, ColorEnabled, nil, nil, ColorValue)
     return grid.bottomY
@@ -776,6 +783,7 @@ local function Build(ctx)
         end,
         reset = function()
             local rules = P.SectionRules(ID, "general")
+            for _, rule in ipairs(P.SectionRules(ID, "multiDot")) do rules[#rules + 1] = rule end
             rules[#rules + 1] = RULES[KEYS.c1.name]
             rules[#rules + 1] = RULES[KEYS.c1.kind]
             rules[#rules + 1] = RULES.uiShape

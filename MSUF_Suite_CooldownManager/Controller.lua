@@ -117,6 +117,7 @@ function M:Refresh()
     -- MSUF's Width mode bars measure the anchored bars with their skin.
     Events.WatchScale(C.Layout.FitAnchors())
     DecodeData(config)
+    if source.multiDotEnabled or C.MultiDot.enabled then C.MultiDot.Refresh(source) end
     if all then dirty.catalog, dirty.resolve, dirty.layout, dirty.visibility, dirty.events, dirty.keybinds = true, true, true, true, true, true end
     C.PressBridge()
     ApplyPreview()
@@ -156,6 +157,7 @@ local function ForgetState()
 end
 
 function M:HideEditPreview()
+    if C.MultiDot.enabled then C.MultiDot.HideEdit() end
     C.Pulse.Edit()
 end
 
@@ -164,6 +166,7 @@ end
 -- Each release step runs isolated (Dispatch), as Context:Release does: one
 -- that raises is reported and every later step still runs.
 function M:Disable()
+    if C.MultiDot.enabled then Dispatch(C.MultiDot.Release) end
     Dispatch(C.DisplayRules.Release)
     Dispatch(C.PressBridge)
     Dispatch(C.Preview.SetMode, nil)

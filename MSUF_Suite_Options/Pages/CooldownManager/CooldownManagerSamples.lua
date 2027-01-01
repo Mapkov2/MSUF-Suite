@@ -67,7 +67,11 @@ local NOTE = {
         .. "actionGlowSpell actionGlowMode actionGlowUnit actionGlowRequireSpell actionAuraDisplay actionAuraGlow actionUsableGlow "
         .. "glowWithout glowHealth glowAbove glowHero",
     "enabled specPositions potionStockIcon keybindStable soundChannel muteSounds blizzard pulseCombat pulseX pulseY "
-        .. "assistIconX assistIconY assistIconVis assistIconAnchor",
+        .. "assistIconX assistIconY assistIconVis assistIconAnchor "
+        .. "multiDotEnabled multiDotSpells multiDotThreshold multiDotLimit multiDotLow multiDotRaid multiDotWorld "
+        .. "multiDotDungeon multiDotStyle multiDotLabels multiDotPlates multiDotWarning multiDotPandemic multiDotSize multiDotX multiDotY "
+        .. "multiDotPractice multiDotGap multiDotLabelSize multiDotBarWidth multiDotCounter multiDotSide multiDotTimeSize "
+        .. "multiDotBackground multiDotMissing multiDotBarColor multiDotWarnColor multiDotRingColor",
 }
 local LINES = { glowLines = true, glowThickness = true, glowSpeed = true }
 -- Their situation depends on another choice (Choose).
@@ -182,6 +186,11 @@ local function Note(name, owner, slot, fields)
         return nil
     end
     local key = owner == "shared" and name or KEYS[slot][name]
+    if key == "multiDotSpells" then
+        local a, b = CDM.MultiDotIDs(P.Get(ID, key), Page.Spec())
+        local value = a and (b and a .. ", " .. b or tostring(a)) or Tr("No DoTs selected")
+        return Tr("Multi-DoT") .. "  " .. value
+    end
     local text = P.RuleValueText(ID, rules[key], P.Get(ID, key))
     return text and Tr(rules[key].label) .. ": " .. text
 end

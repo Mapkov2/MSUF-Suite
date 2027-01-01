@@ -6579,6 +6579,34 @@ msufsuite.nameplates.friendlyNpcWorldVisible	overworld, outdoors, field, questin
 msufsuite.nameplates.friendlyNpcDungeonVisible	instance, 5-man, m+, mythic plus, keystone, dungeons
 msufsuite.nameplates.friendlyNpcPvPVisible	pvp, bgs, bg, arenas, rated pvp, pvp zones
 msufsuite.cooldownManager.enabled	cdm, cooldown viewer, turn on, disable, on off, activate
+msufsuite.cooldownManager.multiDotEnabled	multi dot tracker, multi target dots
+msufsuite.cooldownManager.multiDotSpells	rupture, garrote, bleeds, spell ids
+msufsuite.cooldownManager.multiDotThreshold	minimum enemies, start showing
+msufsuite.cooldownManager.multiDotLimit	maximum targets, slots
+msufsuite.cooldownManager.multiDotLow	low resource mode, performance
+msufsuite.cooldownManager.multiDotWorld	open world, outdoors
+msufsuite.cooldownManager.multiDotPractice	practice targets, training dummy
+msufsuite.cooldownManager.multiDotDungeon	dungeons, mythic plus
+msufsuite.cooldownManager.multiDotRaid	raid instances, raid bosses
+msufsuite.cooldownManager.multiDotStyle	display style, list, bars, icons
+msufsuite.cooldownManager.multiDotLabels	enemy labels, numbers, letters
+msufsuite.cooldownManager.multiDotPlates	nameplate labels, earliest dot
+msufsuite.cooldownManager.multiDotWarning	warning seconds, time left
+msufsuite.cooldownManager.multiDotPandemic	pandemic window, refresh
+msufsuite.cooldownManager.multiDotSize	icon size, row height
+msufsuite.cooldownManager.multiDotBarWidth	bar width, list width
+msufsuite.cooldownManager.multiDotGap	spacing, gap
+msufsuite.cooldownManager.multiDotLabelSize	label size, enemy number
+msufsuite.cooldownManager.multiDotTimeSize	countdown font size
+msufsuite.cooldownManager.multiDotBackground	background opacity
+msufsuite.cooldownManager.multiDotMissing	missing dot opacity
+msufsuite.cooldownManager.multiDotCounter	enemy count, overflow
+msufsuite.cooldownManager.multiDotSide	nameplate side, position
+msufsuite.cooldownManager.multiDotBarColor	duration bar color
+msufsuite.cooldownManager.multiDotWarnColor	warning color, timer color
+msufsuite.cooldownManager.multiDotRingColor	pandemic color, border color
+msufsuite.cooldownManager.multiDotX	horizontal position
+msufsuite.cooldownManager.multiDotY	vertical position
 msufsuite.cooldownManager.raidEssentials	spec, specialisation, talent spec, class spec, switch profile, auto profile
 msufsuite.cooldownManager.specPositions	spec layout, per spec, positions per spec, spec positions, layout memory, spec spot
 msufsuite.cooldownManager.showGCD	gcd, gcd swipe, global swipe, gcd spinner, shared cooldown

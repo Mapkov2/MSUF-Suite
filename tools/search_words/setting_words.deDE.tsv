@@ -3601,6 +3601,34 @@ msufsuite.nameplates.auraFriendlyNpcDotsTooltip	infotext hover mouseover drueber
 msufsuite.nameplates.auraFriendlyNpcDotsClickthrough	klickbar unklickbar maus ignorieren hindurch anklickbar ignoriert leer luft vorbei geisterhaft dots klick klicks durchlassen durchklicken durchlaessig weiter anklicken symbole effekt gift
 msufsuite.nameplates.plateSimpleFriendlyNpc	schild schilder namensschild tafel tafeln kopfschild namen nichtspieler namenstafel kopfnamen plaketten an sichtbar nameschilder zeigen namensschilder ausblenden npcs ueberall freundlichen stadt
 msufsuite.cooldownManager.enabled	cooldowns an cooldown anzeige tracker abklingzeit ausschalten deaktivieren ausblenden verstecken abklingzeiten leiste leisten manager abklingzeitleiste modul
+msufsuite.cooldownManager.multiDotEnabled	multidot aktivieren einschalten ausschalten blutungen mehrere gegner debuffs tracker
+msufsuite.cooldownManager.multiDotSpells	multidot zauber hinzufügen ids blutung schurke erdrosseln rupture garrote spezialisierung auswählen
+msufsuite.cooldownManager.multiDotThreshold	multidot ab wie vielen gegnern zielen mindestanzahl einblenden zwei drei vier fünf
+msufsuite.cooldownManager.multiDotLimit	multidot maximale gegner anzahl begrenzen spalten zeilen plätze
+msufsuite.cooldownManager.multiDotLow	multidot sparmodus leistung cpu last reduzieren ressourcen drei ziele
+msufsuite.cooldownManager.multiDotWorld	multidot offene welt draußen außerhalb instanzen solo questen
+msufsuite.cooldownManager.multiDotPractice	multidot trainingspuppen übungspuppen trainingspuppe übungsziele zielattrappen untätige gegner
+msufsuite.cooldownManager.multiDotDungeon	multidot dungeon instanzen mythisch plus schlüsselstein gruppe aktivieren
+msufsuite.cooldownManager.multiDotRaid	multidot raid schlachtzug bosse kampf aktivieren deaktivieren
+msufsuite.cooldownManager.multiDotStyle	multidot anzeige darstellung liste symbole icons balken zeilen stil
+msufsuite.cooldownManager.multiDotLabels	multidot gegner nummern zahlen reihenfolge buchstaben abc kennungen
+msufsuite.cooldownManager.multiDotPlates	multidot namensplaketten nameplates markierung nächster ablauf timer anzeigen ausblenden
+msufsuite.cooldownManager.multiDotWarning	multidot restzeit warnung ablauf sekunden schwelle timer
+msufsuite.cooldownManager.multiDotPandemic	multidot dot erneuern pandemic auffrischen zeitfenster hervorheben rand
+msufsuite.cooldownManager.multiDotSize	multidot symbolgröße icons größer kleiner höhe skalierung
+msufsuite.cooldownManager.multiDotBarWidth	multidot breite balken liste länger kürzer
+msufsuite.cooldownManager.multiDotGap	multidot abstand zwischen gegnern zeilen spalten
+msufsuite.cooldownManager.multiDotLabelSize	multidot kennung zahlen buchstaben schriftgröße
+msufsuite.cooldownManager.multiDotTimeSize	multidot restzeit timer sekunden schriftgröße text
+msufsuite.cooldownManager.multiDotBackground	multidot hintergrund deckkraft transparenz alpha
+msufsuite.cooldownManager.multiDotMissing	multidot fehlende dots inaktiv verblassen symbole deckkraft transparenz
+msufsuite.cooldownManager.multiDotCounter	multidot gegnerzahl anzahl zähler einblenden ausblenden ziele gesamt
+msufsuite.cooldownManager.multiDotSide	multidot namensplakette nameplate markierung timer links rechts seite
+msufsuite.cooldownManager.multiDotBarColor	multidot balken farbe färben
+msufsuite.cooldownManager.multiDotWarnColor	multidot warnfarbe timer restzeit ablauf textfarbe
+msufsuite.cooldownManager.multiDotRingColor	multidot pandemic erneuern rahmen rand farbe
+msufsuite.cooldownManager.multiDotX	multidot verschieben horizontal links rechts position x
+msufsuite.cooldownManager.multiDotY	multidot verschieben vertikal oben unten position y
 msufsuite.cooldownManager.raidEssentials	sets vorlage pro talent talentbaum je build spielweise wechseln auto profile spezialisierung profil spez abklingprofil nach abklingzeit abkling automatisch skillung cooldown
 msufsuite.cooldownManager.specPositions	spec profil layout pro anordnung specs getrennt wechseln talentspec talent build verschiedene leisten wechsel leiste spezialisierung leistenlayout je spez nach cooldown skillung
 msufsuite.cooldownManager.showGCD	allgemein wartezeit grundtakt kurze pause grundzeit zeit takt taktzeit unterbrechung sperre globale abklingzeit gcd anzeigen symbol cooldown global icon sichtbar zauber timer symbolen weg

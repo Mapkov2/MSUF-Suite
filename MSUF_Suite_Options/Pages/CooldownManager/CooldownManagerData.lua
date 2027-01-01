@@ -499,6 +499,60 @@ function Page.EditorBlocked()
     return nil, spec, name
 end
 
+-- Only expose the active specialization's ordered pair, never the serialized
+-- map. Keep an edit on the specialization which owned the focused field.
+function Page.MultiDotInput(ctx, parent, y, width, sectionId)
+    local rule = RULES.multiDotSpells
+    local input, owner
+    local info = Page.Label(parent, "GameFontHighlightSmall", "", "muted")
+    info:SetPoint("TOPLEFT", parent, "TOPLEFT", 16, y - 57)
+    info:SetWidth(width)
+    info:SetJustifyH("LEFT")
+    local function Get()
+        local a, b = CDM.MultiDotIDs(P.Get(ID, rule.key), owner or Page.Spec())
+        return a and (b and a .. ", " .. b or tostring(a)) or ""
+    end
+    local function Set(value)
+        if P.Combat() then return end
+        local spec = owner or Page.Spec()
+        local updated = CDM.SetMultiDotIDs(P.Get(ID, rule.key), spec, value or "")
+        if not updated then
+            info:SetText(Tr("Enter one or two different spell IDs, separated by a comma."))
+            return
+        end
+        local a, b = CDM.MultiDotIDs(updated, spec)
+        local function Known(id)
+            local spell = C_Spell.GetSpellName(id)
+            return Suite.Public(spell) and type(spell) == "string" and spell ~= ""
+        end
+        if a and (not Known(a) or b and not Known(b)) then
+            info:SetText(Tr("Unknown spell ID. Check the debuff IDs."))
+            return
+        end
+        return P.Set(ID, rule.key, updated)
+    end
+    input = P.M.BindTextInputAt(ctx, parent, Tr(rule.label), 16, y, width, Get, Set, true,
+        P.Meta(PAGE, ID, rule.key, "setting", sectionId))
+    input:SetHeight(P.T.controlHeights.input)
+    input:HookScript("OnEditFocusGained", function() owner = Page.Spec() end)
+    input:HookScript("OnEditFocusLost", function() owner = nil end)
+    P.M.AddTooltip(input, Tr(rule.label), Tr(rule.tooltip), { hook = true })
+    P.GateControls(ctx, ID, { { rule = rule, widget = input } })
+    P.M.TrackRefresh(ctx, function()
+        if P.Combat() then return end
+        local spec, name = Page.Spec()
+        local a, b = CDM.MultiDotIDs(P.Get(ID, rule.key), spec)
+        local function Title(id)
+            local spell = C_Spell.GetSpellName(id)
+            return Suite.Public(spell) and spell or tostring(id)
+        end
+        local line = a and Title(a) or Tr("No DoTs selected")
+        if b then line = line .. "  /  " .. Title(b) end
+        info:SetText(name and (name .. "  ·  " .. line) or line)
+    end)
+    return input
+end
+
 function Page.Spec()
     local get = S.CooldownManagerSpec
     if get then

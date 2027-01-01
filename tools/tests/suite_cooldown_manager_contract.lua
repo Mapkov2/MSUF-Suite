@@ -53,7 +53,7 @@ AuraContainerSortMethod={ExpirationOnly=5}
 local ORDER={"Bootstrap.lua","Const.lua","RankData.lua","ForeverPresets.lua","Presets.lua","GuideProfiles.lua","Catalog.lua","CatalogImport.lua","CatalogSlices.lua","EntryFill.lua","Resolve.lua","ResolveStages.lua","Index.lua",
     "TotemCoverageDisplay.lua","TotemCoverage.lua","IconFrames.lua","Icons.lua","Masque.lua",
     "TrackingBars.lua","TotemPulse.lua","CooldownQueryReads.lua","Time.lua","GlowLines.lua","Effects.lua","AssistIcon.lua", "KickMark.lua","AuraGlows.lua","AuraLooks.lua","StackColors.lua","AuraButtons.lua","AuraPlaceholders.lua","AuraTimers.lua","AuraContainers.lua","Auras.lua","AuraRecipients.lua","ActionGlows.lua",
-    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","PreviewStates.lua","DisplayRules.lua","Flush.lua","Settings.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
+    "ActionUsableGlows.lua","ReadyPulse.lua","Alerts.lua","Grid.lua","FrameAnchors.lua","Layout.lua","Visibility.lua","Native.lua","Keybinds.lua","Preview.lua","PreviewLabels.lua","PreviewStates.lua","DisplayRules.lua","Flush.lua","Settings.lua","MultiDotDisplay.lua","MultiDot.lua","Events.lua","EventWatches.lua","Controller.lua","Editor.lua","Exports.lua"}
 local tocFiles=Support.TocFiles(root,ADDON)
 assert(#tocFiles==#ORDER,"runtime TOC must list all cooldown manager files")
 for i=1,#ORDER do assert(tocFiles[i]==ORDER[i],"TOC order: expected "..ORDER[i].." at "..i) end
@@ -4608,10 +4608,35 @@ Run()
 assert(not Registered("UNIT_FACTION") and not Registered("PLAYER_TARGET_CHANGED"),"no target watch without target auras")
 assert(#C.Index.aura+#C.Index.overlay==0 and not Registered("ADDON_RESTRICTION_STATE_CHANGED"),
     "no restriction watch without aura containers or overlays")
+do (function()
+    local frames = module.context.unitFrames
+    assert(not Registered("UNIT_THREAT_LIST_UPDATE") and not Registered("NAME_PLATE_UNIT_ADDED"))
+    C.Events.MultiDotContext(true)
+    Run()
+    assert(Registered("ENCOUNTER_START") and Registered("ADDON_RESTRICTION_STATE_CHANGED"))
+    assert(not Registered("UNIT_FLAGS") and not Registered("UNIT_FACTION"), "no idle plate events")
+    C.Events.MultiDotWatch(true)
+    assert(Registered("UNIT_FACTION") and Registered("UNIT_FLAGS") and Registered("UNIT_THREAT_LIST_UPDATE"))
+    assert(Registered("NAME_PLATE_UNIT_ADDED") and Registered("NAME_PLATE_UNIT_REMOVED"))
+    assert(module.context.unitFrames == frames and not Registered("UNIT_AURA"), "no plate fanout or aura listener")
+    assert(not Registered("PLAYER_TARGET_CHANGED"), "no extra target watch inside instances")
+    C.Events.MultiDotWatch(true, true)
+    assert(Registered("PLAYER_TARGET_CHANGED"), "outdoor practice tracks the selected plate")
+    C.Events.MultiDotWatch(true, false)
+    assert(not Registered("PLAYER_TARGET_CHANGED"), "release the practice-only target listener")
+    C.Events.MultiDotWatch(false)
+    C.Events.MultiDotContext(false)
+    Run()
+    assert(not Registered("UNIT_FACTION") and not Registered("UNIT_FLAGS") and not Registered("UNIT_THREAT_LIST_UPDATE"))
+    assert(not Registered("ADDON_RESTRICTION_STATE_CHANGED") and not Registered("ENCOUNTER_START"))
+end)() end
 config.buf_on,config.bar_on,config.ess_showAura=true,true,true
 module:Refresh()
 Run()
 assert(Registered("UNIT_FACTION") and Registered("PLAYER_TARGET_CHANGED"),"target auras watch the target again")
+C.Events.MultiDotWatch(true)
+C.Events.MultiDotWatch(false)
+assert(Registered("UNIT_FACTION"),"return faction events to the target after a pull")
 assert(Registered("ADDON_RESTRICTION_STATE_CHANGED"),"the restriction watch returns with aura containers")
 do (function()
     assert(not Registered("UNIT_HEALTH"), "plain target auras need no target health events")

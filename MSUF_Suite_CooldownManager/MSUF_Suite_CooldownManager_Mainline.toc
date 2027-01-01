@@ -60,6 +60,8 @@ PreviewStates.lua
 DisplayRules.lua
 Flush.lua
 Settings.lua
+MultiDotDisplay.lua
+MultiDot.lua
 Events.lua
 EventWatches.lua
 Controller.lua

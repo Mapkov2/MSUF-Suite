@@ -10,6 +10,7 @@ for _, info in ipairs(CDM.SLOTS) do
     scopes[#scopes + 1] = info.key
     if not info.custom then labels[info.key] = info.title end
 end
+scopes[#scopes + 1], labels.multiDot = "multiDot", "Multi-DoT"
 function Page.ShortName(slot)
     if short[slot] then return Tr(short[slot]) end
     if Page.SlotInfo(slot).custom then
@@ -26,7 +27,8 @@ local function State()
 end
 local function Scope() return State().tab or "all" end
 local function Selected(ui)
-    return ui.inspectedKey or (Scope() == "all" and "general" or "spells")
+    local scope = Scope()
+    return ui.inspectedKey or (scope == "all" and "general" or scope == "multiDot" and "multiDot" or "spells")
 end
 local function Change(ui, scope, looks)
     if P.Combat() then return end
@@ -39,7 +41,7 @@ local function Change(ui, scope, looks)
     end
     state.tab, state.shared = scope, scope == "all" and not looks
     ui.scope, ui.cdmScope = scope, scope
-    if scope ~= "all" then Page.PaintChoices() end
+    if CDM.KEYS[scope] then Page.PaintChoices() end
     if ui.looks then
         local changed = ui.looks.active ~= looks
         ui.cdmChanging = true
@@ -62,7 +64,7 @@ function Page.ShowBar(slot)
 end
 local function SetScope(scope)
     local ui = Page.ui
-    if scope ~= "all" then return Page.Select(scope) end
+    if CDM.KEYS[scope] then return Page.Select(scope) end
     if ui and ui.looks then Change(ui, scope, false) end
 end
 local function Expand(ui)
@@ -79,7 +81,7 @@ local legacy = { basics = "rows", layout = "rows", look = "icons", text = "numbe
 function Page.FocusHome(id)
     local key = legacy[id] or id
     local home = data.byKey[key]
-    return Page.OpenHome(key, home and home.shared and "all" or Page.selected)
+    return Page.OpenHome(key, home and home.dot and "multiDot" or home and home.shared and "all" or Page.selected)
 end
 local function Legacy()
     local result = {}
@@ -133,6 +135,14 @@ local function Native(env, row)
 end
 local function Position(env, row)
     return Page.PositionNote(row.frame, 0, env.controlWidth, Page.AssistPosition)
+end
+
+local function MultiDotSpells(env, row)
+    local input = Page.MultiDotInput(env.ctx, row.frame, 0, env.controlWidth, env.sectionId)
+    P.StyleMenuControl(input)
+    P.SetTextPlaceholder(input, "703, 1943")
+    row.widgets[1] = input
+    return -91
 end
 
 -- These shortcuts use the same reveal path as a spell-option search. The
@@ -236,6 +246,7 @@ end
 
 local function Listed(part, scope)
     local home = data.byKey[part.key]
+    if scope == "multiDot" or home.dot then return scope == "multiDot" and home.dot == true end
     if scope == "all" then return home.shared == true end
     if home.shared then return false end
     if part.key == "spells" then return true end
@@ -250,6 +261,7 @@ local function RowShown(spec, scope)
     return true
 end
 local function WritePresence(part, scope, on, keys)
+    if scope == "multiDot" and part.key == "multiDot" then return Page.SetMultiDot(on) end
     if part.key == "general" and on then return Page.SetBarEnabled(Page.selected, true) end
     if not keys[1] then return false end
     return P.Set(ID, keys[1], on)
@@ -312,7 +324,7 @@ end
 local adapter = {
     Scope = Scope, SetScope = SetScope, Expand = Expand, CurrentPart = Selected, WritePresence = WritePresence,
     Editors = { special = Special, spells = Spells, toggle = Toggle, native = Native, position = Position,
-        ready = Page.ReadyEditor, pulsePosition = Page.PulsePosition },
+        ready = Page.ReadyEditor, pulsePosition = Page.PulsePosition, multiDotSpells = MultiDotSpells },
     HostLabels = { ["nativeCooldownVisibility:enabled"] = P.catalog.nativeCooldownVisibility.title },
     Listed = Listed, RowShown = RowShown, SelectInPreview = SelectInPreview, Searchable = Searchable,
     SidebarSearchable = SidebarSearchable,
@@ -562,12 +574,12 @@ end
 
 function Page.BuildWorkspace(ctx)
     local state = State()
-    if state.tab and state.tab ~= "all" and not CDM.KEYS[state.tab] then state.tab = nil end
+    if state.tab and state.tab ~= "all" and state.tab ~= "multiDot" and not CDM.KEYS[state.tab] then state.tab = nil end
     if CDM.KEYS[state.tab] and not ctx.hiddenBuild then
         Page.selected = state.tab
         Page.PaintChoices()
     end
-    M.TrackRefresh(ctx, function() if not P.Combat() and Scope() ~= "all" then Page.PaintChoices() end end)
+    M.TrackRefresh(ctx, function() if not P.Combat() and CDM.KEYS[Scope()] then Page.PaintChoices() end end)
     local ui = P.EditorShell.Attach(ctx, { module = ID, previewMinimum = 320, title = "Cooldown Manager", height = 640,
         requestResize = RequestResize, room = function() return 12 end, actions = Page.BuildTabs, preview = Page.BuildColumn })
     -- The shared shell reserves previewContentHeight on a stacked page.
@@ -615,6 +627,6 @@ function Page.BuildWorkspace(ctx)
         P.Refresh()
     end
     ui.looks.OpenLooks = ui.ShowLooks
-    P.EditorNav.SetScopeValidator(ctx, function(scope) return scope == "all" or Page.Listed(scope) end)
+    P.EditorNav.SetScopeValidator(ctx, function(scope) return scope == "all" or scope == "multiDot" or Page.Listed(scope) end)
     if not ctx.hiddenBuild and not ui.live then Activate(ui) end
 end

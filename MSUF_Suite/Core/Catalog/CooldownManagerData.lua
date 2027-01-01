@@ -425,6 +425,60 @@ function CDM.BaseSpec(spec)
     if type(spec) == "number" and spec > offset and spec < 2 * offset then return spec - offset end
     return spec
 end
+
+-- Each talent group owns an ordered pair of public debuff IDs. An explicit
+-- empty pair ("-") must survive profile export, even on a rogue.
+function CDM.MultiDotIDs(text, spec)
+    if not spec then return end
+    local pair = ("|" .. (text or "")):match("|" .. spec .. "=([^|]*)")
+    if pair then
+        local a, b = pair:match("^(%d+),(%d+)$")
+        if not a then a = pair:match("^(%d+)$") end
+        if not a or #a > 9 or b and #b > 9 then return end
+        a, b = tonumber(a), tonumber(b)
+        if a == 0 or b == 0 or a == b then return end
+        return a, b
+    end
+    if CDM.BaseSpec(spec) == 259 then return 703, 1943 end
+    if NS.Client.isForever then
+        local _, class = UnitClass("player")
+        if NS.Public(class) and class == "ROGUE" then return 703, 1943 end
+    end
+end
+
+-- The editor and the display must agree when two ranks cover the same DoT.
+function CDM.MultiDotFamily(id, all)
+    local set = { [id] = true }
+    if NS.Client.isForever then
+        local aliases = NS.HostBridge.ForeverAuraAliases(id)
+        if aliases then for _, spell in ipairs(aliases) do set[spell] = true end end
+    end
+    for spell in pairs(set) do
+        if all[spell] then return end
+        all[spell] = true
+    end
+    return { includeSpellIDs = set }
+end
+function CDM.SetMultiDotIDs(text, spec, value)
+    if not spec then return end
+    local pair = "-"
+    if not value:match("^%s*$") then
+        local a, b = value:match("^%s*(%d+)%s*,%s*(%d+)%s*$")
+        if not a then a = value:match("^%s*(%d+)%s*$") end
+        if not a or #a > 9 or b and #b > 9 then return end
+        a, b = tonumber(a), tonumber(b)
+        if a == 0 or b == 0 or a == b then return end
+        if b and NS.Client.isForever then
+            local all = {}
+            CDM.MultiDotFamily(a, all)
+            if not CDM.MultiDotFamily(b, all) then return end
+        end
+        pair = b and (a .. "," .. b) or tostring(a)
+    end
+    local keep = ("|" .. (text or "")):gsub("|" .. spec .. "=[^|]*", "")
+    local result = spec .. "=" .. pair .. keep
+    if #result <= 2048 then return result end
+end
 function CDM.SpecGroup(spec) return CDM.BaseSpec(spec) ~= spec and 2 or 1 end
 function CDM.GroupSpec(spec, group)
     spec = CDM.BaseSpec(spec)

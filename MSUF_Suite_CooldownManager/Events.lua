@@ -27,11 +27,11 @@ local Index, Effects = C.Index, C.Effects
 local resolveStage = C.Resolve.stage
 local Refresh, BagsChanged, Request = C.Time.Refresh, C.Time.BagsChanged, C.Layout.Request
 local ForSpell, ForBase, AddSpell = Index.ForSpell, Index.ForBase, Index.AddSpell
-local Proc, Range, ReadRange, Assist = Effects.Proc, Effects.Range, Effects.ReadRange, Effects.Assist
+local Proc, Range, Assist = Effects.Proc, Effects.Range, Effects.Assist
 local Alerts = C.Alerts
 local UsableShown = Effects.UsableShown
 local cooldownEntries, usableEntries = Index.cooldown, Index.usable
-local bagEntries, itemEntries, rangedEntries = Index.bags, Index.items, Index.ranged
+local bagEntries, itemEntries = Index.bags, Index.items
 local AuraTimers = C.AuraTimers
 
 -- staleRoutes: an override arrived in combat and was routed without a
@@ -370,22 +370,6 @@ local function OnRange(_, _, spell, inRange, checksRange)
     ForSpell(spell, nil, RangeEntry)
 end
 
-local function OnTarget()
-    if C.state.assistIcon and C.state.assistIconVis == K.VIS.COMBAT_OR_TARGET then C.Effects.RecommendationVisibility() end
-    for i = 1, #rangedEntries do ReadRange(rangedEntries[i]) end
-    C.Auras.TargetChanged()
-    C.AuraButtons.TargetMissingChanged()
-    if C.ActionGlows.targetWanted then C.ActionGlows.TargetChanged() end
-end
--- The target's disposition can flip without a retarget (a duel, a charm):
--- target aura containers pause while it is friendly. Death only affects
--- a missing-DoT stand-in. Other units: one compare.
-local function OnTargetUnitChanged(_, event, unit)
-    if not issecret(unit) and unit == "target" then
-        if event == "UNIT_FACTION" then C.Auras.TargetReaction() end
-        C.AuraButtons.TargetMissingChanged()
-    end
-end
 -- Restriction end runs deferred aura and glow restyles next frame.
 local RESTRICTION_OFF = Enum.AddOnRestrictionState.Inactive
 function Events.FlushPendingActionGlows()
@@ -396,6 +380,7 @@ end
 local function OnRestriction(_, _, _, state)
     C.DisplayRules.Restrictions()
     if Public(state) and state == RESTRICTION_OFF then
+        if C.MultiDot.enabled then C.MultiDot.RestrictionEnded() end
         if next(C.Auras.pending) or C.Alerts.pending or C.AuraGlows.HasParkedGates() then
             C_Timer.After(0, C.Auras.FlushPending)
         end
@@ -501,6 +486,7 @@ end
 -- loading screen may have had no event).
 local function OnWorld()
     EnterWorld()
+    if M.config.multiDotEnabled or C.MultiDot.enabled then C.MultiDot.World() end
     MarkTotems()
     if AlertsWanted() then C.Alerts.SyncAuraSounds() end
     C.Resolve.SpellsChanged()
@@ -595,6 +581,7 @@ end
 local function OnCombatStart()
     if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
     C.state.inCombat = true
+    if C.MultiDot.enabled then C.MultiDot.Combat() end
     if C.state.assistIcon then C.Effects.RecommendationVisibility() end
     C.Preview.HideLabels()
     C.ActionUsableGlows.Repaint()
@@ -607,6 +594,7 @@ local function OnCombatStart()
 end
 local function OnCombatEnd()
     C.state.inCombat = false
+    if C.MultiDot.enabled then C.MultiDot.Combat() end
     if C.state.assistIcon then C.Effects.RecommendationVisibility() end
     C.Preview.PaintLabels(true)
     C.ActionUsableGlows.Repaint()
@@ -654,21 +642,7 @@ local function Want(event, on, handler, unit)
     if have then M.context:RemoveEvent(event) end
     if want then M.context:Event(event, want, EVENT_OPTIONS[event] or IN_COMBAT, unit) end
 end
-local function TargetWatch()
-    local list = Index.aura
-    for i = 1, #list do
-        if list[i].unit ~= "player" then
-            return true
-        end
-    end
-    list = Index.overlay
-    for i = 1, #list do
-        if list[i].unit ~= "player" then
-            return true
-        end
-    end
-    return false
-end
+Events.Want = Want
 local function KeybindWatch()
     if C.state.assistIcon and C.state.assistIconKeybind then return true end
     for slot, plan in pairs(C.plans) do
@@ -704,20 +678,10 @@ local function UpdateEvents()
     Want("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", proc, OnGlowShow)
     Want("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", proc, OnGlowHide)
     Want("COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED", cooldown or #Index.aura > 0, OnOverride)
-    local target = TargetWatch() or C.ActionGlows.targetWanted
-        or C.state.assistIcon and C.state.assistIconVis == K.VIS.COMBAT_OR_TARGET
-    Want("PLAYER_TARGET_CHANGED", #Index.ranged > 0 or target, OnTarget)
-    Want("UNIT_FACTION", target, OnTargetUnitChanged, "target")
-    local watchTargetHealth, auraEntries = false, Index.aura
-    for i = 1, #auraEntries do
-        if C.AuraButtons.WantsTargetMissing(auraEntries[i]) then
-            watchTargetHealth = true
-            break
-        end
-    end
-    Want("UNIT_HEALTH", watchTargetHealth, OnTargetUnitChanged, "target")
+    Events.WatchTargets()
     local slots = #Index.totems > 0
-    Want("ADDON_RESTRICTION_STATE_CHANGED", slots or #Index.aura > 0 or #Index.overlay > 0 or C.ActionGlows.wanted,
+    Want("ADDON_RESTRICTION_STATE_CHANGED", slots or #Index.aura > 0 or #Index.overlay > 0 or C.ActionGlows.wanted
+        or Events.dotContext or C.MultiDot.pending,
         slots and OnTotemRestriction or OnRestriction)
     Want("PLAYER_EQUIPMENT_CHANGED", EquipWatch(), OnEquipment)
     local keys = KeybindWatch()
@@ -746,6 +710,8 @@ end
 -- Disable: the poll stops, every event goes and routing work parked for the
 -- end of combat is dropped; parked driver work keeps its combat end.
 function Events.Release(context)
+    Events.targetFaction, Events.dotContext, Events.dotWatch = nil, nil, nil
+    Events.targetWatch, Events.dotTarget = nil, nil
     if NS.CombatGate then NS.CombatGate.Cancel("cdm:action-glows") end
     Events.ReleaseItems(context)
     C.KickMark.Release()
@@ -770,6 +736,9 @@ local function CatalogUnit(locked, fresh)
     -- pass lands, and the flush continues it next frame. The spec is read
     -- once per pass, when it starts.
     if fresh and UpdateSpec() then dirty.resolve = true end
+    if fresh and M.config.multiDotEnabled and C.MultiDot.spec ~= C.state.specID then
+        C.MultiDot.Refresh(Settings.Source(M.config))
+    end
     local changed = C.Catalog.Rebuild(locked, fresh)
     if changed == nil then
         if not dirty.catalog then dirty.catalog = "slice" end

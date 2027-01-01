@@ -3601,6 +3601,34 @@ msufsuite.nameplates.auraFriendlyNpcDotsTooltip	hover info mouseover text popup 
 msufsuite.nameplates.auraFriendlyNpcDotsClickthrough	clickable unclickable ignore mouse hoverable ignored air passes ghosted phantom dots click through pass clicks passthrough off let debuff icons pictures
 msufsuite.nameplates.plateSimpleFriendlyNpc	sign signs name tag board boards head names non player plates off nameplates visible show hide plate toggle enable npc friendly npcs heads tags city over
 msufsuite.cooldownManager.enabled	turn off cooldowns disable cooldown tracker show hide bars display icons viewer toggle tracking module manager
+msufsuite.cooldownManager.multiDotEnabled	multidot enable on off dots bleeds tracking several targets debuffs
+msufsuite.cooldownManager.multiDotSpells	multidot spells add ids debuff list specialization choose dots rogue
+msufsuite.cooldownManager.multiDotThreshold	multidot threshold show from two three four five enemies targets
+msufsuite.cooldownManager.multiDotLimit	multidot enemies limit cap visible columns rows
+msufsuite.cooldownManager.multiDotLow	multidot low power cpu reduce load three targets
+msufsuite.cooldownManager.multiDotWorld	multidot outside instances solo questing enable
+msufsuite.cooldownManager.multiDotPractice	multidot dummies training yard idle target practice
+msufsuite.cooldownManager.multiDotDungeon	multidot instance keystone mythic party enable
+msufsuite.cooldownManager.multiDotRaid	multidot enable disable raids boss encounter
+msufsuite.cooldownManager.multiDotStyle	multidot layout appearance list icons bars rows
+msufsuite.cooldownManager.multiDotLabels	multidot numbering order alphabet abc 123 identification
+msufsuite.cooldownManager.multiDotPlates	multidot nameplates show hide next expiring timer marker
+msufsuite.cooldownManager.multiDotWarning	multidot expiry countdown alert threshold remaining seconds
+msufsuite.cooldownManager.multiDotPandemic	multidot dot refresh highlight renew pandemic border
+msufsuite.cooldownManager.multiDotSize	multidot scale icons larger smaller bars height
+msufsuite.cooldownManager.multiDotBarWidth	multidot longer shorter duration bars width
+msufsuite.cooldownManager.multiDotGap	multidot distance between rows columns enemies
+msufsuite.cooldownManager.multiDotLabelSize	multidot letter number font size
+msufsuite.cooldownManager.multiDotTimeSize	multidot timer seconds text size
+msufsuite.cooldownManager.multiDotBackground	multidot dark backdrop alpha transparency
+msufsuite.cooldownManager.multiDotMissing	multidot absent inactive debuff dim icons alpha transparency
+msufsuite.cooldownManager.multiDotCounter	multidot show hide number enemies total targets
+msufsuite.cooldownManager.multiDotSide	multidot marker timer nameplate left right
+msufsuite.cooldownManager.multiDotBarColor	multidot bars colour tint
+msufsuite.cooldownManager.multiDotWarnColor	multidot expiry countdown text colour
+msufsuite.cooldownManager.multiDotRingColor	multidot refresh highlight ring colour
+msufsuite.cooldownManager.multiDotX	multidot move offset left right x
+msufsuite.cooldownManager.multiDotY	multidot move offset up down y
 msufsuite.cooldownManager.raidEssentials	presets sets per talent tree build playstyle switch auto layout profiles spec cooldown profile tracker specialization
 msufsuite.cooldownManager.specPositions	spec layout per profiles talent build switch separate layouts cooldowns based profile bars bar each cooldown placement
 msufsuite.cooldownManager.showGCD	shared timer common base general wait lockout pause swipe short gcd global cooldown icon show icons visible spell

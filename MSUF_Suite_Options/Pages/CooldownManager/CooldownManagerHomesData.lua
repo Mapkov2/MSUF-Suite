@@ -108,6 +108,28 @@ Home("general", "General", "Profiles, global cooldown", nil, {
     { "+General", "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable" },
     { "Sounds", "soundChannel muteSounds" },
 }, true)
+local function DotHome(key, label, caption, toggle, groups)
+    Home(key, label, caption, toggle, groups, true)
+    data.byKey[key].dot = true
+end
+DotHome("multiDot", "Multi-DoT", "Your DoTs on several enemies", "multiDotEnabled", {
+    { "+Tracked DoTs", "multiDotSpells multiDotThreshold multiDotLimit" },
+    { "+Display", "multiDotStyle multiDotSize multiDotLabels multiDotCounter" },
+})
+DotHome("dotAppearance", "Appearance", "Icons, bars and text", nil, {
+    { "+Layout", "multiDotGap multiDotBarWidth multiDotLabelSize multiDotTimeSize" },
+    { "+Colors", "multiDotBarColor multiDotBackground multiDotMissing" },
+})
+DotHome("dotAlerts", "Nameplates", "Timers and warnings", nil, {
+    { "+Nameplates", "multiDotPlates multiDotSide" },
+    { "+Timers", "multiDotWarning multiDotWarnColor multiDotPandemic multiDotRingColor" },
+})
+DotHome("dotLoad", "Load conditions", "World, dungeons and raids", nil, {
+    { "+Load conditions", "multiDotWorld multiDotPractice multiDotDungeon multiDotRaid multiDotLow" },
+})
+DotHome("dotPosition", "Position", "Move the tracker", nil, {
+    { "+Position", "multiDotX multiDotY" },
+})
 -- Its own home: hiding Blizzard's bars matters while the module is off (the off page keeps that switch, ModuleSwitch.lua).
 Home("gameBars", "Blizzard's bars", "Their settings, hidden while off", nil, {
     { "+Game bars", "blizzard nativeCooldownVisibility:enabled" },
@@ -155,6 +177,7 @@ end
 
 local geometry = { size = "size", x = "x", y = "y", stackX = "x", stackY = "y", cdX = "x", cdY = "y" }
 local editors = {
+    multiDotSpells = "multiDotSpells",
     bling = "ready", readyPulse = "ready", readyTrigger = "ready",
     flashStyle = "ready", flashTime = "ready",
     pulseX = "pulsePosition", pulseY = "pulsePosition",
@@ -171,7 +194,7 @@ local oldLabels = {
 local function Record(home, key, bits, bars, families)
     local suffix = key:match("^%*_(.+)")
     local name = suffix or key
-    local scope = suffix and Family(bits, suffix, families) or home.shared and bits.all or bars
+    local scope = home.dot and bits.multiDot or suffix and Family(bits, suffix, families) or home.shared and bits.all or bars
     local item = { key, scope, home.key, editor = editors[name], geometry = geometry[name] }
     -- Each bar has its own local search entry. The sidebar indexes just one
     -- representative, so attach the former caption to the shared control.
@@ -190,10 +213,10 @@ local function Record(home, key, bits, bars, families)
 end
 
 function data.Registry(bits, all)
-    local rows, bars, families = {}, all - bits.all, {}
+    local rows, bars, families = {}, all - bits.all - bits.multiDot, {}
     for _, home in ipairs(data.homes) do
         local group = { "look" }
-        local part = { home.key, home.label, "parts", home.shared and bits.all or bars }
+        local part = { home.key, home.label, "parts", home.dot and bits.multiDot or home.shared and bits.all or bars }
         rows[#rows + 1], rows[#rows + 2] = part, group
         for _, name in ipairs(home.sections) do
             local keys = data.rules[home.key][name:gsub("^%+", "")]

@@ -392,6 +392,9 @@ function S.CooldownManagerPreviewState(parent, state, focus, stamp, setting)
 end
 -- The assisted icon as a sample on parent; nil while it is off. draft: the settings with a hovered choice.
 function S.CooldownManagerPreviewAssist(parent, draft) return C.Effects.RecommendationSample(parent, draft) end
+function S.CooldownManagerMultiDotReady(includePending)
+    return M.active == true and C.MultiDot.enabled == true and (not C.MultiDot.pending or includePending == true)
+end
 -- Only the editor's example icon is painted. No live action button is touched.
 function S.CooldownManagerPreviewAction(icon, slot, fields)
     if NS.IsSecret(icon) or not icon or NS.IsSecret(slot) or NS.IsSecret(fields) then return end
@@ -700,6 +703,13 @@ function M:RegisterMovers()
     end
     movers.assist = movers.assist or AssistMover()
     S.RegisterOwnedMover(ID, "assistIcon", movers.assist)
+    if C.MultiDot.enabled or M.config and M.config.multiDotEnabled then
+        movers.multiDot = movers.multiDot or { label = "Multi-DoT", order = 732, xKey = "multiDotX", yKey = "multiDotY",
+            point = function() return "CENTER" end, getFrame = C.MultiDotDisplay.Frame, place = C.MultiDotDisplay.Place,
+            isEnabled = function() return S.CooldownManagerMultiDotReady() end,
+            historyKeys = { "multiDotSize" }, extraControls = { Control("size", "multiDotSize") } }
+        S.RegisterOwnedMover(ID, "multiDot", movers.multiDot)
+    end
     if C.state.hasPulse then
         movers.pulse = movers.pulse or { label = "Ready pulse", order = 731, xKey = "pulseX", yKey = "pulseY",
             point = function() return "CENTER" end, getFrame = C.Pulse.EditFrame, place = C.Pulse.Place,

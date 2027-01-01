@@ -21,6 +21,7 @@ do (function()
     function P.RuleValueText(_,_,value) return tostring(value) end
     function Page.Kind(slot) return P.Get(ID,CDM.KEYS[slot].kind) end
     function Page.Public() return true end
+    function Page.Spec() return 259 end
     function Page.SoundLabel(value) return tostring(value) end
     local fields
     function Page.SpellFields() return fields end
@@ -307,7 +308,7 @@ do (function()
     local resolveFont = _G.MSUF_ResolveFontKeyPath
     _G.MSUF_ResolveFontKeyPath = function(key) if key=="Sample Font" then return "Fonts\\MORPHEUS.TTF" end end
     local SHARED={ fontOutline=3, uiShape=3, globalBorderTexture="Interface\\Border", assistIconBorderTexture="Interface\\Border",
-        font="Sample Font", assistIconAlpha=40 }
+        font="Sample Font", assistIconAlpha=40, multiDotSpells="259=1943,703" }
     local sharedNames={}
     for name in pairs(shared) do sharedNames[#sharedNames+1]=name end
     table.sort(sharedNames)

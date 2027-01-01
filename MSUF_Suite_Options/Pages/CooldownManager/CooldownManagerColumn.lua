@@ -11,13 +11,16 @@ local function Choices()
     for _, info in ipairs(CDM.SLOTS) do
         if Page.Listed(info.key) then items[#items + 1] = { value = info.key, text = Page.BarName(info.key), translate = false } end
     end
+    items[#items + 1] = { value = "multiDot", text = Tr("Multi-DoT") }
     return items
 end
 local function Choose(button)
     local ui = Page.ui
     if not P.Combat() then
         P.W.OpenDropdown(button, Choices(), ui.scope, function(slot)
-            if slot == "all" then P.HM.Navigate(ui.ShowLooks) else P.HM.Navigate(Page.Select, slot) end
+            if slot == "all" then P.HM.Navigate(ui.ShowLooks)
+            elseif slot == "multiDot" then P.HM.Navigate(Page.OpenMultiDot)
+            else P.HM.Navigate(Page.Select, slot) end
         end)
     end
 end
@@ -29,6 +32,15 @@ function Page.BuildTabs(head, ui, width)
     ui.chips = {}
     ui.allTab = Page.Button(ui.strip, "All bars", 76, 26, function() P.HM.Navigate(ui.ShowLooks) end)
     P.HM.MarkSegmentChoice(ui.allTab)
+    ui.multiDotTab = Page.Button(ui.strip, "Multi-DoT", 90, 26, function()
+        if not P.Combat() then P.HM.Navigate(Page.OpenMultiDot) end
+    end)
+    P.HM.MarkSegmentChoice(ui.multiDotTab)
+    ui.dotEnable = Page.Button(head, "Enable", 102, 26, function()
+        Page.SetMultiDot(not P.Get(ID, "multiDotEnabled"))
+    end)
+    ui.dotEnable:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -14)
+    ui.dotEnable:Hide()
     for _, info in ipairs(CDM.SLOTS) do
         local chip = Page.NewTab(ui, info.key)
         ui.chips[info.key], chip.tab = chip, true
@@ -73,6 +85,7 @@ function Page.BuildTabs(head, ui, width)
     P.T.SkinDangerButton(ui.resetBar)
     P.PreviewCanvas.FitToolbarButton(ui.resetBar)
     M.RegisterControlMetadata(ui.choose, P.Meta(Page.PAGE, ID, "editor.selected", "ephemeral", Page.PREVIEW_SECTION), "Bar to edit", "dropdown")
+    M.RegisterControlMetadata(ui.dotEnable, P.Meta(Page.PAGE, ID, "multiDotEnabled", "setting", Page.PREVIEW_SECTION), "Multi-DoT", "button")
     M.RegisterControlMetadata(ui.copy, P.Meta(Page.PAGE, ID, "editor.actions", "action", Page.PREVIEW_SECTION), "Bar actions", "button")
     M.RegisterControlMetadata(ui.renameBar, P.Meta(Page.PAGE, ID, "editor.rename", "action", Page.PREVIEW_SECTION), "Rename this bar", "button")
     M.RegisterControlMetadata(ui.deleteBar, P.Meta(Page.PAGE, ID, "editor.delete", "action", Page.PREVIEW_SECTION), "Delete this bar", "button")
@@ -102,7 +115,7 @@ local function BarActions(ui, custom, headW, remeasure)
         ui.renameBar:ClearAllPoints()
         ui.renameBar:SetPoint("RIGHT", fold and ui.deleteBar or ui.resetBar, "LEFT", -6, 0)
     end
-    if fold or ui.scope == "all" then return room end
+    if fold or ui.scope == "all" or ui.scope == "multiDot" then return room end
     local caption = Tr("Reset %s"):format(Page.ShortName(Page.selected))
     Page.ButtonText(ui.resetBar, caption)
     room = room + copy + 6
@@ -111,16 +124,31 @@ local function BarActions(ui, custom, headW, remeasure)
     return room + ui.resetBar:GetWidth()
 end
 
+local function TrackerAction(ui, dots, room)
+    local enabled = P.Get(ID, "multiDotEnabled")
+    ui.more:SetShown(not dots)
+    ui.dotEnable:SetShown(dots)
+    if dots then
+        local caption = Tr(enabled and "Disable" or "Enable")
+        ui.dotEnable:SetEnabled(enabled or S.Availability(ID) and true or false)
+        Page.ButtonText(ui.dotEnable, caption)
+        ui.dotEnable:SetWidth(max(96, P.EditorTopBar.TextWidth(caption) + 22))
+        room = room - ui.more:GetWidth() + ui.dotEnable:GetWidth()
+    end
+    return enabled, room
+end
+
 function Page.PaintTabs(ui, remeasure)
     local all = ui.scope == "all"
-    local custom = not all and Page.SlotInfo(Page.selected).custom == true
+    local dots = ui.scope == "multiDot"
+    local custom = not all and not dots and Page.SlotInfo(Page.selected).custom == true
     local headW = ui.head:GetWidth() or 0
-    local title = all and Tr("All bars") or Page.ShortName(Page.selected)
+    local title = dots and Tr("Multi-DoT") or all and Tr("All bars") or Page.ShortName(Page.selected)
     if ui.listTitle ~= title then
         local panel = ui.elementPanel
         ui.listTitle = title
         Page.SetRaw(panel.title, title)
-        if panel.find then Page.SetRaw(panel.find.hint, Tr("Find in %s"):format(all and title or Page.ShortName(Page.selected))) end
+        if panel.find then Page.SetRaw(panel.find.hint, Tr("Find in %s"):format(title)) end
     end
     local switch = ui.enableSwitch
     if switch then
@@ -130,7 +158,7 @@ function Page.PaintTabs(ui, remeasure)
         else ui.more:SetPoint("TOPRIGHT", ui.head, "TOPRIGHT", -12, -14) end
     end
     ui.tabsHeadWidth = headW
-    local room = BarActions(ui, custom, headW, remeasure)
+    local enabled, room = TrackerAction(ui, dots, BarActions(ui, custom, headW, remeasure))
     if all then room = 208 + (switch and P.ModuleSwitch.Width(Page.PAGE) + 6 or 0) end
     local width = max(120, headW - room)
     local x = Page.PlaceTab(ui, ui.allTab, Tr("All bars"), 0, 0, 9999, remeasure)
@@ -144,15 +172,25 @@ function Page.PaintTabs(ui, remeasure)
         end
     end
     local free = Page.FreeCustom() ~= nil
-    local compact = x + (free and 38 or 0) > width
+    local tab = ui.multiDotTab
+    local label = Tr("Multi-DoT")
+    if remeasure or not tab._cdmWidth then Page.PlaceTab(ui, tab, label, x, 0, 9999, true) end
+    local compact = x + tab._cdmWidth + 4 + (free and 38 or 0) > width
     ui.allTab:SetShown(not compact)
     for slot, chip in pairs(ui.chips) do chip:SetShown(not compact and Page.Listed(slot)) end
     ui.choose:SetShown(compact)
+    local inline = not compact or width >= tab._cdmWidth + 64
     if compact then
-        Page.ButtonText(ui.choose, all and Tr("All bars") or Page.ShortName(Page.selected))
-        ui.choose:SetWidth(min(width - 40, 200))
+        Page.ButtonText(ui.choose, dots and inline and Tr("Bars") or title)
+        local left = width - (inline and tab._cdmWidth + 10 or 0)
+        free = free and left >= 92
+        ui.choose:SetWidth(min(left - (free and 38 or 0), 200))
         x = ui.choose:GetWidth() + 6
     end
+    tab:SetShown(inline)
+    if inline then x = Page.PlaceTab(ui, tab, label, x, 0, 9999) end
+    tab:SetActive(dots)
+    tab:SetAlpha((dots or enabled) and 1 or .75)
     ui.addChip:SetShown(free)
     if free then
         Page.ButtonText(ui.addChip, "+")
@@ -161,9 +199,9 @@ function Page.PaintTabs(ui, remeasure)
         ui.addChip:SetPoint("TOPLEFT", ui.strip, "TOPLEFT", x, 0)
     end
     -- The sticky header repositions Menu layout again after a resize.
-    ui.copyAnchor = all and ui.more or custom and ui.renameBar or ui.resetBar
-    ui.copy:SetShown(not all and not ui.foldBarActions)
-    ui.resetBar:SetShown(not all and not ui.foldBarActions)
+    ui.copyAnchor = dots and ui.dotEnable or all and ui.more or custom and ui.renameBar or ui.resetBar
+    ui.copy:SetShown(not dots and not all and not ui.foldBarActions)
+    ui.resetBar:SetShown(not dots and not all and not ui.foldBarActions)
     if ui.layoutButton then
         ui.layoutButton:ClearAllPoints()
         ui.layoutButton:SetPoint("RIGHT", ui.copyAnchor, "LEFT", -6, 0)
@@ -339,7 +377,10 @@ function Page.ColumnTools(ui, body)
     end)
     local help = "Click an icon for spell options, or drag it to reorder or move it to another bar."
     ui.zoom.actions[#ui.zoom.actions + 1] = { id = "help", label = "?", title = "Bar preview", tip = help,
-        run = function(button) Page.ShowTip(button, Tr("Bar preview"), Tr(help)) end }
+        run = function(button)
+            if ui.scope == "multiDot" then Page.ShowTip(button, Tr("Multi-DoT"), Tr("Drag to move. Click an enemy to change its DoTs."))
+            else Page.ShowTip(button, Tr("Bar preview"), Tr(help)) end
+        end }
     ui.geometry = P.PreviewFields.New(ui.ctx, body, { columns = function(width)
         return width >= 450 and 3 or P.PreviewFields.Columns(width)
     end })
@@ -363,7 +404,7 @@ function Page.ColumnTools(ui, body)
     details:SetAllPoints(ui.hint)
     details:EnableMouse(true)
     details:SetScript("OnEnter", function(self)
-        if not P.Combat() then Page.ShowTip(self, ui.scope == "all" and Tr("All bars") or Page.BarName(Page.selected), ui.summary) end
+        if not P.Combat() then Page.ShowTip(self, ui.listTitle, ui.summary) end
     end)
     details:SetScript("OnLeave", Page.HideTip)
     ui.simulate:ClearAllPoints()
@@ -570,6 +611,7 @@ end
 -- A font refresh shares the menu zoom callback. Size and content changes
 -- still use the full painter. Remeasure the rows of an already mounted view.
 function ReflowColumn(ui)
+    if ui.scope == "multiDot" then return ui.PaintPreview() end
     local all, bar = ui.scope == "all", ui.showAs
     local mounted
     if all then
@@ -609,13 +651,15 @@ function ReflowColumn(ui)
 end
 
 function Page.PaintColumn(ui)
-    local all = ui.scope == "all"
-    Page.MatchSample(ui)
+    local dots = ui.scope == "multiDot"
+    local all = ui.scope == "all" or dots
+    if not dots then Page.MatchSample(ui) end
     ui.sizingPreview = true
     ui.previewW, ui.previewH = PreviewSize(ui)
     local w = max(180, floor(ui.previewW or 0) - 12)
     if ui.targets:IsShown() then Page.PaintTargetPicker(ui) end
     ui.summary = all and ui.sampleNote or not all and Page.SampleHint(ui) or nil
+    if dots then ui.summary = Tr("Drag to move. Click an enemy to change its DoTs.") end
     ui.geometry:SetShown(not all)
     local label = FieldSuffixes(ui).label
     if not all then Page.SetRaw(ui.fieldLabel, label and Tr(label) or Page.ShortName(Page.selected)) end
@@ -640,6 +684,15 @@ function Page.PaintColumn(ui)
         else
             Page.ReleaseOverview(ui)
         end
+    end
+    if dots then
+        Page.PaintDotPreview(ui, w, max(80, (ui.previewH or 0) - bottom - top))
+        return true
+    end
+    if ui.dotPreview and ui.dotPreview:IsShown() then
+        ui.dotPreview:Hide()
+        ui.simulate:Show()
+        ui.snap:Show()
     end
     if all then
         Overview(ui, w, max(80, (ui.previewH or 0) - bottom - top))

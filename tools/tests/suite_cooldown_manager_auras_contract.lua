@@ -445,6 +445,7 @@ function ButtonMethods:RemoveAuraShownAnimation(group)
     if R[group].shownAnim then b.shownAnims,R[group].shownAnim=b.shownAnims-1,nil end
 end
 function ButtonMethods:SetDurationBar(bar,opts) Descendant(bar,self,"StatusBar");R[self].bind.bar,R[self].bind.barOpts=bar,SecureCopy(opts) end
+function ButtonMethods:ClearDurationBar() R[self].bind.bar,R[self].bind.barOpts=nil,nil end
 function ButtonMethods:SetSpellName(fs) Descendant(fs,self,"FontString");R[self].bind.name=fs end
 -- A bound pandemic region carries a secret Shown aspect
 -- (Blizzard_CustomAuraButton.lua AddPandemicRegion): only Blizzard shows
@@ -624,6 +625,7 @@ B.Module=function(id,spec)
 end
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManager.lua"))("MSUF_Suite",NS)
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManagerData.lua"))("MSUF_Suite",NS)
+assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManagerMultiDot.lua"))("MSUF_Suite",NS)
 local CDM=NS.CDM
 local S=NS.Suite or {}
 NS.Suite=S
@@ -5291,4 +5293,264 @@ do
     C.AuraButtons.StandIns(false)
     HB.PaintIconSkin=paint
 end
+-- Multi-DoT uses the real fixed-slot container and sealed-button harness
+-- above. A pull can change public membership, never inspect an aura button.
+;(function()
+    local nameplates, byUnit, fighting, dead = {}, {}, {}, {}
+    local kind, watch, context = "party", false, false
+    local prev, fresh = {}, {}
+    local function Mock(k, fn)
+        prev[k], fresh[k] = rawget(_G, k), true
+        rawset(_G, k, fn)
+    end
+    Mock("IsInInstance", function() return kind ~= "none", kind end)
+    Mock("UnitAffectingCombat", function(unit) return unit == "player" and COMBAT or fighting[unit] or false end)
+    Mock("UnitCanAttack", function(_,unit) return byUnit[unit] ~= nil end)
+    Mock("UnitIsDeadOrGhost", function(unit) return dead[unit] or false end)
+    Mock("C_NamePlate", {
+        GetNamePlates = function() return nameplates end,
+        GetNamePlateForUnit = function(unit) return byUnit[unit] end,
+    })
+    local lookup, texture, priorAlias = S.NameplateUnit, C_Spell.GetSpellTexture, NS.HostBridge.ForeverAuraAliases
+    S.NameplateUnit = {}
+    C_Spell.GetSpellTexture = function(id) return id + 100 end
+    NS.HostBridge.ForeverAuraAliases = function(id) if id == 703 then return { 8631 } end end
+    local saved = {NOW,COMBAT,ACCESS,AURAS_SECRET,V125,C.state.inCombat,C.state.specID}
+    COMBAT, ACCESS, AURAS_SECRET, V125, C.state.inCombat, C.state.specID = false,true,false,true,false,259
+    local before = #containers
+    local wakes, oldWake = {}, C.Wake
+    C.Wake = function(key, delay) wakes[key] = NOW + delay end
+    local function Step(dt)
+        NOW = NOW + (dt or .016)
+        local due = {}
+        for k,t in pairs(wakes) do
+            if t <= NOW then due[#due+1] = k end
+        end
+        for _,k in ipairs(due) do wakes[k] = nil C.wakeFns[k]() end
+    end
+    local function Frames(n) for _ = 1,n do Step() end end
+    local function Count()
+        local n = 0
+        for i = before+1,#containers do
+            if R[containers[i]].enabled then n = n+1 end
+        end
+        return n
+    end
+    local anchorReads = 0
+    local function Plate(i)
+        local unit = "nameplate"..i
+        local bars = { healthBar = UIParent }
+        local plate = { unitToken = unit, UnitFrame = setmetatable({}, { __index = function(_,key)
+            if key=="HealthBarsContainer" then anchorReads=anchorReads+1 return bars end
+        end }) }
+        nameplates[i],byUnit[unit],fighting[unit],S.NameplateUnit[unit] = plate,plate,true,true
+        return unit
+    end
+    C.Events.MultiDotWatch = function(on) watch = on end
+    C.Events.MultiDotContext = function(on) context = on end
+    LoadRuntime("MultiDotDisplay.lua")
+    LoadRuntime("MultiDot.lua")
+    local T,V = C.MultiDot,C.MultiDotDisplay
+    local labels, bind = {}, V.Bind
+    V.Bind = function(i,unit,id,bar)
+        labels[i] = id
+        return bind(i,unit,id,bar)
+    end
+    local config = { multiDotEnabled=false, multiDotSpells="", multiDotStyle=1, multiDotLimit=5, multiDotLabels=1,
+        multiDotThreshold=2, multiDotPlates=1, multiDotSize=32, multiDotPandemic=true, multiDotWarning=3,
+        multiDotWorld=true, multiDotRaid=false, multiDotDungeon=true, multiDotX=0, multiDotY=-110 }
+    local pair = CDM.SetMultiDotIDs("",259," 703, 1943 ")
+    pair = CDM.SetMultiDotIDs(pair,50259,"8631")
+    local a,b = CDM.MultiDotIDs(pair,259)
+    assert(a==703 and b==1943 and CDM.MultiDotIDs(pair,50259)==8631,"per-spec spell order")
+    assert(not CDM.MultiDotIDs(CDM.SetMultiDotIDs(pair,259,""),259),"explicit empty selection")
+    assert(not CDM.SetMultiDotIDs(pair,259,"703,703") and not CDM.SetMultiDotIDs(pair,259,"703, nope"),"invalid IDs")
+    assert(not CDM.MultiDotIDs("259=703,",259) and not CDM.MultiDotIDs("259=703,703",259),"malformed imported pair")
+    if NS.Client.isForever then assert(not CDM.SetMultiDotIDs(pair,259,"703,8631"),"two ranks are one DoT") end
+    T.Refresh(config)
+    config.multiDotEnabled,kind=true,"raid"
+    T.Refresh(config)
+    assert(not watch and not context and #containers==before and not next(wakes),"cold/raid must stay dormant")
+    kind,AURAS_SECRET="party",Secret()
+    T.Refresh(config)
+    assert(T.pending and context and not watch and #containers==before,"wait for public aura configuration")
+    -- A reload in a key may start with secret auras even out of combat.
+    AURAS_SECRET,ACCESS=true,false
+    T.RestrictionEnded()
+    T.RestrictionEnded()
+    Step()
+    assert(#containers==before+2,"coalesce restriction end, one column per frame")
+    local priorEdit=S.editMode
+    S.editMode=true
+    Frames(5)
+    assert(#containers==before+10 and Count()==0 and context and not watch and not T.pending,"bounded warm pool")
+    assert(V.Frame():IsShown(),"enter edit while preparing")
+    config.multiDotStyle=2
+    T.Refresh(config)
+    assert(T.deferred and not T.pending and V.Frame():IsShown(),"keep the prepared view while a restyle is restricted")
+    config.multiDotStyle=1
+    config.multiDotX,config.multiDotThreshold=7,4
+    T.Refresh(config)
+    assert(not T.pending and V.Frame():IsShown(),"movement and threshold changes preserve the preview")
+    config.multiDotThreshold=2
+    T.Refresh(config)
+    local one,warning = R[containers[before+1]],R[containers[before+2]]
+    local slot=one.slots.dot1
+    assert(slot.filter=="HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY" and slot.cand.includeSpellIDs[703] and not slot.cand.includeSpellIDs[1943])
+    if NS.Client.isForever then assert(slot.cand.includeSpellIDs[8631],"Forever rank alias missing") end
+    assert(one.slots.dot2.cand.includeSpellIDs[1943] and not next(one.groups) and one.adds==2)
+    assert(warning.slots.dot1.sort==AuraContainerSortMethod.ExpirationOnly and warning.adds==1)
+    assert(warning.slots.dot1.cand.includeSpellIDs[703] and warning.slots.dot1.cand.includeSpellIDs[1943])
+    local made=tally.made
+    local boss=Plate(1)
+    C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
+    S.editMode=false
+    T.HideEdit()
+    assert(not V.Frame():IsShown(),"combat hides preview without touching sealed buttons")
+    T.Combat()
+    Frames(8)
+    assert(watch and Count()==0 and one.unitSets==0 and anchorReads==0,"a single boss never activates the aura pool")
+    T.Event(nil,"NAME_PLATE_UNIT_ADDED",Secret())
+    for i=2,20 do T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(i)) end
+    for i=1,5 do Step() assert(Count()==i*2,"bind budget per frame") end
+    assert(one.unit==boss and warning.unit==boss and labels[1]==1 and labels[5]==5,"include the original boss")
+    assert(anchorReads==5,"only bound enemies need health-bar lookups")
+    T.Event(nil,"NAME_PLATE_UNIT_REMOVED",boss)
+    T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(1))
+    assert(Count()==8,"detach both old views immediately")
+    Step()
+    assert(one.unit=="nameplate6" and labels[1]==6 and labels[2]==2 and labels[5]==5,"oldest waiter, stable survivors")
+    dead.nameplate3=true
+    T.Event(nil,"UNIT_FLAGS","nameplate3")
+    Step()
+    assert(labels[3]==7 and Count()==10,"death without removal")
+    C.state.inCombat, COMBAT=false,false
+    T.Combat()
+    Step(.2) Step()
+    C.state.inCombat, COMBAT=true,true
+    T.Combat()
+    Frames(10)
+    assert(labels[1]==6 and labels[2]==2 and Count()==10 and made==tally.made,"Vanish and steady pull")
+    for i=1,20 do T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate"..i) end
+    assert(Count()==0 and not V.Frame():IsShown(),"clear at zero")
+    wipe(nameplates) wipe(byUnit) wipe(dead)
+    C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=false,false,true,false
+    T.Combat()
+    Step(.2) Step() Step(5.1)
+    assert(not watch,"idle reset releases membership listeners")
+    config.multiDotLow,config.multiDotStyle,config.multiDotLabels=true,2,2
+    T.Refresh(config)
+    Frames(4)
+    for i=1,4 do Plate(i) end
+    C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
+    T.Combat()
+    Frames(9)
+    assert(Count()==3 and labels[1]==1 and #containers==before+10,"low mode reuses pool and resets after empty")
+    assert(R[slot.buttons[1]].bind.bar,"bars use native duration binding")
+    config.multiDotThreshold=5
+    T.Refresh(config)
+    Step()
+    assert(Count()==3 and not T.pending,"short dips do not flash")
+    Step(.36)
+    assert(Count()==0 and not V.Frame():IsShown(),"threshold is independent of the display cap")
+    local fifth=Plate(5)
+    fighting[fifth]=Secret()
+    T.Event(nil,"UNIT_FLAGS",fifth)
+    Step()
+    assert(Count()==0,"never count secret combat flags")
+    fighting[fifth]=true
+    T.Event(nil,"UNIT_THREAT_LIST_UPDATE",fifth)
+    Frames(2)
+    assert(Count()==3 and labels[1]==1,"late threat recovers a plate missed by the snapshot")
+    T.Event(nil,"NAME_PLATE_UNIT_ADDED","nameplate1")
+    assert(Count()==2,"detach old identity immediately even if the frame is recycled")
+    Step()
+    assert(labels[1]==4 and labels[2]==2 and labels[3]==3,"replacement plate cannot inherit a displayed ID")
+    T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate4")
+    T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate5")
+    T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate1")
+    T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate2")
+    T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate3")
+    Step()
+    assert(Count()==0,"no active remaining column")
+    kind="raid"
+    T.Refresh(config)
+    assert(not context and not watch and Count()==0 and not V.Frame():IsShown(),"raid cutoff in combat")
+    kind,COMBAT,ACCESS,AURAS_SECRET,C.state.inCombat="party",false,false,false,false
+    T.Refresh(config)
+    assert(T.pending and #containers==before+10,"sealed pooled buttons wait for a quiet retry")
+    ACCESS=true
+    Step(.51) Frames(3)
+    assert(not T.pending and #containers==before+10,"reopened pool reused after debounce")
+    T.Release()
+    -- Outdoor training targets can be attackable and alive without ever
+    -- setting their own combat flag. The player still enters combat.
+    wipe(nameplates) wipe(byUnit) wipe(dead)
+    kind, config.multiDotThreshold, config.multiDotStyle = "none", 2, 3
+    local controlled = {}
+    Mock("UnitPlayerControlled",function(unit) return controlled[unit] or false end)
+    for i=1,2 do fighting[Plate(i)] = false end
+    byUnit.target=byUnit.nameplate1
+    T.Refresh(config)
+    Frames(5)
+    C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
+    T.Combat()
+    Frames(5)
+    assert(Count()==2 and V.Frame():IsShown(),"two open-world dummies with no combat flag must display")
+    assert(one.unit=="nameplate1" and labels[1]==1,"put the selected outdoor target first")
+    byUnit.target=nil
+    T.Target()
+    Frames(2)
+    assert(Count()==2 and labels[1]==1,"brief deselection does not clear a practice group")
+    byUnit.target=byUnit.nameplate1
+    T.Target()
+    Frames(2)
+    config.multiDotPractice=false
+    T.Refresh(config)
+    Frames(2)
+    assert(Count()==0 and not T.pending,"strict outdoor mode excludes idle plates")
+    config.multiDotPractice=true
+    controlled.nameplate2=true
+    T.Refresh(config)
+    Frames(2)
+    assert(Count()==0,"no player-controlled bystanders")
+    controlled.nameplate2=false
+    fighting.nameplate1=true
+    T.Event(nil,"UNIT_FLAGS","nameplate1")
+    T.Event(nil,"UNIT_FLAGS","nameplate2")
+    Frames(2)
+    assert(Count()==0,"a real solo fight must not pull in idle neighbors")
+    byUnit.target=byUnit.nameplate2
+    T.Target()
+    Frames(3)
+    assert(Count()==0,"tabbing to an idle NPC must not widen a real fight")
+    byUnit.target=byUnit.nameplate1
+    T.Target()
+    fighting.nameplate1=false
+    T.Event(nil,"UNIT_FLAGS","nameplate1")
+    for i=3,7 do
+        local token=Plate(i)
+        fighting[token]=false
+        T.Event(nil,"NAME_PLATE_UNIT_ADDED",token)
+    end
+    Frames(4)
+    byUnit.target=byUnit.nameplate7
+    T.Target()
+    Frames(2)
+    assert(Count()==3 and R[containers[before+5]].unit=="nameplate7","show the selected dummy beyond the cap")
+    byUnit.target=byUnit.nameplate6
+    T.Target()
+    Frames(2)
+    assert(R[containers[before+3]].unit=="nameplate6" and R[containers[before+5]].unit=="nameplate7",
+        "do not replace a recently selected dummy while an untouched one is visible")
+    C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=false,false,true,false
+    T.Combat()
+    Frames(2)
+    assert(Count()==0 and not V.Frame():IsShown(),"idle outdoor plates after combat")
+    T.Release()
+    S.editMode=priorEdit
+    NOW,COMBAT,ACCESS,AURAS_SECRET,V125,C.state.inCombat,C.state.specID=unpack(saved)
+    C.Wake,S.NameplateUnit,C_Spell.GetSpellTexture,NS.HostBridge.ForeverAuraAliases=oldWake,lookup,texture,priorAlias
+    for key in pairs(fresh) do rawset(_G,key,prev[key]) end
+end)()
 print("suite_cooldown_manager_auras_contract: ok")
