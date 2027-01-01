@@ -1,5 +1,26 @@
 # MSUF Suite Changelog
 
+## 0.97 Beta - 2027-01-01
+
+Changes since 0.96 Beta for Retail and WoW Forever. Use with MSUF 8.0.0 Beta 12.
+
+### Cooldowns and nameplates
+
+- Track up to six damage-over-time spells per specialization across multiple enemies. Choose options and alerts for each spell.
+- Cooldown icons can turn black only after the last charge is spent.
+- Adjust nameplate cast bar outlines by unit type. Preview label sizes, class icons and aura positions before leaving the editor.
+
+### Setup and appearance
+
+- Preview presets without changing your saved profile. Choose shared fonts or override them for individual nameplate types.
+- Adjust the drawing order of cooldowns, auras and damage meter elements. Customize tracker headers, flight timers and chat backgrounds.
+
+### Bags, data bars and reminders
+
+- Filter merchant offers and recheck availability before buying. Bags remember the search position and support optional mouse wheel scrolling.
+- See available crests and seasonal earning limits in data texts. The first preview shows every configured data bar.
+- Buff reminders combine repeated spellbook updates. Appearance sliders keep their labels in sync when combat prevents a change.
+
 ## 0.96 Beta - 2026-12-30
 
 Changes since 0.95 Beta for Retail and WoW Forever. Use with MSUF 8.0.0 Beta 11.
