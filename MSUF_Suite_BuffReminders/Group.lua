@@ -22,7 +22,7 @@ function R.WantsGroup(self)
     local c = self.config
     return c.groupBuff == true or self.group.thornsSpell ~= nil
         or c.otherClassBuffs == true or c.healthstoneFromWarlock == true
-        or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self) or c.raidBuffOverview == true
+        or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or self.group.allies or c.raidBuffOverview == true
 end
 
 -- The group options that read the members' auras (R.RefreshGroup), the ally
@@ -32,7 +32,7 @@ end
 function R.WantsMemberAuras(self)
     local c = self.config
     return c.groupBuff == true or self.group.thornsSpell ~= nil
-        or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or R.WantsAllies(self)
+        or c.soulstoneOnAlly == true or c.beaconOnAlly == true and not NS.Client.isForever or self.group.allies
         or c.raidBuffOverview == true and self.group.unitList and #self.group.unitList > 1
 end
 
@@ -101,7 +101,7 @@ end
 
 -- Roster work is cold; individual member events refresh only their unit.
 -- group.unitList ("player" first) is the unit filter of the member events.
-function R.GroupRoster(self)
+function R.GroupRoster(self, known)
     local group = self.group
     local settings = group.settings or {}
     group.settings = settings
@@ -120,7 +120,8 @@ function R.GroupRoster(self)
     local classes = group.classes or {}
     group.classes = classes
     Clear(classes)
-    group.allies = R.WantsAllies(self)
+    -- Listener selection and member refreshes share this roster's answer.
+    group.allies = R.WantsAllies(self, known)
     local spell = TankThorns(self.config)
     if spell ~= group.thornsSpell then
         group.thornsSpell = spell

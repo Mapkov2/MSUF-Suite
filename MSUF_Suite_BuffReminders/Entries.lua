@@ -9,7 +9,19 @@ local FLASKS, RUNES, OILS = R.FLASKS, R.RUNES, R.OILS
 local FLASK_AURAS, RUNE_AURAS, OIL_WEAPON_LOCATIONS = R.FLASK_AURAS, R.RUNE_AURAS, R.OIL_WEAPON_LOCATIONS
 local LETHAL_POISONS, NONLETHAL_POISONS = R.LETHAL_POISONS, R.NONLETHAL_POISONS
 local ASSASSINATION_LETHAL_POISONS, OTHER_LETHAL_POISONS = R.ASSASSINATION_LETHAL_POISONS, R.OTHER_LETHAL_POISONS
-local Clear, Known, ItemCount = R.Clear, R.Known, R.ItemCount
+local Clear, ItemCount = R.Clear, R.ItemCount
+-- The two weapon slots and multiple class rules can share a rank chain.
+-- Cache both hits and misses only for this build. Live aura and roster
+-- decisions outside BuildEntries always consult the current spellbook.
+local knownSpells = {}
+local function Known(id)
+    local answer = knownSpells[id]
+    if answer == nil then
+        answer = R.Known(id)
+        knownSpells[id] = answer
+    end
+    return answer
+end
 local PlayerClass, SpecID, ClassPlan = R.PlayerClass, R.SpecID, R.ClassPlan
 -- Recompile after a bag update only when a preferred stock pick changes.
 local STOCK = {
@@ -269,9 +281,10 @@ end
 -- one weapon-slot entry per rule that fits. An ally entry is a group entry
 -- that casts on the player's target and is satisfied by the player's own aura
 -- on a member (Group.lua).
-local function FirstKnown(spells)
+local function FirstKnown(spells, read)
+    read = read or Known
     for index = 1, #spells do
-        if Known(spells[index]) then return spells[index] end
+        if read(spells[index]) then return spells[index] end
     end
 end
 
@@ -316,7 +329,7 @@ function R.RememberClassAura(entry, auraID)
     local plan, memory = entry.remember, entry.memory
     if memory and memory[plan.remember] ~= auraID then memory[plan.remember] = auraID end
     if entry.rememberedAura == auraID then return false end
-    local cast = FirstKnown(plan.ranks[auraID])
+    local cast = FirstKnown(plan.ranks[auraID], R.Known)
     if cast then entry.rememberedAura = auraID end
     if not cast or cast == entry.id then return false end
     entry.id, entry.spellName = cast, R.RankName(cast)
@@ -366,13 +379,13 @@ end
 
 -- Whether an ally reminder of the player's class is switched on and its spell
 -- known: then the roster and the members' auras are read (Group.lua).
-function R.WantsAllies(self)
+function R.WantsAllies(self, read)
     local c = self.config
     if c.classReminders ~= true then return false end
     local class = PlayerClass()
     for _, def in ipairs(NS.BuffReminderClassReminders) do
         local plan = Wanted(c, def, class)
-        if plan and plan.kind == "ally" and FirstKnown(plan.casts) and SpecFits(plan.specs, SpecID()) then
+        if plan and plan.kind == "ally" and FirstKnown(plan.casts, read or R.Known) and SpecFits(plan.specs, SpecID()) then
             return true
         end
     end
@@ -765,6 +778,7 @@ function R.BuildEntries(self, previewBuffer)
     building = previewBuffer or (self.list.entries == buffers[1].list and buffers[2] or buffers[1])
     local list = building.list
     for index = #list, 1, -1 do list[index] = nil end
+    Clear(knownSpells)
     Clear(seenAuras)
     Clear(seenSlots)
     if NS.Client.isForever then Clear(seenImbues) end
@@ -772,7 +786,7 @@ function R.BuildEntries(self, previewBuffer)
     local c = self.config
     local class = PlayerClass()
     buildingCategory = "class"
-    R.GroupRoster(self)
+    R.GroupRoster(self, Known)
     local stock = self.stock
     -- A full build supersedes replies queued for the previous selection.
     if stock.pending and self.context then self.context:Cancel(RefreshPending) end

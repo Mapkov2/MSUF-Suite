@@ -169,6 +169,19 @@ C_Secrets = { ShouldAurasBeSecret = function() return auraRestricted end,
 -- passes (0.1 seconds) queue here, every other wait (an advance warning, the
 -- ready check note) is scheduled with its due time.
 local afterQueue = {}
+-- Keep the next-frame spell pass separate from range/threshold timers.
+-- No allocation here: the unchanged-compile budget includes the real job.
+local spellTick
+local function QueueSpellTick(delay, callback)
+    assert(delay == 0 and not spellTick, "unexpected or duplicate spell pass")
+    spellTick = callback
+end
+local function RunSpellTick()
+    local tick = assert(spellTick, "missing spell pass")
+    spellTick = nil
+    tick()
+end
+C_Timer = { After = QueueSpellTick }
 local function RunAfter()
     local queued = afterQueue
     afterQueue = {}
@@ -291,9 +304,13 @@ local function Settle(fn)
 end
 -- Memory allocated by repeating one event while garbage collection is paused.
 local function EventAllocation(event, times)
-    Settle(function() eventFrame.OnEvent(eventFrame, event) end)
+    local function Dispatch()
+        eventFrame.OnEvent(eventFrame, event)
+        if event == "SPELLS_CHANGED" then RunSpellTick() end
+    end
+    Settle(Dispatch)
     local before = collectgarbage("count")
-    for _ = 1, times do eventFrame.OnEvent(eventFrame, event) end
+    for _ = 1, times do Dispatch() end
     local grown = collectgarbage("count") - before
     collectgarbage("restart")
     return grown
@@ -664,6 +681,7 @@ C_SpecializationInfo = {
     GetSpecializationInfo = function() return specID end,
 }
 C_Timer = { After=function(delay, callback)
+    if delay == 0 then return QueueSpellTick(delay, callback) end
     if delay == 0.1 then
         afterQueue[#afterQueue + 1] = { callback = callback }
         return
@@ -846,6 +864,7 @@ assert(module.view.mask == 1 and module.view.buttons[1].attributes["*spell1"] ==
     "expiring Deadly Poison did not rebind its own reminder")
 knownPoison[381801] = nil
 eventFrame.OnEvent(eventFrame, "SPELLS_CHANGED")
+RunSpellTick()
 assert(#module.list.entries == 2 and module.view.mask == 0,
     "losing Dragon-Tempered Blades retained four required poisons")
 module:Disable()
@@ -1990,6 +2009,7 @@ do
         rawset(secretUnit, "secret", true)
         rawset(secretRange, "secret", true)
         C_Timer.After = function(delay, callback)
+            if delay == 0 then return QueueSpellTick(delay, callback) end
             assert(delay == 0.1 or delay == 2, "group pass delay changed")
             afterQueue[#afterQueue + 1] = { callback = callback, delay = delay }
         end
@@ -2073,6 +2093,7 @@ do
         assert(spellReads == 1, "the group spell's own range was read again for each member or look")
         targeted = false
         Fire("SPELLS_CHANGED")
+        RunSpellTick()
         assert(MissingAfter("party3", 35) == 0, "a self-centered buff proved range")
         assert(MissingAfter("party3", 20) == 1, "follow distance did not prove range for a self-centered buff")
         withheld, targeted = false, true
@@ -2347,6 +2368,7 @@ do
     -- One pending pass at a time, kept without allocating.
     local pendingPass
     C_Timer.After = function(delay, callback)
+        if delay == 0 then return QueueSpellTick(delay, callback) end
         if delay ~= 0.1 then return end
         assert(pendingPass == nil, "a second group pass was queued")
         pendingPass = callback
@@ -2391,7 +2413,10 @@ do
     end
     -- A withheld payload tells nothing, so every aura reminder is looked at again.
     local function MatchAura() eventFrame.OnEvent(eventFrame, "UNIT_AURA", "player") end
-    local function Compile() eventFrame.OnEvent(eventFrame, "SPELLS_CHANGED") end
+    local function Compile()
+        eventFrame.OnEvent(eventFrame, "SPELLS_CHANGED")
+        RunSpellTick()
+    end
     local function Bag() eventFrame.OnEvent(eventFrame, "BAG_UPDATE_DELAYED") end
     -- A fight in which no compile input changed: the combat end.
     local function CombatEnd()
@@ -2783,6 +2808,7 @@ do
         assert(Entry(9264) and not Entry(250333), "passive changes can move points between trees")
         NS.Client.ForeverBuild = function() return "holyPriest" end
         Fire("SPELLS_CHANGED")
+        RunSpellTick()
         assert(Entry(250333) and not Entry(9264), "spellbook change did not refresh the kit")
         GetInstanceInfo = instance
         Fire("ZONE_CHANGED_NEW_AREA")
@@ -2881,6 +2907,6 @@ NS.Client.isForever, NS.Client.modernEquipment = savedForever, savedModern
 print("Suite buff reminders: secure pool, targeted checks, Rogue spec poisons, advance warnings, restricted aura suppression, combat silence and cleanup passed")
 
 return {
-    namespace = private, module = module, events = eventFrame.events, runAfter = RunAfter,
+    namespace = private, module = module, events = eventFrame.events, runAfter = RunAfter, runSpellTick = RunSpellTick,
     fire = function(event, ...) eventFrame.OnEvent(eventFrame, event, ...) end,
 }

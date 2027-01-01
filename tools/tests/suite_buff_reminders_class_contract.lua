@@ -425,6 +425,18 @@ do
     roster.party1 = "PRIEST"
     Start({ classReminders = true })
     eq(Shown(), "974", "Earth Shield on nobody did not show for Restoration")
+    local count, original = 0, C_SpellBook.IsSpellKnown
+    C_SpellBook.IsSpellKnown = function(id, ...)
+        if id == 974 then count = count + 1 end
+        return original(id, ...)
+    end
+    for _ = 1, 5 do Fire("SPELLS_CHANGED") end
+    RunAfter()
+    C_SpellBook.IsSpellKnown = original
+    eq(count, 1, "roster and event bindings repeated the Earth Shield lookup")
+    known[974] = nil
+    eq(R.WantsAllies(module), false, "live roster check reused a finished build")
+    known[974] = true
     -- Only an ally counts: Earth Shield on the shaman, Elemental Orbit's
     -- 383648 (the ally spell's name) or 974 cast on themselves, leaves the
     -- reminder up, and so does another spell of that name on a member.
@@ -816,10 +828,12 @@ do
     C_UnitAuras.GetAuraDataBySpellName, C_SpellBook.IsSpellKnown = oldRead, oldKnown
     known[7301] = nil
     Fire("SPELLS_CHANGED")
+    RunAfter()
     Apply(nil)
     eq(Shown(), "7300", "lost rank fallback")
     known[7301] = true
     Fire("SPELLS_CHANGED")
+    RunAfter()
     eq(Shown(), "7301", "new highest rank without changing the armor line")
     -- Spell and icon follow together; the stable family identity also keeps
     -- a dismissed reminder dismissed when a rank is learned or armor changed.
@@ -829,6 +843,7 @@ do
     Apply(6117)
     Apply(nil)
     Fire("SPELLS_CHANGED")
+    RunAfter()
     eq(Shown(), "", "armor change or recompile lost dismissal")
     module.view.dismissed = nil
     module.list.entries[1].dismissed = nil
@@ -880,11 +895,13 @@ do
     end
     Set(588)
     Fire("SPELLS_CHANGED")
+    RunAfter()
     eq(Shown(), "588", "Inner Fire rank-one fallback")
     button = module.view.buttons[1]
     button.PostClick(button, "RightButton")
     Set(588, 7128)
     Fire("SPELLS_CHANGED")
+    RunAfter()
     eq(Shown(), "", "learning Inner Fire lost dismissal")
     module:Disable()
     Forever("MAGE")
@@ -922,6 +939,59 @@ do
     Reset({ "DRUID", 1 })
     Set(467)
     eq(#R.BuildEntries(Owner({ classReminders = true, classThorns = true })), 0, "Thorns leaked into Retail")
+end
+
+do
+    Reset({ "SHAMAN", 1488 }, { [16] = WEAPON, [17] = WEAPON })
+    NS.Client.isForever, NS.Client.modernEquipment = true, false
+    Set(324, 408510, 8232)
+    -- Both weapon slots resolve the same rank chain. One frame, one build,
+    -- one read per rank, including misses. A new frame must see new ranks.
+    Start({ classReminders = true })
+    RunAfter()
+    local original, compile, reads, builds = C_SpellBook.IsSpellKnown, module.Compile, {}, 0
+    C_SpellBook.IsSpellKnown = function(id, ...)
+        reads[id] = (reads[id] or 0) + 1
+        return original(id, ...)
+    end
+    module.Compile = function(...) builds = builds + 1; return compile(...) end
+    for _ = 1, 5 do Fire("SPELLS_CHANGED") end
+    eq(builds, 0, "spell burst compiled synchronously")
+    eq(RunAfter(), 1, "spell burst queued multiple callbacks")
+    eq(builds, 1, "spell burst did not produce one compile")
+    eq(reads[8232], 1, "repeat known rank read")
+    eq(reads[16362], 1, "repeat missing rank read")
+    SPELL_NAMES[16362] = "Windfury Weapon"
+    known[16362] = true
+    Fire("SPELLS_CHANGED")
+    RunAfter()
+    eq(module.list.entries[1].id, 16362, "stale negative rank cache")
+    known[16362] = nil
+    Fire("SPELLS_CHANGED")
+    combat = true
+    Fire("PLAYER_REGEN_DISABLED")
+    RunAfter()
+    eq(builds, 2, "pending spell pass ran in combat")
+    combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(builds, 3, "lost spell pass on combat resume")
+    eq(module.list.entries[1].id, 8232, "stale positive rank cache")
+    Fire("SPELLS_CHANGED")
+    combat = true
+    RunAfter() -- lockdown before the suspension event
+    eq(builds, 3, "pending spell pass escaped lockdown")
+    Fire("PLAYER_REGEN_DISABLED")
+    combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    eq(builds, 4, "lost spell pass when lockdown preceded suspension")
+    Fire("SPELLS_CHANGED")
+    module:Disable()
+    Start({ classReminders = true })
+    local enabledBuilds = builds
+    RunAfter()
+    eq(builds, enabledBuilds, "disabled spell pass reached a new enable")
+    module:Disable()
+    C_SpellBook.IsSpellKnown, module.Compile = original, compile
 end
 
 print("Suite buff reminders class: " .. (mutation and ("mutation " .. mutation .. " survived") or

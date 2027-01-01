@@ -61,6 +61,7 @@ Start(true, false)
 assert(not Entry(6346) and not m.targeting.frame and reads == 0, "unlearned Fear Ward did work")
 known[6346] = true
 h.fire("SPELLS_CHANGED")
+h.runSpellTick()
 local ward, wardButton = Entry(6346)
 local frame = assert(m.targeting.frame, "known enabled Ward did not start watching")
 assert(ward and ward.present == nil and not wardButton.shown, "absent focus reported missing")
