@@ -269,7 +269,7 @@ local function BuildCast(s, cell)
 end
 
 local function BuildAurasAndPower(editor, s, cell)
-    s.auras = AuraGroup(cell, AURA_SAMPLES.debuffs, false, s.static and not editor.auraSample)
+    s.auras = AuraGroup(cell, AURA_SAMPLES.debuffs, false, s.static and not editor.hasDebuffs)
     s.buffs = AuraGroup(cell, AURA_SAMPLES.buffs, true, s.static)
     s.control = AuraGroup(cell, AURA_SAMPLES.control, false, s.static)
     s.softTarget = SampleRegion(cell, 24, 24)
@@ -675,7 +675,7 @@ local function RenderNameText(editor, s, m)
     if m.player and not P.Suite.Client.isForever and not look.hideRealm then
         s.nameText:SetText(s.nameText:GetText() .. " (*)")
     end
-    if m.scope == "friendly" and not s.static then
+    if m.scope == "friendly" then
         m.nameHasColor = (look.customColor or look.shared and look.colorPainter.NameColor)
             and Text.PaintColor(s.nameText, s.nameFormatState, look)
     elseif not m.npcWorldName then

@@ -27,7 +27,7 @@ local PEERS = {
 function Multi.FriendlyNames(editor, s)
     local m = s.metrics
     local visible = not m.friendlyNPC and not m.skinDisabled and s.name:IsShown()
-    local shown = visible and m.namesOnly and not editor.compact
+    local shown = visible and m.namesOnly and not editor.compact and not s.static
     if shown and not s.peers then
         s.peers = {}
         for i, peer in ipairs(PEERS) do
@@ -75,7 +75,7 @@ local function LayerOn(editor, key)
     if key == "guides" or key == "enemyPower" or key == "castTarget" or key == "buffs" or key == "controlAura" then
         return false
     end
-    if key == "auras" and not editor.auraSample then return false end
+    if key == "auras" and not editor.hasDebuffs then return false end
     return P.NameplatesEditorLayers.On(editor, key)
 end
 
@@ -86,9 +86,9 @@ function Multi.Editor(ui, stage, info)
     return setmetatable({ stage = stage, sampleCells = {}, renderers = {}, sceneBars = {}, layers = ui.layers,
         isGroupSample = true, sampleKind = info.side, scope = info.scope, Bind = BindStatic, LayerOn = LayerOn,
         enemyPlayer = info.player == true, friendlyElite = info.scope == "friendlyNpc", friendlyOutsider = false,
-        statusSample = false, allStatusSamples = false, statusOffsetSample = false,
+        statusSample = false, allStatusSamples = false, statusOffsetSample = false, showAll = false,
         castSample = false, interruptedSample = false, castingSample = info.cast == true, questSample = false,
-        textSample = false, auraSample = info.auras and "Auras" or false,
+        textSample = false, auraSample = false, hasDebuffs = info.auras == true,
         targetSample = info.target == true, focusSample = false, aggroSample = false, highlightSample = false,
         raidMarked = false, raidIndex = 8, softTargetSample = false, uninterruptible = false,
         stateOverride = false, mouseoverSample = false, hoverHealth = false, opacitySample = false, editFullPlate = false,
@@ -165,21 +165,13 @@ local function PaintPlate(ui, record)
     Multi.Render(record.editor, record.sample)
     if record.editor.targetSample then
         local s = record.sample
-        s.cell:SetScale(1.45)
-        s.cell:SetPoint("CENTER", ui.groupPreview.frame, "CENTER", 0, SAMPLES[1].y / 1.45)
-        if s.bar:IsShown() and s.healthText:IsShown() and s.name:IsShown() then
-            s.value:SetText(s.state.health .. "%")
-            s.value:SetJustifyH("LEFT")
-            s.healthText:ClearAllPoints()
-            s.healthText:SetPoint("BOTTOMLEFT", s.bar, "TOPLEFT", 0, 2)
-            s.name:ClearAllPoints()
-            s.name:SetPoint("BOTTOMRIGHT", s.bar, "TOPRIGHT", 0, 2)
-            s.nameText:SetJustifyH("RIGHT")
-            s.auras:ClearAllPoints()
-            s.auras:SetPoint("BOTTOMLEFT", s.healthText, "TOPLEFT", 0, 3)
-        end
+        -- Render resets the plate scale and owns all text and aura anchors.
+        local scale = 1.45 * s.cell:GetScale()
+        s.cell:SetScale(scale)
+        s.cell:SetPoint("CENTER", ui.groupPreview.frame, "CENTER", 0, SAMPLES[1].y / scale)
     elseif record.editor.sampleKind == "friendly" then
         local sample = record.sample
+        Multi.FriendlyNames(record.editor, sample)
         local scale = sample.metrics.namesOnly and 1.65 or 1
         sample.name:SetScale(scale)
         for _, icon in ipairs(sample.identitySamples or {}) do icon:SetScale(scale) end

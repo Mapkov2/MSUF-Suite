@@ -12,6 +12,9 @@ local function RealEnums(env)
         { __index = env.Enum })
 end
 local function InstallLineMethods(world)
+    -- Flushing the real menu callbacks after Undo also refreshes the host's class power.
+    world.env.UnitPowerMax = function() return 5 end
+    world.env.UnitPower = function() return 3 end
     world.env.C_EncodingUtil = Emulator.New()
     RealEnums(world.env)
     local methods = world.widgets.Methods
@@ -371,12 +374,41 @@ do
 end
 Check(overview.hint:IsShown() and overview.hint:GetParent() == preview.canvas
     and overview.hint:GetText() == Tr("Click a nameplate to change only that kind"), "missing canvas hint")
-Check(target.name:GetPoint() == "BOTTOMRIGHT" and target.healthText:GetPoint() == "BOTTOMLEFT"
-    and target.value:GetText() == "53%", "target needs a mirrored header")
-Check(target.cell:GetScale() > overview.samples[2].sample.cell:GetScale(), "target has no emphasis")
-for i = 2, 4 do
-    Check(overview.samples[i].editor:LayerOn("auras") and overview.samples[i].sample.auras:IsShown(), "enemy has no aura sample " .. i)
+do
+    local config = setmetatable({
+        enemyTextMode = 3, enemyMirrorHeader = false, enemyHealthTextOffsetX = 0,
+        targetScaleEnabled = true, targetScalePercent = 100,
+        enemyNpcAuraMode = 2, enemyNpcDebuffs = false, enemyPlayerAuraMode = 2, enemyPlayerDebuffs = true,
+        friendlyLook = 1, friendlyNamesOnly = 2, friendlyNameColorEnabled = false, friendlyNameClassColor = 2,
+    }, { __index = P.S.Config(ID) })
+    local function Paint() P.NameplatesPreviewState.PaintWith(config, Multi.Paint, preview) end
+    Paint()
+    local base, healthX = target.cell:GetScale(), X(target.healthText)
+    local value = P.NameplatesPreviewLayout.HealthValue(53)
+    Check(target.value:GetText() == value and target.healthText:GetPoint() ~= "BOTTOMLEFT",
+        "overview target overwrote the health format or forced a mirrored header")
+    Check(not target.auras:IsShown() and overview.samples[4].sample.auras:IsShown(), "overview ignored debuff settings")
+    local friendly = overview.samples[6].sample
+    local r, g, b = friendly.nameText:GetTextColor()
+    Check(r == .25 and g == .78 and b == .92 and not friendly.peers, "overview missed friendly class color")
+    config.enemyTextMode, config.targetScalePercent, config.friendlyNameClassColor = 4, 120, 3
+    config.enemyHealthTextOffsetX = 11
+    Paint()
+    Paint()
+    Check(X(target.healthText) == healthX + 11, "overview lost the health text offset")
+    Check(target.value:GetText() == value .. " 53%" and math.abs(target.cell:GetScale() - base * 1.2) < .001,
+        "overview lost combined health or target scale on repaint")
+    r, g, b = friendly.nameText:GetTextColor()
+    Check(r == 1 and g == 1 and b == 1, "overview kept a stale friendly class color")
+    config.enemyTextMode, config.enemyNpcDebuffs = 2, true
+    Paint()
+    Check(target.value:GetText() == "53%", "overview lost percent health")
+    for i = 1, 4 do
+        Check(overview.samples[i].sample.auras:IsShown(), "enemy has no enabled aura sample " .. i)
+    end
+    preview:Paint()
 end
+Check(target.cell:GetScale() > overview.samples[2].sample.cell:GetScale(), "target has no emphasis")
 Check(page.cards[3].name:GetScale() > 1, "look titles are too small")
 P.NameplatesPreviewLayout.TickCast(target, 1)
 preview:Paint()
@@ -752,20 +784,20 @@ do
     Check(icons[1].toggle and not icons[1].toggle.on, "missing class switch")
     for i, mode in ipairs({ 2, 5, 6 }) do
         Click(icons[i + 1])
-        preview:Paint()
+        mw:RunTimers(1000)
         Check(Workspace.Tab() == "all" and P.Get(ID, "friendlyIdentityIcons") == mode
             and P.Get(ID, "enemyIdentityIcons") == mode, "All class icon choice left the overview or missed a player side")
-        for _, index in ipairs({ 4, 6 }) do
-            local sample = group.samples[index].sample
-            Check((sample.identitySamples and sample.identitySamples[1]:IsShown() or false) == (mode ~= 1),
-                "All lacks the class on player sample " .. index)
+        for index, record in ipairs(group.samples) do
+            local sample = record.sample
+            Check((sample.identitySamples and sample.identitySamples[1]:IsShown() or false) == (index == 4 or index == 6),
+                "wrong class icon on overview sample " .. index)
         end
     end
     if flavor == "Mainline" then
         local hide = page.rows[5].items[1]
         Check(hide.toggle ~= nil, "missing realm switch")
         local function CheckRealmPreview(suffix)
-            preview:Paint()
+            mw:RunTimers(1000)
             for _, index in ipairs({ 4, 6 }) do
                 local label = group.samples[index].sample.nameText
                 Check(label:GetText() == Suite.NameplateText.Sample("friendly") .. suffix, "wrong realm on sample " .. index)
