@@ -40,6 +40,11 @@ local separatorFields = {
 local anonymousChromeAtlases = {
     ["Options_InnerFrame"] = true,
 }
+local matchBackground = { ["groupfinder-background"] = true }
+local matchContentAtlases = {
+    ["UI-Character-Info-Stat-BG"] = true, ["UI-Character-Info-ScrollLine"] = true,
+    ["UI-Character-Info-Stat-StoneBG3"] = true,
+}
 
 local menuBackgroundAtlases = {
     ["common-dropdown-bg"] = true,
@@ -436,17 +441,15 @@ local function SkinIconButtonBase(button, owner, metrics, hint)
 end
 
 local function SkinScrollBar(scrollBar, owner, metrics)
-    if not scrollBar or not CanSkin(scrollBar, metrics.allowImplicitProtected) then
-        return false
-    end
+    if not Safety.Public(scrollBar) or not scrollBar then return false end
+    if metrics.scrollTargets[scrollBar] then return true end
+    if not CanSkin(scrollBar, metrics.allowImplicitProtected) then return false end
     -- Only the exact current Blizzard scrollbar contracts opt in. The
     -- dedicated renderer preserves size, range, value, visibility, scripts,
     -- controllers and every native state atlas.
     if not NS.ScrollBarSkin.Apply(scrollBar, owner) then return false end
-    if not metrics.scrollTargets[scrollBar] then
-        metrics.scrollTargets[scrollBar] = true
-        metrics.scrollBars = metrics.scrollBars + 1
-    end
+    metrics.scrollTargets[scrollBar] = true
+    metrics.scrollBars = metrics.scrollBars + 1
     return true
 end
 
@@ -595,8 +598,17 @@ local function SkinRootChrome(frame, owner, metrics)
     local targets = metrics.rootChromeTargets
     FadeFields(owner, frame, separatorFields, targets)
     FadeChrome(frame, owner, targets)
-    if metrics.surfaceTargets[frame] then Shared.ConcealPortraitChrome(frame, owner, targets) end
-    FadeAtlasRegions(frame, owner, targets, anonymousChromeAtlases)
+    local atlases = anonymousChromeAtlases
+    if metrics.surfaceTargets[frame] then
+        if metrics.matchWindow and not NS.Client.isForever then
+            -- SetupArtwork applies the neutral or faction NineSlice directly to the root.
+            FadeDialogBorderChrome(owner, frame, targets)
+            atlases = matchBackground
+        else
+            Shared.ConcealPortraitChrome(frame, owner, targets)
+        end
+    end
+    FadeAtlasRegions(frame, owner, targets, atlases)
     if metrics.menuPopup then
         FadeAtlasRegions(frame, owner, targets, menuBackgroundAtlases)
     end
@@ -631,6 +643,11 @@ local function SkinNode(frame, owner, metrics, isRoot, buttonTracked)
     if metrics.accentOnly then return end
 
     if isRoot then
+        -- Reuse the public name already read above. Pooled rows need no PvP lookups.
+        if name == "PVPMatchResults" or name == "PVPMatchScoreboard" then
+            local window = Field(_G, name)
+            if Safety.Public(window) and frame == window then metrics.matchWindow = name end
+        end
         SkinRootChrome(frame, owner, metrics)
         return
     end
@@ -684,49 +701,53 @@ Shared.SkinInput = SkinInput
 Shared.SkinScrollBar = SkinScrollBar
 Shared.SkinNode = SkinNode
 local panelButtonSlices = { "Left", "Middle", "Right" }
+local sharedButtonSlices = { "Left", "Center", "Right" }
 local friendsListButtons = { "FriendsFrameAddFriendButton", "FriendsFrameSendMessageButton" }
 local whoFrameButtons = { "WhoFrameWhoButton", "WhoFrameAddFriendButton", "WhoFrameGroupInviteButton" }
-local friendsButtonSpec = {
+local footerButtonSpec = {
     role = "button", activeRole = "buttonPrimary",
     useControlShape = true, pillHeight = 22, inset = 1, allowImplicitProtected = true,
 }
 
-local function ConcealPanelButtonSlices(button, owner)
-    for index = 1, #panelButtonSlices do
-        local slice = Field(button, panelButtonSlices[index])
+local function ConcealPanelButtonSlices(button, owner, shared)
+    local slices = shared and sharedButtonSlices or panelButtonSlices
+    for index = 1, #slices do
+        local slice = Field(button, slices[index])
         if Safety.Public(slice) and Kit.ParentIs(slice, button) then
             NS.Cosmetics.HideDecoration(slice, owner)
         end
     end
 end
 
-local function FinishFriendsButton(parent, button, owner, metrics)
+local function FinishPanelButton(parent, button, owner, metrics, shared)
     if not Safety.Public(button) or not Kit.ParentIs(button, parent) or not CanSkin(button, true) then return end
     local currentOwner = NS.ControlSkin.GetOwner(button)
-    if not currentOwner then
-        if not NS.ControlSkin.ApplyButton(button, owner, friendsButtonSpec) then return end
+    if not currentOwner and shared then
+        if not SkinButton(button, owner, metrics) then return end
+    elseif not currentOwner then
+        if not NS.ControlSkin.ApplyButton(button, owner, footerButtonSpec) then return end
         CountControl(owner, button, metrics)
     elseif currentOwner ~= owner and currentOwner ~= "uipanel-buttons" then
         return
     end
-    ConcealPanelButtonSlices(button, owner)
+    ConcealPanelButtonSlices(button, owner, shared)
 end
 
 local function FinishFriendsFrame(frame, owner, metrics)
     local friendsList = Field(_G, "FriendsListFrame")
     if Safety.Public(friendsList) and Kit.ParentIs(friendsList, frame) then
         for index = 1, #friendsListButtons do
-            FinishFriendsButton(friendsList, Field(_G, friendsListButtons[index]), owner, metrics)
+            FinishPanelButton(friendsList, Field(_G, friendsListButtons[index]), owner, metrics)
         end
     end
     local ignoreList = Field(frame, "IgnoreListWindow")
     if Safety.Public(ignoreList) and Kit.ParentIs(ignoreList, frame) then
-        FinishFriendsButton(ignoreList, Field(ignoreList, "UnignorePlayerButton"), owner, metrics)
+        FinishPanelButton(ignoreList, Field(ignoreList, "UnignorePlayerButton"), owner, metrics)
     end
     local whoFrame = Field(_G, "WhoFrame")
     if not Safety.Public(whoFrame) or not Kit.ParentIs(whoFrame, frame) then return end
     for index = 1, #whoFrameButtons do
-        FinishFriendsButton(whoFrame, Field(_G, whoFrameButtons[index]), owner, metrics)
+        FinishPanelButton(whoFrame, Field(_G, whoFrameButtons[index]), owner, metrics)
     end
     local whoInset = Field(_G, "WhoFrameListInset")
     if Safety.Public(whoInset) and Kit.ParentIs(whoInset, whoFrame) and CanSkin(whoInset, true) then
@@ -752,12 +773,77 @@ local function FinishGossipFooter(frame, owner, metrics)
     ConcealPanelButtonSlices(button, owner)
 end
 
+-- Blizzard_PVPMatch uses lower-case keys on Results and upper-case keys on
+-- Scoreboard. Both expose the three filter tabs even when children are opaque.
+local matchInsetTop = { "InsetBorderTopLeft", "InsetBorderTop", "InsetBorderTopRight" }
+local matchStripEdges = { "InsetBorderTop", "InsetBorderBottom" }
+local function MatchChild(parent, key, metrics)
+    local child = Field(parent, key)
+    if Safety.Public(child) and Kit.ParentIs(child, parent) and CanSkin(child, metrics.allowImplicitProtected) then
+        return child
+    end
+end
+
+local function FinishMatchWindow(frame, owner, metrics, results)
+    local forever = NS.Client.isForever
+    if results then
+        local overlay = not forever and metrics.surfaceTargets[frame] and MatchChild(frame, "overlay", metrics)
+        if overlay and not metrics.preserveRootArt then
+            local crest = Field(overlay, "decorator")
+            if Safety.Public(crest) and Kit.ParentIs(crest, overlay) then Fade(owner, crest, metrics.rootChromeTargets) end
+        end
+        local footer = MatchChild(frame, "buttonContainer", metrics)
+        if footer then
+            if not forever then FinishPanelButton(footer, Field(footer, "requeueButton"), owner, metrics) end
+            FinishPanelButton(footer, Field(footer, "leaveButton"), owner, metrics, forever)
+        end
+    elseif forever then
+        local close = Field(frame, "ClosePanelButton")
+        if Safety.Public(close) and close and not metrics.controlTargets[close] and Kit.ParentIs(close, frame) then
+            SkinIconButtonBase(close, owner, metrics, "CloseButton")
+        end
+    end
+    local content = MatchChild(frame, results and "content" or "Content", metrics)
+    if not content then return end
+    local bar = Field(content, results and "scrollBar" or "ScrollBar")
+    if Safety.Public(bar) and bar and not metrics.scrollTargets[bar] and Kit.ParentIs(bar, content) then
+        SkinScrollBar(bar, owner, metrics)
+    end
+    local strip = MatchChild(content, results and "tabContainer" or "TabContainer", metrics)
+    if metrics.surfaceTargets[content] or AttachChildSurface(owner, content, childPanelSpecs.panel, metrics) then
+        if forever then
+            -- Camelot uses a NineSlice child and anonymous stone textures.
+            FadeAtlasRegions(content, owner, nil, matchContentAtlases)
+            local headers = MatchChild(content, results and "scrollCategories" or "ScrollCategories", metrics)
+            if headers then FadeAtlasRegions(headers, owner, nil, matchContentAtlases) end
+        else
+            if results then FadeChrome(content, owner) end
+            FadeFields(owner, content, matchInsetTop)
+            if strip then FadeFields(owner, strip, matchStripEdges) end
+        end
+    end
+    local tabs = Field(frame, "Tabs")
+    if not strip or not Safety.Public(tabs) or type(tabs) ~= "table" then return end
+    -- Only a tab missed by the tree walk needs the native parent chain.
+    local group
+    for i = 1, 3 do
+        local tab = tabs[i]
+        if Safety.Public(tab) and tab and not metrics.controlTargets[tab] then
+            group = group or MatchChild(strip, results and "tabGroup" or "TabGroup", metrics)
+            if not group then return end
+            if Kit.ParentIs(tab, group) then SkinButton(tab, owner, metrics) end
+        end
+    end
+end
+
 function Shared.FinishWindowControls(frame, owner, metrics)
     if metrics.accentOnly then return end
     if frame == Field(_G, "GossipFrame") then
         FinishGossipFooter(frame, owner, metrics)
     elseif frame == Field(_G, "FriendsFrame") then
         FinishFriendsFrame(frame, owner, metrics)
+    elseif metrics.matchWindow then
+        FinishMatchWindow(frame, owner, metrics, metrics.matchWindow == "PVPMatchResults")
     end
 end
 

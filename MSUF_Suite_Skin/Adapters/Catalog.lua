@@ -454,8 +454,9 @@ local entries = {
         category = "group",
         addon = "Blizzard_PVPMatch",
         frames = { "PVPMatchResults", "PVPMatchScoreboard" },
-        -- Both are standalone windows with the lighter panel material.
-        mode = { role = "panel", windowCorners = true },
+        -- Blizzard rebuilds the match table on score updates. Its team rows
+        -- own their colors and must not enter the generic card/row refresh.
+        mode = { role = "panel", windowCorners = true, registerDynamicRows = false },
     },
     {
         id = "islands-queue",

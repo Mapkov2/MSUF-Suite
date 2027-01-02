@@ -60,13 +60,19 @@ end
 local function Selected(tab) Update(tab, true) end
 local function Deselected(tab) Update(tab, false) end
 
--- Both Contacts strips and the Macro tabs use the same nine atlas slices.
+-- Contacts, Macros and the PvP match filters use the same nine atlas slices.
 -- Leave visibility alone: legacy tabs expose selection via MiddleActive:IsShown().
 local tabSlices = setmetatable({}, { __mode = "k" })
 local stockAtlas = {
     ["uiframe-tab-left"] = true, ["_uiframe-tab-center"] = true, ["uiframe-tab-right"] = true,
     ["uiframe-activetab-left"] = true, ["_uiframe-activetab-center"] = true, ["uiframe-activetab-right"] = true,
 }
+
+local function IsTabGroup(parent, frame, key)
+    if not Safety.Public(frame) or not frame or Safety.IsForbidden(frame) then return false end
+    local group = Safety.Field(frame, key)
+    return Safety.Public(group) and parent == group
+end
 
 local function IsWindowTab(tab)
     local parent = Safety.Read(tab, "GetParent")
@@ -75,10 +81,9 @@ local function IsWindowTab(tab)
     if Safety.Public(frame) and parent == frame then return true end
     local macro = Safety.Field(_G, "MacroFrame")
     if Safety.Public(macro) and parent == macro then return true end
-    local header = Safety.Field(_G, "FriendsTabHeader")
-    if not Safety.Public(header) or not header or Safety.IsForbidden(header) then return false end
-    local system = Safety.Field(header, "TabSystem")
-    return Safety.Public(system) and parent == system
+    return IsTabGroup(parent, FriendsTabHeader, "TabSystem")
+        or IsTabGroup(parent, PVPMatchResults, "tabGroup")
+        or IsTabGroup(parent, PVPMatchScoreboard, "TabGroup")
 end
 
 local TabArt = {}

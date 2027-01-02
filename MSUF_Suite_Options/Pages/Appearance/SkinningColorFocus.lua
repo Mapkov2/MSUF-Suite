@@ -125,9 +125,10 @@ local function Surface(skin, state, key)
     local edge = skin.Surface.GetEdgePaint(state, material)
     local theme = skin.DB.theme
     local gradient = theme.gradient == true and (theme.gradientStrength or 1) > 0
+    local fillKey = spec.appearanceToken == "dropdown" and theme.dropdownColorSource or spec.appearanceToken
     if edge == key then
         Mark(state.edge, "edge")
-    elseif key == spec.appearanceToken or key == "hover" and (state.highlight or state.hoverOverlay)
+    elseif key == fillKey or key == "hover" and (state.highlight or state.hoverOverlay)
         or key == "pressed" and state.pushed then
         Mark(state.target, "fill")
     elseif not spec.resolveFill and (key == material.from or gradient and key == material.to) then

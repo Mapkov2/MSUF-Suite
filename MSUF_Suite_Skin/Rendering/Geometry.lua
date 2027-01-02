@@ -209,6 +209,18 @@ function Geometry.Resolve(spec)
     local db = NS.DB
     local geometry = db and db.geometry or NS.Defaults.geometry
     local border = spec.listItem == true and 0 or spec.border
+    if spec.appearanceToken == "dropdown" then
+        local theme = db and db.theme or NS.Defaults.theme
+        local radius, rim = theme.dropdownRadius, theme.dropdownBorder
+        if rim ~= -1 then border = rim end
+        if theme.dropdownStyle ~= "theme" then
+            if radius == -1 then radius = theme.dropdownStyle == "glass" and 8 or 0 end
+            if border == nil then border = 1 end
+        end
+        if radius ~= -1 then
+            return Build(radius == 0 and "square" or "round", radius, border or geometry.border, true, radius > 0, false)
+        end
+    end
     if border == nil then border = geometry.border end
     local borderSource = NS.GeometryBorders
     if borderSetSource ~= borderSource then
@@ -220,11 +232,6 @@ function Geometry.Resolve(spec)
     local family, controlRadius = ShapeFor(spec, geometry)
     local shape, windowRadius = family
     if spec.role == "shell" or spec.role == "popup" or spec.windowCorners then
-        if spec.appearanceToken == "dropdown" then
-            local style = db.theme.dropdownStyle
-            if style == "glass" then return Build("round", 8, 1, true, true, false) end
-            if style == "square" then return Build("square", 0, 1, true, false, false) end
-        end
         shape, windowRadius = WindowCorner(spec, geometry, family)
     end
     local cap = capShapes[shape]
@@ -254,15 +261,19 @@ end
 -- Dropdowns keep their own material even under a square, solid window
 -- preset. Returning no channels delegates the Theme option to Surface.
 function NS.DropdownFill()
-    local style = NS.DB.theme.dropdownStyle
-    if style == "glass" then
-        local r, g, b, a = NS.Theme.GetColor("popup")
-        return r * 0.72, g * 0.72, b * 0.72, a * 0.98,
-            r * 0.94 + 0.045, g * 0.94 + 0.045, b * 0.94 + 0.045, a * 0.87, true, "VERTICAL"
-    elseif style == "square" then
-        local r, g, b = NS.Theme.GetColor("popup")
-        return r, g, b, 1, r, g, b, 1, false, "VERTICAL"
+    local theme = NS.DB.theme
+    if theme.dropdownStyle == "theme" then return end
+    local r, g, b, a = NS.Theme.GetColor(theme.dropdownColorSource)
+    local opacity = theme.dropdownOpacity
+    if theme.dropdownStyle == "square" then
+        if theme.dropdownColorSource == "dropdown" then opacity = opacity * a end
+        return r, g, b, opacity, r, g, b, opacity, false, "VERTICAL"
     end
+    local strength = theme.dropdownGlassStrength
+    local shade, light, tint = 1 - .28 * strength, 1 - .06 * strength, .045 * strength
+    a = a * opacity
+    return r * shade, g * shade, b * shade, a * (1 - .02 * strength),
+        r * light + tint, g * light + tint, b * light + tint, a * (1 - .13 * strength), strength > 0, theme.dropdownDirection
 end
 
 -- The same shape with another rim (window outlines draw the 1 or 2 px edge).
@@ -494,7 +505,9 @@ function Geometry.PaintPattern(state, material, structural, art)
     local dropdown = state.spec.appearanceToken == "dropdown"
     local asset = art and NS.SharedMedia.SolidTexture(art.texture)
     if dropdown then
-        asset = NS.DB.theme.dropdownTexture ~= "" and NS.SharedMedia.DropdownTexture()
+        local theme = NS.DB.theme
+        asset = theme.dropdownTexture ~= "" and theme.dropdownTextureOpacity > 0 and theme.dropdownOpacity > 0
+            and NS.SharedMedia.DropdownTexture()
     elseif not asset then
         art = nil
         asset = NS.Theme.IsSolidScope(state.solidScope) and IsBackground(state, structural) and NS.SharedMedia.SolidTexture()
@@ -519,8 +532,10 @@ function Geometry.PaintPattern(state, material, structural, art)
     end
     if dropdown then
         -- Use vertex alpha so the opening animation can still own region alpha.
-        local color = NS.Theme.GetColorTable("popup")
-        pattern:SetVertexColor(color[1] * 0.79 + 0.21, color[2] * 0.79 + 0.21, color[3] * 0.79 + 0.21, 0.36 * color[4])
+        local theme = NS.DB.theme
+        local color = NS.Theme.GetColorTable(theme.dropdownColorSource)
+        local alpha = theme.dropdownTextureOpacity * theme.dropdownOpacity * color[4]
+        pattern:SetVertexColor(color[1] * .79 + .21, color[2] * .79 + .21, color[3] * .79 + .21, alpha)
     elseif art then
         WindowCrop(state, art)
         local brightness = 1 - art.shade

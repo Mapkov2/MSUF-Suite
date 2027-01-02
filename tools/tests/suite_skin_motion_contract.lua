@@ -1354,8 +1354,12 @@ do
         local oldMacro = MacroFrame
         MacroFrame = Target("Frame", UIParent)
         local macros = Tab(MacroFrame, true)
+        local oldResults, oldScoreboard = PVPMatchResults, PVPMatchScoreboard
+        PVPMatchResults, PVPMatchScoreboard = { tabGroup = Target("Frame") }, { TabGroup = Target("Frame") }
+        local results, scoreboard = Tab(PVPMatchResults.tabGroup, true), Tab(PVPMatchScoreboard.TabGroup, true)
+        local windowTabs = { friends, contacts, macros, results, scoreboard }
         local atlas = "_uiframe-activetab-center"
-        for _, tab in ipairs({ friends, contacts, macros }) do
+        for _, tab in ipairs(windowTabs) do
             local part = Slice(tab)
             part.atlas = atlas
             function part:GetAtlas() return self.atlas end
@@ -1368,7 +1372,7 @@ do
         local peer = Tab(UIParent, false)
         settle()
         Check(#pendingTabs == 1, "initial tabs used separate jobs")
-        for _, tab in ipairs({ friends, contacts, macros }) do
+        for _, tab in ipairs(windowTabs) do
             local part = tab.MiddleActive
             -- A client-side alpha change does not run Lua SetAlpha post-hooks.
             part.alpha = 1
@@ -1438,6 +1442,9 @@ do
             and contacts.Left:GetAlpha() == 0.5, "tab release failed to preserve the latest native opacity")
         Check(friends.MiddleActive:GetAtlas() == atlas and contacts.MiddleActive:GetAtlas() == atlas
             and macros.MiddleActive:GetAtlas() == "foreign-art", "tab release lost original or foreign artwork")
+        Check(results.MiddleActive:GetAtlas() == atlas and scoreboard.MiddleActive:GetAtlas() == atlas,
+            "PvP filter tabs lost their native artwork on release")
+        PVPMatchResults, PVPMatchScoreboard = oldResults, oldScoreboard
         MacroFrame = oldMacro
         Check(raid.Right:GetAlpha() == 0 and raid.Left:GetAlpha() == 0, "release changed a foreign or native zero")
         friends.Left:SetAlpha(0.85)

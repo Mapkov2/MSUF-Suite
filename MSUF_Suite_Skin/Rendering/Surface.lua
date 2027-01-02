@@ -8,25 +8,19 @@ function Surface.SetMotionProvider(callback) OnPainted = callback end
 local OnPalettePainted = function() end
 function Surface.SetPaletteMotionProvider(callback) OnPalettePainted = callback end
 
-local BlizzardYellow = NS.BlizzardYellow
-local Theme = NS.Theme
-local Registry = NS.Registry
-local Safety = NS.Safety
-local Geometry = NS.Geometry
+local BlizzardYellow, Theme, Registry = NS.BlizzardYellow, NS.Theme, NS.Registry
+local Safety, Geometry = NS.Safety, NS.Geometry
 local tonumber, type, unpack, max = tonumber, type, unpack, math.max
 
 -- Blizzard's special highlight must remain on HIGHLIGHT so it renders above
 -- the normal button edge. Text safety comes from the outline asset's fully
 -- transparent center, not from burying the highlight below other regions.
-local BUTTON_HIGHLIGHT_LAYER = "HIGHLIGHT"
-local BUTTON_HIGHLIGHT_SUBLEVEL = 0
+local BUTTON_HIGHLIGHT_LAYER, BUTTON_HIGHLIGHT_SUBLEVEL = "HIGHLIGHT", 0
 -- Full-surface pressed/disabled fills must remain behind Blizzard's ARTWORK
 -- labels, ratings and semantic icons. Native button atlases can live on
 -- ARTWORK because their centers are transparent; our material fills cannot.
-local BUTTON_PUSHED_LAYER = "BACKGROUND"
-local BUTTON_PUSHED_SUBLEVEL = -5
-local BUTTON_DISABLED_LAYER = "BACKGROUND"
-local BUTTON_DISABLED_SUBLEVEL = -4
+local BUTTON_PUSHED_LAYER, BUTTON_PUSHED_SUBLEVEL = "BACKGROUND", -5
+local BUTTON_DISABLED_LAYER, BUTTON_DISABLED_SUBLEVEL = "BACKGROUND", -4
 
 -- The shell material counts as glass below this combined alpha.
 local GLASS_COMPOSITING_ALPHA_CUTOFF = 0.94
@@ -62,12 +56,16 @@ local function SetVertexColor(texture, colorKey, alphaScale)
 end
 
 local function ResolveFill(material, spec, alphaScale, solidScope)
+    local theme, source = NS.DB.theme, material.from
     if spec.resolveFill then
         local r, g, b, a, tr, tg, tb, ta, gradient, direction = spec.resolveFill(spec, alphaScale)
         if r ~= nil then return r, g, b, a, tr, tg, tb, ta, gradient, direction end
+        if spec.appearanceToken == "dropdown" then
+            source = theme.dropdownColorSource
+            alphaScale = (alphaScale or 1) * theme.dropdownOpacity
+        end
     end
-    local from = Theme.GetColorTable(material.from)
-    local theme = NS.DB.theme
+    local from = Theme.GetColorTable(source)
     local solid = theme.solidSurfaces == true and Theme.IsSolidScope(solidScope)
     local kind = material.opacity
     local opacity = solid and 1 or (kind == "shell" and theme.shellOpacity
@@ -76,13 +74,13 @@ local function ResolveFill(material, spec, alphaScale, solidScope)
     if fillScale ~= nil then opacity = opacity * (tonumber(fillScale) or 1) end
     if alphaScale ~= nil then opacity = opacity * alphaScale end
     local opaque = spec.opaqueFill == true or (solid and alphaScale == nil)
-    local r, g, b, a = from[1], from[2], from[3], solid and 1 or from[4]
+    local r, g, b, a = from[1], from[2], from[3], solid and source ~= "dropdown" and 1 or from[4]
     local fromA = opaque and 1 or a * opacity
     if theme.gradient ~= true then
         return r, g, b, fromA, r, g, b, fromA, false, theme.gradientDirection or "VERTICAL"
     end
     local to = Theme.GetColorTable(material.to)
-    local toA = solid and 1 or to[4]
+    local toA = source == "dropdown" and a or solid and 1 or to[4]
     local strength = theme.gradientStrength or 1
     return r, g, b, fromA,
         r + (to[1] - r) * strength, g + (to[2] - g) * strength, b + (to[3] - b) * strength,
@@ -102,7 +100,7 @@ local function ApplyFill(texture, material, state, alphaScale, prepared)
     else
         local spec = state.spec
         r, g, b, fromA, toR, toG, toB, toA, shaded, direction = ResolveFill(material, spec, alphaScale, state.solidScope)
-        if spec.resolveFill then material = nil end
+        if spec.resolveFill then material = spec.appearanceToken == "dropdown" and "dropdown" or nil end
     end
     if shaded or state.gradientFrom then
         texture:SetVertexColor(1, 1, 1, 1)
@@ -136,7 +134,8 @@ end
 local function RefreshDepth(state, geometry, material, suppressFill)
     if state.preparedShell then state.preparedDepth = nil end
     if state.kind == "button" or state.spec.listItem == true or state.spec.fillVisible == false
-        or state.spec.depth == false or suppressFill or not IsStructural(state) or not geometry.hoverEdge then
+        or state.spec.depth == false or suppressFill or not IsStructural(state) or not geometry.hoverEdge
+        or geometry.border == 0 and state.spec.appearanceToken == "dropdown" then
         if state.depth then state.depth:Hide() end
         return
     end
@@ -480,7 +479,8 @@ local function RefreshState(state, checked, keepButtonPaint)
     if state.hoverOverlay then RefreshInteractiveHover(state, geometry) end
     ShowLayers(state, edgeAsset, hideIdleListFill or suppressNestedGlassFill or hideSquareChrome)
     local windowArt = Geometry.WindowArtwork(state)
-    if windowArt or state.pattern or spec.appearanceToken == "dropdown" or (NS.DB.theme.solidSurfaces and NS.DB.theme.solidTexture ~= "") then
+    if windowArt or state.pattern or spec.appearanceToken == "dropdown" and NS.DB.theme.dropdownTexture ~= ""
+        or NS.DB.theme.solidSurfaces and NS.DB.theme.solidTexture ~= "" then
         Geometry.PaintPattern(state, material, IsStructural(state), windowArt)
     end
     state.filledGlassAncestor = filledGlassAncestor -- nil is independent, false must notice a later parent.

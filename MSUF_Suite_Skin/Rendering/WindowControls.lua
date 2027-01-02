@@ -229,7 +229,10 @@ local function Restore(state)
     if not state or not state.minimized or not Policy.CanChangeVisibility(state) then return false end
     if state.park then
         local restored = Policy.RestorePark(state)
-        if restored then ApplyStoredScale(state) ApplyStoredPosition(state) end
+        -- No OnShow fires on unpark. The calendar's glyph and grip depend
+        -- on the current viewport and whether it was previously maximized.
+        if restored and state.name == "CalendarFrame" then state.replayShow()
+        elseif restored then ApplyStoredScale(state) ApplyStoredPosition(state) end
         return restored
     end
     if Policy.SecureOnly(state) then return false end
@@ -507,7 +510,7 @@ local function ShowControls(state)
         Chrome.ShowCaption(state, level + CONTROL_LEVEL_OFFSET)
         Chrome.Settle(state, level + CONTROL_LEVEL_OFFSET, Settles)
     end
-    if Maximized(state) then return HideHandles(state) end
+    if Maximized(state) or (state.fit and state.name == "CalendarFrame") then return HideHandles(state) end
     Chrome.PlaceGrip(state.grip, state)
     Chrome.PlaceTitleDrag(state.titleDrag, state)
     Policy.SetLevel(state.titleDrag, level + CONTROL_LEVEL_OFFSET)
@@ -711,6 +714,14 @@ function WindowControls.Attach(frame, owner, dock)
     ShowControls(state)
     Safety.HookScript(frame, "OnShow", OnPanelShow)
     Safety.HookScript(frame, "OnHide", OnPanelHide)
+    if name == "CalendarFrame" and Safety.HasMethod(_G, "CalendarFrame_ShowEventFrame") then
+        hooksecurefunc("CalendarFrame_ShowEventFrame", function()
+            -- The editor already ran the panel pass. Other event views may not.
+            if state.fit and state.calendarWidth ~= Policy.CalendarDetailWidth(frame) then
+                WindowControls.RefreshFrame(frame)
+            end
+        end)
+    end
     return true
 end
 

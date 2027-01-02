@@ -4403,23 +4403,24 @@ Section("major windows pvp categories", function()
     _G.PVPUIFrame, _G.WeeklyRewardsFrame = nil, nil
 end)
 
-Section("friends and who footer buttons and chrome", function()
-    local prevCosmetics, prevApplyButton, prevApplySearch, prevGetOwner =
-        NS.Cosmetics, NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplySearchBox, NS.ControlSkin.GetOwner
+local function PanelFixtures()
+    local prevCosmetics, prevControl = NS.Cosmetics, NS.ControlSkin
     assert(loadfile(skin .. "../MSUF_Suite/Appearance/Cosmetics.lua"))("MSUF_Suite_Skin", NS)
     local surface = { kind = "button" }
     local controls = setmetatable({
         Registry = { GetSurface = function() return surface end },
+        Checkmarks = setmetatable({ UntrackDropdown = function() end }, { __index = NS.Checkmarks }),
         Surface = {
             SkinOwnedButton = function() return surface end,
             EnsureOwnedButtonHighlightLayer = function() end,
+            RepairOwnedTabLayers = function() end,
+            SetNativeStateSync = function() end,
+            SetVisible = NS.Surface.SetVisible,
             Attach = function() return surface end,
         },
     }, { __index = NS })
     assert(loadfile(skin .. "Rendering/ControlSkin.lua"))("MSUF_Suite_Skin", controls)
-    NS.ControlSkin.ApplyButton = controls.ControlSkin.ApplyButton
-    NS.ControlSkin.ApplySearchBox = controls.ControlSkin.ApplySearchBox
-    NS.ControlSkin.GetOwner = controls.ControlSkin.GetOwner
+    NS.ControlSkin = controls.ControlSkin
 
     local function Tex(parent)
         local t = { alpha = 1, shown = true }
@@ -4446,7 +4447,11 @@ Section("friends and who footer buttons and chrome", function()
         btn.Left, btn.Middle, btn.Right = Tex(btn), Tex(btn), Tex(btn)
         return btn
     end
+    return Child, Tex, PanelButton, function() NS.Cosmetics, NS.ControlSkin = prevCosmetics, prevControl end
+end
 
+Section("friends and who footer buttons and chrome", function()
+    local Child, Tex, PanelButton, restore = PanelFixtures()
     local friends = Child("FriendsFrame", nil)
     local list = Child("FriendsListFrame", friends)
     local addFriend = PanelButton("FriendsFrameAddFriendButton", list)
@@ -4474,7 +4479,7 @@ Section("friends and who footer buttons and chrome", function()
     Expect(ok, "FriendsFrame pass failed")
     for _, btn in ipairs({ addFriend, sendMsg, unignore, whoRefresh, whoAdd, whoInvite }) do
         btn.Left:Show()
-        Expect(controls.ControlSkin.IsApplied(btn) and not btn.Left.shown and not btn.Middle.shown and not btn.Right.shown,
+        Expect(NS.ControlSkin.IsApplied(btn) and not btn.Left.shown and not btn.Middle.shown and not btn.Right.shown,
             "FriendsFrame/WhoFrame button exposed native slices: " .. tostring(btn.name))
     end
     Expect(whoEdit.Backdrop.alpha == 0, "WhoFrameEditBox Backdrop was not faded by ApplySearchBox")
@@ -4484,8 +4489,7 @@ Section("friends and who footer buttons and chrome", function()
         "WhoFrameListInset NineSlice was not concealed")
 
     NS.GenericWindows.Disable("friends-owner")
-    NS.Cosmetics, NS.ControlSkin.ApplyButton, NS.ControlSkin.ApplySearchBox, NS.ControlSkin.GetOwner =
-        prevCosmetics, prevApplyButton, prevApplySearch, prevGetOwner
+    restore()
     _G.FriendsFrame, _G.FriendsListFrame, _G.WhoFrame = nil, nil, nil
     _G.FriendsFrameAddFriendButton, _G.FriendsFrameSendMessageButton = nil, nil
     _G.WhoFrameWhoButton, _G.WhoFrameAddFriendButton, _G.WhoFrameGroupInviteButton = nil, nil, nil
@@ -4512,16 +4516,161 @@ Section("legacy menu first opening", function()
 end)
 
 Section("standalone match windows", function()
-    for _, name in ipairs({ "PVPMatchResults", "PVPMatchScoreboard" }) do
-        local entry, old, target = NS.BlizzardCatalog.FindByFrame(name), _G[name], Frame(name)
+    local Child, Tex, PanelButton, restore = PanelFixtures()
+    local previousBar, previousForever = NS.ScrollBarSkin.Apply, NS.Client.isForever
+    local previousAction = NS.Checkmarks.GetWindowAction
+    NS.Checkmarks.GetWindowAction = function(button) return button.action end
+    NS.ScrollBarSkin.Apply = function(bar) bar.paints = (bar.paints or 0) + 1; return true end
+    local function Atlas(parent, atlas)
+        local texture = Tex(parent)
+        function texture:GetAtlas() return atlas end
+        return texture
+    end
+    local function Match(catalog, name, results, opaque)
+        local entry, old, target = catalog.FindByFrame(name), _G[name], Child(name)
+        local forever = NS.Client.isForever
         function target:IsShown() return true end
+        local close = Child(nil, target, "Button")
+        close.action = "close"
+        target[forever and not results and "ClosePanelButton" or "CloseButton"] = close
+        local border, background = target, nil
+        local emblem = Atlas(target, "unrelated")
+        if forever then
+            border = Child(nil, target)
+            target.NineSlice = border
+            target.HeaderContainer = Child(nil, target)
+            target.HeaderContainer.Text = { text = "Victory" }
+        else
+            -- SetupArtwork builds the border directly on the window before ShowUIPanel.
+            background = Atlas(target, "groupfinder-background")
+        end
+        function target:GetRegions() return emblem, background end
+        border.TopEdge, border.BottomLeftCorner = Tex(border), Tex(border)
+        local content = Child(nil, target)
+        target[results and "content" or "Content"] = content
+        local strip, headers, bar = Child(nil, content), Child(nil, content), Child(nil, content)
+        content[results and "scrollCategories" or "ScrollCategories"] = headers
+        content[results and "tabContainer" or "TabContainer"] = strip
+        local inset, stone, line
+        if forever then
+            inset, stone = Atlas(content, "UI-Character-Info-Stat-BG"), Atlas(headers, "UI-Character-Info-Stat-StoneBG3")
+            if results then line = Atlas(content, "UI-Character-Info-ScrollLine") end
+            function content:GetRegions() return inset, line end
+            function headers:GetRegions() return stone end
+        else
+            inset = Tex(content)
+            content[results and "background" or "Background"] = inset
+            content.InsetBorderTopLeft, content.InsetBorderRight = Tex(content), Tex(content)
+            strip.InsetBorderTop = Tex(strip)
+        end
+        local box = Child(nil, content)
+        content[results and "scrollBox" or "ScrollBox"] = box
+        local row = Child(nil, box)
+        function box:GetView() return self end
+        function box:RegisterCallback(event) if event == "OnInitializedFrame" then self.watched = true end end
+        function box:UnregisterCallback() end
+        function box:ForEachFrame(visit) self.visited = true; visit(row) end
+        bar.Back, bar.Forward = Child(nil, bar), Child(nil, bar)
+        content[results and "scrollBar" or "ScrollBar"] = bar
+        target[results and "scrollBar" or "ScrollBar"] = bar
+        local group = Child(nil, strip)
+        strip[results and "tabGroup" or "TabGroup"] = group
+        target[results and "tabGroup" or "TabGroup"] = group
+        local parentReads = 0
+        local function CountParent(self)
+            parentReads = parentReads + 1
+            return self.parent
+        end
+        group.GetParent, bar.GetParent = CountParent, CountParent
+        target.Tabs = {}
+        for i = 1, 3 do
+            local tab = PanelButton((results and "PVPScoreFrameTab" or "PVPScoreboardTab") .. i, group)
+            tab.GetParent = CountParent
+            tab.MiddleActive = Tex(tab)
+            tab.MiddleActive:SetShown(i == 1)
+            target.Tabs[i] = tab
+        end
+        local footer, requeue, leave, middle
+        if results then
+            footer = Child(nil, target)
+            leave = PanelButton(nil, footer)
+            middle, leave.text = leave.Middle, "Leave Match (2m)"
+            target.buttonContainer, footer.leaveButton = footer, leave
+            if forever then
+                leave.Center, leave.Middle = middle, nil -- SharedButtonTemplate
+            else
+                target.overlay = Child(nil, target)
+                target.overlay.decorator, target.glowTop = Tex(target.overlay), Tex(target)
+                requeue = PanelButton(nil, footer)
+                footer.requeueButton, requeue.enabled = requeue, false
+            end
+        end
+        -- Exercise both normal traversal and public named fields with an opaque child tuple.
+        if not opaque then
+            target.children = { content, close, footer }
+            content.children, strip.children, group.children = { headers, box, bar, strip }, { group }, target.Tabs
+            if footer then footer.children = { leave, requeue } end
+        end
         _G[name] = target
         GenericWindows.ApplyEntry(entry, "contract:match")
         local spec = target.surfaceSpec
         Expect(spec and spec.role == "panel" and spec.windowCorners, "match window lost its panel material or window corners")
+        Expect((not background or background.alpha == 0) and border.TopEdge.alpha == 0 and border.BottomLeftCorner.alpha == 0
+            and emblem.alpha == 1, name .. " left the native match border or replaced unrelated art")
+        Expect(NS.ControlSkin.IsApplied(close), name .. " missed the close button")
+        Expect(content.surfaceSpec and inset.alpha == 0, name .. " left the native table background")
+        if forever then
+            Expect(stone.alpha == 0 and (not line or line.alpha == 0) and target.HeaderContainer.Text.text == "Victory",
+                name .. " failed to separate Camelot stone textures from the title")
+        else
+            Expect(content.InsetBorderTopLeft.alpha == 0 and content.InsetBorderRight.alpha == 0
+                and strip.InsetBorderTop.alpha == 0, name .. " left native insets")
+        end
+        Expect(not box.watched and not box.visited and not row.surfaceSpec, name .. " adopted Blizzard's dynamic score rows")
+        Expect(bar.paints == 1, name .. " missed or repainted its scrollbar")
+        if not opaque then
+            Expect(parentReads == 0, name .. " repeated " .. parentReads .. " parent reads on already skinned match controls")
+        end
+        for i, tab in ipairs(target.Tabs) do
+            Expect(NS.ControlSkin.IsApplied(tab) and tab.MiddleActive.alpha == 0 and tab.MiddleActive.shown == (i == 1),
+                name .. " missed faction tab " .. i .. " or changed selection")
+        end
+        if requeue then
+            Expect(target.overlay.decorator.alpha == 0 and target.glowTop.alpha == 1,
+                "match results kept the faction frame ornament or lost the outcome glow")
+            requeue.Left:SetAlpha(1)
+            requeue.Left:Show()
+            Expect(NS.ControlSkin.IsApplied(requeue) and not requeue.Left.shown and requeue.enabled == false,
+                "role check exposed the Queue As Team bevel or changed its disabled state")
+        end
+        if leave then
+            middle:SetAlpha(1)
+            middle:Show()
+            Expect(NS.ControlSkin.GetKind(leave) == (forever and "threeSlice" or "button")
+                and not middle.shown and leave.text == "Leave Match (2m)",
+                "Leave Match lost its skin or countdown")
+        end
         GenericWindows.Disable("contract:match")
+        Expect((not background or background.alpha == 1) and border.TopEdge.alpha == 1 and inset.alpha == 1
+            and (not stone or stone.alpha == 1) and (not line or line.alpha == 1)
+            and target.Tabs[1].MiddleActive.alpha == 1, name .. " did not restore native artwork")
+        if leave then Expect(middle.shown and middle.alpha == 1, "match footer did not restore") end
+        if requeue then Expect(requeue.Left.shown and target.overlay.decorator.alpha == 1, "skirmish art did not restore") end
         _G[name] = old
     end
+    for _, forever in ipairs({ false, true }) do
+        NS.Client.isForever = forever
+        local client = { Client = NS.Client }
+        assert(loadfile(ColdSource("Adapters/Catalog.lua")))("MSUF_Suite_Skin", client)
+        assert(loadfile(ColdSource("Adapters/CatalogGlass.lua")))("MSUF_Suite_Skin", client)
+        for _, opaque in ipairs({ false, true }) do
+            Match(client.BlizzardCatalog, "PVPMatchResults", true, opaque)
+            Match(client.BlizzardCatalog, "PVPMatchScoreboard", false, opaque)
+        end
+    end
+    NS.ScrollBarSkin.Apply, NS.Client.isForever = previousBar, previousForever
+    NS.Checkmarks.GetWindowAction = previousAction
+    restore()
 end)
 
 Section("catalog shop and customer support chrome", function()

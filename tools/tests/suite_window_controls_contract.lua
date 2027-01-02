@@ -207,7 +207,7 @@ local function SkinHandlerSeenBySmartNavigation(panel)
         end
     end
 end
-local panelPositionHook
+local panelPositionHook, calendarEventHook
 -- Blizzard's panel manager: the window it lays out holds the left slot, and
 -- its pass anchors at offset / scale (FramePositionDelegate:UpdateUIPanelPositions).
 local panelSlots = {}
@@ -228,6 +228,7 @@ hooksecurefunc = function(name, callback, method)
     end
     -- The UI scale fit hook comes with it (suite_window_controls_edges_contract.lua).
     if name == "UpdateScaleForFitForOpenPanels" then return end
+    if name == "CalendarFrame_ShowEventFrame" then calendarEventHook = callback; return end
     assert(name == "UpdateUIPanelPositions")
     panelPositionHook = callback
 end
@@ -274,6 +275,7 @@ local NS = {
     BlizzardCatalog = { FindByFrame = function(name)
         if name == "CharacterFrame" or name == "InspectFrame" then return { category = "character" } end
         if name == "WorldMapFrame" then return { category = "map" } end
+        if name == "CalendarFrame" or name == "CalendarViewHolidayFrame" then return { category = "calendar" } end
         if name == "MerchantFrame" then return { category = "npc" } end
         if name == "ContainerFrameCombinedBags" then return { category = "inventory" } end
     end },
@@ -2232,6 +2234,234 @@ do
         "a readable native layout did not restore after a secret scale")
     panelSlots.left, secretValues[secret] = nativeSlot, nil
 end
+-- Blizzard_Calendar/Mainline: global X, filter immediately to its left, and
+-- event views anchored to the right of the month, not separate windows.
+for _, flavor in ipairs({ "Retail", "Forever" }) do
+    local oldClient, oldSkin, oldWidth = NS.Client, core.Skin, UIParent.width
+    local panel = Frame("CalendarFrame", UIParent)
+    local close = Frame("CalendarCloseButton", panel, "Button")
+    local filter = Frame(nil, panel, "DropdownButton")
+    local detail = Frame("CalendarViewHolidayFrame", panel)
+    local gamepad, scans = false, 0
+    local function Click(button) button.scripts.OnClick(button, "LeftButton") end
+    NS.Client = { isForever = flavor == "Forever", IsGamepadUI = function() return gamepad end }
+    if NS.Client.isForever then UIParent.width = 1280 end
+    core.Skin = { GetWindowCaptionMode = function() return "plusMinus" end }
+    UIPanelWindows.CalendarFrame = { area = "doublewide", extraWidth = 20 }
+    CalendarFrame, CalendarCloseButton, CalendarViewHolidayFrame = panel, close, detail
+    panel.FilterButton = filter
+    panel:SetSize(659, 624)
+    panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 15, -80)
+    function panel:GetPoint() return unpack(self.point) end
+    function panel:GetRight() return self:GetLeft() + self.width end
+    function panel:GetBottom() return self:GetTop() - self.height end
+    function panel:GetChildren() scans = scans + 1; return close, filter, detail end
+    close:SetSize(24, 24)
+    close.anchorName, close.left, close.top, close.frameLevel = "TOPRIGHT", panel.left + 636, panel.top - 17, 510
+    function close:GetEffectiveScale() return panel.scale end
+    close.scripts.OnClick = function() panel:Hide() end
+    filter:SetSize(106, 22)
+    filter.left, filter.top = panel.left + 526, panel.top - 20
+    detail:SetSize(320, 320)
+    detail:Hide()
+    CalendarFrame_ShowEventFrame = function(view)
+        if panel.eventFrame then panel.eventFrame:Hide() end
+        panel.eventFrame = view
+        if view then view:Show() end
+        if calendarEventHook then calendarEventHook(view) end
+    end
+    local W, owner = NS.WindowControls, "calendar-" .. flavor
+    Check(W.Attach(panel, owner) and not W.Attach(detail, owner), flavor .. " calendar window ownership")
+    local state = W.states[panel]
+    local plus, minus = state.maximize, state.minimize
+    Check(plus and plus.shown and minus and minus.shown, flavor .. " calendar lacks maximize/minimize beside its filter")
+    local function CheckGrip()
+        local grip = state.grip
+        local point, parent, corner, x, y = unpack(grip.point)
+        local left = (corner:match("RIGHT$") and panel.width or 0) + x - (point:match("RIGHT$") and grip.width or 0)
+        local top = (corner:match("^TOP") and 0 or panel.height) - y - (point:match("^TOP") and 0 or grip.height)
+        -- Day 42 ends at (649,620). Its last event is clickable right up to (645,617).
+        Check(parent == panel and (left >= 649 or top >= 620 or left + grip.width <= 12 or top + grip.height <= 74),
+            flavor .. " calendar resize grip intercepts the day grid")
+        local ratio = panel:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        local screenLeft = panel:GetLeft() + left
+        Check(screenLeft >= 0 and (screenLeft + grip.width) * ratio <= UIParent.width + .001
+            and (panel:GetTop() - top) * ratio <= UIParent.height + .001 and panel:GetTop() - top - grip.height >= 0,
+            flavor .. " calendar resize grip went off screen")
+    end
+    CheckGrip()
+    Check(plus.point[2] == filter and plus.point[3] == "LEFT" and minus.point[2] == plus
+        and filter.left - plus.width - minus.width > panel.left + 430, flavor .. " calendar buttons cover native input")
+    Check(state.titleDrag.point[3] == "TOP" and state.titleDrag.point[4] < -106,
+        flavor .. " calendar title drag covers month navigation")
+    Check(plus.textures[3].shown and not state.settle, flavor .. " fixed calendar caption needs no opening watcher")
+    local gripWrites = state.grip.geometryWrites
+    Click(plus)
+    Check(state.fit and panel.scale > 1 and panel.point[4] == 0 and not plus.textures[3].shown,
+        flavor .. " calendar did not maximize or switch to restore")
+    CalendarFrame_ShowEventFrame(detail)
+    Check(state.fit and panel.point[4] == -160 and panel.scale * (panel.width + detail.width) <= UIParent.width - 16 + .001,
+        flavor .. " maximized calendar clipped the event view")
+    local writes = panel.geometryWrites
+    CalendarFrame_ShowEventFrame(detail)
+    Check(panel.geometryWrites == writes, flavor .. " refreshing an event refitted the same calendar")
+    CalendarFrame_ShowEventFrame(nil)
+    Check(panel.point[4] == 0, flavor .. " month did not recenter when the event closed")
+    Check(not state.grip.shown and state.grip.geometryWrites == gripWrites,
+        flavor .. " calendar laid out a hidden resize grip")
+    local readWidth, secretWidth = detail.GetWidth, 73136
+    secretValues[secretWidth] = true
+    function detail:GetWidth() return secretWidth end
+    CalendarFrame_ShowEventFrame(detail)
+    Check(panel.point[4] == -160 and panel.scale * (panel.width + detail.width) <= UIParent.width - 16 + .001,
+        flavor .. " fitted month clipped a newly opened detail with secret width")
+    Click(plus)
+    Click(plus)
+    Check(state.fit and panel.point[4] == -160 and panel.scale * (panel.width + detail.width) <= UIParent.width - 16 + .001,
+        flavor .. " maximize clipped an existing detail with secret width")
+    detail.GetWidth, secretValues[secretWidth] = readWidth, nil
+    CalendarFrame_ShowEventFrame(nil)
+    Click(plus)
+    Check(not state.fit and panel.scale == 1 and panel.point[4] == 15 and plus.textures[3].shown,
+        flavor .. " calendar restore lost position, scale or plus")
+    CalendarFrame_ShowEventFrame(detail)
+    Click(plus)
+    Check(panel.point[4] == -160, flavor .. " calendar ignored an already open event")
+    -- The restored native layout may be unreadable by the time parking
+    -- captures it. There will be no tab click or OnShow to recover the UI.
+    for _, getter in ipairs({ "GetPoint", "GetLeft" }) do
+        NextFrame()
+        local read, secret = panel[getter], 73139
+        secretValues[secret] = true
+        if getter == "GetPoint" then
+            function panel:GetPoint() return "TOPLEFT", UIParent, "TOPLEFT", secret, -80 end
+        else
+            function panel:GetLeft() return secret end
+        end
+        Click(minus)
+        NextFrame()
+        Check(not state.park and not state.minimized and not state.restore.shown and not state.fit
+            and panel.scale == 1 and state.grip.shown and state.titleDrag.shown and plus.shown and plus.textures[3].shown,
+            flavor .. " calendar lost controls after refused minimize with secret " .. getter)
+        panel[getter], secretValues[secret] = read, nil
+        Click(plus)
+        Check(state.fit and panel.point[4] == -160, flavor .. " calendar could not maximize again after refused minimize")
+    end
+    Click(minus)
+    Check(state.park and state.restore.shown and panel.shown, flavor .. " calendar did not minimize")
+    Click(state.restore)
+    Check(not state.park and not state.fit and detail.shown and plus.textures[3].shown and state.grip.shown,
+        flavor .. " calendar returned from minimize with stale size controls")
+    CheckGrip()
+    local oldX, oldY = cursorX, cursorY
+    local function Resize(delta)
+        local grip = state.grip
+        cursorX, cursorY = 500, 500
+        grip.scripts.OnMouseDown(grip, "LeftButton")
+        cursorX, cursorY = 500 + delta, 500 - delta
+        grip.scripts.OnUpdate(grip)
+        grip.scripts.OnMouseUp(grip)
+    end
+    -- At 120% the month still fits but neither vertical margin fits the grip.
+    local oldHeight, readTop, readLeft = UIParent.height, panel.GetTop, panel.GetLeft
+    UIParent.width, UIParent.height = 1366, 768
+    panel:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 15, 0)
+    function panel:GetLeft()
+        if self.point and self.point[3] == "TOPLEFT" then return self.point[4] end
+        return readLeft(self)
+    end
+    function panel:GetTop()
+        if self.point and self.point[3] == "TOPLEFT" then return UIParent.height / self.scale + self.point[5] end
+        return readTop(self)
+    end
+    Resize(125)
+    CheckGrip()
+    Resize(7)
+    Check(panel.scale == 1.2 and NS.DB.windowControls.scales.CalendarFrame == panel.scale, flavor .. " calendar did not grow")
+    CheckGrip()
+    W.RefreshFrame(panel)
+    CheckGrip()
+    -- Restoring a parked calendar does not fire OnShow. Its old bottom
+    -- anchor no longer fits after the viewport shrinks while minimized.
+    local function Unreadable() return secretWidth end
+    local function RestoreAfterResize(position, height, ...)
+        local scale = panel.scale
+        NS.DB.windowControls.positions.CalendarFrame = position
+        UIParent.width, UIParent.height = 1920, 1080
+        if position and position.y < 0 then UIParent.width, UIParent.height = 2560, scale == 1 and 1440 or 1600 end
+        W.RefreshFrame(panel)
+        Check(state.grip.point[3] == "BOTTOMRIGHT" and (not position or
+            panel.point[4] == position.x / scale and panel.point[5] == position.y / scale),
+            flavor .. " calendar should dock below before minimizing")
+        Click(minus)
+        UIParent.width, UIParent.height = 1366, height or 768
+        W.RefreshFrame(panel)
+        NextFrame()
+        Check(state.park and panel:GetTop() < 0 and state.restore.shown, flavor .. " calendar lost its minimized position")
+        local getWidth, getHeight, getRight = panel.GetWidth, panel.GetHeight, panel.GetRight
+        secretValues[secretWidth] = true
+        for i = 1, select("#", ...) do panel[select(i, ...)] = Unreadable end
+        Click(state.restore)
+        Check(not state.park and panel.scale == scale and state.grip.shown, flavor .. " calendar lost its stored scale on restore")
+        CheckGrip()
+        Check(panel:GetBottom() >= -.001 and (panel:GetLeft() + panel.width) * scale <= UIParent.width + .001,
+            flavor .. " restored calendar month extends beyond viewport")
+        panel.GetWidth, panel.GetHeight, panel.GetRight, secretValues[secretWidth] = getWidth, getHeight, getRight, nil
+    end
+    RestoreAfterResize()
+    local savedPoint = { x = 120, y = 0 }
+    RestoreAfterResize(savedPoint, 768)
+    RestoreAfterResize(savedPoint, 768, "GetWidth")
+    local lowRightGrip = { x = 120, y = -780 }
+    RestoreAfterResize(lowRightGrip, 775)
+    RestoreAfterResize(lowRightGrip, 775, "GetWidth")
+    -- Enough space below does not guarantee that the old right edge is visible.
+    local farRight = { x = 700, y = 0 }
+    RestoreAfterResize(farRight, 775)
+    RestoreAfterResize(farRight, 775, "GetWidth")
+    RestoreAfterResize(farRight, 775, "GetWidth", "GetRight")
+    NS.DB.windowControls.positions.CalendarFrame = nil
+    Resize(-132)
+    Check(panel.scale == 1 and not state.grip.scripts.OnUpdate, flavor .. " calendar did not shrink or stop resizing")
+    -- The old top can be below the new screen. One hidden dimension must
+    -- not prevent clamping either axis or change the saved position.
+    local low = { x = 700, y = -780 }
+    RestoreAfterResize(low, 775)
+    RestoreAfterResize(low, 775, "GetWidth")
+    RestoreAfterResize(low, 775, "GetHeight")
+    RestoreAfterResize(low, 775, "GetWidth", "GetHeight", "GetRight")
+    Check(low.x == 700 and low.y == -780 and NS.DB.windowControls.positions.CalendarFrame == low,
+        flavor .. " calendar replaced the saved position with the temporary clamp")
+    NS.DB.windowControls.positions.CalendarFrame = nil
+    UIParent.height = oldHeight
+    panel.GetTop, panel.GetLeft = readTop, readLeft
+    cursorX, cursorY, NS.DB.windowControls.scales.CalendarFrame = oldX, oldY, nil
+    panel.left, panel.top = UIParent.width - panel.width, panel.height
+    W.RefreshFrame(panel)
+    CheckGrip()
+    for _, getter in ipairs({ "GetBottom", "GetRight" }) do
+        local read, secret = panel[getter], 73141
+        secretValues[secret] = true
+        panel[getter] = function() return secret end
+        W.RefreshFrame(panel)
+        CheckGrip()
+        panel[getter], secretValues[secret] = read, nil
+    end
+    gamepad = true
+    W.RefreshFrame(panel)
+    Check(not plus.shown and not minus.shown, flavor .. " calendar forced mouse buttons into gamepad UI")
+    gamepad = false
+    W.RefreshFrame(panel)
+    Check(scans == 0 and not filter.geometryWrites and not close.geometryWrites,
+        flavor .. " calendar caption scanned the day grid or moved native buttons")
+    Click(close)
+    Check(not panel.shown, flavor .. " calendar lost its native close click")
+    W.DisableOwner(owner)
+    NS.Client, core.Skin, UIParent.width = oldClient, oldSkin, oldWidth
+    CalendarFrame, CalendarCloseButton, CalendarViewHolidayFrame, CalendarFrame_ShowEventFrame = nil, nil, nil, nil
+    UIPanelWindows.CalendarFrame, calendarEventHook = nil, nil
+end
+
 -- Blizzard's pass gives a minimized or maximized window another slot when a second
 -- window opens: it comes back there, not on top of that window.
 do

@@ -551,7 +551,7 @@ if homes then
         cooldownManager = "Layout:spells rows visibility|Appearance:icons cooldown glow timer icon|Text:charges number stacks keybind name time|Alerts:range aura next buffs pandemic",
         damageMeter = "Window:window shown titleBar background clock|Rows:bars icons name values|Details:detailsClick detailsHover",
         dataTexts = "Layout:places bar visibility minimized|Appearance:background border accent separators|Content:text labels icons dataOptions",
-        xpBar = "Bar:whole whenShown bar background|Progress:level xp percent questXP|Session:session rate eta levelTime",
+        xpBar = "Bar:whole whenShown bar petXP background|Progress:level xp percent questXP|Session:session rate eta levelTime",
         announcements = "Banner:banner artwork frame|Text:headline subtitle biome|Events:zones quests achievements level scenario events",
         skinning = "Appearance:skin colors window material titleButtons grip|Controls:buttons menus lists|Text and icons:text fonts itemIcons|Game menu:microBar microButtons microIcons",
         bags = "Layout:window search footer gold|Organization:sorting categories pinned recent|Items:slots marks reagent bagButtons",

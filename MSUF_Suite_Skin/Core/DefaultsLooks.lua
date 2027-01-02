@@ -10,6 +10,38 @@ NS.DefaultsShared = nil
 local Color, Hex, WithAlpha = Shared.Color, Shared.Hex, Shared.WithAlpha
 local darkColors = Shared.darkColors
 
+-- Independent menu overrides. -1 keeps the original corners and border of each
+-- material, including the saved "square" (solid) style from earlier profiles.
+NS.DropdownOptions = {
+    dropdownStyle = NS.DropdownStyles, dropdownTexture = "texture",
+    dropdownRadius = { -1, 0, 4, 6, 8, 12, 16 }, dropdownBorder = { -1, 0, 1, 2 },
+    dropdownColorSource = { "popup", "dropdown" }, dropdownDirection = NS.GradientDirections,
+    dropdownOpacity = "opacity", dropdownGlassStrength = "opacity", dropdownTextureOpacity = "opacity",
+}
+do
+    local theme = NS.Defaults.theme
+    theme.dropdownRadius, theme.dropdownBorder = -1, -1
+    theme.dropdownColorSource, theme.dropdownDirection = "popup", "VERTICAL"
+    theme.dropdownOpacity, theme.dropdownGlassStrength, theme.dropdownTextureOpacity = 1, 1, .36
+end
+
+function NS.DropdownValue(key, value)
+    local option = NS.DropdownOptions[key]
+    if option == "texture" then
+        if NS.IsSolidTextureKey(value) then return value end
+    elseif option == "opacity" then
+        if type(value) == "number" and value >= 0 and value <= 1 then return value end
+    elseif option and NS.IsListed(option, value) then
+        return value
+    end
+end
+
+function NS.NormalizeDropdown(theme)
+    for key in pairs(NS.DropdownOptions) do
+        theme[key] = NS.DropdownValue(key, theme[key]) or NS.Defaults.theme[key]
+    end
+end
+
 -- New palettes are authored as complete five-ramp systems instead of accent
 -- swaps.  The compact source form keeps each design reviewable: four neutral
 -- layers, four text levels, three action colors, three interaction states and

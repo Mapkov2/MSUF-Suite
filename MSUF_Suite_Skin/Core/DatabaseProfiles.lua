@@ -135,6 +135,136 @@ local function NewRoot(profile)
     }
 end
 
+-- Share identical plain subtables across inactive profiles (zero compression).
+-- Root profile tables keep their own identity; activation detaches children in place.
+local sharedProfiles = setmetatable({}, { __mode = "k" })
+local SHARE_BUDGET, SHARE_MAX_DEPTH = 65536, 16
+
+local function PlainTable(value)
+    return type(value) == "table" and getmetatable(value) == nil
+end
+
+local function ScalarToken(value)
+    local kind = type(value)
+    if kind == "string" then return "s:" .. #value .. ":" .. value end
+    if kind == "boolean" then return value and "b:1" or "b:0" end
+    if kind == "number" and value == value and value ~= math.huge and value ~= -math.huge then
+        return value == 0 and ("n:" .. string.format("%g", value)) or ("n:" .. string.format("%.17g", value))
+    end
+    return nil
+end
+
+local function CompareKeys(a, b)
+    local ta, tb = type(a), type(b)
+    if ta ~= tb then return ta < tb end
+    if ta == "boolean" then return (a and 1 or 0) < (b and 1 or 0) end
+    return a < b
+end
+
+local function SameShallowTable(a, b)
+    local n = 0
+    for k, v in pairs(a) do
+        local ov = b[k]
+        if ov ~= v then return false end
+        if v == 0 and (1 / v) ~= (1 / ov) then return false end
+        n = n + 1
+    end
+    for _ in pairs(b) do n = n - 1 end
+    return n == 0
+end
+
+local function ShareSubtree(node, depth, state)
+    if depth >= SHARE_MAX_DEPTH or not PlainTable(node) then return node, nil end
+    local known = state.ids[node]
+    if known then return node, known end
+    local keys, valid, n = {}, true, 0
+    for key in pairs(node) do
+        state.budget = state.budget - 1
+        if state.budget < 0 then return node, nil end
+        local kt = type(key)
+        if kt ~= "string" and kt ~= "number" and kt ~= "boolean" then return node, nil end
+        n = n + 1
+        keys[n] = key
+    end
+    table.sort(keys, CompareKeys)
+    local parts = {}
+    for i = 1, n do
+        local key = keys[i]
+        local value = node[key]
+        local keyTok = ScalarToken(key)
+        if not keyTok then return node, nil end
+        if type(value) == "table" then
+            local sharedChild, childId = ShareSubtree(value, depth + 1, state)
+            if sharedChild ~= value then
+                node[key] = sharedChild
+                state.shared = true
+            end
+            if childId then
+                parts[i] = keyTok .. "=#" .. childId
+            else
+                valid = false
+            end
+        else
+            local valTok = ScalarToken(value)
+            if valTok then
+                parts[i] = keyTok .. "=" .. valTok
+            else
+                valid = false
+            end
+        end
+    end
+    if not valid then return node, nil end
+    local sig = table.concat(parts, "\0")
+    local bucket = state.canon[sig]
+    if bucket then
+        for i = 1, #bucket do
+            if SameShallowTable(bucket[i], node) then return bucket[i], state.ids[bucket[i]] end
+        end
+        bucket[#bucket + 1] = node
+    else
+        state.canon[sig] = { node }
+    end
+    state.nextId = state.nextId + 1
+    state.ids[node] = state.nextId
+    return node, state.nextId
+end
+
+local function ShareInactiveProfiles(profiles, activeName)
+    local names = {}
+    for name in pairs(profiles) do
+        if name ~= activeName then names[#names + 1] = name end
+    end
+    if #names < 2 then return end
+    table.sort(names)
+    local state = { canon = {}, ids = {}, nextId = 0, budget = SHARE_BUDGET, shared = false }
+    for i = 1, #names do
+        local profile = profiles[names[i]]
+        if PlainTable(profile) then
+            state.shared = false
+            for key, child in pairs(profile) do
+                if state.budget < 0 then break end
+                if PlainTable(child) then
+                    local sharedChild = ShareSubtree(child, 1, state)
+                    if sharedChild ~= child then
+                        profile[key] = sharedChild
+                        state.shared = true
+                    end
+                end
+            end
+            if state.shared or next(state.canon) ~= nil then sharedProfiles[profile] = true end
+            if state.budget < 0 then return end
+        end
+    end
+end
+
+local function DetachProfile(profile)
+    if not sharedProfiles[profile] then return end
+    for key, value in pairs(profile) do
+        if type(value) == "table" then profile[key] = NS.CopyValue(value) end
+    end
+    sharedProfiles[profile] = nil
+end
+
 local function NormalizeRoot(root, suiteRoot)
     root.schema = Database.rootSchema
     if type(root.profiles) ~= "table" then root.profiles = {} end
@@ -153,6 +283,7 @@ local function NormalizeRoot(root, suiteRoot)
         active = normalized.Default and "Default" or next(normalized)
     end
     root.activeProfile = active
+    ShareInactiveProfiles(normalized, active)
     return root
 end
 
@@ -272,7 +403,9 @@ function Database.SetActiveProfile(name)
         if historyTarget ~= name then historyEpoch = historyEpoch + 1 end
     end
     NS.RootDB.activeProfile = name
-    NS.DB = NS.RootDB.profiles[name]
+    local target = NS.RootDB.profiles[name]
+    DetachProfile(target)
+    NS.DB = target
     ApplyActiveSettings("activate")
     return true, name
 end
@@ -291,7 +424,9 @@ function Database.DeleteProfile(name)
     if wasActive then
         local replacement = NS.RootDB.profiles.Default and "Default" or next(NS.RootDB.profiles)
         NS.RootDB.activeProfile = replacement
-        NS.DB = NS.RootDB.profiles[replacement]
+        local target = NS.RootDB.profiles[replacement]
+        DetachProfile(target)
+        NS.DB = target
         ApplyActiveSettings("delete")
     end
     return true, wasActive and NS.RootDB.activeProfile or name
@@ -331,6 +466,7 @@ function Database.ReplaceProfiles(profiles, activeName)
     historyEpoch = historyEpoch + 1
     NS.RootDB.profiles = clean
     NS.RootDB.activeProfile = activeName
+    ShareInactiveProfiles(clean, activeName)
     NS.DB = clean[activeName]
     ApplyActiveSettings("import-all")
     return true, activeName

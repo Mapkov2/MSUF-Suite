@@ -29,7 +29,7 @@ function Registry.InvalidateMaterials(_, domain, key)
     -- ink or background subscription. Unknown domains stay conservative.
     local token = domain == "color" and key ~= "background" and key ~= "ink" and key
     if domain == "appearance" and (key == "hoverStyle" or key == "hoverIntensity") then token = "hover" end
-    if domain == "appearance" and (key == "dropdownStyle" or key == "dropdownTexture") then token = "dropdown" end
+    if domain == "appearance" and NS.DropdownOptions and NS.DropdownOptions[key] then token = "dropdown" end
     for tokens in pairs(sharedTokenSets) do
         if not token or tokens.customFill and token ~= "dropdown" then
             tokens.paint = generation
@@ -257,7 +257,7 @@ local function RefreshPass(targets, include)
     for target in pairs(targets) do
         local state = Registry.surfaces[target]
         if state and (not include or include(state)) then
-            if WaitsForShow(target, known) then
+            if state.closedMenu or WaitsForShow(target, known) then
                 state.stale = true
             else
                 local root = deferClosed and not state.preparedShell

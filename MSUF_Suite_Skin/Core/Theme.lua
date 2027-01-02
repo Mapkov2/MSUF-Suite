@@ -302,7 +302,7 @@ end
 -- Static surface gradients share at most two color objects per known material.
 -- The exact channels cover in-place palette edits and changes of opacity.
 -- Animated or caller-prepared colors keep their own previous value.
-local materialGradients = {}
+local materialGradients = { dropdown = {} }
 for _, material in pairs(materials) do materialGradients[material] = {} end
 
 function Theme.ReuseColor(color, r, g, b, a, material, endpoint)
@@ -660,15 +660,15 @@ end
 function Theme.SetAppearance(key, value)
     if NS.IsCombatLocked() then return false end
     if key == "gradient" then return Theme.SetGradient(value) end
-    local dropdown = key == "dropdownStyle" or key == "dropdownTexture"
+    local dropdown = NS.DropdownOptions[key]
     if dropdown or key == "solidSurfaces" or key == "flatBlizzardButtons" or key == "solidTexture"
         or key == "nativeSystemChatColor" or key == "itemTooltipStyle" then
         if not NS.Safety.Public(value) then return false end
-        if key == "dropdownStyle" then
-            if not IsListed(NS.DropdownStyles, value) then return false end
+        if dropdown then
+            if NS.DropdownValue(key, value) == nil then return false end
         elseif key == "itemTooltipStyle" then
             if value ~= "compact" and value ~= "card" then return false end
-        elseif key == "solidTexture" or key == "dropdownTexture" then
+        elseif key == "solidTexture" then
             if not NS.IsSolidTextureKey(value) then return false end
         elseif type(value) ~= "boolean" then return false end
         if NS.DB.theme[key] == value then return true end

@@ -113,9 +113,21 @@ local Surface = NS.Surface
 
 do
     local oldDB, media = NS.DB, NS.SharedMedia
+    -- A real zero-delay timer fires after all listeners have invalidated their
+    -- tokens. This block also proves the whole batch schedules just one paint.
+    local after, pending = C_Timer.After
+    C_Timer.After = function(_, callback)
+        Check(not pending, "queued duplicate dropdown repaint")
+        pending = callback
+    end
+    local function NextFrame()
+        local callback = assert(pending, "no queued menu refresh")
+        pending = nil
+        callback()
+    end
     NS.DB = NS.CopyValue(oldDB)
     local theme = NS.DB.theme
-    theme.solidSurfaces = true
+    theme.solidSurfaces, theme.materialDepth = true, .3
     NS.SharedMedia = { DropdownTexture = function() return "Linen.blp" end }
     local menu, window = Target(), Target()
     menu.CreateMaskTexture = menu.CreateTexture
@@ -127,22 +139,71 @@ do
         and not state.pattern and not normal.gradientFrom, "factory glass inherited opaque panels or changed a regular popup")
     Check(NS.Theme.SetAppearance("dropdownTexture", "background:Linen") and NS.Theme.SetAppearance("dropdownStyle", "square"),
         "dropdown material setter refused valid choices")
-    NS.Registry.FlushStartupLayout()
+    NextFrame()
     Check(state.geometry.shape == "square" and state.patternActive and state.patternShape == state.geometry
         and normal.tokens.paint == generation and not normal.pattern, "dropdown change affected other surfaces or missed its texture")
     local pattern, mask = state.pattern, state.patternMask
     Check(NS.Theme.StyleProfile(NS.DB, "modernUI2010") and theme.dropdownStyle == "glass", "ModernUI2010 did not select glass")
+    theme.materialDepth = .3
     NS.Registry.RefreshToken("dropdown")
+    Check(state.depth and state.depth.shown, "menu depth fixture did not start with the inner line")
     Check(state.geometry.shape == "round" and state.pattern == pattern and state.patternMask == mask and state.pattern.vertexAlpha < 1
         and state.patternShape == state.geometry and state.gradientTo.a < 1, "ModernUI2010 lost glass or reallocated the texture")
     local before = paints
     for i = 1, 100 do Surface.Ensure(menu, spec) end
     Check(paints == before, "unchanged pooled dropdown repainted on reopen")
+    local set = NS.Theme.SetAppearance
+    local popup = theme.colors.popup[1]
+    Check(set("dropdownRadius", 0) and set("dropdownBorder", 0) and set("dropdownOpacity", .5)
+        and set("dropdownGlassStrength", .5) and set("dropdownDirection", "HORIZONTAL")
+        and set("dropdownTextureOpacity", .4) and set("dropdownColorSource", "dropdown"), "independent menu settings refused")
+    Check(NS.Theme.SetColor("dropdown", .4, .2, .1, .8), "dropdown tint refused")
+    NextFrame()
+    local r, _, _, a, top, _, _, finish, gradient, direction = NS.DropdownFill()
+    Check(state.geometry.shape == "square" and not state.geometry.edge and state.patternShape == state.geometry
+        and state.pattern == pattern and state.patternMask == mask, "square glass lost its mask or retained its border")
+    Check(not state.depth or not state.depth.shown, "borderless menu retained its inner depth line")
+    Check(gradient and direction == "HORIZONTAL" and r < .4 and top > .4 and finish < a and a <= .4
+        and theme.colors.popup[1] == popup and normal.tokens.paint == generation, "independent glass changed the shared popup")
+    Check(math.abs(pattern.vertexAlpha - .16) < .00001, "texture did not follow opacity and tint")
+    before = paints
+    for i = 1, 100 do Surface.Ensure(menu, spec) end
+    Check(paints == before, "custom square glass repainted on reopen")
+    local peer = Target()
+    peer.CreateMaskTexture = peer.CreateTexture
+    local second = Surface.Ensure(peer, spec)
+    Check(state.gradientFrom == second.gradientFrom and state.gradientTo == second.gradientTo, "same menu gradient allocated twice")
+    state.closedMenu, second.closedMenu = true, true
+    before = paints
+    Check(set("dropdownTextureOpacity", 0) and set("dropdownRadius", 12) and set("dropdownBorder", 2)
+        and set("dropdownStyle", "square"), "rounded solid refused")
+    NextFrame()
+    Check(state.stale and paints == before, "hidden menu repainted on a slider change")
+    Surface.Ensure(menu, spec)
+    state.closedMenu = nil
+    Check(not state.patternActive and not pattern.shown and state.geometry.radius == 12 and state.geometry.border == 2,
+        "rounded solid or zero texture opacity ignored")
+    theme.solidSurfaces, theme.gradient, theme.gradientStrength = true, true, 1
+    Check(set("dropdownStyle", "theme") and set("dropdownTextureOpacity", .36), "theme overrides refused")
+    NextFrame()
+    Check(state.geometry.radius == 12 and state.pattern == pattern and state.patternActive and state.gradientFrom.a == .4 and state.gradientTo.a == .4,
+        "theme ignored menu opacity or radius")
+    Check(set("dropdownOpacity", 0) and set("dropdownBorder", 0), "fully transparent menu refused")
+    NextFrame()
+    Check(not state.patternActive and not state.depth.shown and state.gradientFrom.a == 0 and state.gradientTo.a == 0,
+        "zero opacity and border left a menu layer")
+    Check(set("dropdownOpacity", .5), "restore menu opacity")
+    Check(not set("dropdownRadius", 7) and not set("dropdownBorder", 8) and not set("dropdownColorSource", "title")
+        and not set("dropdownDirection", "DIAGONAL"), "unknown menu options accepted")
     Check(not NS.Theme.SetAppearance("dropdownStyle", "invented") and not NS.Theme.SetAppearance("dropdownTexture", "bogus"),
         "invalid menu material accepted")
+    locked = true
+    Check(not set("dropdownOpacity", .95) and theme.dropdownOpacity == .5, "menu settings changed in combat")
+    locked = false
     NS.Theme.SetAppearance("dropdownTexture", "")
-    NS.Registry.FlushStartupLayout()
+    NextFrame()
     Check(not state.patternActive and not pattern.shown, "texture remained after selecting None")
+    C_Timer.After = after
     NS.DB, NS.SharedMedia = oldDB, media
 end
 

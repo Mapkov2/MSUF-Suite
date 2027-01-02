@@ -115,6 +115,23 @@ function Editors.PaintStyle(skin, preview, name, key)
         preview.sampleFont = nil
         return
     end
+    local menuKey = key and key:match("^theme%.(dropdown%w+)$")
+    if menuKey and skin.DropdownOptions[menuKey] and preview.menu then
+        -- Only this sample uses the override. Keep the palette, artwork, and
+        -- other surfaces' paint generations intact while browsing choices.
+        if name == nil then return skin.Surface.Refresh(preview.menu) end
+        local live, visible = skin.DB, preview.menu:IsVisible()
+        local theme = setmetatable({ [menuKey] = name }, { __index = live.theme })
+        skin.DB = setmetatable({ theme = theme }, { __index = live })
+        if visible then
+            P.Suite.Dispatch(skin.Surface.Refresh, preview.menu)
+        else
+            preview.menuOpen, preview.demo = true, "dropdown"
+            P.Suite.Dispatch(preview.Paint)
+        end
+        skin.DB = live
+        return
+    end
     local motion = key == "theme.windowAnimations" and skin.ContentMotion
     if motion then motion.StopOwner(preview, preview.shell) end
     if key == "theme.hoverStyle" then

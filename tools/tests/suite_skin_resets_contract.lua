@@ -702,13 +702,39 @@ do
         local choices = optionsNS.SkinningStore.Row(textureKey).values()
         Check(choices[1].value == "" and choices[2].value == "background:Linen" and choices[3].texture == "statusbar.blp",
             "dropdown texture list missing backgrounds or bars")
+        local radius = Control(Skinning, "skin:theme.dropdownRadius")
+        local opacity = Control(Skinning, "skin:theme.dropdownOpacity")
+        local source = Control(Skinning, "skin:theme.dropdownColorSource")
+        local strength = Control(Skinning, "skin:theme.dropdownGlassStrength")
+        local pattern = Control(Skinning, "skin:theme.dropdownTextureOpacity")
+        Repaint()
+        Check(radius and opacity and source and strength and pattern and strength.enabled and not pattern.enabled,
+            "missing menu controls or texture opacity available without a texture")
+        local live, refresh, shown = skin.DB, skin.Surface.Refresh
+        local sample = { menu = { IsVisible = function() return true end } }
+        skin.Surface.Refresh = function(target)
+            if target == sample.menu and skin.DB.theme.colors == live.theme.colors then shown = skin.DB.theme.dropdownRadius end
+        end
+        optionsNS.SkinningEditors.PaintStyle(skin, sample, 0, "theme.dropdownRadius")
+        Check(shown == 0 and skin.DB == live and radius.get() == -1, "hover wrote the menu radius or copied the palette")
+        optionsNS.SkinningEditors.PaintStyle(skin, sample, nil, "theme.dropdownRadius")
+        Check(shown == -1, "leaving the radius preview did not restore the saved corners")
+        skin.Surface.Refresh = refresh
+        radius.set(0)
+        opacity.set(.65)
+        source.set("dropdown")
+        Repaint()
+        Check(radius.get() == 0 and style.get() == "glass" and opacity.get() == .65 and source.get() == "dropdown",
+            "square glass options changed each other")
         style.set("square")
         texture.set(choices[2].value)
         Repaint()
+        Check(not strength.enabled and pattern.enabled, "glass or texture controls missed a material change")
         Check(style.get() == "square" and texture.get() == "background:Linen" and skin.DB.theme.solidTexture == ""
             and not skin.DB.theme.solidSurfaces, "dropdown choices changed the window material")
         ClickReset(Skinning.nav.ui.inspector.statusReset)
-        Check(style.get() == "glass" and texture.get() == "", "menus reset kept the previous dropdown material")
+        Check(style.get() == "glass" and texture.get() == "" and radius.get() == -1 and opacity.get() == 1
+            and source.get() == "popup", "menus reset kept the previous dropdown material")
     end
     local key = "skin:theme.solidTexture"
     local texture = Control(Skinning, key)

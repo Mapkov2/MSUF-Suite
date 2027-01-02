@@ -142,5 +142,32 @@ Check(Marker(cutLong) == 0.4 and Marker("Raid team") == 0.6 and Marker("Default"
     "restoring full names dropped a saved skin profile")
 Check(P.SyncActive(long) and Skin.GetActiveProfileName() == long,
     "the restored long profile did not activate")
+
+------------------------------------------------------------------ inactive sharing and detach
+-- Inactive skin profiles share identical subtables on load without changing
+-- root table identities, and detach children in place upon activation.
+do
+    local sSuite = { schema = 1, activeProfile = "Default", profiles = {
+        Default = { suite = { schema = 1, modules = {} } },
+        ColdA = { suite = { schema = 1, modules = {} } },
+        ColdB = { suite = { schema = 1, modules = {} } },
+    } }
+    local sSkin = { schema = 1, activeProfile = "Default", profiles = {
+        Default = Marked(0.11), ColdA = Marked(0.22), ColdB = Marked(0.22),
+    } }
+    Boot(sSuite, sSkin)
+    local active, coldA, coldB = Skin.GetProfile("Default"), Skin.GetProfile("ColdA"), Skin.GetProfile("ColdB")
+    Check(coldA ~= coldB and coldA.theme == coldB.theme and coldA.theme.colors == coldB.theme.colors,
+        "identical inactive skin profiles did not share child subtables")
+    Check(active.theme ~= coldA.theme, "active skin profile was aliased to an inactive profile")
+    local refA = coldA
+    Check(Skin.SetActiveProfile("ColdA") and Skin.GetProfile("ColdA") == refA,
+        "activating a shared skin profile changed its root table identity")
+    Check(coldA.theme ~= coldB.theme and coldA.theme.colors ~= coldB.theme.colors,
+        "activating a shared skin profile did not detach its child subtables")
+    skin.DB.theme.colors.accent[1] = 0.88
+    Check(coldB.theme.colors.accent[1] == 0.22,
+        "editing an activated skin profile mutated another inactive profile")
+end
 Check(#reported == 0, "a profile step raised: " .. tostring(reported[1]))
 print("Suite skin profile names: " .. checks .. " checks passed")

@@ -43,6 +43,7 @@ end
 
 local function HideBacking(record)
     if not record.art then return end
+    record.surface.closedMenu = true
     record.backing:Hide()
     record.backing:ClearAllPoints()
     if Safety.Read(record.art, "GetAlpha") == 0 then Safety.Invoke(record.art, "SetAlpha", record.alpha) end
@@ -73,7 +74,9 @@ local function ShowBacking(menu, record)
     record.strata, record.level, record.scale = strata, level, scale
     backing:SetPoint("TOPLEFT", menu, "TOPLEFT")
     backing:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT")
-    if not NS.Surface.Ensure(backing, menuSpec) then backing:ClearAllPoints() return end
+    local surface = NS.Surface.Ensure(backing, menuSpec)
+    if not surface then backing:ClearAllPoints() return end
+    record.surface, surface.closedMenu = surface, nil
     record.art, record.alpha, record.fill, record.fillAlpha = art, alpha, fill, fillAlpha
     Safety.Invoke(art, "SetAlpha", 0)
     if fill then Safety.Invoke(fill, "SetAlpha", 0) end

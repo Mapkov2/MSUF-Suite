@@ -227,6 +227,7 @@ NS.RegisterLocale("enUS", {
     COLOR_BORDER_SOFT = "Soft border",
     COLOR_CARD = "Card",
     COLOR_POPUP = "Popup",
+    COLOR_DROPDOWN = "Dropdown color",
     COLOR_INPUT = "Input",
     COLOR_BUTTON_FILL = "Button fill",
     COLOR_BUTTON_FILL_ALT = "Button gradient color",

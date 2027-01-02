@@ -140,6 +140,20 @@ local function NativeFitExtra(frame, registered, attribute, field)
     return PublicNumber(value) and value or 0
 end
 
+-- CalendarFrame_ShowEventFrame docks the active detail outside the month.
+function Policy.CalendarDetailWidth(frame)
+    local detail = Safety.Field(frame, "eventFrame")
+    if Safety.Public(detail) then
+        if not detail or Safety.Read(detail, "IsShown") == false then return 0 end
+        local parent = Safety.Read(detail, "GetParent")
+        if parent and parent ~= frame then return 0 end
+        local width = Safety.Read(detail, "GetWidth")
+        if type(width) == "number" and width > 0 then return width end
+    end
+    -- All four native views are 320 wide in Blizzard_Calendar.xml on both clients.
+    return 320
+end
+
 function Policy.FitGeometry(state)
     local frame = state.frame
     local ratio, current = Policy.ScreenRatio(frame), frame:GetScale()
@@ -148,6 +162,10 @@ function Policy.FitGeometry(state)
     if not ratio or not (PublicNumber(current) and PublicNumber(width) and PublicNumber(height)
         and PublicNumber(uiWidth) and PublicNumber(uiHeight)) or current <= 0 then return end
     local right, bottom, top = NS.WindowControlChrome.Footprint(state)
+    if state.name == "CalendarFrame" then
+        state.calendarWidth = Policy.CalendarDetailWidth(frame)
+        right = math.max(right, state.calendarWidth)
+    end
     local registered = Safety.Field(UIPanelWindows, state.name)
     if not Safety.Public(registered) then registered = nil end
     right = math.max(right, NativeFitExtra(frame, registered, "UIPanelLayout-checkFitExtraWidth", "checkFitExtraWidth"))
@@ -238,8 +256,18 @@ function Policy.PlaceWindow(state, point, onlyIfOutside)
     local uiScale = UIParent:GetEffectiveScale()
     local scale, width, height = frame:GetEffectiveScale(), frame:GetWidth(), frame:GetHeight()
     if not (PublicNumber(uiWidth) and PublicNumber(uiHeight) and PublicNumber(uiScale) and PublicNumber(scale)
-        and PublicNumber(width) and PublicNumber(height) and PublicNumber(point.x) and PublicNumber(point.y))
+        and PublicNumber(point.x) and PublicNumber(point.y))
         or uiScale <= 0 or scale <= 0 then return end
+    -- Blizzard_Calendar.xml fixes the month size on both clients. A hidden
+    -- dimension must not strand its saved anchor beyond a smaller screen.
+    if not PublicNumber(width) then
+        if state.name ~= "CalendarFrame" then return end
+        width = 659
+    end
+    if not PublicNumber(height) then
+        if state.name ~= "CalendarFrame" then return end
+        height = 624
+    end
     local ratio = scale / uiScale
     local right, bottom, top = NS.WindowControlChrome.Footprint(state)
     local x = math.max(0, math.min(uiWidth - (width + right) * ratio, point.x)) / ratio
@@ -449,6 +477,8 @@ function Policy.Park(state, installLayoutHook)
     local clamped = Safety.Read(frame, "IsClampedToScreen")
     if not points or type(left) ~= "number" or type(clamped) ~= "boolean" then
         state.minimized = false
+        -- PrepareRestoreTab ended fit, but a failed park has no restore click.
+        if state.name == "CalendarFrame" then state.replayShow() end
         return
     end
     -- Capture the actual pre-minimize anchors and native clamp condition.

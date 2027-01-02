@@ -359,12 +359,7 @@ local function BuildShape(ctx, b, skin)
         nil, nil, nil, skin.Theme.SetAppearance)
     shape[#shape].tooltip = Tr(
         "Replaces Blizzard's illustrated activity buttons (such as PvP queues) with flat themed buttons.")
-    ConfigRow(skin, shape, "shape", "Dropdown style", "theme", "dropdownStyle", "dropdown", nil,
-        nil, nil, nil, skin.Theme.SetAppearance)
-    shape[#shape].values = Values(skin.DropdownStyles, { theme = "Theme" })
-    ConfigRow(skin, shape, "shape", "Background texture", "theme", "dropdownTexture", "dropdown", nil,
-        nil, nil, nil, skin.Theme.SetAppearance)
-    shape[#shape].values = function() return Kit.SolidTextureValues(skin, skin.DB.theme.dropdownTexture) end
+    Kit.AddDropdownRows(shape, skin)
     shape[#shape + 1] = Row("toggle", "Menu animations", "theme.menuAnimations", "shape",
         function() return skin.DB.theme.menuAnimations ~= false end,
         function(value) Change(skin, "Menu animations", "theme.menuAnimations",

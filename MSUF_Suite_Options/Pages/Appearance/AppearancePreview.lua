@@ -86,7 +86,7 @@ local function Box(preview, skin, parent, x, y, w, h, role, menu)
     local button = role == "buttonPrimary" or role == "button"
     -- The sample window is replayed explicitly (preview.ReplayWindow / ReplayMenu).
     local spec = { role = role, ownedArt = true, motion = role ~= "shell", useControlShape = button }
-    if menu then spec.appearanceToken, spec.radius, spec.resolveFill = "dropdown", 6, skin.DropdownFill end
+    if menu then spec.appearanceToken, spec.radius, spec.resolveFill, spec.solidScope = "dropdown", 6, skin.DropdownFill, "popups" end
     local attach = button and skin.Surface.SkinOwnedButton or skin.Surface.Attach
     local state = attach(frame, spec, false)
     VisibleRefresh(preview, frame, state)
@@ -670,7 +670,7 @@ local function OnThemeChanged(owner, skin, domain, key)
     elseif domain == "appearance" or domain == "geometry" or domain == "theme" or domain == "color"
         or domain == "typography" or domain == "profile" then
         RevealSample(owner, key == "controlShape" and "controls" or "content")
-        if key == "dropdownStyle" or key == "dropdownTexture" or key == "popup" then owner.menuOpen, owner.demo = true, "dropdown" end
+        if key == "popup" or key == "dropdown" or skin.DropdownOptions[key] then owner.menuOpen, owner.demo = true, "dropdown" end
         owner.hoverLocked = nil
         owner.hoverSample:UnlockHighlight()
     elseif domain == "motion" and key == "windowAnimations" then
@@ -691,10 +691,10 @@ local function TrackPreview(preview, skin)
     preview.Paint = Paint
     local function OnChanged(owner, domain, key)
         if not section:IsVisible() or P.Combat() then return end
+        if domain == "appearance" and skin.DropdownOptions[key] and owner.menu:IsVisible() then return end
         OnThemeChanged(owner, skin, domain, key)
         Paint()
-        -- Theme listeners run in arbitrary order. Repaint action surfaces
-        -- once the renderer has invalidated their cached geometry.
+        -- Repaint action surfaces after listeners have invalidated cached geometry.
         if domain == "profile" or domain == "geometry" or domain == "theme" and key ~= "gradient" then
             skin.Registry.QueueJob(Paint)
         end

@@ -326,6 +326,12 @@ function Art.BarRim(bar)
     return state and state.slantRim
 end
 
+-- Full track, including its empty part, for dividers created after ShapeBar.
+function Art.BarTrackMask(bar)
+    local state = bars[bar]
+    return state and state.slanted and state.mask or nil
+end
+
 -- The mask of a shaped bar's moving fill, nil while the bar is square: an overlay drawn over the fill (a gloss)
 -- adds it to keep the fill's shape.
 function Art.BarFillMask(bar)

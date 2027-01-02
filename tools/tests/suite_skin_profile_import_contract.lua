@@ -94,6 +94,9 @@ local friend = Profile(0.77)
 friend.theme.solidTexture = "background:Pack not loaded"
 friend.theme.dropdownStyle = "square"
 friend.theme.dropdownTexture = "statusbar:Delayed"
+friend.theme.dropdownRadius, friend.theme.dropdownBorder, friend.theme.dropdownOpacity = 12, 0, .6
+friend.theme.dropdownDirection, friend.theme.dropdownGlassStrength = "HORIZONTAL", .7
+friend.theme.dropdownColorSource, friend.theme.colors.dropdown, friend.theme.dropdownTextureOpacity = "dropdown", { .3, .4, .5, .6 }, .15
 local artPath = [[Interface\AddOns\My Art\Paper.tga]]
 friend.theme.windowArt = { GameMenuFrame = { texture = artPath } }
 blobs[#blobs + 1] = { addon = "MapkoSkin", format = 1, kind = "profile", name = "Default", payload = friend }
@@ -105,6 +108,10 @@ local ok, name = IO.ImportProfile(friendText)
 Check(NS.DB.theme.windowArt.GameMenuFrame.texture == artPath, "window artwork lost its direct texture path")
 Check(NS.DB.theme.dropdownStyle == "square" and NS.DB.theme.dropdownTexture == "statusbar:Delayed"
     and Database.GetProfile("Default").theme.dropdownStyle == "glass", "dropdown appearance lost or leaked on import")
+Check(NS.DB.theme.dropdownRadius == 12 and NS.DB.theme.dropdownBorder == 0 and NS.DB.theme.dropdownOpacity == .6
+    and NS.DB.theme.dropdownGlassStrength == .7 and NS.DB.theme.dropdownDirection == "HORIZONTAL"
+    and NS.DB.theme.dropdownColorSource == "dropdown" and NS.DB.theme.colors.dropdown[1] == .3
+    and NS.DB.theme.dropdownTextureOpacity == .15, "menu options lost on import")
 Check(NS.DB.theme.solidTexture == "background:Pack not loaded" and Database.GetProfile("Default").theme.solidTexture == "",
     "import discarded the selected background or changed the old profile")
 Check(ok and name == "Default (2)", "an import without a name did not pick a free name: " .. tostring(name))
@@ -375,7 +382,13 @@ motionProfile.theme.dropdownDimming, motionProfile.theme.smoothScrolling = 1, "f
 motionProfile.theme.windowFocusDimming = "false"
 motionProfile.theme.windowAnimations = "invalid"
 motionProfile.theme.adaptiveScrolling, motionProfile.theme.scrollEdgeBounce = "true", 0
+motionProfile.theme.dropdownRadius, motionProfile.theme.dropdownBorder, motionProfile.theme.dropdownColorSource = 999, 40, "invalid"
+motionProfile.theme.dropdownDirection, motionProfile.theme.dropdownGlassStrength = "invalid", "invalid"
+motionProfile.theme.dropdownOpacity, motionProfile.theme.dropdownTextureOpacity = -2, 5
 local sanitized = Database.SanitizeProfile(motionProfile)
+Check(sanitized.theme.dropdownRadius == -1 and sanitized.theme.dropdownBorder == -1 and sanitized.theme.dropdownColorSource == "popup"
+    and sanitized.theme.dropdownDirection == "VERTICAL" and sanitized.theme.dropdownGlassStrength == 1
+    and sanitized.theme.dropdownOpacity == 1 and sanitized.theme.dropdownTextureOpacity == .36, "bad menu settings escaped normalization")
 Check(sanitized.theme.menuAnimations == nil and sanitized.theme.reduceMotion == nil
     and sanitized.theme.windowAnimations == nil
     and sanitized.theme.dropdownDimming == nil and sanitized.theme.smoothScrolling == nil

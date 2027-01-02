@@ -452,6 +452,36 @@ local function ConfigRow(skin, rows, section, label, path, key, kind, values, mi
         kind == "dropdown" and Values(values) or nil, min, max, step)
 end
 
+function Kit.AddDropdownRows(rows, skin)
+    local function Choice(label, key, names)
+        ConfigRow(skin, rows, "shape", label, "theme", key, "dropdown", nil, nil, nil, nil, skin.Theme.SetAppearance)
+        local row = rows[#rows]
+        row.values = Values(skin.DropdownOptions[key], names)
+        return row
+    end
+    local function Strength(label, key, step)
+        ConfigRow(skin, rows, "shape", label, "theme", key, "slider", nil, 0, 1, step, skin.Theme.SetAppearance)
+        return rows[#rows]
+    end
+    local function NeedsGlass()
+        if skin.DB.theme.dropdownStyle ~= "glass" then return Tr("Dropdown style") .. "  ·  " .. Tr("Glass") end
+    end
+    -- The saved "square" style is the original solid fill. The corner override is independent.
+    Choice("Dropdown style", "dropdownStyle", { theme = "Theme", square = "Solid fill" })
+    Choice("Corner radius", "dropdownRadius", { [-1] = "Default", [0] = "Square corners" })
+    Choice("Border thickness", "dropdownBorder", { [-1] = "Default", [0] = "None" })
+    Strength("Dropdown opacity", "dropdownOpacity", .05)
+    Strength("Glass strength", "dropdownGlassStrength", .05).unavailable = NeedsGlass
+    Choice("Gradient direction", "dropdownDirection").unavailable = NeedsGlass
+    ConfigRow(skin, rows, "shape", "Background texture", "theme", "dropdownTexture", "dropdown", nil,
+        nil, nil, nil, skin.Theme.SetAppearance)
+    rows[#rows].values = function() return Kit.SolidTextureValues(skin, skin.DB.theme.dropdownTexture) end
+    Strength("Texture opacity", "dropdownTextureOpacity", .01).unavailable = function()
+        if skin.DB.theme.dropdownTexture == "" then return Tr("Choose a background texture first.") end
+    end
+    Choice("Color source", "dropdownColorSource", { popup = "Popup", dropdown = "Custom color" })
+end
+
 local MATERIAL_SPECS = {
     { "Solid backgrounds", "solidSurfaces", "toggle" },
     { "Background texture", "solidTexture", "dropdown" },

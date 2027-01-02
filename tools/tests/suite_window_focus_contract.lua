@@ -583,7 +583,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
             Check(spec.appearanceToken == "dropdown" and spec.resolveFill == NS.DropdownFill, "wrong menu material")
             paints = paints + 1
             backing[paints] = target
-            return true
+            target.surface = target.surface or {}
+            return target.surface
         end
         local function Style(frame, atlas)
             local art, fill = Frame(nil, frame, "Texture"), Frame(nil, frame, "Texture")
@@ -613,7 +614,8 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
         Check(art.alpha == .925 and fill.alpha == .8 and child.alpha == .925 and not backing[1].shown
             and not backing[2].shown and not backing[1].point, "release left art hidden or orphaned the backing")
         manager:OpenMenu(a, description)
-        Check(backing[3] == backing[1], "reopen allocated a second backing")
+        Check(backing[3] == backing[1] and not backing[1].surface.closedMenu and backing[2].surface.closedMenu,
+            "reopen lost the backing or activated a closed submenu")
         NS.DB.blizzardWindowsEnabled = false
         listeners[NS.WindowFocusPopups](nil, "adapter", "blizzardWindowsEnabled")
         Check(art.alpha == .925 and not backing[1].shown, "disabled skin left a menu covered")

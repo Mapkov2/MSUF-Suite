@@ -52,6 +52,8 @@ local data = { homes = {
     { key = "menus", label = "Menus and dropdowns", sub = "Style, texture, color",
         parts = { "menus" }, sections = {
             "+Menus",
+            "+Shading",
+            "Opening and focus",
         } },
     { key = "lists", label = "Rows and lists", sub = "Scrolling, bounce",
         parts = { "lists" }, sections = {
@@ -161,8 +163,10 @@ local data = { homes = {
         ["Style"] = "skin:windowControls.gripStyle",
     },
     menus = {
-        ["Menus"] = "skin:theme.dropdownStyle skin:theme.dropdownTexture skin:theme.menuAnimations skin:theme.dropdownDimming",
-        ["colors/Menus"] = "skin:color.popup",
+        ["Menus"] = "skin:theme.dropdownStyle skin:theme.dropdownRadius skin:theme.dropdownBorder skin:theme.dropdownColorSource skin:theme.dropdownOpacity",
+        ["Shading"] = "skin:theme.dropdownGlassStrength skin:theme.dropdownDirection skin:theme.dropdownTexture skin:theme.dropdownTextureOpacity",
+        ["Opening and focus"] = "skin:theme.menuAnimations skin:theme.dropdownDimming",
+        ["colors/Menus"] = "skin:color.popup skin:color.dropdown",
     },
     lists = {
         ["Scrolling"] = "skin:theme.smoothScrolling skin:theme.scrollEdgeBounce",

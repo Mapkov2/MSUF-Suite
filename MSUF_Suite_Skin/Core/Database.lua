@@ -96,7 +96,6 @@ local CHARACTER_VIEWS = { modern = true, list = true, classic = true }
 
 local THEME_CHOICES = {
     { "gradientDirection", "GradientDirections" },
-    { "dropdownStyle", "DropdownStyles" },
     { "hoverStyle", "HoverStyles" },
     { "iconBorderStyle", "IconBorderStyles" },
 }
@@ -281,7 +280,7 @@ local function NormalizeTheme(theme, revision)
     if type(theme.solidSurfaceScopes) ~= "table" then theme.solidSurfaceScopes = {} end
     DefaultTrue(theme.solidSurfaceScopes, NS.SolidSurfaceScopes)
     if not NS.IsSolidTextureKey(theme.solidTexture) then theme.solidTexture = "" end
-    if not NS.IsSolidTextureKey(theme.dropdownTexture) then theme.dropdownTexture = "" end
+    NS.NormalizeDropdown(theme)
     NS.NormalizeWindowArtwork(theme)
     ClampRanges(theme, NS.AppearanceRanges)
     theme.windowOutlineMatchTooltip = theme.windowOutlineMatchTooltip == true

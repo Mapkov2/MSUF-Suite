@@ -69,6 +69,27 @@ local function ExteriorGrip(grip, state)
     Policy.Anchor(grip, point, frame, corner, leftSide and -1 or 1, topSide and 1 or -1)
 end
 
+-- The day grid fills both lower corners. Only dock outside with known clearance.
+local function CalendarGrip(grip, frame)
+    local right = Safety.Read(frame, "GetRight")
+    local ratio, width = Policy.ScreenRatio(frame), UIParent:GetWidth()
+    local edge = ratio and PublicNumber(width) and width / ratio
+    -- A parked window can retain its old horizontal offset after a resize.
+    if edge and type(right) == "number" and right <= edge then
+        local bottom = Safety.Read(frame, "GetBottom")
+        if type(bottom) == "number" and bottom >= 21 then
+            return Policy.Anchor(grip, "TOPRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+        end
+        -- The detail starts 24 down and the title drag starts 50 in.
+        if right + 21 <= edge then
+            return Policy.Anchor(grip, "TOPLEFT", frame, "TOPRIGHT", 1, -1)
+        end
+    end
+    local left = Safety.Read(frame, "GetLeft")
+    local x = edge and type(left) == "number" and math.min(1, edge - left - 20) or 1
+    Policy.Anchor(grip, "TOPLEFT", frame, "TOPLEFT", x, -1)
+end
+
 local function BagHandleEdge(state)
     local ratio = NS.WindowControlPolicy.ScreenRatio(state.frame)
     local top, uiHeight = Safety.Read(state.frame, "GetTop"), UIParent:GetHeight()
@@ -103,6 +124,8 @@ function Chrome.PlaceGrip(grip, state)
         -- Clear quest scrolling and keep the grip above a maximized map's bottom edge.
         Policy.Anchor(grip, "BOTTOMLEFT", state.frame, "BOTTOMRIGHT", 1, 3)
         grip:SetClampedToScreen(true)
+    elseif state.name == "CalendarFrame" then
+        CalendarGrip(grip, state.frame)
     elseif outsideGrips[state.name] or state.inventory then
         -- Flip the exterior corner at screen edges; never clamp onto native input.
         ExteriorGrip(grip, state)
@@ -123,6 +146,10 @@ function Chrome.PlaceTitleDrag(strip, state)
         -- This native popup is only 80 wide; its slider starts 35 below the top.
         Policy.AnchorPair(strip, "TOPLEFT", frame, "TOPLEFT", 4, -3, "TOPRIGHT", frame, "TOPRIGHT", -4, -3)
         strip:SetHeight(20)
+    elseif state.name == "CalendarFrame" then
+        -- Leave the centered month and its two 32-wide arrows clickable.
+        Policy.AnchorPair(strip, "TOPLEFT", frame, "TOPLEFT", 50, -1, "TOPRIGHT", frame, "TOP", -114, -1)
+        strip:SetHeight(24)
     else
         local inset = -math.max(110, state.captionInset or 0)
         Policy.AnchorPair(strip, "TOPLEFT", frame, "TOPLEFT", 50, -1, "TOPRIGHT", frame, "TOPRIGHT", inset, -1)
@@ -482,6 +509,25 @@ local function PlaceCell(cell, anchor, width, height, level, kind)
     return cell
 end
 
+-- Blizzard_Calendar/Mainline/Blizzard_Calendar.xml (live 1b7e7107, forever
+-- 2b3f0932): the filter occupies the space beside the native X. Both stay
+-- native. Anchor our pair to the filter without walking the 42 day buttons.
+local function CalendarCaption(state, level)
+    local filter = Safety.Field(state.frame, "FilterButton")
+    if NS.Client.IsGamepadUI() or not Safety.Read(state.close, "IsShown")
+        or not Safety.Public(filter) or Safety.Read(filter, "GetParent") ~= state.frame then
+        if state.fit then Chrome.LeaveFit(state) end
+        return Chrome.HideCaption(state)
+    end
+    local middle = PlaceCell(state.maximize, filter, 22, 22, level, state.fit and "restore" or "maximize")
+    if Policy.OffersMinimize(state) then
+        PlaceCell(state.minimize, middle, 22, 22, level, "minimize")
+    else
+        state.minimize:Hide()
+    end
+    RefreshFocus(state.frame, NativeArt.FadeChanged(state))
+end
+
 local function SyncToggleDisabled(state, cell, repaint)
     local art = captionArt[cell]
     local disabled = art and NativeArt.ToggleDisabled(state.sizeToggle)
@@ -593,6 +639,7 @@ end
 function Chrome.ShowCaption(state, level)
     if state.captionKey then state.captionKey.valid = false end
     Chrome.SyncMinimize(state)
+    if state.name == "CalendarFrame" and state.maximize then return CalendarCaption(state, level) end
     if not state.close or not Safety.Read(state.close, "IsShown") then return Layout(state, level, true) end
     return Layout(state, level, true, Safety.Call(state.frame, "GetChildren"))
 end
@@ -645,6 +692,8 @@ local function WatchOpening(state)
 end
 
 function Chrome.Settle(state, level, allowed)
+    -- The calendar borrows no native art and follows its anchor directly.
+    if state.name == "CalendarFrame" and state.maximize then return end
     if Safety.Read(state.frame, "IsVisible") ~= true then return end
     state.settleLevel, state.settleAllowed = level, allowed
     state.settle = state.settle or function()
@@ -711,6 +760,10 @@ local function ValidClose(candidate)
 end
 
 function Chrome.FindClose(frame, name)
+    if name == "CalendarFrame" then
+        local close = Safety.Field(_G, "CalendarCloseButton")
+        if Safety.Public(close) and Safety.Read(close, "GetParent") == frame then return ValidClose(close) end
+    end
     return ValidClose(Safety.Field(frame, "ClosePanelButton"))
         or ValidClose(Safety.Field(Safety.Field(frame, "Border"), "CloseButton"))
         or ValidClose(Safety.Field(Safety.Field(frame, "BorderFrame"), "CloseButton"))
