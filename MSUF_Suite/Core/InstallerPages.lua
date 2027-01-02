@@ -168,7 +168,7 @@ end
 
 ------------------------------------------------------------------ review
 local function ReviewRow(page, index, open)
-    local row = A.Tile(page, A.PAD, 146 + (index - 1) * 66, A.CONTENT, 66, function(self) open(self.target, self.options) end, "flat")
+    local row = A.Tile(page, A.PAD, 146 + (index - 1) * 66, A.CONTENT, 66, function(self) open(self.target) end, "flat")
     A.Fill(row, 0, 0, A.CONTENT, 1, "borderSoft")
     row.title = A.Text(row, 13, 0, 14, 110, 36, "muted")
     row.detail = A.Text(row, 14, 116, 13, 200, 48)
@@ -192,12 +192,8 @@ end
 
 -- open(page): goes to the step a row belongs to.
 function Pages.BuildReview(window, page, open)
-    local function Adjust(target, options)
-        open(target)
-        if options then Suite.InstallerGallery.SetOptions(window, true) end
-    end
     window.review = {}
-    for index = 1, 6 do window.review[index] = ReviewRow(page, index, Adjust) end
+    for index = 1, 6 do window.review[index] = ReviewRow(page, index, open) end
     window.reviewEnd = A.Fill(page, A.PAD, 146, A.CONTENT, 1, "borderSoft")
     window.targets = { ProfileBox(page, A.DOCK + 16), ProfileBox(page, A.DOCK + 64) }
 end
@@ -210,7 +206,7 @@ function Pages.PaintReview(window, rows, plan)
         if entry then
             row.title:SetText(entry[1])
             row.detail:SetText(entry[2])
-            row.target, row.options = entry[3], entry[4] == true
+            row.target = entry[3]
             row:SetEnabled(entry[3] ~= nil)
             row.caption:SetShown(entry[3] ~= nil)
         end

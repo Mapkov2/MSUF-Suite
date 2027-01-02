@@ -1051,7 +1051,8 @@ do
         and Suite.RootDB.installation.resourceStackRevision == 1,
         "activating the receipt's own profile did not run the pending resource stack repair once")
 end
-Suite.CDM = { DEFAULTS_VERSION = 3, FRAME_ANCHORS = { [14] = "player" } }
+-- The profile switch also prepares imported speech with the real codec.
+Suite.CDM = { DEFAULTS_VERSION = 3, FRAME_ANCHORS = { [14] = "player" }, Codec = Suite.CDM.Codec }
 do
     local previous = MSUF_ActiveProfile
     assert(MSUF_SwitchProfile(DB.GetActiveProfileName()))

@@ -539,9 +539,10 @@ end
 function HostBridge.TransformFrameFactory(compact, transform, options)
     local envelope, full = HostBridge.FrameEnvelope(compact)
     local encode = _G.MSUF_EncodeCompactTable
-    if type(envelope) ~= "table" or envelope.kind ~= "all" or type(encode) ~= "function" then return nil end
-    local frames = transform(envelope.payload, options)
-    if not frames then return nil end
+    if type(envelope) ~= "table" or envelope.kind ~= "all" or type(envelope.payload) ~= "table"
+        or type(encode) ~= "function" then return nil end
+    local frames = Suite.Dispatch(transform, envelope.payload, options)
+    if type(frames) ~= "table" then return nil end
     local copy = {}
     for key, value in pairs(envelope) do copy[key] = value end
     -- Core selects the nested snapshot but validates aura storage against its original client.
@@ -564,7 +565,7 @@ local function NexusCompact(compact, viewport)
     if compact == lastNexusSource and scale == lastNexusScale
         and MSUF_EncodeCompactTable == lastNexusEncode and MSUF_TryDecodeCompactString == lastNexusDecode then return lastNexusCompact end
     local result = HostBridge.TransformFrameFactory(compact, Suite.InstallerProfiles.FitFrames, {layout="nexus", scale=scale, view=viewport})
-    if not result then return scale == 1 and compact or nil end
+    if not result then return nil end
     lastNexusSource, lastNexusScale, lastNexusCompact = compact, scale, result
     lastNexusEncode, lastNexusDecode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
     return result
@@ -581,7 +582,8 @@ function HostBridge.LayoutFrameCompact(layout, viewport, source)
     if not compact or not Suite.Presets.IsLayout(layout) then return compact end
     if layout == "nexus" then return NexusCompact(compact, viewport) end
     local options = {layout=layout, view=viewport or Suite.InstallerPreviewModel.Viewport()}
-    return HostBridge.TransformFrameFactory(compact, Suite.InstallerProfiles.FitFrames, options) or compact
+    -- Even at 100% the authored frames still carry cross-panel anchors.
+    return HostBridge.TransformFrameFactory(compact, Suite.InstallerProfiles.FitFrames, options)
 end
 
 function HostBridge.FactoryFramePreview(layout)

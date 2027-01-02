@@ -60,7 +60,7 @@ local function PlaceHost(scene, key, label, config, width, height)
         Number(config.width, width) * scale, Number(config.height, height) * scale, "bar", config)
 end
 
-local FRAMES = { { "player", "Player" }, { "target", "Target" },
+local FRAMES = { { "player", "Player" }, { "target", "Target" }, { "targettarget", "Target of Target" },
     { "pet", "Pet" }, { "focus", "Focus" }, { "boss", "Boss" } }
 local function ScreenAnchor(config, general)
     -- UF_Config.ResolveAnchorSettings: a frame's explicit anchor wins over
@@ -72,23 +72,6 @@ local function ScreenAnchor(config, general)
     if general and general.anchorToCooldown == true then return false end
     name = general and general.anchorName
     return not name or name == "" or name == "UIParent" or name == "UI_Parent" or name == "WorldFrame"
-end
-
--- Target of Target, drawn only while it follows the target frame.
-local function TargetOfTarget(scene, frames)
-    local target, companion = scene.target, frames.targettarget
-    if target and not scene.keepFrames and companion and companion.enabled ~= false and companion.anchorToUnitframe == "target" then
-        local width = Number(companion.width, 138)
-        local fraction = companion.point == "TOP" and .5 or 1
-        local x = target.x + (target.width - width) * fraction + Number(companion.offsetX, 0)
-        local y = target.y + target.height - Number(companion.offsetY, -68)
-        if companion.point == "BOTTOMLEFT" and companion.relativePoint == "BOTTOMRIGHT" then
-            x, y = target.x + target.width + companion.offsetX, y - companion.height
-        end
-        local rect = Add(scene, "targettarget", "Target of Target", x, y,
-            width, Number(companion.height, 16), "bar", companion)
-        rect.fillColor = Suite.InstallerFrameColors.HealthFill(frames, "unit", companion)
-    end
 end
 
 local function ClassResources(scene, bars, playerRect)
@@ -165,7 +148,6 @@ local function Frames(scene, frames)
             scene.externalFrames = true
         end
     end
-    TargetOfTarget(scene, frames)
     ClassResources(scene, frames.bars, playerRect)
 end
 
@@ -354,15 +336,7 @@ local function DockBelow(scene, key, label, anchor, gap, width, height, kind, co
         anchor.y + anchor.height + gap, width, height, kind, config)
 end
 
-local function ChatTop(config)
-    if config.separateHeader and config.headerToolbar then
-        return (config.windowHeight < 100 and 30 or 52) + 4 + config.tabHeight
-    end
-    if config.tabPanel then
-        return Number(config.tabHeight, 24) + Number(config.tabPanelGap, 0)
-    end
-    return config.hideTabArt and 0 or Number(config.padding, 0)
-end
+local ChatTop = Suite.InstallerAnchors.ChatTop
 
 local function ReminderRow(scene, reminders)
     if reminders and reminders.enabled and (reminders.point == 3 or reminders.point == 2) then
@@ -477,8 +451,7 @@ local function Panels(scene, modules)
     end
 end
 
--- The preset's attached rows share the geometry of the first line. Only
--- player cooldowns use a small sample instead of filling the entire line.
+-- Attached rows follow their owning bar or unit frame.
 local function CooldownRow(scene, cd, anchor, prefix, key, label, sample)
     if not anchor or not cd or cd.enabled == false or not cd[prefix .. "on"] then return end
     local size, gap = Number(cd[prefix .. "size"], 24), Number(cd[prefix .. "spacing"], 1)
@@ -490,9 +463,9 @@ local function CooldownRow(scene, cd, anchor, prefix, key, label, sample)
     local edge = cd[prefix .. "align"]
     local align = edge == Suite.CDM.ALIGN.END and 1 or edge == Suite.CDM.ALIGN.START and 0 or .5
     local above, space = cd[prefix .. "side"] == Suite.CDM.SIDE.ABOVE, Number(cd[prefix .. "gap"], 0)
-    local x = anchor.x + (anchor.width - width) * align + Number(cd[prefix .. "x"], 0)
-    local y = anchor.y + (above and -height - space or anchor.height + space) - Number(cd[prefix .. "y"], 0)
-    local row = Add(scene, key, label, x, y, width, height, "icons", cd)
+    local x = anchor.x + (anchor.width - width) * align
+    local y = anchor.y + (above and -height - space or anchor.height + space)
+    local row = Add(scene, key, label, x + Number(cd[prefix .. "x"], 0), y - Number(cd[prefix .. "y"], 0), width, height, "icons", cd)
     row.count, row.columns, row.rows, row.iconWidth, row.iconHeight, row.gap = count, count, 1, size, height, gap
     return row
 end
@@ -524,7 +497,7 @@ local function DefensiveRows(scene, frames, cooldowns)
     CooldownRow(scene, cooldowns, player, "ext_", "externalCooldowns", "Potions and racials", 2)
 end
 
-local function PreMidnightUtility(scene, frames, config)
+local function UtilityRow(scene, frames, config)
     local utility = CooldownRow(scene, config, scene.cooldowns, "uti_", "utilityCooldowns", "Utility cooldowns")
     if not utility then return end
     local width, height, x, y = utility.width, utility.height, utility.x, utility.y
@@ -538,7 +511,13 @@ local function PreMidnightUtility(scene, frames, config)
 end
 
 local function NexusDetails(scene, frames, modules)
-    PreMidnightUtility(scene, frames, modules.cooldownManager)
+    local cd = modules.cooldownManager
+    UtilityRow(scene, frames, cd)
+    if Suite.InstallerProfiles.UsesSpecRows(scene.layout, cd) then
+        CooldownRow(scene, cd, scene.cooldowns, "buf_", "trackedBuffs", "Buffs")
+        CooldownRow(scene, cd, scene.cooldowns, "def_", "defensiveCooldowns", "Defensives", 3)
+        CooldownRow(scene, cd, scene.cooldowns, "ext_", "externalCooldowns", "Potions and racials", 2)
+    end
     if not frames or scene.keepFrames then return end
     for _, key in ipairs({ "player", "target", "focus", "boss" }) do
         local frame = scene[key]
@@ -638,7 +617,7 @@ end
 
 local function PreMidnightExtras(scene, frames, modules)
     CooldownRow(scene, modules.cooldownManager, scene.cooldowns, "buf_", "trackedBuffs", "Buffs")
-    PreMidnightUtility(scene, frames, modules.cooldownManager)
+    UtilityRow(scene, frames, modules.cooldownManager)
     DefensiveRows(scene, frames, modules.cooldownManager)
     local party = frames and frames.gf_party
     if party and party.enabled ~= false and not scene.party and not scene.raid and not scene.keepFrames then
@@ -669,13 +648,15 @@ local function PreMidnightExtras(scene, frames, modules)
     end
     local chat = scene.chat
     local timer = frames and frames.gameplay
-    if chat and timer and timer.enableCombatTimer and timer.combatTimerAnchor == "chat" then
-        local padding = Number(chat.config.padding, 0)
-        local top = ChatTop(chat.config)
+    if timer and timer.enableCombatTimer and not scene.keepFrames then
         local height = Number(timer.combatFontSize, 11)
         local width = height * 4
-        Add(scene, "combatTime", "Combat timer", chat.x + chat.width - padding - width + timer.combatOffsetX,
-            chat.y + top - timer.combatOffsetY - height / 2, width, height, "bar", timer)
+        if chat and timer.combatTimerAnchor == "chat" then
+            Add(scene, "combatTime", "Combat timer", chat.x + chat.width - Number(chat.config.padding, 0) - width + timer.combatOffsetX,
+                chat.y + ChatTop(chat.config) - timer.combatOffsetY - height / 2, width, height, "bar", timer)
+        elseif timer.combatTimerAnchor == "none" then
+            Place(scene, "combatTime", "Combat timer", 5, timer.combatOffsetX, timer.combatOffsetY, width, height, "bar", timer)
+        end
     end
     local panel = modules.groupRaidShortcuts
     if panel and panel.enabled and panel.showPanel then
@@ -684,8 +665,7 @@ local function PreMidnightExtras(scene, frames, modules)
     end
 end
 
--- Native cooldown layouts contain class/spec-dependent rows. The overview
--- deliberately uses sample icons, without loading or simulating the CDM.
+-- Use sample icons without loading the live CDM.
 local function Cooldowns(scene, modules)
     local config = modules.cooldownManager
     if not config or config.enabled == false then return end
@@ -693,9 +673,12 @@ local function Cooldowns(scene, modules)
     local size, gap = Number(config.ess_size, 40), Number(config.ess_spacing, 0)
     local compact = scene.layout == "modernDark" or scene.layout == "blizzard" or scene.layout == "darkRaid"
     local limit = (scene.layout == "preMidnight" or scene.layout == "sha") and 9 or compact and 8 or 6
-    if scene.layout == "centered" then limit = 10 end
+    if scene.layout == "centered" or Suite.InstallerProfiles.UsesSpecRows(scene.layout, config) then limit = 10 end
     local count = min(limit, max(1, Number(config.ess_perRow, 6)))
     local width, height = count * size + (count - 1) * gap, size
+    if Suite.InstallerProfiles.UsesSpecRows(scene.layout, config) then
+        height = math.floor(size * Number(config.ess_height, 100) / 100 + .5)
+    end
     local x, y = scene.width / 2 - width / 2, scene.height / 2
     local attach = scene.bar3 and config.ess_anchor == Suite.CDM.OTHER_ANCHOR
         and config.ess_anchorFrame == "MSUFSuiteBar3" and config.ess_side == Suite.CDM.SIDE.ABOVE
@@ -709,7 +692,7 @@ local function Cooldowns(scene, modules)
     local item = Add(scene, "cooldowns", "Cooldowns", x + Number(config.ess_x, 0),
         y - Number(config.ess_y, -218), width, height, "icons", config)
     item.columns, item.rows, item.count = count, 1, count
-    item.iconWidth, item.iconHeight, item.gap = size, size, gap
+    item.iconWidth, item.iconHeight, item.gap = size, height, gap
 end
 
 function Model.FitModules(profile, layout, overrides, scene, options)
@@ -786,9 +769,7 @@ function Model.Build(profile, frames, layout, overrides, viewport)
     local resourceLayout = layout == "modernDark" or layout == "darkRaid" or layout == "preMidnight"
         or layout == "forever" and not Suite.Client.isForever
     if resource and cooldown and resourceLayout and not scene.keepFrames then
-        -- Profiles.EnsureRetailResourceStack(true) is the installer's final
-        -- Retail step. CP_AboveCooldownGap reserves attached power + 4 and
-        -- a four-unit gap above Essential. Resolve this on the sample only.
+        -- Mirror EnsureRetailResourceStack's power and Essential gaps on the sample.
         local player = frames.player
         local powerHeight = Number(player.detachedPowerBarHeight, 6)
         resource.width = frames.bars.classPowerWidthMode == "custom" and layout ~= "forever"

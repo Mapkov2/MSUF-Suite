@@ -65,6 +65,7 @@ local function List(window, all)
     window.allPresets = all
     window.showLayouts.caption:SetText(all and Text("Back to suggestions") or Text("View all %d presets"):format(#window.layoutCards))
     for i, tile in ipairs(window.layoutCards) do
+        tile:SetShown(all or tile.start ~= false)
         if all or tile.start then
             local top = all and (i - 1) * 41 or (tile.start[1] - 1) * 102
             tile:ClearAllPoints()
@@ -78,25 +79,17 @@ local function List(window, all)
     end
 end
 
-local function Choices(window)
-    local options = window.presetExtras:IsShown()
-    for _, tile in ipairs(window.layoutCards) do
-        tile:SetShown(not options and (window.allPresets or tile.start ~= false))
-    end
-    window.showLayouts:SetShown(not options)
-    window.presetOptions.caption:SetText(Text(options and "Back to presets"
-        or window.hasPalettes and "Preset palette & options" or "More options"))
-end
-
 local function Confirm(window, ask)
     window.directInstall:SetShown(window.canInstall and not ask)
-    window.install:SetShown(window.canInstall and ask)
-    window.confirmText:SetShown(window.canInstall and ask)
+    window.install:SetShown(ask)
+    window.cancelInstall:SetShown(ask)
+    window.confirmText:SetShown(ask)
+    window.presetText:SetShown(not ask)
 end
 
-function Gallery.Back(window)
-    if not window.presetExtras:IsShown() then return false end
-    Gallery.SetOptions(window, false)
+function Gallery.CancelInstall(window)
+    if not window.install:IsShown() then return false end
+    Confirm(window, false)
     return true
 end
 
@@ -115,29 +108,30 @@ local function Palettes(window, page, chooseLook)
     window.colors = {}
     for index, choice in ipairs(Picker.Palettes) do
         local look = choice[1]
-        local chip = A.Tile(page, 18 + (index - 1) * 75, 120, 60, 24, function() chooseLook(look ~= "authored" and look or nil) end)
+        local chip = A.Tile(page, LEFT + (index - 1) * 54, 115, 48, 26, function() chooseLook(look ~= "authored" and look or nil) end)
         chip.look, chip.swatches = look, {}
         for slot = 1, 4 do
             local swatch = chip:CreateTexture(nil, "ARTWORK")
-            swatch:SetPoint("TOPLEFT", chip, "TOPLEFT", 4 + (slot - 1) * 13, -4)
-            swatch:SetSize(13, 16)
+            swatch:SetPoint("TOPLEFT", chip, "TOPLEFT", 4 + (slot - 1) * 10, -4)
+            swatch:SetSize(10, 18)
             chip.swatches[slot] = swatch
         end
         chip:HookScript("OnEnter", function() window.paletteName:SetText(Text(choice[2])) end)
         chip:HookScript("OnLeave", function() window.paletteName:SetText(Picker.LookLabel(window.colorChoice)) end)
         window.colors[index] = chip
     end
-    window.paletteName = A.Text(page, 14, 18, 150, WIDTH - 36, 24, "soft")
-    window.paletteName:SetJustifyH("LEFT")
-    window.paletteName:SetWordWrap(false)
+    local offset = #window.colors * 54 + 4
+    window.paletteName = Label(page, 14, LEFT + offset, 115, WIDTH - offset, 26, "soft")
 end
 
 local function PaintPalettes(window, layout, look)
-    local shown = Picker.HasPaletteChoice(layout)
+    local shown = Picker.HasPaletteChoice(layout) and window.layoutPreview.known[layout] == true
+    window.choiceHint:SetShown(not shown)
+    if not shown and not window.paletteName:IsShown() then return end
     window.colorChoice = look
     window.paletteName:SetShown(shown)
     window.paletteName:SetText(Picker.LookLabel(look))
-    local profile = shown and window.presetExtras:IsShown() and window.layoutPreview.known[layout] and window.previewProfile(layout) or nil
+    local profile = shown and window.previewProfile(layout) or nil
     for _, chip in ipairs(window.colors) do
         chip:SetShown(shown)
         A.Style(chip, chip.look == look)
@@ -149,33 +143,17 @@ local function PaintPalettes(window, layout, look)
     end
 end
 
-function Gallery.SetOptions(window, shown)
-    window.presetExtras:SetShown(shown)
-    Confirm(window, false)
-    Choices(window)
-    if shown and window.hasPalettes then PaintPalettes(window, window.galleryLayout, window.colorChoice) end
-end
-
-local function BuildOptions(window, page, actions)
-    local box = A.Box(page, LEFT, TOP, WIDTH, 460)
-    window.presetExtras = box
-    window.presetOptions = A.Action(page, 946, 76, 270, 32, "", function()
-        Gallery.SetOptions(window, not box:IsShown())
+-- The second click at the same position cancels instead of accepting a double-click.
+local function BuildInstall(window, page, actions)
+    window.directInstall = A.Action(page, 1056, 76, 160, 32, Text("Install now"), function()
+        if window.canInstall and window.directInstall:IsEnabled() then Confirm(window, true) end
     end)
-    window.cooldowns = A.Switch(box, 18, 19, WIDTH - 36, Text("MSUF cooldowns for your spec"), actions.cooldowns)
-    window.cooldownHint = A.Text(box, 13, 18, 49, WIDTH - 36, 36, "muted")
-    window.cooldownHint:SetText(Text("If off, Blizzard's cooldown lists are used."))
-    Palettes(window, box, actions.chooseLook)
-    window.directInstall = A.Action(box, 18, 239, WIDTH - 36, 38, Text("Install now"), function()
-        Confirm(window, true)
-    end)
-    window.confirmText = A.Text(box, 15, 18, 228, WIDTH - 36, 70)
+    window.confirmText = A.Text(page, 14, Gallery.PreviewX, 111, Gallery.PreviewWidth, 40, "text")
     window.confirmText:SetText(Text("Install this preset now and skip the remaining steps?"))
-    window.install = A.Action(box, 18, 302, WIDTH - 36, 40, Text("Install"), function()
+    window.install = A.Action(page, 896, 76, 152, 32, Text("Install"), function()
         if window.install:IsVisible() and window.canInstall then actions.install(window) end
     end, "primary")
-    A.Action(box, 18, 394, WIDTH - 36, 42, Text("Done"), function() Gallery.SetOptions(window, false) end)
-    box:Hide()
+    window.cancelInstall = A.Action(page, 1056, 76, 160, 32, Text("Cancel"), function() Confirm(window, false) end)
 end
 
 function Gallery.Build(window, page, actions)
@@ -189,31 +167,35 @@ function Gallery.Build(window, page, actions)
     end
     window.showLayouts = A.Action(page, LEFT, 573, WIDTH, 41, "", function()
         List(window, not window.allPresets)
-        Choices(window)
+        Confirm(window, false)
     end)
     local x, width = Gallery.PreviewX, Gallery.PreviewWidth
-    window.presetTitle = Label(page, 20, x, 76, 390, 32, "title")
+    window.presetTitle = Label(page, 20, x, 76, 344, 32, "title")
     window.presetText = A.Text(page, 14, x, 111, width, 40, "soft")
-    window.keepFrames = A.Switch(page, x, 551, width, Text("Keep my unit and group frames"), actions.keepFrames)
-    window.keepHint = A.Text(page, 13, x, 583, width, 36, "soft")
-    window.frameSources = A.Segments(page, x, 550, width,
+    local half = (width - 28) / 2
+    local right = x + width - half
+    window.keepFrames = A.Switch(page, x, 548, half, Text("Keep my unit and group frames"), actions.keepFrames)
+    window.keepHint = A.Text(page, 13, x, 582, half, 40, "soft")
+    window.frameSources = A.Segments(page, x, 546, half,
         { Text("Preset"), Text("Current"), "MSUF" }, function(index)
             actions.frameSource(index == 1 and "preset" or index == 2 and "current" or "default")
         end)
-    BuildOptions(window, page, actions)
+    A.Fill(page, x + width / 2, 548, 1, 62, "borderSoft")
+    window.cooldowns = A.Switch(page, right, 548, half, Text("MSUF cooldowns for your spec"), actions.cooldowns)
+    window.cooldownHint = A.Text(page, 13, right, 582, half, 40, "soft")
+    window.cooldownHint:SetText(Text("If off, Blizzard's cooldown lists are used."))
+    Palettes(window, page, actions.chooseLook)
+    BuildInstall(window, page, actions)
 end
 
 function Gallery.Reset(window, layout)
     List(window, not STARTS[layout])
-    window.presetExtras:Hide()
 end
 
 function Gallery.Paint(window, state)
     local layout = state.layout
     if window.galleryLayout ~= layout and not STARTS[layout] then List(window, true) end
-    if window.galleryLayout ~= layout or window.shownView ~= state.page then window.presetExtras:Hide() end
     window.galleryLayout, window.canInstall = layout, state.install
-    window.hasPalettes = Picker.HasPaletteChoice(layout)
     for i, tile in ipairs(window.layoutCards) do
         local chosen = tile.layout == layout
         if tile.chosen ~= chosen then
@@ -232,7 +214,6 @@ function Gallery.Paint(window, state)
     -- A cold preview finishes on a later frame. Only offer confirmation for the picture that has arrived.
     A.Enable(window.directInstall, window.layoutPreview.known[layout] == true)
     Confirm(window, false)
-    Choices(window)
     PaintPalettes(window, layout, state.look or "authored")
     window.keepFrames:SetShown(state.frames and not state.staged)
     window.keepHint:SetText(Text(state.keepFrames and "With your current MSUF frames"

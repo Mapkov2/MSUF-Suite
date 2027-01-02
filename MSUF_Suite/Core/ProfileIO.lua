@@ -540,8 +540,7 @@ local function EditedState(profile)
     return out
 end
 
--- Only documented settings enter the profile. Migrations can still read
--- retired keys, and cross-client transfers preserve the other game's fields.
+-- Migrations can still read retired keys. Keep the other client's fields on transfer.
 -- keep: modules whose character-bound settings a marked shared string keeps.
 function IO.PrepareTable(profile, shared, keep, nameplateKeys, plateSections)
     local modules = {}
@@ -574,12 +573,13 @@ function IO.PrepareTable(profile, shared, keep, nameplateKeys, plateSections)
     end
     Suite.Suite.Normalize(result, plateSections and NAMEPLATES)
     if shared then
+        local safe, reason = Suite.CDM.Codec.QuietImportedSpeech(modules.cooldownManager)
+        if not safe then return nil, reason end
         Suite.Suite.SanitizeImport(result)
         ResetPersonal(result, keep)
     end
     return result
 end
-
 -- options.characterBound overrides the individual modules' sharing choices.
 function IO.ExportProfile(name, options, frames)
     name = name or Suite.Database.GetActiveProfileName()

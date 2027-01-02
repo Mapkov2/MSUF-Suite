@@ -172,7 +172,167 @@ S.Normalize(old)
 assert(not reminders.classMageArmor and not reminders.classInnerFire and not reminders.enabled,
     "normalization overwrote an explicit opt-out")
 -- Each client's real preset selection, including both editions of Pre-Midnight.
-local setups = SETUPS
+local setups, frameSets = SETUPS, FRAMESETS
+local function Apart(a, b)
+    return not a or not b or a.x + a.width <= b.x or b.x + b.width <= a.x
+        or a.y + a.height <= b.y or b.y + b.height <= a.y
+end
+local function CheckRaid(scene, frames, m, context)
+    local g, units = frames.general, frames.auras3.perUnit
+    local map, a = scene.minimap, m.playerAuras
+    local blocks = {}
+    local function Reserve(name, rect)
+        assert(rect and rect.x >= 0 and rect.y >= 0 and rect.x + rect.width <= scene.width
+            and rect.y + rect.height <= scene.height, context .. " outside viewport: " .. name)
+        for key, old in pairs(blocks) do
+            assert(Apart(old, rect), context .. " " .. name .. " overlaps " .. key)
+        end
+        blocks[name] = rect
+    end
+    assert(frames.arena.anchorToUnitframe == "FREE", context .. " arena follows target into the meters")
+    Reserve("40-player raid", scene.raid)
+    for _, key in ipairs({ "minimap", "quests", "w1", "w2", "w3", "actions", "target", "targetCast",
+        "focus", "trackedBuffs", "buffReminders" }) do
+        if scene[key] then Reserve(key, scene[key]) end
+    end
+    for _, p in ipairs({ "infoClock", "infoFPS", "infoLatency" }) do
+        local c = m.minimap
+        assert(c[p .. "Anchor"] == Suite.MinimapTextAnchor.BELOW, context .. " text on terrain")
+        Reserve(p, { x = map.x + (map.width - c[p .. "Width"]) / 2 + c[p .. "X"], width = c[p .. "Width"],
+            y = map.y + map.height - c[p .. "Y"] + c.borderSize, height = c[p .. "Size"] + 8 })
+    end
+    for _, kind in ipairs({ "buff", "debuff" }) do
+        local buff = kind == "buff"
+        local w, h = buff and a.iconWidth or a.debuffIconWidth, buff and a.iconHeight or a.debuffIconHeight
+        local width = a.perRow * (w + a.spacing) - a.spacing
+        Reserve(kind, { x = scene.width + a.x - width + (buff and -15 or a.debuffX), width = width,
+            y = -a.y + (buff and 0 or a.debuffOffset), height = math.ceil((buff and 40 or 16) / a.perRow) * (h + a.rowSpacing) - a.rowSpacing })
+        local target, lane = scene.target, units.target.layout
+        local size, gap = lane[kind .. "GroupIconSize"], lane[kind .. "Spacing"]
+        width = (buff and 8 or 4) * (size + gap) - gap
+        Reserve("target " .. kind, { x = target.x + (buff and 0 or target.width - width), width = width,
+            y = target.y - lane[kind .. "GroupOffsetY"], height = math.ceil(size) })
+    end
+    for _, key in ipairs({ "arena", "boss" }) do
+        local bar = frames[key]
+        assert(bar.point == "TOPRIGHT" and bar.relativePoint == "TOPRIGHT" and bar.anchorFrameName == "UIParent")
+        local left = scene.width + bar.offsetX - bar.width
+        for i = 1, (key == "arena" and client == "retail") and 3 or 5 do
+            local unit = key .. i
+            local top = -bar.offsetY - (i - 1) * bar.spacing
+            Reserve(unit, { x = left, y = top, width = bar.width, height = bar.height })
+            if key == "arena" then
+                Reserve(unit .. " trinket", { x = left + bar.width + bar.trinketOffsetX, y = top,
+                    width = bar.trinketSize, height = bar.trinketSize })
+            end
+            Reserve(unit .. " cast", { x = left + g[key .. "CastbarOffsetX"], width = g[key .. "CastbarWidth"],
+                y = top + bar.height + 3 - g[key .. "CastbarOffsetY"], height = g[key .. "CastbarHeight"] })
+            local row, shared = units[unit].layout, units[unit].layoutShared
+            assert(shared.maxBuffs == 4 and shared.maxDebuffs == 4)
+            for _, kind in ipairs({ "buff", "debuff" }) do
+                local size = row[kind .. "GroupIconSize"]
+                local width = 4 * size + 3 * row[kind .. "Spacing"]
+                local x = row[kind .. "Anchor"] == "TOPRIGHT" and left + bar.width - width or left
+                Reserve(unit .. kind, { x = x + row[kind .. "GroupOffsetX"], y = top - row[kind .. "GroupOffsetY"],
+                    width = width, height = size })
+            end
+        end
+    end
+end
+local function CheckAnchors(layout, profile, source)
+    local model = Suite.InstallerPreviewModel
+    for _, size in ipairs({ {890,668}, {1024/1.15,768/1.15}, {1024,720}, {1280,720}, {1280,800},
+        {1366,768}, {1920,1080}, {2560,1440}, {3440,1440} }) do
+        local context = client .. " " .. layout .. " " .. size[1] .. "x" .. size[2]
+        local view = { width = size[1], height = size[2], useRaidEssentials = true, raid = 40 }
+        local scene, f, m = model.Build(profile, source, layout, nil, view)
+        if layout == "deck" then
+            local off = model.Build(profile, source, layout, { minimap = false }, view)
+            assert(scene.minimap and not off.minimap and scene.playerAuras.y == 12, context)
+            for _, key in ipairs({ "playerAuras", "playerDebuffs" }) do
+                assert(scene[key].x == off[key].x and scene[key].y == off[key].y, context .. " moved " .. key)
+            end
+        end
+        if layout == "modernDark" then
+            local standalone, fitted = model.Build(profile, frameSets.modernDarkUnit, layout, nil, view)
+            assert(fitted.pet.anchorToUnitframe == "FREE" and fitted.targettarget.anchorToUnitframe == "FREE")
+            assert(math.abs(standalone.pet.y - standalone.player.y - standalone.player.height - 68) < .01, context)
+        end
+        if layout == "preMidnight" then
+            CheckRaid(scene, f, m, context)
+            local group = model.Build(profile, source, layout, nil, { width = size[1], height = size[2], useRaidEssentials = true })
+            for index = 1, 4 do
+                local member = assert(group["party" .. index], context)
+                assert(member.x >= 0 and member.x + member.width <= group.width and member.y >= 0
+                    and member.y + member.height <= group.height, context .. " party outside viewport")
+            end
+            local plain = Copy(profile.suite.modules.cooldownManager)
+            Suite.InstallerProfiles.PrepareCooldowns(plain, layout, false, false)
+            assert(not plain.c3_on and plain.listsData == "" and plain.spellsData == "", context .. " preset DoTs")
+            assert(f.player.anchorFrameName == "EssentialCooldownViewer" and f.general.castbarPlayerAnchorToUtility)
+            assert(f.gameplay.combatTimerAnchor == "none" and scene.combatTime)
+            assert(source.arena.anchorToUnitframe == "target" and source.gf_party.anchorToFrame == "MSUF_player")
+            if size[1] == 1920 then
+                local fresh = Suite.InstallerProfiles.FitNewProfile(source)
+                assert(fresh.arena.offsetX == f.arena.offsetX and fresh.boss.offsetX == f.boss.offsetX)
+                assert(fresh.gf_party.anchorToFrame == "UIParent" and fresh.focus.anchorToUnitframe == "FREE")
+            end
+        end
+        for _, name in ipairs({ "arena", "boss", "pet", "focus", "targettarget", "focustarget", "pettarget" }) do
+            local unit = f[name]
+            if unit then assert(unit.anchorToUnitframe ~= "target" and unit.anchorToUnitframe ~= "player", context .. " " .. name) end
+        end
+        for _, name in ipairs({ "gf_party", "gf_raid", "gf_mythicraid" }) do
+            assert(not f[name] or f[name].anchorToFrame ~= "MSUF_player", context .. " " .. name)
+        end
+        assert(m.playerAuras.anchorToScreen and not m.objectives.dockBelowMinimap and not m.dataTexts.bar1MinimapDock, context)
+        assert(m.actionTracker.anchorTarget ~= 2 and m.battleRes.anchorTarget ~= 2, context)
+        for i = 2, m.damageMeter.windowCount do assert(m.damageMeter["w" .. i .. "AnchorWindow"] == 1, context) end
+        for _, key in ipairs({ "pet", "targettarget" }) do
+            local unit, parent = source[key], key == "pet" and scene.player or scene.target
+            local child = scene[key]
+            if unit and unit.enabled and parent and (unit.anchorToUnitframe == "player" or unit.anchorToUnitframe == "target") then
+                assert(child and child.config.anchorFrameName == "UIParent", context .. " lost " .. key)
+                if layout == "preMidnight" or layout == "modernDark" then
+                    assert(math.abs(child.y - parent.y - parent.height + unit.offsetY) < .01, context .. " shifted " .. key)
+                end
+            end
+        end
+    end
+end
+local function CheckCooldowns(layout, profile, frames)
+    local P, guide = Suite.InstallerProfiles, setups.preMidnight.profile.suite.modules.cooldownManager
+    local original = profile.suite.modules.cooldownManager
+    local function Factory(key) return setups[key].profile end
+    for _, size in ipairs({ { 1024, 720 }, { 1280, 800 }, { 1920, 1080 }, { 2560, 1440 }, { 3440, 1440 } }) do
+        local context = client .. " " .. layout .. " " .. size[1] .. "x" .. size[2]
+        local view = { width = size[1], height = size[2], useRaidEssentials = true }
+        local sample, _, fitted = Suite.InstallerPreviewModel.Build(profile, frames, layout, nil, view)
+        local modules = Copy(profile.suite.modules)
+        local cd = modules.cooldownManager
+        P.PrepareCooldowns(cd, layout, false, true, Factory)
+        Suite.Presets.ApplyLayout(modules, { layout = layout, width = size[1], height = size[2] })
+        assert(cd.enabled and cd.raidEssentials and cd.ess_on and cd.uti_on and cd.buf_on and cd.def_on and cd.ext_on, context)
+        assert(cd.c3_on and cd.listsData == guide.listsData and cd.spellsData == guide.spellsData
+            and cd.c3_keepSlots == guide.c3_keepSlots and cd.c3_kind == guide.c3_kind, context .. " lost target DoTs")
+        assert(cd.def_anchor == Suite.CDM.ANCHOR.FREE + Suite.CDM.SLOT_INDEX.ess and cd.ext_anchor == cd.def_anchor, context)
+        for _, key in ipairs({ "ess_size", "ess_y", "ess_overflow", "uti_gap", "uti_size", "buf_gap",
+            "def_anchor", "def_x", "def_y", "ext_anchor", "ext_x", "ext_y" }) do
+            assert(cd[key] == fitted.cooldownManager[key], context .. " changed " .. key .. " after preview")
+        end
+        for _, name in ipairs({ "cooldowns", "utilityCooldowns", "trackedBuffs", "defensiveCooldowns", "externalCooldowns" }) do
+            local row = assert(sample[name], context .. " missing " .. name)
+            assert(row.x >= 0 and row.x + row.width <= size[1] and row.y >= 0 and row.y + row.height <= size[2],
+                context .. " " .. name .. " outside viewport")
+            for _, other in ipairs({ "player", "target", "resource", "playerPower", "playerCast", "targetCast",
+                "bar1", "bar2", "experience", "cooldowns", "utilityCooldowns", "trackedBuffs", "defensiveCooldowns",
+                "externalCooldowns" }) do
+                assert(other == name or Apart(row, sample[other]), context .. " " .. name .. " overlaps " .. other)
+            end
+        end
+    end
+    assert(not original.c3_on and not original.def_on, layout .. " changed the source preset")
+end
 if next(setups) then
     UIParent = { GetEffectiveScale = function() return 1 end, GetWidth = function() return 1920 end, GetHeight = function() return 1080 end }
     GetPhysicalScreenSize = function() return 1920, 1080 end
@@ -183,6 +343,11 @@ if next(setups) then
         assert(text == Suite[name .. "ModuleCompact"], layout .. ": wrong preset for this client")
         MSUF_TryDecodeCompactString = function(key) if text == "MSUFM1:" .. key then return Copy(decoded) end end
         local profile = Suite.Presets.SetupProfile(assert(Suite.ProfileIO.PrepareProfile(text, false)), layout)
+        local frames = assert(frameSets[layout], layout)
+        CheckAnchors(layout, profile, frames)
+        if layout == "nexus" or layout == "centered" or layout == "glow" or layout == "cinematic" then
+            CheckCooldowns(layout, profile, frames)
+        end
         local xp = profile.suite.modules.xpBar
         assert(xp.enabled and xp.hideBlizzard and xp.hideBlizzardTracking, layout .. ": Blizzard progress strip visible on install")
         for _, width in ipairs({ 1920, false }) do
@@ -223,7 +388,7 @@ def envelope(path, name):
     return cbor2.loads(zlib.decompress(base64.b64decode(match.group(1)[len(PREFIX):]), -15))
 
 
-def check_setups(root):
+def check_setups(root, frame_sets):
     setups = {}
     layouts = (root / "MSUF_Suite_Presets").glob("*Factory.lua")
     defaults = (root / "MSUF_Suite/Core").glob("PreMidnight*Defaults.lua")
@@ -234,6 +399,8 @@ def check_setups(root):
             text = "".join(re.findall(r"\[\[(.*?)\]\]", part, re.S))
             data = cbor2.loads(zlib.decompress(base64.b64decode(text.split(":")[-1]), -15))
             if name.endswith("FramesCompact"):
+                layout = name.removesuffix("FramesCompact")
+                frame_sets[layout[0].lower() + layout[1:]] = data.get(b"msuf6", data)[b"payload"]
                 for frames in (data, data.get(b"msuf6", {})):
                     if not frames:
                         continue
@@ -271,7 +438,10 @@ def check_setups(root):
 
 def main():
     root = Path(sys.argv[1])
-    setups = check_setups(root)
+    frame_sets = {}
+    setups = check_setups(root, frame_sets)
+    # ModernDarkUnit is a Core-only variant, without a Suite module set.
+    assert frame_sets.keys() == setups.keys() | {"modernDarkUnit"}
     assert len(setups) >= 13
     pre_midnight = setups.pop("preMidnightForever")
     forever = dict(setups, preMidnight=pre_midnight)
@@ -283,6 +453,11 @@ def main():
         script = HARNESS.replace("ENVELOPE", lua_literal(envelope(core / file, name)), 1)
         selected = forever if client == "forever" else setups if file == "RetailFactory.lua" else {}
         script = script.replace("SETUPS", lua_literal(selected), 1)
+        frames = {key: frame_sets["preMidnightForever" if key == "preMidnight" and client == "forever" else key]
+                  for key in selected}
+        if selected:
+            frames["modernDarkUnit"] = frame_sets["modernDarkUnit"]
+        script = script.replace("FRAMESETS", lua_literal(frames), 1)
         run = subprocess.run([LUA, "-", str(root), client, file, "Core/InstallerPreviewModel.lua"],
                              input=script, capture_output=True, text=True, errors="replace", cwd=root)
         output = (run.stdout + run.stderr).strip()

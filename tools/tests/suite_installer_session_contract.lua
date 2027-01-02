@@ -211,6 +211,19 @@ for _, forever in ipairs({false, true}) do
         imports, compact = imports + 1, frames
         return import(name, frames)
     end
+    -- If fitting fails, never install an authored frame chain behind the fitted preview.
+    local encode, decode = MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString
+    local view = { width = 2560, height = 1440 }
+    MSUF_EncodeCompactTable = function() return nil end
+    for _, layout in ipairs({ "preMidnight", "nexus" }) do
+        assert(not Suite.HostBridge.LayoutFrameCompact(layout, view), layout .. " fell back to the original frames")
+    end
+    MSUF_EncodeCompactTable, MSUF_TryDecodeCompactString = encode, nil
+    for _, entry in ipairs(Suite.API.GetSetupFramePresetKeys()) do
+        assert(entry.available == false and not Suite.API.GetSetupFramePreset(entry.key).compact, entry.key)
+    end
+    MSUF_TryDecodeCompactString = decode
+    assert(imports == 0 and MSUF_ActiveProfile == "Default")
     for pass = 1, 2 do
         for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
             local layout, name = entry[1], entry[2] .. (pass == 2 and " 2" or "")
@@ -229,6 +242,13 @@ for _, forever in ipairs({false, true}) do
             H.RunTimers()
             for step = 1, 5 do f.next.scripts.OnClick() end
             assert(MSUF_ActiveProfile == previous and imports == before, "preview changed profile")
+            if pass == 1 and layout == "preMidnight" then
+                MSUF_EncodeCompactTable = function() return nil end
+                local ok, reason = Suite.Installer.Apply()
+                MSUF_EncodeCompactTable = encode
+                assert(not ok and reason == "Factory frame profile unavailable", tostring(reason))
+                assert(imports == before and MSUF_DB == frames and not MSUF_GlobalDB.profiles[name])
+            end
             f.next.scripts.OnClick()
             assert(MSUF_ActiveProfile == name and Suite.Database.GetActiveProfileName() == name,
                 layout .. " expected " .. name .. ", got " .. tostring(MSUF_ActiveProfile) .. " " .. tostring(f.status.text))
@@ -261,11 +281,12 @@ for _, forever in ipairs({ false, true }) do
         local name = Suite.Text(Suite.InstallerProfiles.LayoutName(layout))
         assert(f.status:GetText() == Suite.Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.')
             :format(name, "Default"), "the status announces something else than " .. name .. ": " .. f.status:GetText())
-        assert(f.cooldowns:IsShown() and f.cooldownHint:IsShown())
-        assert(f.colors[1]:IsShown() == (layout == "modernDark") and f.paletteName:IsShown() == (layout == "modernDark"),
+        assert(f.cooldowns:IsVisible() and f.cooldownHint:IsVisible() and f[layout]:IsVisible())
+        local palette = layout == "modernDark" and f.layoutPreview.known[layout] == true
+        assert(f.colors[1]:IsVisible() == palette and f.paletteName:IsVisible() == palette and f.choiceHint:IsVisible() ~= palette,
             "palettes are offered for a preset with its own style")
         for _, card in ipairs(f.layoutCards) do assert(Apart(card, f.status), "preset covers status area") end
-        for _, button in ipairs({ f.close, f.fullScreen, f.showLayouts, f.presetOptions, f.back, f.next }) do
+        for _, button in ipairs({ f.close, f.fullScreen, f.showLayouts, f.directInstall, f.back, f.next }) do
             assert(button:IsShown() and Apart(button, f.status), "a button covers the status area")
         end
         local _, _, _, bottom = Box(f.status)
@@ -273,7 +294,7 @@ for _, forever in ipairs({ false, true }) do
     end
     CheckStatus("preMidnight")
     assert(f.next.caption:GetText() == Suite.Text("Continue to bar colors"))
-    assert(f.wayfarer:IsVisible() and not f.deck:IsVisible() and not f.cooldowns:IsVisible())
+    assert(f.wayfarer:IsVisible() and not f.deck:IsVisible() and f.cooldowns:IsVisible())
     local function CheckLayout(keys)
         local previous
         for _, key in ipairs(keys) do
@@ -283,31 +304,38 @@ for _, forever in ipairs({ false, true }) do
             assert(not previous or previous < top, "presets overlap or are out of order: " .. key)
             previous = bottom
         end
-        assert(Apart(f.keepFrames, f.layoutPreview) and Apart(f.presetOptions, f.layoutPreview))
+        assert(Apart(f.keepFrames, f.layoutPreview) and Apart(f.cooldowns, f.layoutPreview))
+        assert(Apart(f.keepFrames, f.cooldowns) and Apart(f.keepHint, f.cooldownHint))
+        assert(Apart(f.keepHint, f.status) and Apart(f.cooldownHint, f.status))
+        assert(Apart(f.presetTitle, f.directInstall) and Apart(f.presetText, f.directInstall))
     end
     CheckLayout({ "preMidnight", "blizzard", "cinematic", "wayfarer" })
+    local original = Suite.Installer.state.raidEssentials
+    H.Click(f.cooldowns)
+    assert(f.cooldowns.on ~= original and f.preMidnight.chosen and f.wayfarer:IsVisible())
     H.Click(f.wayfarer)
-    H.Click(f.presetOptions)
     assert(not f.directInstall:IsEnabled(), "installation offered before the first preview arrived")
     H.RunTimers()
     assert(f.directInstall:IsEnabled() and f.directInstall:IsVisible(), "preview did not release installation")
-    H.Click(f.presetOptions)
+    assert(f.cooldowns.on ~= original and f.wayfarer.chosen, "new preview reset the cooldown choice")
+    H.Click(f.cooldowns)
     H.Click(f.preMidnight)
     H.RunTimers()
-    H.Click(f.presetOptions)
-    assert(f.cooldowns:IsVisible() and not f.preMidnight:IsVisible())
+    assert(f.cooldowns:IsVisible() and f.preMidnight:IsVisible())
     assert(f.directInstall:IsVisible() and not f.install:IsVisible())
     H.Click(f.directInstall)
-    assert(f.install:IsVisible() and not f.directInstall:IsVisible())
+    assert(f.install:IsVisible() and not f.directInstall:IsVisible() and f.cancelInstall:IsVisible())
+    assert(Apart(f.install, f.directInstall) and Apart(f.install, f.presetTitle) and not f.presetText:IsVisible())
+    H.Click(f.cancelInstall)
+    assert(f.presetText:IsVisible() and not f.install:IsVisible())
+    H.Click(f.directInstall)
     H.Click(f.back)
     assert(f.preMidnight:IsVisible() and not f.install:IsVisible() and f.pages[2]:IsVisible())
-    H.Click(f.presetOptions)
-    f.keepFrames.scripts.OnClick()
+    H.Click(f.keepFrames)
     assert(f.cooldowns:IsVisible() and not f.install:IsVisible() and not f.directInstall:IsVisible(),
         "keeping frames should still offer the cooldown choice")
-    H.Click(f.presetOptions)
     assert(f.status:GetText() == Suite.Text('Install changes the modules and skin of "%s", not its frames.'):format("Default"))
-    f.keepFrames.scripts.OnClick()
+    H.Click(f.keepFrames)
     H.Click(f.showLayouts)
     CheckLayout({ "preMidnight", "blizzard", "modernDark", "wayfarer", "nexus", "centered", "deck", "glow", "cinematic", "yulu" })
     for _, layout in ipairs({ "modernDark", "preMidnight" }) do
@@ -315,17 +343,19 @@ for _, forever in ipairs({ false, true }) do
         CheckStatus(layout)
         H.RunTimers()
         CheckStatus(layout)
-        H.Click(f.presetOptions)
         assert(f.colors[1]:IsVisible() == (layout == "modernDark"))
-        H.Click(f.presetOptions)
-        assert(f[layout]:IsVisible() and f[layout].chosen, "closing options lost the list or selection")
+        if layout == "modernDark" then
+            assert(Apart(f.colors[#f.colors], f.paletteName) and Apart(f.colors[1], f.preMidnight))
+            H.Click(f.colors[2])
+            assert(f.colorChoice == f.colors[2].look and f.cooldowns:IsVisible(), "palette hid the cooldown choice")
+        end
+        assert(f[layout]:IsVisible() and f[layout].chosen, "changing colors lost the list or selection")
     end
     f.back.scripts.OnClick()
     assert(f.ways[1]:IsShown() and f.status:GetText() == "", "the first page kept the text of the presets")
     H.Way(f, "full")
     CheckStatus("preMidnight")
     local original = MSUF_DB
-    H.Click(f.presetOptions)
     H.Click(f.cooldowns)
     H.Click(f.directInstall)
     assert(MSUF_DB == original and MSUF_ActiveProfile == "Default", "opening confirmation applied the preset")
@@ -503,6 +533,40 @@ do
     f.next.scripts.OnClick()
     assert(f.pages[4]:IsShown(), "the step after the window style is not the module list")
     CheckSkipped("3 / 5")
+    f:Hide()
+end
+
+-- Core can have selected B before the Suite module store switches away from A.
+for _, forever in ipairs({ false, true }) do
+    local Suite = H.Setup({ root = root, forever = forever })
+    local db, picker = Suite.Database, Suite.InstallerProfiles
+    local a = Suite.DB.suite.modules.cooldownManager
+    a.raidEssentials, a.listsData = true, "previous lists"
+    local named = Suite.CopyValue(Suite.DB)
+    local b = named.suite.modules.cooldownManager
+    b.raidEssentials, b.listsData, b.spellsData, b.c3_on = false, "manual lists", "manual spells", true
+    db.StoreProfile("Frames B", named)
+    MSUF_GlobalDB.profiles["Frames B"] = { general = {} }
+    MSUF_ActiveProfile, MSUF_DB = "Frames B", MSUF_GlobalDB.profiles["Frames B"]
+    local f = H.Open(Suite, nil, true)
+    assert(db.GetActiveProfileName() == "Default" and Suite.Installer.state.keepFrames)
+    assert(not Suite.Installer.state.raidEssentials and not f.cooldowns.on, "toggle used previous Suite profile")
+    local target = { c3_on = false }
+    picker.PrepareCooldowns(target, "preMidnight", true, Suite.Installer.state.raidEssentials)
+    assert(target.c3_on and target.listsData == b.listsData and target.spellsData == b.spellsData)
+    assert(not target.raidEssentials and a.raidEssentials and a.listsData == "previous lists")
+    MSUF_ActiveProfile, MSUF_DB = "Default", MSUF_GlobalDB.profiles.Default
+    Suite.Installer.Refresh()
+    assert(f.cooldowns.on and Suite.Installer.state.raidEssentials, "switch to A kept B's opt-out")
+    for _ = 1, 4 do f.next.scripts.OnClick() end
+    MSUF_ActiveProfile, MSUF_DB = "Frames B", MSUF_GlobalDB.profiles["Frames B"]
+    f.next.scripts.OnClick()
+    assert(Suite.Installer.state.planned == "Frames B" and not Suite.Installer.state.raidEssentials,
+        "review combined B's lists with A's switch")
+    b.listsData, b.spellsData = "", ""
+    local ok, why = Suite.Installer.Apply()
+    assert(ok and not Suite.Suite.Config("cooldownManager").raidEssentials, tostring(why))
+    assert(a.raidEssentials and MSUF_ActiveProfile == "Frames B", "installation changed A or switched frames")
     f:Hide()
 end
 

@@ -6,6 +6,8 @@ local catalog, order = {}, {}
 NS.SuiteCatalog, NS.SuiteOrder = catalog, order
 local Build = {}
 NS.CatalogBuild = Build
+-- Append only. Indices match GlowEngine.Styles and the saved CDM style numbers.
+Build.GlowStyles = { "Blizzard alert", "Marching ants", "Pulse", "Border", "Pixel", "Autocast" }
 
 -- The builder of one catalog file: every module it declares runs in that
 -- load-on-demand addon (spec.addon). Related Quality of Life helpers share
@@ -91,48 +93,68 @@ end
 function Build.ProtoMeta(proto)
     if not protoMeta then return { __index = proto } end
     local mt = protoMeta[proto]
-    if not mt then
-        mt = { __index = proto }
-        protoMeta[proto] = mt
-    end
+    if not mt then mt = { __index = proto } protoMeta[proto] = mt end
     return mt
 end
 
+local getmetatable, rawget = getmetatable, rawget
+local function CtxIndex(rule, field)
+    local mt = getmetatable(rule)
+    if mt._arr then
+        if field == "key" then return rawget(rule, 1) end
+        if field == "default" and rawget(rule, 3) ~= nil then return rawget(rule, 3) end
+    end
+    local ctx = rawget(rule, mt._arr and 2 or mt._ctxField)
+    if field == "section" then return ctx[mt._secKey] end
+    if field == "sectionTitle" then return ctx[mt._titleKey] end
+    if mt._extraField and field == mt._extraField then return ctx[mt._extraCtxKey] end
+    if field == "label" and mt._label then
+        if mt._labelFmt then return mt._labelFmt:format(ctx.name) end
+        if mt._labelArg then return mt._label:format(ctx.name, mt._labelArg) end
+        return mt._label(ctx)
+    end
+    if field == "hidden" and mt._hiddenFn then return mt._hiddenFn(ctx, mt.__proto) end
+    if field == "enableKey" and mt._en then
+        if mt._enPre then return ctx[mt._enPre] .. mt._en end
+        if mt._enTbl then return ctx[mt._enTbl][mt._en] end
+        if mt._enFn then return mt._en(ctx) end
+        return ctx[mt._en]
+    end
+    if field == "disabledBy" and mt._dis then
+        if mt._disTbl then return ctx[mt._disTbl][mt._dis] end
+        if mt._disFn then return mt._dis(ctx) end
+        return ctx[mt._dis]
+    end
+    if field == "requiresChoice" and mt._req then
+        if mt._reqFn then return mt._reqFn(ctx) end
+        if mt._reqKey then return ctx[mt._reqKey] end
+        local req = ctx.reqs[mt._reqCacheKey]
+        if not req then req = { key = ctx[mt._reqPrefix] .. mt._reqSuf, values = mt._reqValues } ctx.reqs[mt._reqCacheKey] = req end
+        return req
+    end
+    return mt.__proto[field]
+end
+local CTX_COPY_FIELDS = { "section", "sectionTitle", "label", "hidden", "enableKey", "disabledBy", "requiresChoice" }
+local function CtxCopy(rule, copy)
+    local mt = getmetatable(rule)
+    for k, v in pairs(NS.CopyRule(mt.__proto)) do copy[k] = v end
+    if mt._arr then copy.key = rawget(rule, 1) end
+    if mt._arr and rawget(rule, 3) ~= nil then copy.default = rawget(rule, 3) end
+    for i = 1, #CTX_COPY_FIELDS do copy[CTX_COPY_FIELDS[i]] = CtxIndex(rule, CTX_COPY_FIELDS[i]) end
+    if mt._extraField then copy[mt._extraField] = CtxIndex(rule, mt._extraField) end
+end
 function Build.ContextMeta(proto, ctxField, opts)
-    local secKey, titleKey = opts.section, opts.sectionTitle
-    local extraField = opts.extraField
-    local extraCtxKey = opts.extraCtxKey or extraField
-    local labelFn, hiddenFn = opts.label, opts.hidden
-    local enableKey, enableFn = opts.enableKey, opts.enableFn
-    local disabledKey, disabledFn = opts.disabledBy, opts.disabledFn
-    local reqKey, reqFn = opts.requiresChoice, opts.reqFn
-    return {
-        __proto = proto,
-        __index = function(rule, field)
-            local ctx = rawget(rule, ctxField)
-            if field == "section" then return ctx[secKey] end
-            if field == "sectionTitle" then return ctx[titleKey] end
-            if extraField and field == extraField then return ctx[extraCtxKey] end
-            if field == "label" and labelFn then return labelFn(ctx) end
-            if field == "hidden" and hiddenFn then return hiddenFn(ctx, proto) end
-            if field == "enableKey" and (enableFn or enableKey) then return enableFn and enableFn(ctx) or ctx[enableKey] end
-            if field == "disabledBy" and (disabledFn or disabledKey) then return disabledFn and disabledFn(ctx) or ctx[disabledKey] end
-            if field == "requiresChoice" and (reqFn or reqKey) then return reqFn and reqFn(ctx) or ctx[reqKey] end
-            return proto[field]
-        end,
-        __copy = function(rule, copy)
-            local base = NS.CopyRule(proto)
-            for k, v in pairs(base) do copy[k] = v end
-            local ctx = rawget(rule, ctxField)
-            copy.section, copy.sectionTitle = ctx[secKey], ctx[titleKey]
-            if extraField then copy[extraField] = ctx[extraCtxKey] end
-            if labelFn then copy.label = labelFn(ctx) end
-            if hiddenFn then copy.hidden = hiddenFn(ctx, proto) end
-            if enableFn or enableKey then copy.enableKey = enableFn and enableFn(ctx) or ctx[enableKey] end
-            if disabledFn or disabledKey then copy.disabledBy = disabledFn and disabledFn(ctx) or ctx[disabledKey] end
-            if reqFn or reqKey then copy.requiresChoice = reqFn and reqFn(ctx) or ctx[reqKey] end
-        end,
-    }
+    return { __proto = proto, __index = CtxIndex, __copy = CtxCopy, _arr = opts.array == true, _ctxField = ctxField,
+        _secKey = opts.section, _titleKey = opts.sectionTitle, _extraField = opts.extraField, _extraCtxKey = opts.extraCtxKey or opts.extraField,
+        _label = opts.label or opts.labelFmt or opts.labelPairFmt, _labelFmt = opts.labelFmt, _labelArg = opts.labelArg, _hiddenFn = opts.hidden,
+        _en = opts.enableFn or opts.enableSuffix or opts.enableKey, _enFn = opts.enableFn ~= nil, _enPre = opts.enablePrefix, _enTbl = opts.enableTable,
+        _dis = opts.disabledFn or opts.disabledKey, _disFn = opts.disabledFn ~= nil, _disTbl = opts.disabledTable,
+        _req = (opts.reqFn or opts.requiresChoice or opts.reqSuffix) ~= nil, _reqFn = opts.reqFn, _reqKey = opts.requiresChoice,
+        _reqPrefix = opts.reqPrefix, _reqSuf = opts.reqSuffix, _reqCacheKey = opts.reqCacheKey, _reqValues = opts.reqValues }
+end
+function Build.ContextRule(mt, key, ctx, default)
+    if default ~= nil and default ~= mt.__proto.default then return setmetatable({ key, ctx, default }, mt) end
+    return setmetatable({ key, ctx }, mt)
 end
 
 local ProtoMeta = Build.ProtoMeta
@@ -154,27 +176,23 @@ local NUMBER_STEP1_MT = { __index = { step = 1 } }
 local CHOICE_MTS = {}
 local function ChoiceMT(count)
     local mt = CHOICE_MTS[count]
-    if not mt then
-        mt = { __index = { min = 1, max = count, step = 1 } }
-        CHOICE_MTS[count] = mt
-    end
+    if not mt then mt = { __index = { min = 1, max = count, step = 1 } } CHOICE_MTS[count] = mt end
     return mt
 end
 local COLOR_MT = { __index = { maxLength = 6, color = true } }
 local FONT_MT = { __index = { default = "", maxLength = 260, font = true } }
 local TEXTURE_MT = { __index = { default = "", maxLength = 260, texture = true } }
 
-local getmetatable, rawget = getmetatable, rawget
-
--- Unwraps compact metatable-backed rules (ContextMeta / NameplateKinds clones)
--- to the prototype table carrying validation fields (default, min, max, step,
--- choices, maxLength, copy) without invoking __index metamethods.
+-- Unwraps compact metatable-backed rules (packed, ContextMeta, NameplateKinds
+-- clones) to the prototype carrying validation fields without invoking __index.
 function NS.RuleSchema(rule)
     local mt = getmetatable(rule)
     if not mt then return rule end
+    if mt._packed then return rawget(rule, 3) end
     if mt.__clone then
-        local base = rawget(rule, "_b")
+        local base = rawget(rule, 2) or rawget(rule, "_b")
         mt = getmetatable(base)
+        if mt and mt._packed then return rawget(base, 3) end
         return mt and mt.__proto or base
     end
     return mt.__proto or rule
@@ -185,21 +203,18 @@ function NS.CopyRule(rule)
     local mt = getmetatable(rule)
     local base = mt and mt.__index
     if type(base) == "table" then
-        local inherited = NS.CopyRule(base)
-        for key, value in pairs(inherited) do copy[key] = value end
+        for key, value in pairs(NS.CopyRule(base)) do copy[key] = value end
     elseif mt and mt.__copy then
         mt.__copy(rule, copy)
     end
     for key, value in pairs(rule) do
-        if type(key) ~= "string" or key:byte(1) ~= 95 then copy[key] = value end
+        if type(key) ~= "number" and (type(key) ~= "string" or key:byte(1) ~= 95) then copy[key] = value end
     end
     return copy
 end
 
 function Build.Number(key, label, value, min, max, step)
-    if step == nil or step == 1 then
-        return setmetatable({ key=key, label=label, default=value, min=min, max=max }, NUMBER_STEP1_MT)
-    end
+    if step == nil or step == 1 then return setmetatable({ key=key, label=label, default=value, min=min, max=max }, NUMBER_STEP1_MT) end
     return { key=key, label=label, default=value, min=min, max=max, step=step }
 end
 function Build.Bool(key, label, value)
@@ -211,20 +226,11 @@ function Build.Choice(key, label, value, labels)
 end
 -- A short note a rule's control shows as its tooltip (English source text,
 -- translated where it shows: MSUF_Suite_Options/Menu/Controls.lua).
-function Build.Tooltip(rule, text)
-    rule.tooltip = text
-    return rule
-end
-function Build.String(key, label, value, maxLength)
-    return { key=key, label=label, default=value, maxLength=maxLength }
-end
+function Build.Tooltip(rule, text) rule.tooltip = text return rule end
+function Build.String(key, label, value, maxLength) return { key=key, label=label, default=value, maxLength=maxLength } end
 -- Stable registry keys survive profile transfer and a temporarily unloaded
 -- target. Each independently movable surface owns its own attachment.
-function Build.FrameAnchor(key)
-    local rule = Build.String(key or "frameAnchor", "Attach to", "", 160)
-    rule.hidden = true
-    return rule
-end
+function Build.FrameAnchor(key) local rule = Build.String(key or "frameAnchor", "Attach to", "", 160) rule.hidden = true return rule end
 function Build.Color(key, label, value, resolve)
     local rule = setmetatable({ key=key, label=label, default=value }, COLOR_MT)
     if resolve then rule.inheritColor, rule.resolveColor = true, resolve end
@@ -232,19 +238,12 @@ function Build.Color(key, label, value, resolve)
 end
 -- An empty override follows the module's current look, including after a preset change.
 function Build.QoLTextColor(id, key, label, tone)
-    return Build.Color(key, label, "", function()
-        local palette = NS.QoLCardPalette.Style(NS.Suite.Config(id))
-        return NS.RGB(palette[tone or "text"])
-    end)
+    return Build.Color(key, label, "", function() return NS.RGB(NS.QoLCardPalette.Style(NS.Suite.Config(id))[tone or "text"]) end)
 end
 -- Empty font keys inherit the MSUF font. Chat offers an explicit Blizzard
 -- choice; empty texture keys keep the module default.
-function Build.Font(key, label)
-    return setmetatable({ key=key, label=label }, FONT_MT)
-end
-function Build.Texture(key, label)
-    return setmetatable({ key=key, label=label }, TEXTURE_MT)
-end
+function Build.Font(key, label) return setmetatable({ key=key, label=label }, FONT_MT) end
+function Build.Texture(key, label) return setmetatable({ key=key, label=label }, TEXTURE_MT) end
 
 -- spec fields: title, description, conflicts, core (enabled by the core preset),
 -- defaultEnabled, optIn (never enabled by presets), automation (the module acts for
@@ -514,6 +513,7 @@ function NS.FinalizeCatalog()
         }),
     }
     for i = 1, #order do CollectAutomation(order[i]) end
+    if NS.CompactCatalog then NS.CompactCatalog() end
 end
 
 -- Sharing a setup never authorizes spending or automation: every automation

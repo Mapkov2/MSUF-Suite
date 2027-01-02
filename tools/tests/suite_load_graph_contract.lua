@@ -7,7 +7,7 @@ securecallfunction = function(callback, ...) return callback(...) end
 assert(flavor == "Mainline" or flavor == "Forever", "the Suite supports Retail and WoW Forever only")
 local Support = dofile(root .. "/tools/tests/suite_test_support.lua")
 -- Shared native spellbook enums exist on both clients; ActionBarSet is Forever-only.
-Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
+Enum = { PowerType = { Mana = 0, Energy = 3, ComboPoints = 4 }, SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 },
     ItemQuality = { Poor = 0, Common = 1, Uncommon = 2 }, BagIndex = { Backpack = 0 } }
 Constants = { InventoryConstants = { NumBagSlots = 4 } }
 CurveConstants = { ScaleTo100 = {} }

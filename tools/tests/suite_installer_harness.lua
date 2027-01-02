@@ -212,10 +212,14 @@ function H.Setup(options)
         end,
     }
     -- MSUF's codec: every bundled Suite string decodes to a minimal valid Suite profile.
-    MSUF_EncodeCompactTable = function() return "MSUF3:x" end
+    MSUF_EncodeCompactTable = function(value)
+        local source = value and value.kind == "all" and value.payload and value.payload.saved
+        return source and "MSUF3:fitted:" .. source or "MSUF3:x"
+    end
     MSUF_TryDecodeCompactString = function(text)
         if type(text) ~= "string" or text:sub(1, 6) ~= "MSUF3:" then return nil end
-        return { addon = "MSUF_Suite", format = 1, profile = { suite = { schema = 1, revision = 0, modules = {} } } }
+        return { addon = "MSUF_Suite", format = 1, kind = "all", payload = H.SampleFrames(text),
+            profile = { suite = { schema = 1, revision = 0, modules = {} } } }
     end
     -- MSUF: its profile store, the scale API and the transactional import.
     MSUF_GlobalDB = { profiles = { Default = { general = {} } } }

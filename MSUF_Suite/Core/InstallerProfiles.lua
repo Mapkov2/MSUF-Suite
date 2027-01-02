@@ -53,12 +53,83 @@ local function HUDDrop(height, top, reserve)
     return math.max(0, math.min(math.floor(height * 106 / 1440 + .5), room))
 end
 
--- Limit row width on fresh MSUF layouts. A hard icon cap here would also
--- hide trinkets routed from Essential and entries from retained user lists.
+-- Limit row width on fresh MSUF layouts. Keep overflow for active procs
+-- and entries from retained user lists.
 local function CompactCooldowns(cd)
     if not cd or cd.raidEssentials == false then return end
     cd.buf_perRow = math.min(cd.buf_perRow or 6, 6)
     cd.uti_perRow = math.min(cd.uti_perRow or 6, 6)
+end
+
+local specLayouts = { nexus = true, centered = true, glow = true, cinematic = true }
+function Picker.UsesSpecRows(layout, cd)
+    return specLayouts[layout] and cd and cd.raidEssentials ~= false and cd.ess_size ~= nil and cd.ess_y ~= nil
+end
+
+-- Reserve a fixed lane on each side. Learning a spell must not push the
+-- defensive or consumable icons into the adjacent frames.
+local function SideRow(cd, prefix, x, y, size)
+    local CDM = Suite.CDM
+    cd[prefix .. "on"], cd[prefix .. "anchor"] = true, CDM.ANCHOR.FREE + CDM.SLOT_INDEX.ess
+    cd[prefix .. "side"], cd[prefix .. "gap"] = CDM.SIDE.BELOW, 0
+    cd[prefix .. "x"], cd[prefix .. "y"] = x, y
+    cd[prefix .. "grow"], cd[prefix .. "align"] = CDM.GROW.DOWN, CDM.ALIGN.CENTER
+    cd[prefix .. "size"], cd[prefix .. "height"], cd[prefix .. "spacing"] = size, 100, 1
+    cd[prefix .. "perRow"], cd[prefix .. "maxIcons"] = 4, 0
+    cd[prefix .. "cdSize"], cd[prefix .. "stackSize"] = 10, 9
+end
+
+-- The CDM owns spells, ranks and build changes. Fit its rows to the
+-- authored (already scaled) stack without cutting off excess essentials.
+local function FitSpecRows(cd, view, layout)
+    local floor, min, max = math.floor, math.min, math.max
+    local CDM, oldSize = Suite.CDM, cd.ess_size
+    local span = layout == "nexus" and floor(300 * Suite.InstallerLayout.NexusScale(view) + .5)
+        or layout == "centered" and 12 * max(16, floor(24 * Suite.InstallerLayout.CompactScale(view) + .5)) + 11
+        or 6 * oldSize + 5 * (cd.ess_spacing or 2)
+    local count = min(9, max(6, floor((span + 1) / 18)))
+    local size = floor((span + 1) / count) - 1
+    cd.ess_perRow, cd.ess_maxIcons, cd.ess_spacing, cd.ess_size = count, count, 1, size
+    cd.ess_cdSize, cd.ess_stackSize = max(10, floor(size * .45)), max(9, floor(size * .4))
+    cd.ess_overflow = CDM.OVERFLOW.OFF + CDM.SLOT_INDEX.uti
+    cd.uti_on, cd.uti_perRow, cd.uti_maxIcons, cd.uti_spacing = true, 6, 0, 1
+    cd.uti_size, cd.uti_laterSize = min(23, size), min(18, size)
+    cd.uti_cdSize, cd.uti_stackSize = 10, 9
+    -- Glow carries class power, cast and mana between the two rows.
+    cd.uti_gap = layout == "glow" and (cd.uti_gap or 0) + oldSize - size or 3
+    cd.buf_on, cd.buf_side, cd.buf_grow = true, CDM.SIDE.ABOVE, CDM.GROW.UP
+    cd.buf_keepSlots, cd.buf_centerFirst, cd.buf_showMissing = false, false, false
+    cd.buf_perRow, cd.buf_maxIcons, cd.buf_size, cd.buf_spacing = 6, 0, min(22, size), 2
+    cd.buf_cdSize, cd.buf_cdY, cd.buf_stackSize, cd.buf_stackPos, cd.buf_stackY = 10, 4, 8, 9, -1
+    if layout == "centered" then
+        -- The cast is above the player, both action rows and the XP strip.
+        cd.buf_gap = -cd.ess_y - floor(150 * Suite.InstallerLayout.CompactScale(view))
+    elseif layout ~= "nexus" then
+        cd.buf_gap = 4
+    end
+    local small = min(21, size)
+    local x = math.ceil((span + 4 * small + 3) / 2) + 6
+    -- Center each lane on Essential's growth edge. The attachment point is
+    -- its bottom edge, so a downward row needs one icon height of lift.
+    local y = cd.ess_grow == CDM.GROW.UP and 0 or floor(size * (cd.ess_height or 100) / 100 + .5)
+    if layout == "nexus" then y = y - max(22, size + 3) end
+    SideRow(cd, "def_", -x, y, small)
+    SideRow(cd, "ext_", x, y, small)
+    if cd.c3_on then
+        cd.c3_size, cd.c3_gap, cd.c3_maxIcons = small, 2, 0
+        cd.c3_cdSize, cd.c3_stackSize = 10, 9
+    end
+    if layout == "cinematic" then
+        -- Allow for a second utility line above the centered player cast.
+        local scale = math.max(.54, min(1.6, view.width / 1880, view.height / 1209))
+        local cast = floor(260 * scale + .5) + math.ceil(max(12, floor(14 * scale + .5)) / 2)
+        cd.ess_y = max(cd.ess_y, cast + size + cd.uti_size + cd.uti_laterSize + 8 - view.height / 2)
+        for _, prefix in ipairs({ "def_", "ext_", "buf_", "c3_" }) do
+            for _, key in ipairs({ "vis", "hoverShow", "fadeTime", "hiddenAlpha", "oocAlpha" }) do
+                cd[prefix .. key] = cd["ess_" .. key]
+            end
+        end
+    end
 end
 
 -- The separate client factories use larger icons and no attached player cast.
@@ -83,6 +154,7 @@ function Picker.RaidFocus(f, view, height)
     local edge = (view.width < 1450 or view.height < 850) and 216 or 254
     local playerLeft = (view.width - 287) / 2 - 20 - f.player.width
     f.focus.offsetX = math.max(f.focus.offsetX, edge - playerLeft)
+    f.gf_party.offsetX = math.max(f.gf_party.offsetX, 12 - playerLeft)
     -- Loot rolls sit between focus and the grid on compact layouts. Else the
     -- party extends 134 below center and needs 316 free for rolls and chat.
     local drop = RaidDrop(view)
@@ -411,6 +483,7 @@ function Picker.FitFrames(source, request)
     end
     local frames = transform and transform(source, options) or source
     if frames == source then frames = Suite.CopyValue(source) end
+    if layout == "preMidnight" then Suite.InstallerRaid.Opponents(frames, view, PairRows) end
     local boss = frames.boss
     if layout == "blizzard" and boss and boss.portraitMode == "RIGHT" then
         -- A full-sized elite dragon exceeds the fitted 62px row pitch.
@@ -423,6 +496,7 @@ function Picker.FitFrames(source, request)
     FitGroup(frames.gf_raid, false)
     FitGroup(frames.gf_mythicraid, false)
     FitSharedNameLimit(frames)
+    if not request.newProfile then Suite.InstallerAnchors.Frames(frames, layout, view) end
     return frames
 end
 
@@ -431,9 +505,10 @@ end
 -- colors, gameplay settings and UI scale remain the Core factory's.
 function Picker.FitNewProfile(source)
     local frame = {}
-    for _, key in ipairs({ "general", "bars", "player", "target", "focus", "boss", "pet", "auras3",
+    for _, key in ipairs({ "general", "bars", "player", "target", "targettarget", "focus", "boss", "arena", "pet", "auras3",
         "gf_party", "gf_raid", "gf_mythicraid" }) do frame[key] = source[key] end
-    local f = Picker.FitFrames(frame, { layout = Picker.DefaultLayout, view = Suite.InstallerPreviewModel.Viewport() })
+    local view = Suite.InstallerPreviewModel.Viewport()
+    local f = Picker.FitFrames(frame, { layout = Picker.DefaultLayout, view = view, newProfile = true })
     local g, bars = f.general, f.bars
     g.anchorName, g.anchorToCooldown = "EssentialCooldownViewer", true
     g.castbarPlayerAnchorToUtility, g.castbarPlayerMatchWidth = true, "utility"
@@ -443,9 +518,10 @@ function Picker.FitNewProfile(source)
     for _, unit in ipairs({ "player", "target" }) do
         local row = f[unit]
         row.anchorFrameName, row.anchorToUnitframe = g.anchorName, "GLOBAL"
+        row.cooldownAnchorFrameTop = true
         row.offsetX, row.offsetY = unit == "player" and 0 or -1, -.5
     end
-    f.boss.offsetX = -411
+    Suite.InstallerAnchors.Frames(f, Picker.DefaultLayout, view)
     if Suite.Client.AddOnEnabled("MSUF_Suite_Tooltips") then
         g.unitTooltipProvider, g.unitTooltipAnchor = "MSUF", "CURSOR"
     end
@@ -524,9 +600,14 @@ function Picker.DarkBossLeft(view)
 end
 
 -- Keep the expanded Modern Raid UI rows clear of the raid grid and class bars.
+function Picker.RaidEssentialY(view, base)
+    local y = base - RaidDrop(view)
+    return view.height < 812 and math.max(y, 218 - math.floor(view.height / 2)) or y
+end
+
 local function FitRaidCooldowns(cd, view)
     if not cd or not cd.ess_y then return end
-    cd.ess_y = cd.ess_y - RaidDrop(view)
+    cd.ess_y = Picker.RaidEssentialY(view, cd.ess_y)
     -- Keep the player anchors and the 287-wide Essential / power stack.
     -- Defensives wrap up from health. Potions and racials wrap down from
     -- the left edge, within the 42 units reserved before the pet frame.
@@ -534,16 +615,24 @@ local function FitRaidCooldowns(cd, view)
     cd.ext_perRow, cd.ext_size, cd.ext_laterSize = 6, 22, 18
     cd.uti_laterSize = 19
     if view.height < 740 then cd.def_size, cd.def_laterSize = 18, 15 end
-    if view.width < 1200 then cd.buf_size = 20 end
+    if cd.raidEssentials ~= false then
+        -- Separate the timer from bottom-right stacks above the power bars.
+        local narrow = view.width < 1200
+        cd.buf_size, cd.buf_spacing, cd.buf_gap = narrow and 20 or 22, 2, 32
+        cd.buf_cdSize, cd.buf_cdY = 10, 4
+        cd.buf_stackSize, cd.buf_stackPos, cd.buf_stackY = narrow and 8 or 9, 9, -1
+    elseif view.width < 1200 then
+        cd.buf_size = 20
+    end
     if view.height < 812 then
         cd.uti_size, cd.uti_laterSize = 17, 17
-        cd.ess_y = math.max(cd.ess_y, 218 - math.floor(view.height / 2))
     end
 end
 
 function Picker.FitUtilities(m, view, layout)
     CompactCooldowns(m.cooldownManager)
     if layout == "preMidnight" then return FitRaidCooldowns(m.cooldownManager, view) end
+    if Picker.UsesSpecRows(layout, m.cooldownManager) then FitSpecRows(m.cooldownManager, view, layout) end
     local battle, data = m.battleRes, m.dataTexts
     if layout == "nexus" and battle and data and data.bar1Y and data.bar1Height and not Suite.Client.isForever then
         -- The loot rolls use the chat header. Follow the scaled footer instead.
@@ -588,15 +677,44 @@ function Picker.NextFactoryName(base, preview)
     return name
 end
 
-function Picker.PrepareCooldowns(cooldowns, selected, keepFrames, useRaidEssentials)
+-- The module profile may still be catching up with the current Core frames.
+-- Read both the switch and the user's lists from the same profile.
+function Picker.CurrentCooldowns()
+    local db, name = Suite.Database, Suite.HostBridge.ActiveFrameProfileName()
+    local active = db.ReadProfile(name and db.HasProfile(name) and name or db.GetActiveProfileName())
+    return active and active.suite and active.suite.modules and active.suite.modules.cooldownManager
+end
+
+function Picker.PrepareCooldowns(cooldowns, selected, keepFrames, useRaidEssentials, factory)
     if cooldowns then
         cooldowns.raidEssentials = useRaidEssentials
+        if not keepFrames and useRaidEssentials == false and (selected == Picker.DefaultLayout or specLayouts[selected]) then
+            -- Explicit target DoT lists take priority even with the guide disabled.
+            cooldowns.c3_on, cooldowns.listsData, cooldowns.spellsData = false, "", ""
+            return
+        end
+        if specLayouts[selected] and useRaidEssentials and not keepFrames then
+            -- A new named profile starts with this client's guide, not the last
+            -- profile's manual lists. Only installation needs the real DoT keys.
+            if factory then
+                local raid = factory(Picker.DefaultLayout, true)
+                local source = raid and raid.suite.modules.cooldownManager
+                if source and source.c3_on then
+                    cooldowns.listsData, cooldowns.spellsData = source.listsData, source.spellsData
+                    for key, value in pairs(source) do
+                        if key:sub(1, 3) == "c3_" then cooldowns[key] = value end
+                    end
+                end
+            end
+            return
+        end
         if keepFrames or Suite.InstallerLayout.IsCompact(selected) or selected == "wayfarer" or selected == "modernDark"
             or selected == "nexus" or selected == "sha" or selected == "yulu" or selected == "glow" or selected == "cinematic" then
-            -- The frames name the profile in use; the modules may not have followed the last switch yet.
-            local db, name = Suite.Database, Suite.HostBridge.ActiveFrameProfileName()
-            local active = db.GetProfile(name and db.HasProfile(name) and name or db.GetActiveProfileName())
-            local old = active and active.suite and active.suite.modules and active.suite.modules.cooldownManager
+            local old = Picker.CurrentCooldowns()
+            if keepFrames and selected == Picker.DefaultLayout and useRaidEssentials == false then
+                cooldowns.c3_on = old and old.c3_on == true or false
+                cooldowns.listsData, cooldowns.spellsData = "", ""
+            end
             if old and type(old.listsData) == "string" then cooldowns.listsData = old.listsData end
             if old and type(old.spellsData) == "string" then cooldowns.spellsData = old.spellsData end
         end

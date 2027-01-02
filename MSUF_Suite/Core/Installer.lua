@@ -81,7 +81,7 @@ local function PreparedProfile(scale)
     if not factory then return false, reason end
     local profile = Suite.CopyValue(factory)
     local modules = profile.suite.modules
-    Picker.PrepareCooldowns(modules.cooldownManager, S.selected, S.keepFrames, S.raidEssentials)
+    Picker.PrepareCooldowns(modules.cooldownManager, S.selected, S.keepFrames, S.raidEssentials, FactoryProfile)
     local preset = { layout = S.selected, look = AppliedLook(), skin = S.skin, overrides = Choices() }
     local view = Suite.InstallerPreviewModel.Viewport({ useScale = scale ~= nil, scale = scale })
     preset.width, preset.height = view.width, view.height
@@ -100,7 +100,6 @@ end
 -- What Install does with the current choice; Profiles.lua keeps the restore point only through the workbench.
 local function InstallPlan()
     local name, created = InstallTarget(true)
-    S.planned = FrameProfileName()
     if created then
         return Text('Install creates the profile "%s" and switches to it. "%s" stays as it is.'):format(name, FrameProfileName())
     end
@@ -393,7 +392,7 @@ local function OnNext(window)
 end
 
 local function OnBack(window)
-    if S.page == PRESET and not S.origin and Suite.InstallerGallery.Back(window) then return end
+    if S.page == PRESET and Suite.InstallerGallery.CancelInstall(window) then return end
     if S.page == START then
         Start.Cancel(window)
         window.startView = "ways"
@@ -613,7 +612,7 @@ end
 
 local function PaintPreset(f)
     Suite.InstallerGallery.Paint(f, { layout = S.selected, look = Look(S.selected), keepFrames = S.keepFrames,
-        page = PRESET, install = not f.quick and select(2, InstallTarget(true)),
+        install = not f.quick and not S.origin and select(2, InstallTarget(true)),
         defaultFrames = S.defaultFrames, raidEssentials = S.raidEssentials, frames = not backToUnitFrames,
         staged = previewSession ~= nil and previewSession.factory ~= nil })
     Pages.Status(f, f.frameNotice or not f.quick and InstallPlan() or "", f.frameNotice ~= false)
@@ -657,7 +656,7 @@ local function PaintReview(f, profile)
     rows[#rows + 1] = { Text("Window style"), Skins.Label(S.skin), SKIN_STEP }
     local on = not profile or Modules.Enabled(profile, "cooldownManager", Choices()) ~= false
     rows[#rows + 1] = { Text("Cooldowns"), Text(not on and "Off" or S.raidEssentials and "MSUF cooldowns for your spec"
-        or "Blizzard cooldowns"), on and PRESET or MODULES_STEP, on }
+        or "Blizzard cooldowns"), on and PRESET or MODULES_STEP }
     rows[#rows + 1] = { Text("Modules"), ModuleSummary(f, profile), MODULES_STEP }
     if not f.quick then rows[#rows + 1] = { Text("UI scale"), Pages.ScaleText(S), SCALE_STEP } end
     Pages.PaintReview(f, rows, { name = name, created = created, previous = FrameProfileName() })
@@ -703,6 +702,13 @@ function Installer.Refresh()
         return
     end
     local f, page = Build(), S.page
+    -- A profile switch can happen while setup is open. Refresh the choice
+    -- before painting the new target, never on a repaint of the same one.
+    local name = FrameProfileName()
+    if page ~= COMPLETE and S.planned ~= name then
+        local current = Picker.CurrentCooldowns()
+        S.planned, S.raidEssentials = name, not (current and current.raidEssentials == false)
+    end
     for index, holder in ipairs(f.pages) do holder:SetShown(index == page) end
     if page ~= COLORS_STEP then Colors.Leave(f.layoutPreview) end
     Pages.Status(f)
@@ -739,11 +745,7 @@ local function Begin(onBack, preserveFrames, presetKey, preview)
         return false
     end
     Colors.Reset(preview)
-    local active = DB.GetProfile(DB.GetActiveProfileName())
-    local current = active and active.suite and active.suite.modules
-        and active.suite.modules.cooldownManager
     S.useScale, S.scale, S.scalePreset, S.fullScale, S.origin, S.planned = false, 1, "custom", false, nil, nil
-    S.raidEssentials = not (current and current.raidEssentials == false)
     S.looks, S.skin = {}, nil
     S.overrides, S.otherOverrides = {}, {}
     -- The first page asks for the way; a caller that already answered it starts with the presets.

@@ -93,7 +93,7 @@ local function WayfarerLoot(modules, viewport)
 end
 
 -- Keep the full quest list and two readable meter headings. Reduce the map
--- only by the missing height. The footer and tracker already dock to it.
+-- only by the missing height. Resolve the footer and tracker after fitting.
 local function FitWayfarerMap(modules, viewport, gap)
     local map, tracker = modules.minimap, modules.objectives
     if not map or map.enabled == false or not tracker or tracker.enabled == false then return end
@@ -566,8 +566,8 @@ function Layout.PrepareCompact(m, view, layout)
     local a = m.playerAuras
     if a and map then
         -- Deck's map is at the bottom. Line the first row up with the XP strip at the top.
-        if deck then a.y = map.enabled == false and 0 or math.floor(view.height - map.y - width - 12) end
-        -- SeatFrame uses Minimap.TOPLEFT. Only the available row width is screen-relative.
+        if deck then a.y = view.height - map.y - width - 12 end
+        -- These offsets are measured from the authored map until the final screen fit.
         -- Two buff rows and one debuff row must fit above the first boss.
         if view.height < 820 then
             a.iconWidth, a.iconHeight, a.debuffIconWidth, a.debuffIconHeight = 24, 24, 26, 26
@@ -647,8 +647,7 @@ local function FitHud(m, view, layout)
         if data then data.bar1Width = width end
     elseif layout == "preMidnight" and (view.width < 1500 or view.height < 850) then
         if chat and chat.lockWindowSize then
-            chat.windowWidth = math.min(chat.windowWidth, math.max(200, math.floor(view.width / 2 - 397)))
-            chat.windowHeight = math.min(chat.windowHeight, math.max(80, math.floor(view.height / 2 - 254)))
+            chat.windowWidth, chat.windowHeight = Suite.InstallerRaid.ChatSize(view, chat.windowWidth, chat.windowHeight)
         end
         if bars and view.width < 1160 then
             for i = 1, 4 do

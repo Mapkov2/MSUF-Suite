@@ -370,9 +370,11 @@ function Presets.RaidGrid(f, view, layout)
         -- Two indicator rows, one aura row and a name strip. Keep the
         -- bottom edge fixed above the player's defensives and resources.
         height = width >= 1500 and h >= 900 and 58 or 46
+        local room = Suite.InstallerRaid.GridRoom(view)
+        if room < 8 * 48 then cols, height = 5, 34 end
         local drop = Suite.InstallerProfiles.RaidFocus(f, view, height)
-        y = math.floor(h / 2) + 108 + drop - 5 * (height + 2)
-        w = math.max(46, math.min(94, math.floor((width / 2 - 110) / 8) - 2))
+        y = math.floor(h / 2) + 108 + drop - (40 / cols) * (height + 2)
+        w = math.min(94, math.floor(room / cols) - 2)
     else
         y = wide and h >= 800 and 238 or 200
         local room = width + f.boss.offsetX - f.boss.width - 22
@@ -538,9 +540,6 @@ function Presets.RaidFrames(source, view)
     local f = view.width < 1200 and Suite.InstallerLayout.NarrowFrames(source, "preMidnight") or Suite.CopyValue(source)
     Presets.RaidGrid(f, view, "preMidnight")
     f.general.castbarFocusOffsetY = 8
-    if f.boss and view.width < 1410 and view.height < 860 then
-        f.boss.height, f.boss.spacing, f.general.bossCastbarHeight = 25, -41, 12
-    end
     if view.height < 760 then
         f.general.castbarTargetOffsetY = view.width < 1270 and -49 or view.height < 740 and 22 or 32
         if view.width < 1270 then
@@ -612,14 +611,14 @@ function Presets.FitTopRows(m, view, layout)
     ColumnType(m, layout)
     FitReading(m, view, layout)
     Suite.InstallerProfiles.FitUtilities(m, view, layout)
+    if layout == "preMidnight" then return Suite.InstallerRaid.Panels(m, view) end
     if layout == "wayfarer" and view.width < 1100 and view.height < 740 and m.actionbars then
         m.actionbars.bar11Size, m.actionbars.bar12Size = 16, 16
     end
     local map, a = m.minimap, m.playerAuras
     if not map or not a then return end
-    local raid = layout == "preMidnight"
     local dark = layout == "modernDark"
-    if not raid and not dark and layout ~= "blizzard" then return end
+    if not dark and layout ~= "blizzard" then return end
     if dark and map.enabled and a.enabled then
         local size = view.height < 900 and 22 or 26
         a.iconWidth, a.iconHeight, a.debuffIconWidth, a.debuffIconHeight = size, size, size, size
@@ -633,10 +632,7 @@ function Presets.FitTopRows(m, view, layout)
             if view.width < 2080 then q.width = math.max(220, math.min(q.width, math.floor(view.width / 2 - 576))) end
         end
     elseif not dark then
-        if raid and view.height < 760 and m.damageMeter then
-            m.damageMeter.w1Height = math.min(m.damageMeter.w1Height, 150)
-        end
-        if not raid and m.objectives then
+        if m.objectives then
             local q = m.objectives
             q.height = math.max(220, math.min(q.height, math.floor(view.height / 2 + 90 + q.y)))
             q.y = math.max(q.y, q.height - math.floor(view.height / 2 + 90))
@@ -644,10 +640,6 @@ function Presets.FitTopRows(m, view, layout)
         a.x = -map.elementSize - map.elementDistance - 8
         local room = view.width / 2 + map.x - map.size + a.x - 187
         a.perRow = math.max(2, math.min(a.perRow, math.floor(room / (math.max(a.iconWidth, a.debuffIconWidth) + a.spacing))))
-        if raid and m.buffReminders then
-            local r = m.buffReminders
-            r.point, r.x, r.y, r.size, r.columns = 2, 0, -30, 24, 6
-        end
     end
     a.debuffX = -15
 
@@ -693,6 +685,7 @@ local function FitLayout(modules, layout, view)
     elseif fit.IsCompact(layout) then fit.PrepareCompact(modules, view, layout) end
     fit.PrepareNotices(modules, view, layout)
     Suite.IndicatorLayout.Fit(modules, view)
+    Suite.InstallerAnchors.Modules(modules, view)
 end
 
 -- Use the native rows. Blizzard wraps debuffs using the global icon scale,

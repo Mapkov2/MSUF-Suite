@@ -42,6 +42,7 @@ Core\TooltipScale.lua
 Core\InventoryRules.lua
 Core\InventoryLists.lua
 Core\SuiteCatalog.lua
+Core\SuiteCatalogPack.lua
 Core\AddonConflicts.lua
 Core\AddonSkinCatalog.lua
 Core\ExperienceBarLayout.lua
@@ -84,6 +85,7 @@ Core\Catalog\DataTexts.lua
 Core\DataTextAppearance.lua
 Core\Catalog\BuffReminders.lua
 Core\Catalog\Chat.lua
+Core\GlowEngine.lua
 Core\NameplateStyle.lua
 Core\NameplateDecor.lua
 Core\NameplateCastWarning.lua
@@ -148,6 +150,8 @@ Core\InstallerGlow.lua
 Core\InstallerCinematic.lua
 Core\InstallerYulu.lua
 Core\InstallerSha.lua
+Core\InstallerRaid.lua
+Core\InstallerAnchors.lua
 Core\IndicatorLayout.lua
 Core\InstallerLayout.lua
 Core\Profiles.lua

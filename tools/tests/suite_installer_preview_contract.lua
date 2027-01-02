@@ -64,6 +64,19 @@ do
     a.anchorToScreen = nil
     CheckRows(1100, 32)
 end
+-- The Deck minimap sits at the bottom. Its module switch must not drag
+-- the independent aura rows away from the top of the screen.
+do
+    local map = { enabled = true, point = 9, size = 302, x = -14, y = 12 }
+    local a = { enabled = true, x = -12, y = 674, debuffX = -15, debuffOffset = 72,
+        spacing = 3, rowSpacing = 3, iconWidth = 24, iconHeight = 24, debuffIconWidth = 26, debuffIconHeight = 26 }
+    local source = { suite = { modules = { minimap = map, playerAuras = a } } }
+    for _, enabled in ipairs({ true, false }) do
+        local scene, _, fit = Model.Build(source, nil, "deck", { minimap = enabled }, { width = 1280, height = 800 })
+        assert(scene.playerAuras.y == 12 and fit.playerAuras.anchorToScreen, "Steam Deck buffs followed map visibility")
+        assert(not a.anchorToScreen and a.y == 674, "changed the source aura anchor")
+    end
+end
 -- A saved profile stands as it does live: a surface's scale moves its offsets too (S.PlaceHost, the docked tracker's host).
 do
     local xp = { enabled = true, point = 7, x = 100, y = 200, width = 400, height = 20 }
@@ -121,7 +134,7 @@ local disabled = Model.Build(profile, frames, "classic", { actionbars = false, d
 assert(not ByKey(disabled, "bar1") and not ByKey(disabled, "data1"), "module choices do not reach the preview")
 assert(Equal(modules, original), "preview choices changed cached module enable states")
 -- Modern Raid UI retains the player and power anchors as the viewport
--- changes. The seventh icon wraps instead of hiding an active trinket.
+-- changes. A seventh active effect can wrap without hiding a proc.
 do
     local cd = { enabled = true, raidEssentials = true, ess_on = true, ess_size = 31, ess_spacing = 1, ess_perRow = 9,
         ess_y = -152, uti_on = true, uti_perRow = 12, uti_maxIcons = 0, uti_size = 23, uti_gap = 4,
@@ -136,6 +149,9 @@ do
         local row, player, essential = fitted.cooldownManager, scene.player, scene.cooldowns
         assert(row.buf_perRow == 6 and scene.utilityCooldowns.count == 6 and row.uti_maxIcons == 0)
         local buffs = assert(scene.trackedBuffs, "the preview omits the combat buff row")
+        assert(row.buf_size == (view[1] < 1200 and 20 or 22) and row.buf_spacing == 2, "personal buff row did not compact")
+        assert(row.buf_stackPos == 9 and row.buf_size / 2 + row.buf_cdY - row.buf_cdSize / 2 >= 2 + row.buf_stackY + row.buf_stackSize,
+            "personal buff timer and stacks need separate space")
         assert(buffs.count == 6 and buffs.module == "cooldownManager" and buffs.y + buffs.height <= scene.resource.y)
         assert(buffs.x + buffs.width / 2 == essential.x + essential.width / 2)
         assert(row.ext_perRow == 6 and row.def_perRow == 6 and row.ext_size + 1 + row.ext_laterSize <= 42)
@@ -148,6 +164,63 @@ do
     local withoutUtility = Model.Build(source, sample, "preMidnight", nil, { width = 1280, height = 720 })
     assert(withoutUtility.trackedBuffs and not withoutUtility.utilityCooldowns, "buffs depend on Utility")
     assert(cd.buf_perRow == 11 and cd.uti_perRow == 12, "one preview changed the next layout")
+end
+-- Four layouts reuse the guide rows. Client-specific DoTs are required
+-- only when actually installing, never to draw a new preview.
+do
+    local P, CDM = Suite.InstallerProfiles, Suite.CDM
+    local defaults = { c3_on = true, c3_kind = 2, c3_anchor = 6, c3_keepSlots = false,
+        listsData = "guide targets", spellsData = "guide rules", ess_size = 99 }
+    local function Guide(layout)
+        assert(layout == "preMidnight")
+        return { suite = { modules = { cooldownManager = defaults } } }
+    end
+    for _, layout in ipairs({ "nexus", "centered", "glow", "cinematic" }) do
+        local cd = { enabled = true, ess_on = true, ess_size = 45, ess_y = -308, ess_spacing = 6,
+            ess_maxIcons = 6, ess_perRow = 6, ess_vis = 3, uti_on = false, uti_size = 36,
+            uti_maxIcons = 6, uti_gap = 6, buf_on = false, buf_maxIcons = 8, buf_gap = 48 }
+        local source = { suite = { modules = { cooldownManager = cd } } }
+        for _, dimensions in ipairs({ { 1024, 720 }, { 1280, 800 }, { 1920, 1080 }, { 3440, 1440 } }) do
+            local view = { width = dimensions[1], height = dimensions[2], useRaidEssentials = true }
+            local scene, _, fitted = Model.Build(source, nil, layout, nil, view)
+            local row, ess, utility = fitted.cooldownManager, scene.cooldowns, scene.utilityCooldowns
+            assert(row.ess_overflow == CDM.OVERFLOW.OFF + CDM.SLOT_INDEX.uti and row.uti_maxIcons == 0, layout)
+            assert(ess.count == row.ess_maxIcons and ess.count == row.ess_perRow and utility.count == 6, layout)
+            assert(utility.y > ess.y + ess.height and utility.y + utility.height < view.height, layout)
+            assert(scene.trackedBuffs.y + scene.trackedBuffs.height <= ess.y and row.buf_maxIcons == 0)
+            assert(not row.buf_keepSlots and not row.buf_showMissing and not row.buf_centerFirst)
+            local left, right = scene.defensiveCooldowns, scene.externalCooldowns
+            assert(left.x + left.width < ess.x and right.x > ess.x + ess.width, layout)
+            for _, prefix in ipairs({ "def_", "ext_" }) do
+                assert(row[prefix .. "anchor"] == CDM.ANCHOR.FREE + CDM.SLOT_INDEX.ess,
+                    layout .. " detached " .. prefix .. " from Essential")
+                assert(row[prefix .. "side"] == CDM.SIDE.BELOW and row[prefix .. "gap"] == 0)
+            end
+            local moved = Copy(source)
+            moved.suite.modules.cooldownManager.ess_x = 31
+            local shifted = Model.Build(moved, nil, layout, nil, view)
+            assert(shifted.cooldowns.x == ess.x + 31 and shifted.defensiveCooldowns.x == left.x + 31
+                and shifted.externalCooldowns.x == right.x + 31, layout .. " did not move the CDM as a group")
+            assert(not row.listsData and not cd.buf_on and not cd.uti_on, "preview changed the factory or read another preset")
+            if layout == "cinematic" then assert(row.buf_vis == row.ess_vis and row.def_vis == row.ess_vis) end
+        end
+        local on, off = Copy(cd), Copy(cd)
+        P.PrepareCooldowns(on, layout, false, true, Guide)
+        assert(on.listsData == defaults.listsData and on.spellsData == defaults.spellsData and on.c3_on)
+        assert(on.c3_keepSlots == false and on.ess_size == cd.ess_size, "guide replaced authored geometry")
+        P.PrepareCooldowns(off, layout, false, false, error)
+        P.FitUtilities({ cooldownManager = off }, { width = 1920, height = 1080 }, layout)
+        assert(off.raidEssentials == false and not off.uti_on and not off.buf_on and not off.def_on, "Blizzard opt-out lost")
+        P.PrepareCooldowns(off, layout, true, true, error)
+    end
+    local plain = Copy(defaults)
+    P.PrepareCooldowns(plain, "preMidnight", false, false, error)
+    assert(not plain.c3_on and plain.listsData == "" and plain.spellsData == "", "Blizzard kept factory DoTs")
+    assert(defaults.c3_on and defaults.listsData == "guide targets")
+    local yulu = { ess_size = 31, ess_y = -250, ess_maxIcons = 5, uti_maxIcons = 8, buf_maxIcons = 6 }
+    P.PrepareCooldowns(yulu, "yulu", false, true, error)
+    P.FitUtilities({ cooldownManager = yulu }, { width = 1920, height = 1080 }, "yulu")
+    assert(yulu.ess_maxIcons == 5 and yulu.uti_maxIcons == 8 and yulu.buf_maxIcons == 6 and not yulu.def_on)
 end
 local A = Suite.InstallerAppearance
 local step = {}
