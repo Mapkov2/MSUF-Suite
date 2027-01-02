@@ -390,7 +390,7 @@ function R.StyleNotices(self)
     local label = self.notices.label
     if not label then return end
     R.PlaceNote(label, self.view.host, self.config, true, NOTICE_GAP)
-    R.StyleNote(label, GameFontNormal, self.config.noticeSize or R.Default("noticeSize"))
+    S.BuffRemindersStyleNote(label, GameFontNormal, self.config, "notice")
 end
 
 -- Runs on every evaluation; the text is rebuilt only when the set of active

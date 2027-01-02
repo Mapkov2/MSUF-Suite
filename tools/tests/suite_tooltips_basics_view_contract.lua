@@ -441,6 +441,28 @@ do
     assert(text.clamp(2) == 6, "the health text grip goes below a readable size")
     text.write(14)
     assert(card.Setting("unitHealthTextSize") == 14 and text.read() == 14, "the health text grip did not write the font size")
+    assert(card.Set("unitHealthTextOutline", 4) and card.Set("unitHealthTextRendering", 2))
+    assert(card.Set("unitHealthTextShadow", 2) and card.Set("unitHealthTextShadowOpacity", 45)
+        and card.Set("unitHealthTextShadowDistance", 2))
+    Refresh()
+    local style = preview.vitals.textStyle
+    assert(style and style.outline == 4 and style.rendering == 2 and style.shadow == 2 and style.opacity == 45 and style.distance == 2,
+        "tooltip health text lost its own style")
+    assert(not card.Set("unitHealthTextShadow", 4) and not card.Set("unitHealthTextRendering", 0))
+    assert(card.Set("unitPower", true) and card.Set("unitValueText", true))
+    assert(card.Set("unitPowerTextOutline", 2) and card.Set("unitPowerTextRendering", 3))
+    assert(card.SetUnitBarColor("unitPowerTextColor", .1, .2, .3, .4))
+    assert(card.SetUnitBarOffsets("unitPowerText", 7, -1))
+    Refresh()
+    local power = assert(Grips.Spec(preview, preview.handles.powerText))
+    power.write(13)
+    Refresh()
+    local shape = preview.vitals.powerShape
+    assert(power.read() == 13 and shape.textX == 7 and shape.textY == -1 and shape.textStyle.color[4] == .4)
+    assert(shape.textStyle.rendering == 3 and shape.textStyle.outline == 2 and preview.vitals.textStyle.rendering == 2,
+        "resource text must not replace the health text settings")
+    assert(card.Set("unitPower", false) and card.Set("unitValueText", false))
+    assert(card.Set("unitHealthTextShadow", 1) and card.Set("unitHealthTextRendering", 1) and card.Set("unitHealthTextOutline", 1))
     Kind("item")
 end
 

@@ -442,6 +442,10 @@ do
     load(out .. "/MSUF_Suite/Core/Catalog/NameplateKinds.lua", "MSUF_Suite", NS)
     local S = { fonts = {}, ResolveFont = function() return nil end, GlobalFontPath = function() return "font" end }
     S.SetFont = function(label, path) S.fonts[label] = path end
+    S.SetStyledFont = function(label, path, size, outline, rendering, shadow, opacity, distance)
+        S.SetFont(label, path)
+        label.effects = { outline, rendering, shadow, opacity, distance }
+    end
     NS.PublicFunction = function(value) return NS.Public(value) and type(value) == "function" end
     local private = { NS = NS, Suite = S, Mode = { LOOK_BLIZZARD = 2 },
         CanAccessContext = function(f)
@@ -714,6 +718,14 @@ do
     S.fonts = {}
     Configure(config)
     assert(D.Apply(uf, "nameplate2", true) and not next(S.fonts), "an unchanged aura plan wrote a font")
+    config.enemyAuraTextRendering, config.enemyAuraTextShadow = 2, true
+    config.enemyAuraTextShadowOpacity, config.enemyAuraTextShadowDistance = 60, 2
+    Configure(config)
+    assert(D.Apply(uf, "nameplate2", true) and next(S.fonts), "an aura style change did not invalidate the plan")
+    for label in pairs(S.fonts) do
+        local effects = label.effects
+        assert(effects[2] == 2 and effects[3] and effects[4] == 60 and effects[5] == 2, "aura time or stack effect lost")
+    end
     S.ResolveFont = function() return nil end
     Fonts("font", "the MSUF font again")
     -- combat: an edit waits, the old plan keeps showing, then applies

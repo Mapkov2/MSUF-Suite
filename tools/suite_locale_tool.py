@@ -987,6 +987,11 @@ def not_text(text, sink, rel):
     if (sink == "field:fontFlags" and rel == "MSUF_Suite_CooldownManager/Settings.lua"
             and text in {"OUTLINE", "THICKOUTLINE"}):
         return True  # Native SetFont flags passed through the cooldown manager's rendering state.
+    if ((sink == "NS.PrefixedTextArgs#2"
+         or (rel == "MSUF_Suite/Core/NameplateStyle.lua" and sink in {"field:Outline", "field:target"})
+         or (rel == "MSUF_Suite/Core/SuiteCatalog.lua" and sink == "Font#3"))
+            and all(flag in {"OUTLINE", "THICKOUTLINE", "MONOCHROME", "SLUG"} for flag in text.split(","))):
+        return True  # SetFont arguments. The captions are separate, including OutlineLabels.
     if sink == "field:file" and text == "<dynamic-or-native>":
         return True  # Dev trace marker, not a caption.
     if rel.endswith("/Core/Presets.lua") and sink.startswith("Theme#") and re.fullmatch(r"[a-fA-F0-9]{6}", text):

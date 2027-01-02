@@ -209,8 +209,8 @@ function Text.Apply(ui, c)
     parts.unreadLine = Text.Unread(parts, c)
 end
 
--- The messenger's sample conversation line (whisper color, as Blizzard draws a whisper).
+-- The sender keeps its whisper color while the message follows the messenger's text color.
 function Text.Whisper()
     local hex = TypeHex("WHISPER")
-    return Paint(hex, "[Kaelith]: " .. Tr("Ready when you are, %s."):format(Plain(UnitName("player")) or "Mapko"))
+    return Paint(hex, "[Kaelith]: ") .. Tr("Ready when you are, %s."):format(Plain(UnitName("player")) or "Mapko")
 end

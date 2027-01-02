@@ -157,8 +157,8 @@ function Appearance.Window(t, c, state)
     PaintBorder(t, c, ar, ag, ab)
     if t.goldLabel then
         local font = S.ResolveFont(c.font)
-        S.SetFont(t.goldLabel, font, 11, "OUTLINE")
-        if t.dailyGoldLabel then S.SetFont(t.dailyGoldLabel, font, 11, "OUTLINE") end
+        S.BagsStyleText(t.goldLabel, c, font, 11)
+        if t.dailyGoldLabel then S.BagsStyleText(t.dailyGoldLabel, c, font, 11) end
     end
     if panel then P.BagPanelAppearance.Paint(t, c, opacity) end
     return deferred

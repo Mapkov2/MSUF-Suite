@@ -1,7 +1,7 @@
 local _, P = ...
 local Text, Bridge = P.Suite.NameplateText, P.Suite.HostBridge
 local Kinds, Keys = P.Suite.NameplateKinds, P.NameplateBarTextures
-local Fonts = {}
+local Fonts = { links = {} }
 P.NameplateFonts = Fonts
 local PAGE, ID = "opt_fonts", "nameplates"
 local TEXT_COLORS, LEGACY_COLORS = "fonts_name_power_colors", "opt_fonts_nameplate_colors"
@@ -19,20 +19,46 @@ local NAME_RULES = {
 Keys.EachStored("threatNameColor", function(scope, key) NAME_RULES[#NAME_RULES + 1] = { key, scope } end)
 local OTHER_TEXT_COLORS = {}
 for _, legacy in ipairs({ "enemyPowerTextColor", "focusReminderColor", "enemyLevelColor", "auraTimeColor", "auraStackColor" }) do
-    Keys.EachStored(legacy, function(scope, key) OTHER_TEXT_COLORS[#OTHER_TEXT_COLORS + 1] = { key, scope } end)
+    local part = legacy:sub(1, 4) == "aura" and "Aura" or "Name"
+    Keys.EachStored(legacy, function(scope, key) OTHER_TEXT_COLORS[#OTHER_TEXT_COLORS + 1] = { key, scope, part } end)
+end
+for _, scope in ipairs(SCOPES) do
+    for _, field in ipairs({ "HealthText", "LevelText", "CastText", "CastTarget", "CastTime", "InterruptText", "RangeText" }) do
+        local key = scope .. field .. "Color"
+        if P.catalog[ID].rules[key] then
+            local cast = field:sub(1, 4) == "Cast" or field == "InterruptText"
+            OTHER_TEXT_COLORS[#OTHER_TEXT_COLORS + 1] = { key, scope, cast and "Cast" or field == "HealthText" and "HealthText" or "Name" }
+            if P.catalog[ID].rules[key .. "Enabled"] then
+                OTHER_TEXT_COLORS[#OTHER_TEXT_COLORS + 1] = { key .. "Enabled", scope }
+            end
+        end
+    end
 end
 local model, style = P.Suite.NameplateExtensions, P.Suite.NameplateStyle
 local catalogRules = P.catalog[ID].rules
 local statusKeys, statusScope = {}, {}
+-- Global Font can open before the inspector registry loads. Profiles keep
+-- unsupported combinations as well, so limit these to the same units as the inspector.
+local function ShowsExtra(scope, element)
+    if element == "ExtraTextGuild" then return scope == Kinds.Side[scope] end
+    if element == "ExtraTextTitle" then return scope ~= Kinds.FRIENDLY end
+    if element == "ExtraTextThreat" or element == "ExtraTextTankThreat" then return Kinds.Side[scope] == Kinds.ENEMY end
+    return element ~= "ExtraTextForces" or scope == Kinds.ENEMY
+end
 for _, scope in ipairs(SCOPES) do
     local keys = {}
     statusKeys[scope] = keys
     for source = model.FirstTextSource, model.LastTextSource do
-        keys[#keys + 1] = model.TextKey(scope, source) .. "Color"
+        if ShowsExtra(scope, model.TextIndicators[source].element) then
+            keys[#keys + 1] = model.TextKey(scope, source) .. "Color"
+        end
     end
     local side = Kinds.Side[scope]
     for _, item in ipairs(style.Status) do
-        local key = item.sample and style.StatusSupported(item, side) and Keys.KeyFor(scope, side .. item.key .. "Color")
+        -- KeyFor falls back to the side's legacy key on unsupported types.
+        -- An NPC must never offer a player's race, class or AFK color.
+        local key = item.sample and (not item.player or scope == side) and style.StatusSupported(item, side)
+            and Kinds.Key(scope, side .. item.key .. "Color")
         if key and catalogRules[key] then keys[#keys + 1] = key end
     end
     for _, key in ipairs(keys) do statusScope[key] = scope end
@@ -44,6 +70,29 @@ for _, scope in ipairs(SCOPES) do
 end
 for _, entry in ipairs(NAME_RULES) do colorKeys[entry[1]] = true end
 for _, entry in ipairs(OTHER_TEXT_COLORS) do colorKeys[entry[1]] = true end
+
+-- Global Font uses the same stored keys as the inspector. Only the matching
+-- color override may auto-enable. A visibility switch is a separate setting.
+local function VisitColor(key, visit)
+    local rule = catalogRules[key]
+    if not rule or not rule.color or rule.hidden then return end
+    local switch = key .. "Enabled"
+    visit(key, catalogRules[switch] and switch or nil, rule.enableKey)
+end
+function Fonts.EachTextColor(scope, part, visit)
+    if part == "Health" then part = "HealthText" end
+    if part == "Name" then
+        VisitColor(scope .. "NameColor", visit)
+        for _, entry in ipairs(NAME_RULES) do
+            if entry[2] == scope then VisitColor(entry[1], visit) end
+        end
+        for _, key in ipairs(statusKeys[scope]) do VisitColor(key, visit) end
+    end
+    for _, entry in ipairs(OTHER_TEXT_COLORS) do
+        if (entry[2] or Kinds.ENEMY) == scope and entry[3] == part then VisitColor(entry[1], visit) end
+    end
+end
+
 local function NativeScope()
     local provider = Bridge.NameFormatter()
     return provider and provider.Nameplates ~= nil
@@ -104,8 +153,6 @@ function Fonts.HostTypography() return NativeScope() end
 
 -- Whether MSUF's shared font stands in for the Suite's own text settings of a plate type (default: the page's).
 function Fonts.Settings(scope) return TypeSettings(scope or CurrentScope()) end
-function Fonts.UsesSharedFont(scope) return Text.UsesSharedFont(Fonts.Settings(scope)) end
-
 -- The plate type whose own text a stored key sets, read with the first edit. On a host with an MSUF font for nameplates
 -- Candies alone draws that text, so editing it keeps the look: Custom would draw MSUF's font and sizes instead.
 local ownText
@@ -118,10 +165,12 @@ local function OwnTextScope(stored)
             Keys.EachStored(legacy, function(scope, key) ownText[key] = scope end)
         end
         for key, entry in pairs(typography) do ownText[key] = entry.scope end
+        for _, entry in ipairs(OTHER_TEXT_COLORS) do ownText[entry[1]] = entry[2] end
     end
     return ownText[stored]
 end
 local function KeepsLook(key)
+    if Fonts.Link(key) then return true end
     local scope = OwnTextScope(key)
     local settings = scope and TypeSettings(scope)
     return settings and Text.HasSharedFont(settings) and not Text.UsesSharedFont(settings)
@@ -164,15 +213,30 @@ for legacy, switches in pairs({
     end)
 end
 function Fonts.TurnsOnItself(key) return fontSwitches[key] ~= nil end
+-- Global Font is available before the optional editor. Once the editor
+-- loads, its workspace checks the look for every skinned section instead.
+local function TextGate(rule, key)
+    local entry = typography[key]
+    if entry and not Fonts.links[key] and NativeScope() then
+        if Fonts.UsesSharedFont(entry.scope) then return false, "Configure this in Fonts > Nameplates." end
+        if entry.legacy == "nameTextUseCustomSettings" then return false, "Candies always uses its own text settings." end
+    end
+    if not rawget(P, "NameplatesWorkspace") and (entry or sizes[key] or rule.section == "plateTextDisplay"
+        or rule.section == "plateLabels" or rule.section == "auraDisplay") then
+        local scope = Kinds.KindOf(key)
+        local look = scope and Kinds.Key(scope, "look")
+        if look and P.Get(ID, look) == Kinds.LOOK_BLIZZARD then
+            return false, P.Tr("Choose a nameplate look other than Blizzard under Look."), look, "choice"
+        end
+    end
+end
+P.Gates[ID] = TextGate
 function Fonts.InstallEditorControls()
     InstallLookRule()
     local oldGate, RuleRow = P.Gates.nameplates, P.RuleRow
     P.Gates.nameplates = function(rule, key)
-        local entry = NativeScope() and typography[key]
-        if entry and Fonts.UsesSharedFont(entry.scope) then return false, "Configure this in Fonts > Nameplates." end
-        if entry and entry.legacy == "nameTextUseCustomSettings" then
-            return false, "Candies always uses its own text settings."
-        end
+        local ok, reason = TextGate(rule, key)
+        if ok == false then return false, reason end
         if oldGate then return oldGate(rule, key) end
     end
     function P.RuleRow(page, id, rule, ...)
@@ -182,9 +246,20 @@ function Fonts.InstallEditorControls()
             local size = sizes[key]
             local entry = size or typography[key]
             local settings = entry and TypeSettings(entry.scope)
+            local link = Fonts.Link(key)
+            if link and (key == link.outline or key == link.rendering) then
+                if key == link.outline then row.label = P.Tr("Text outline") end
+                -- The catalog caches the full choice list for Candies. The
+                -- linked inspector has two independent three-way choices.
+                -- A role edited under Candies may still have a combined
+                -- outline or "From outline". Keep its selected item visible.
+                if not link:Own() or (P.Get(ID, key) or 1) <= 3 then
+                    row.values = { row.values[1], row.values[2], row.values[3] }
+                end
+            end
             if size and Text.UsesSharedFont(settings) then row.label = P.Tr("Font size") end
             row.get = function()
-                if entry and (NativeScope() or size and Text.UsesSharedFont(settings)) then
+                if entry and not Fonts.links[key] and (NativeScope() or size and Text.UsesSharedFont(settings)) then
                     local value, resolved = Text.InheritedValue(settings, entry.legacy)
                     if resolved then return value end
                 end
@@ -192,7 +267,7 @@ function Fonts.InstallEditorControls()
             end
             if nameFormats[key] then
                 local get = row.get
-                row.values[3], row.values[4] = nil, nil
+                row.values = { row.values[1], row.values[2] }
                 row.get = function() return Text.Limited(get()) and 2 or 1 end
             end
             if size then
@@ -203,7 +278,7 @@ function Fonts.InstallEditorControls()
                 end
             end
             local switches = rule.autoOverride and fontSwitches[key]
-            if switches then
+            if switches and not link then
                 P.MapDropdown(row, id, key, function(value)
                     local values = { [key] = value or "" }
                     for _, switch in ipairs(switches) do values[switch] = true end
@@ -236,7 +311,7 @@ end
 local function HostValues(changes, trial, before)
     local current, stored = HostText()
     if before then before(current, stored) end
-    if current.fontSlug and changes.boldText then changes.boldText = false end
+    if trial and current.fontSlug and changes.boldText then changes.boldText = false end
     return P.Suite.NameplateHostSettings.FontEdit(current, stored, changes, trial)
 end
 
@@ -263,13 +338,13 @@ local function ApplyColor(values, clear)
     return ok
 end
 
-local function WriteHostText(values, color)
+local function WriteHostText(values, clear, color)
     local settings = HostSettings()
     if not values or not settings or P.Combat() then return false end
     local ok
     P.WithHistory(P.Tr("Nameplate font"), "suite:nameplates.hostFont", function()
-        if color then ok = ApplyColor(values)
-        else ok = settings.Apply({ version = 1, nameplates = values }) end
+        if color then ok = ApplyColor(values, clear)
+        else ok = settings.Apply({ version = 1, nameplates = values, clear = clear }) end
         return ok
     end)
     if not color then P.Refresh() end
@@ -284,8 +359,11 @@ local function HostDropdown(row, changes)
         local fields = changes(value)
         if fields then return { previewHostText = P.Suite.NameplatePortableText.Resolve(HostValues(fields, true)) } end
     end
-    row.set = function(value)
+    row.set = function(value, anchor)
         local fields = changes(value)
+        if fields and fields.boldText and HostText().fontSlug then
+            return P.NameplatesHostOptions.ChooseRendering(anchor, fields)
+        end
         if fields then return WriteHostText(HostValues(fields)) end
     end
     return row
@@ -298,7 +376,6 @@ function Fonts.HostRows()
     if not NativeScope() or not HostSettings() then return nil end
     local outlines = {}
     for index, label in ipairs(OUTLINE_CHOICES) do outlines[index] = { value = index, text = P.Tr(label) } end
-    local slugOutlines = { outlines[1], outlines[3] }
     local function Faces()
         local faces = {}
         for _, entry in ipairs(P.FontValues(HostText().fontKey)) do
@@ -311,14 +388,21 @@ function Fonts.HostRows()
             get = function() return HostText().fontKey end }, function(value)
                 if type(value) == "string" and value ~= "" then return { fontKey = value } end
             end),
-        HostDropdown({ id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), dynamicChoices = true,
-            values = function() return HostText().fontSlug and slugOutlines or outlines end,
+        HostDropdown({ id = "hostNameplateOutline", kind = "dropdown", label = P.Tr("Outline"), chooseRendering = true, values = outlines,
             get = function()
                 local text = HostText()
                 return text.noOutline and 3 or not text.fontSlug and text.boldText and 2 or 1
             end }, function(value)
                 value = tonumber(value)
                 return { noOutline = value == 3, boldText = value == 2 }
+            end),
+        HostDropdown({ id = "hostNameplateRendering", kind = "dropdown", label = P.Tr("Font rendering"),
+            values = { { value = 1, text = P.Tr("Smooth") }, { value = 2, text = P.Tr("Sharp / pixel") }, { value = 3, text = P.Tr("Slug") } },
+            get = function()
+                local text = HostText()
+                return text.fontSlug and 3 or text.fontMonochrome and 2 or 1
+            end }, function(value)
+                return { fontSlug = value == 3, fontMonochrome = value == 2 }
             end),
     }
 end
@@ -367,7 +451,7 @@ function Fonts.NameColorRows()
         NameModeRow("hostNpcNameColor", "NPC / Boss Name Color", "npc") }
 end
 
--- A first edit seeds every inherited field. Cancel must also remove fields absent before that edit.
+-- The first pick can clear a dormant style. Cancel restores its exact fields too.
 local function CaptureColor(fields, current, stored)
     local values, clear = {}, {}
     stored = stored or {}
@@ -376,6 +460,7 @@ local function CaptureColor(fields, current, stored)
     end
     if stored.fontOverride ~= true then
         for field in pairs(current) do if not fields[field] then Save(field) end end
+        for field in pairs(stored) do if current[field] == nil and not fields[field] then Save(field) end end
         values.fontStyle = stored.fontStyle
     elseif fields.nameColorMode and stored.fontStyle and stored.fontStyle.nameColorMode == false then
         -- Only a previously inherited marker can change on a color pick.
@@ -415,7 +500,8 @@ function Fonts.NameColorTarget()
             return text.nameColorR or 1, text.nameColorG or 1, text.nameColorB or 1
         end,
         set = function(r, g, b)
-            return WriteHostText(HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }, false, before), true)
+            local values, clear = HostValues({ nameColorMode = "CUSTOM", nameColorR = r, nameColorG = g, nameColorB = b }, false, before)
+            return WriteHostText(values, clear, true)
         end,
         captureState = capture,
         restoreState = function(saved)
@@ -714,8 +800,9 @@ function Fonts.AddLinks(ctx, body, y, width, sectionId)
     end
     local buttonWidth = math.min(164, (width - 8) / 2)
     local function Button(label, x, section, key)
-        P.Button(ctx, body, label, x, y, buttonWidth, function() Bridge.OpenNameplateFonts(P.M, section) end,
+        local button = P.Button(ctx, body, label, x, y, buttonWidth, function() Bridge.OpenNameplateFonts(P.M, section) end,
             nil, P.Meta("suite_nameplates", "nameplates", key .. "." .. sectionId, "action", sectionId))
+        if section == SHORTEN and P.T.nameShorteningIcon then button:SetText(P.T.nameShorteningIcon .. P.Tr(label), true) end
     end
     Button("Nameplate font", 16, "fonts_global_font", "action.fontTypography")
     Button("Name format", 24 + buttonWidth, SHORTEN, "action.fontNameFormat")

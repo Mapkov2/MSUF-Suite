@@ -213,12 +213,32 @@ end
 
 local ChosenFont = NS.ResolveChatFont
 
+-- The tab title, header clock and caption share one style. Only Suite-owned samples receive SetStyledFont.
+function C.StyleTabLabel(text, path, size, c, flags, nativeShadow)
+    local shadow = c.tabShadow == 2 or (c.tabShadow == 1 and nativeShadow)
+    S.SetStyledFont(text, path, size, OUTLINES[c.tabOutline] or flags or "", c.tabRendering, shadow,
+        c.tabShadow == 1 and 100 or c.tabShadowOpacity, c.tabShadow == 1 and 1 or c.tabShadowDistance)
+end
+
+-- Chat keeps native font regions under the existing reversible context.
+function C.NativeTextShadow(context, frame, mode, rendering, opacity, distance)
+    if rendering == 3 then mode = 3 end
+    if mode == 1 then
+        context:RestoreTuple(frame, "SetShadowColor")
+        context:RestoreTuple(frame, "SetShadowOffset")
+    else
+        local offset = mode == 2 and distance or 0
+        context:Tuple(frame, "GetShadowColor", "SetShadowColor", 0, 0, 0, mode == 2 and opacity / 100 or 0)
+        context:Tuple(frame, "GetShadowOffset", "SetShadowOffset", offset, -offset)
+    end
+end
+
 function S.ChatStylePreviewFonts(parts, fonts, c)
     for index, tab in ipairs(parts.tabs) do
         local native = parts.nativeTabs and parts.nativeTabs[index]
         local path = ChosenFont(c.tabFont) or native and native.font or fonts.tab
         local size = c.tabFontSize > 0 and c.tabFontSize or native and native.fontSize or fonts.tabSize
-        tab.Text:SetFont(path, size, native and native.fontFlags or fonts.tabFlags)
+        C.StyleTabLabel(tab.Text, path, size, c, native and native.fontFlags or fonts.tabFlags, true)
         if native and native.label then tab.Text:SetText(native.label) end
     end
     local path = ChosenFont(c.font) or fonts.message
@@ -236,11 +256,11 @@ function S.ChatStylePreviewFonts(parts, fonts, c)
     end
 end
 
--- Keep Blizzard's tab FontString and title updates. Only its font tuple is
--- owned, so disabling Chat hands its original face and size back.
+-- The native tab title retains its text updates and ownership.
 local function ApplyTabFont(self, label, chosenFont)
     local c, context = self.config, self.context
-    local custom = chosenFont or c.tabFontSize > 0
+    C.NativeTextShadow(context, label, c.tabShadow, c.tabRendering, c.tabShadowOpacity, c.tabShadowDistance)
+    local custom = chosenFont or c.tabFontSize > 0 or c.tabOutline ~= 1 or c.tabRendering ~= 1
     if not custom then
         context:RestoreTuple(label, "SetFont")
         return
@@ -252,7 +272,7 @@ local function ApplyTabFont(self, label, chosenFont)
     if S.Public(path) and S.Public(size) and S.Public(flags)
         and type(path) == "string" and type(size) == "number" then
         context:Tuple(label, "GetFont", "SetFont", chosenFont or path,
-            c.tabFontSize > 0 and c.tabFontSize or size, flags)
+            c.tabFontSize > 0 and c.tabFontSize or size, S.FontFlags(OUTLINES[c.tabOutline] or flags, c.tabRendering))
     end
 end
 
@@ -549,19 +569,7 @@ local function ApplyFont(self, frame, chosenFont)
     else
         context:RestoreTuple(frame, "SetFont")
     end
-    -- Shadow 1 follows Blizzard, 2 is on, 3 off (Slug never draws one).
-    local shadow = c.fontRendering == 3 and 3 or c.fontShadow
-    if shadow == 1 then
-        context:RestoreTuple(frame, "SetShadowColor")
-        context:RestoreTuple(frame, "SetShadowOffset")
-    elseif shadow == 2 then
-        context:Tuple(frame, "GetShadowColor", "SetShadowColor", 0, 0, 0, c.fontShadowOpacity / 100)
-        local distance = c.fontShadowDistance
-        context:Tuple(frame, "GetShadowOffset", "SetShadowOffset", distance, -distance)
-    else
-        context:Tuple(frame, "GetShadowColor", "SetShadowColor", 0, 0, 0, 0)
-        context:Tuple(frame, "GetShadowOffset", "SetShadowOffset", 0, 0)
-    end
+    C.NativeTextShadow(context, frame, c.fontShadow, c.fontRendering, c.fontShadowOpacity, c.fontShadowDistance)
 end
 
 -- lockWindowSize keeps the primary window at the chosen size.
@@ -680,6 +688,7 @@ function C.ReleaseWindow(self, visual)
         ApplyWhisperBaseline(self, visual, nil)
         self.context:RestoreTuple(visual.tabLabel, "SetTextColor")
         self.context:RestoreTuple(visual.tabLabel, "SetFont")
+        C.NativeTextShadow(self.context, visual.tabLabel, 1)
     end
     if self.alignedDockLead == tab then C.TrackDockLead() end
     M.tabs[tab] = nil

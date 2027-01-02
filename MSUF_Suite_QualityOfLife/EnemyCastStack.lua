@@ -188,8 +188,20 @@ local function WatchGloss(self, on)
     end
 end
 
+local function PrepareText(self, c)
+    if not S.QoLTextChanged(self, c, c.textColor) and self.targetColor == c.targetColor and self.timerColor == c.timerColor then
+        return
+    end
+    self.targetColor, self.timerColor = c.targetColor, c.timerColor
+    self.fontPath = S.ResolveFont(c.font) or S.GlobalFontPath()
+    self.nameR, self.nameG, self.nameB = S.RGB(c.textColor)
+    self.targetR, self.targetG, self.targetB = S.RGB(c.targetColor)
+    self.timeR, self.timeG, self.timeB = S.RGB(c.timerColor)
+    self.textGeneration = (self.textGeneration or 0) + 1
+end
+
 local function Style(self, row)
-    local c, font = self.config, S.GlobalFontPath()
+    local c = self.config
     local height = c.rowHeight
     row:SetSize(c.width - height - ICON_GAP, height)
     row.icon:SetSize(height, height)
@@ -197,9 +209,15 @@ local function Style(self, row)
     S.QoLShapeBar("combat", row, row:GetStatusBarTexture(), row.back, row.stripe)
     S.QoLShapeIcon("combat", row, row.icon)
     row.marker:SetSize(math.floor(height * .55 + .5), math.floor(height * .55 + .5))
-    S.QoLStyleText(row.name, c, font, c.fontSize)
-    S.QoLStyleText(row.target, c, font, math.max(8, c.fontSize - 2))
-    S.QoLStyleText(row.time, c, font, c.fontSize)
+    if row.textGeneration ~= self.textGeneration then
+        S.QoLStyleText(row.name, c, self.fontPath, c.fontSize)
+        S.QoLStyleText(row.target, c, self.fontPath, math.max(8, c.fontSize - 2))
+        S.QoLStyleText(row.time, c, self.fontPath, c.fontSize)
+        row.name:SetTextColor(self.nameR, self.nameG, self.nameB)
+        row.target:SetTextColor(self.targetR, self.targetG, self.targetB)
+        row.time:SetTextColor(self.timeR, self.timeG, self.timeB)
+        row.textGeneration = self.textGeneration
+    end
     row.name:ClearAllPoints()
     if c.targetLine then
         row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 6, -2)
@@ -708,6 +726,7 @@ function M:Refresh()
     SetRGB(self.priorityRGB, c.priorityColor)
     SetRGB(self.lockedRGB, c.lockedColor)
     SetRGB(self.stripeRGB, c.stripeColor)
+    PrepareText(self, c)
     host:SetSize(c.width, c.listSize * c.rowHeight + (c.listSize - 1) * GAP)
     S.PlaceHost(host, c)
     for _, row in ipairs(self.rows) do Style(self, row) end
@@ -796,6 +815,7 @@ function S.DrawEnemyCastStackPreview(parent, config, _, viewport)
     SetRGB(view.priorityRGB, config.priorityColor)
     SetRGB(view.lockedRGB, config.lockedColor)
     SetRGB(view.stripeRGB, config.stripeColor)
+    PrepareText(view, config)
     local height = config.listSize * config.rowHeight + (config.listSize - 1) * GAP
     view.host:SetSize(config.width, height)
     if viewport then view.host:SetScale(math.min(viewport.scale, viewport.width / config.width, viewport.height / height)) end

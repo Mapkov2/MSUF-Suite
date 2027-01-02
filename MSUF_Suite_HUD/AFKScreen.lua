@@ -49,11 +49,18 @@ local function Fill(parent, layer, r, g, b, a)
     return texture
 end
 
-local function Label(parent, size, color, text, shared)
+local function StyleLabel(label, size, color)
+    local c = M.textConfig
+    S.SetStyledFont(label, M.textPath, size, NS.HUDTextArgs(c))
+    if color == WHITE then label:SetTextColor(NS.AFKTextRGB(c.textColor, WHITE))
+    elseif color == MUTED then label:SetTextColor(NS.AFKTextRGB(c.mutedColor, MUTED)) end
+end
+
+local function Label(parent, size, color, text, shared, quality)
     local label = S.CreateFontString(parent, nil, "OVERLAY")
-    S.SetFont(label, nil, size, "OUTLINE")
-    if not shared then fontLabels[#fontLabels + 1] = { label, size } end
-    label:SetTextColor(color[1], color[2], color[3])
+    StyleLabel(label, size, color)
+    if not shared then fontLabels[#fontLabels + 1] = { label, size, not quality and color } end
+    if color == GOLD then label:SetTextColor(color[1], color[2], color[3]) end
     label:SetText(text)
     label:SetJustifyH("LEFT")
     return label
@@ -80,7 +87,7 @@ local function CreateSlot(parent, index, left)
     icon:SetPoint("TOPLEFT", slot, "TOPLEFT", 4, -4)
     icon:SetSize(49, 49)
     icon:SetTexture(nil)
-    local name = Label(slot, 17, WHITE, "")
+    local name = Label(slot, 17, WHITE, "", false, true)
     name:SetPoint("TOPLEFT", slot, "TOPLEFT", 72, -8)
     name:SetWidth(330)
     name:SetWordWrap(false)
@@ -207,7 +214,7 @@ local function Create(self)
     self.closeFill = Fill(close, "BACKGROUND", .09, .09, .10, .96)
     self.closeFill:SetAllPoints()
     local caption = Label(close, 16, GOLD, S.BlizzardText("CLOSE", "Close"), true)
-    self.closeCaption, self.closeRevision = caption, S.FontRevision
+    self.closeCaption = caption
     caption:SetPoint("CENTER")
     close:SetHighlightTexture("Interface\\Buttons\\UI-Listbox-Highlight2")
     close:SetScript("OnClick", Dismiss)
@@ -221,22 +228,21 @@ local function CreateClassic(self)
     classic:EnableMouse(false)
     self.backdrops = CreateBackdrops(classic)
     CreateTexts(self, classic)
-    self.classic, self.fontRevision = classic, S.FontRevision
+    self.classic = classic
 end
 
 -- FontBridge advances its revision for font changes and cold-font recovery.
 -- Hidden layouts pick up only the latest revision immediately before display.
-local function RefreshFonts(self)
-    if self.closeRevision ~= S.FontRevision then
-        S.SetFont(self.closeCaption, nil, 16, "OUTLINE")
-        self.closeRevision = S.FontRevision
-    end
-    if self.modern or self.fontRevision == S.FontRevision then return end
+local function RefreshFonts(self, config)
+    self.textConfig = config
+    if not NS.AFKTextChanged(self, config) then return end
+    self.textPath = S.ResolveFont(config.font) or S.GlobalFontPath()
+    if self.closeCaption then StyleLabel(self.closeCaption, 16) end
     for i = 1, #fontLabels do
         local entry = fontLabels[i]
-        S.SetFont(entry[1], nil, entry[2], "OUTLINE")
+        StyleLabel(entry[1], entry[2], entry[3])
     end
-    self.fontRevision = S.FontRevision
+    if self.viewVisible then NS.AFKView.RefreshText(self.view, config) end
 end
 
 -- The portrait stays visible until the 3D actor has loaded.
@@ -574,8 +580,9 @@ local function UpdateZone(self)
 end
 
 local function Show(self)
-    Create(self)
     local config = S.Config(ID)
+    RefreshFonts(self, config)
+    Create(self)
     local layout = config.layout or 1
     self.modern = layout > 1
     if self.modern then
@@ -591,7 +598,6 @@ local function Show(self)
     end
     local dim = self.modern and NS.AFKView.Dim(config) or (config.classicDim or NS.AFKLayouts[1][3]) / 100
     self.shade:SetColorTexture(.009, .014, .023, dim)
-    RefreshFonts(self)
     PaintShapes(self)
     self.panel:SetScale(PanelScale(self))
     self.host:Show()
@@ -704,8 +710,8 @@ function M:Refresh()
     -- refresh only has work if a cover or pending status read is still ours.
     if self.inCombat or not (self.watchingMovement or self.testing or self.minimapWasShown) then return end
     Update(self)
-    if self.closeRevision ~= S.FontRevision and not self.inCombat and self.host and self.host:IsShown() then
-        RefreshFonts(self)
+    if not self.inCombat and self.host and self.host:IsShown() then
+        RefreshFonts(self, S.Config(ID))
     end
 end
 
@@ -741,6 +747,7 @@ end
 
 function NS.TestAFKScreen(onClosed)
     if M.testing or M.watchingMovement or CombatActive() or (M.active and M.inCombat) then return false end
+    RefreshFonts(M, S.Config(ID))
     Create(M)
     M.testFrame = M.testFrame or CreateTestFrame(M)
     local frame = M.testFrame

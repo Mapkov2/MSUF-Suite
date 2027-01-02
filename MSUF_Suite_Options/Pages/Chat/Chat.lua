@@ -17,11 +17,12 @@ P.Gates[ID] = function(rule)
         end
         return true
     end
-    if rule.key == "fontShadow" or rule.key == "fontShadowOpacity"
-        or rule.key == "fontShadowDistance" then
-        if P.Get(ID, "fontRendering") == P.Suite.FontRendering.SLUG then
+    local prefix = rule.key:match("^(%a+)Shadow")
+    if prefix then
+        local rendering = prefix .. "Rendering"
+        if P.Get(ID, rendering) == P.Suite.FontRendering.SLUG then
             return false, Tr("Choose %s for \"%s\"."):format(
-                Tr("Smooth") .. " / " .. Tr("Sharp / pixel"), Tr("Font rendering")), "fontRendering", "choice"
+                Tr("Smooth") .. " / " .. Tr("Sharp / pixel"), Tr("Font rendering")), rendering, "choice"
         end
         return true
     end

@@ -20,14 +20,9 @@ local function Create(self)
     title:SetPoint("TOPRIGHT", host, "TOPRIGHT", -8, -8)
     title:SetJustifyH("CENTER")
     title:SetWordWrap(false)
-    S.SetFont(title, nil, 14, "OUTLINE")
-    title:SetTextColor(1, .7, .58)
-    title:SetText(LABEL)
 
     local value = S.CreateFontString(host, nil, "OVERLAY")
     value:SetJustifyH("CENTER")
-    S.SetFont(value, nil, 22, "OUTLINE")
-    value:SetTextColor(1, .36, .33)
 
     host:Hide()
     self.host, self.panel, self.edges, self.title, self.value = host, panel, edges, title, value
@@ -36,6 +31,12 @@ end
 local function Place(self)
     local c = self.config
     local style, border = S.PaintQoLCard(ID, c, self.panel, self.edges)
+    local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+    S.QoLStyleText(self.title, c, font, 14)
+    S.QoLStyleText(self.value, c, font, 22)
+    self.title:SetTextColor(S.RGB(c.textColor))
+    self.value:SetTextColor(S.RGB(c.valueColor))
+    self.title:SetText(LABEL)
     S.QoLShapeCard("hud", self.host, self.panel, nil, self.edges, style.border, border)
     if self.valueOnly ~= c.valueOnly then
         self.valueOnly = c.valueOnly
@@ -146,8 +147,6 @@ function M:Refresh()
         if self.displayed == PREVIEW then Paint(self, false) end
         return
     end
-    S.SetFont(self.title, nil, 14, "OUTLINE")
-    S.SetFont(self.value, nil, 22, "OUTLINE")
     Place(self)
     if self.displayed and not self.host:IsShown() then self.displayed = nil end
     Paint(self, S.editMode)

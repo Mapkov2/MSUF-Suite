@@ -125,6 +125,9 @@ local P = { NS = {
     MSUFMedia = { font = "native.ttf" },
 }, Suite = {} }
 local S = P.Suite
+catalogNS.Suite, catalogNS.GlobalFontPath = S, S.GlobalFontPath
+P.NS.FontRendering, P.NS.PrefixedTextArgs = catalogNS.FontRendering, catalogNS.PrefixedTextArgs
+assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", catalogNS)
 S.Finite = function(v) return type(v) == "number" and v == v and v > -math.huge and v < math.huge end
 S.CreateFrame = function() return Region() end
 S.CreateTexture = function() return Region() end

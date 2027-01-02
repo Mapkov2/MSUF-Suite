@@ -4,8 +4,7 @@ local _, P = ...
 -- Data only: each function runs once, on the first registry lookup, and returns rows in list order:
 -- a part row, then that part's group rows (a group row whose id repeats the part's last group continues it).
 local Data = P.HUDRegistryData
--- Only Smooth and Sharp rendering draw a text shadow (SuiteCatalog LinkFontShadow): the shadow rows grey with this line.
-local SHADOW_RENDERING = "fontRendering=" .. P.Suite.FontRendering.SMOOTH .. "|" .. P.Suite.FontRendering.SHARP
+local SHADOW_ON = "fontRendering=1|2;fontShadow=true"
 local rowsAnnouncements = Data.announcements or {}
 Data.announcements = rowsAnnouncements
 rowsAnnouncements[#rowsAnnouncements + 1] = function(_, ALL) ALL = ALL or 1 return {
@@ -30,10 +29,9 @@ rowsAnnouncements[#rowsAnnouncements + 1] = function(_, ALL) ALL = ALL or 1 retu
         { "font", ALL, "suite_hud_announcements_type", basics = true },
         { "fontOutline", ALL, "suite_hud_announcements_type" },
         { "fontRendering", ALL, "suite_hud_announcements_type" },
-        { "fontShadow", ALL, "suite_hud_announcements_type", editor = "choice", control = "textShadow",
-            label = "Text shadow", choices = P.MergedRows.SHADOW, requires = SHADOW_RENDERING },
-        { "fontShadowOpacity", ALL, "suite_hud_announcements_type", requires = SHADOW_RENDERING },
-        { "fontShadowDistance", ALL, "suite_hud_announcements_type", editor = "choice", control = "textShadow" },
+        { "fontShadow", ALL, "suite_hud_announcements_type" },
+        { "fontShadowOpacity", ALL, "suite_hud_announcements_type", showWhen = SHADOW_ON },
+        { "fontShadowDistance", ALL, "suite_hud_announcements_type", showWhen = SHADOW_ON },
     },
     { "shown",
         { "enabled", ALL, "suite_hud_announcements_module", presence = true },
@@ -196,10 +194,9 @@ rowsQuestProgress[#rowsQuestProgress + 1] = function(_, ALL) ALL = ALL or 1 retu
         { "font", ALL, "suite_hud_questProgress_type", basics = true },
         { "fontOutline", ALL, "suite_hud_questProgress_type" },
         { "fontRendering", ALL, "suite_hud_questProgress_type" },
-        { "fontShadow", ALL, "suite_hud_questProgress_type", editor = "choice", control = "textShadow",
-            label = "Text shadow", choices = P.MergedRows.SHADOW, requires = SHADOW_RENDERING },
-        { "fontShadowOpacity", ALL, "suite_hud_questProgress_type", requires = SHADOW_RENDERING },
-        { "fontShadowDistance", ALL, "suite_hud_questProgress_type", editor = "choice", control = "textShadow" },
+        { "fontShadow", ALL, "suite_hud_questProgress_type" },
+        { "fontShadowOpacity", ALL, "suite_hud_questProgress_type", showWhen = SHADOW_ON },
+        { "fontShadowDistance", ALL, "suite_hud_questProgress_type", showWhen = SHADOW_ON },
     },
     { "shown",
         { "enabled", ALL, "suite_hud_questProgress_module", presence = true },
@@ -297,6 +294,16 @@ rowsAfkScreen[#rowsAfkScreen + 1] = function(_, ALL)
     end
     return {
     { "afk", "Whole AFK screen", "global", ALL, presence = "enabled", newHandles = "afk" },
+    { "text",
+        { "font", ALL, "suite_hud_afkScreen_type" },
+        { "fontOutline", ALL, "suite_hud_afkScreen_type" },
+        { "fontRendering", ALL, "suite_hud_afkScreen_type" },
+        { "fontShadow", ALL, "suite_hud_afkScreen_type" },
+        { "fontShadowOpacity", ALL, "suite_hud_afkScreen_type", showWhen = SHADOW_ON },
+        { "fontShadowDistance", ALL, "suite_hud_afkScreen_type", showWhen = SHADOW_ON },
+        { "textColor", ALL, "suite_hud_afkScreen_type" },
+        { "mutedColor", ALL, "suite_hud_afkScreen_type" },
+    },
     shown,
 } end
 local rowsPlanningTools = Data.planningTools or {}
@@ -430,10 +437,9 @@ rowsSkyriding[#rowsSkyriding + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "fontSize", ALL, "suite_qualityOfLife_skyriding_flight_hud", geometry = "size" },
         { "fontOutline", ALL, "suite_qualityOfLife_skyriding_flight_hud" },
         { "fontRendering", ALL, "suite_qualityOfLife_skyriding_flight_hud" },
-        { "fontShadow", ALL, "suite_qualityOfLife_skyriding_flight_hud", editor = "choice", control = "textShadow",
-            label = "Text shadow", choices = P.MergedRows.SHADOW, requires = SHADOW_RENDERING },
-        { "fontShadowOpacity", ALL, "suite_qualityOfLife_skyriding_flight_hud", requires = SHADOW_RENDERING },
-        { "fontShadowDistance", ALL, "suite_qualityOfLife_skyriding_flight_hud", editor = "choice", control = "textShadow" },
+        { "fontShadow", ALL, "suite_qualityOfLife_skyriding_flight_hud" },
+        { "fontShadowOpacity", ALL, "suite_qualityOfLife_skyriding_flight_hud", showWhen = SHADOW_ON },
+        { "fontShadowDistance", ALL, "suite_qualityOfLife_skyriding_flight_hud", showWhen = SHADOW_ON },
     },
     { "skySpeed", "Speed bar", "bars", ALL, presence = "showSpeed", client = "retail", handles = "speed" },
     { "size",
@@ -533,10 +539,9 @@ rowsFlightTimer[#rowsFlightTimer + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "timerFontSize", ALL, "suite_qualityOfLife_flightTimer_flight_route" },
         { "fontOutline", ALL, "suite_qualityOfLife_flightTimer_flight_route" },
         { "fontRendering", ALL, "suite_qualityOfLife_flightTimer_flight_route" },
-        { "fontShadow", ALL, "suite_qualityOfLife_flightTimer_flight_route", editor = "choice", control = "textShadow",
-            label = "Text shadow", choices = P.MergedRows.SHADOW, requires = SHADOW_RENDERING },
-        { "fontShadowOpacity", ALL, "suite_qualityOfLife_flightTimer_flight_route", requires = SHADOW_RENDERING },
-        { "fontShadowDistance", ALL, "suite_qualityOfLife_flightTimer_flight_route", editor = "choice", control = "textShadow" },
+        { "fontShadow", ALL, "suite_qualityOfLife_flightTimer_flight_route" },
+        { "fontShadowOpacity", ALL, "suite_qualityOfLife_flightTimer_flight_route", showWhen = SHADOW_ON },
+        { "fontShadowDistance", ALL, "suite_qualityOfLife_flightTimer_flight_route", showWhen = SHADOW_ON },
     },
     { "shown",
         { "enabled", ALL, "suite_qualityOfLife_flightTimer_flight_route", presence = true },
@@ -588,6 +593,19 @@ rowsLootToastFilter[#rowsLootToastFilter + 1] = function(_, ALL) ALL = ALL or 1 
         { "surfaceTint", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot" },
         { "surfaceDirection", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", editor = "surfaceDirection" },
         { "backgroundColor", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot" },
+    },
+    { "colors",
+        { "textColor", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot" },
+        { "countColor", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot" },
+    },
+    { "text",
+        { "suiteFont", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", basics = true },
+        { "font", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", requires = "suiteFont=true" },
+        { "fontOutline", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", requires = "suiteFont=true" },
+        { "fontRendering", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", requires = "suiteFont=true" },
+        { "fontShadow", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", requires = "suiteFont=true" },
+        { "fontShadowOpacity", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", requires = "suiteFont=true", showWhen = SHADOW_ON },
+        { "fontShadowDistance", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", requires = "suiteFont=true", showWhen = SHADOW_ON },
     },
     { "shown",
         { "enabled", ALL, "suite_qualityOfLife_lootToastFilter_filtered_loot", presence = true },

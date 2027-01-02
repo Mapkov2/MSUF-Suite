@@ -22,6 +22,7 @@ B.Module("selfCombatText", {
 B.Section("selfCombatText", "self_combat_text", "Own combat text", {
     Bool("showDamage", "Show incoming damage", true),
     Bool("showHealing", "Show incoming healing", true),
+    B.Font("font", "Font"),
     Number("fontSize", "Font size", 20, 10, 48),
     Number("critScale", "Critical text size (%)", 130, 100, 200, 5),
     Number("duration", "Text duration (seconds)", 2, 1, 5, .1),
@@ -31,11 +32,13 @@ B.Section("selfCombatText", "self_combat_text", "Own combat text", {
     Number("width", "Display width", 320, 180, 600),
     B.Color("damageColor", "Incoming damage color", "ff7373"),
     B.Color("healColor", "Incoming healing color", "73e6a3"),
+    B.Color("alertColor", "Spell alert", "ffd100"),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     B.FrameAnchor(),
     Number("x", "Horizontal position", -220, -4000, 4000),
     Number("y", "Vertical position", -120, -3000, 3000),
 })
+B.TextStyle("selfCombatText", "self_combat_text", "Own combat text")
 -- MSUF Edit Mode's popup sets X and Y; the screen anchor keeps its row (the popup does not offer it).
 NS.SuiteCatalog.selfCombatText.rules.x.hidden, NS.SuiteCatalog.selfCombatText.rules.y.hidden = true, true
 
@@ -87,6 +90,7 @@ B.Section("floatingCombatText", "floating_combat_text", "Appearance", {
     Number("sideOffset", "Distance from center", 124, 48, 360, 2),
     Number("screenY", "Vertical position", 0, -220, 220, 2),
 })
+B.TextStyle("floatingCombatText", "floating_combat_text", "Appearance")
 B.Section("floatingCombatText", "floating_combat_text_hits", "Enemy hits", {
     B.Tooltip(Choice("hitSource", "Hits to display", 1,
         { "Your hits", "All hits on enemies", "All hits on current target" }),

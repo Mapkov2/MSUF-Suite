@@ -108,11 +108,14 @@ local function NewBubble(ui, stage, source)
     return bubble
 end
 
+local BUBBLE_OUTLINES = { false, "OUTLINE", "THICKOUTLINE", "" }
 local function PaintBubble(bubble, y, c)
     local source = bubble.source
     local font = P.Suite.ResolveChatFont(Extras.Look(source, "font")) or bubble.nativeFont or P.Suite.GlobalFontPath()
     local text, width = bubble.text, Extras.Look(source, "width")
-    text:SetFont(font, Extras.Look(source, "size"), "")
+    local prefix = Get("bubbleOwn" .. source.key) and ("bubble" .. source.key) or "bubble"
+    P.S.SetStyledFont(text, font, Extras.Look(source, "size"), BUBBLE_OUTLINES[Get(prefix .. "Outline")] or "",
+        Get(prefix .. "Rendering"), Get(prefix .. "Shadow") == 2, Get(prefix .. "ShadowOpacity"), Get(prefix .. "ShadowDistance"))
     local r, g, b = P.Suite.RGB(Extras.Look(source, "text"))
     text:SetTextColor(r, g, b, 1)
     text:SetWidth(width)
@@ -219,7 +222,9 @@ local function PaintMessenger(ui, view)
         local hex = index == 1 and "2a3a4a" or "1a222b"
         if ready then P.S.ChatPaintPreviewMessengerTab(tab.fill, TAB, c, hex, 92) else Tint(tab.fill, hex, .92) end
     end
-    m.text:SetFont(P.Suite.GlobalFontPath(), P.Get(MESSENGER, "fontSize"), "")
+    local settings = P.PreviewConfig(MESSENGER, view.stage, Extras.Refresh, ui)
+    P.S.SetStyledFont(m.text, P.S.ResolveFont(settings.font), settings.fontSize, P.Suite.PrefixedTextArgs(settings, "font"))
+    m.text:SetTextColor(P.Suite.RGB(settings.textColor))
     m.text:SetWidth(math.max(1, width - LIST - 3 * PAD))
     P.SetTranslatedText(m.text, P.ChatPreviewText.Whisper())
     m.handle:SetShown(ui.view == "messenger")

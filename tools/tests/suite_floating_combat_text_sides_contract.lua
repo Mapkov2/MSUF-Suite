@@ -21,6 +21,13 @@ local function Open(isForever, source, targetFirst, hitSide)
         SetToAlpha SetDuration SetStartDelay ClearAllPoints SetPoint SetSize SetAllPoints SetWordWrap SetNonSpaceWrap
         SetClipsChildren SetOffset Play Stop Restart Show Hide]]):gmatch("%a+") do widget[name] = NOOP end
     function widget:GetFrameLevel() return 0 end
+    function widget:SetFont(path, size, flags)
+        self.path, self.size, self.flags = path, size, flags
+        W.fontWrites = (W.fontWrites or 0) + 1
+        return true
+    end
+    function widget:SetShadowColor(_, _, _, alpha) self.shadowAlpha = alpha end
+    function widget:SetShadowOffset(x, y) self.dx, self.dy = x, y end
     function widget:SetFormattedText() W.lines = W.lines + 1 end
     widget.SetText = widget.SetFormattedText
     function widget:SetScript(name, fn) self.scripts[name] = fn end
@@ -144,9 +151,12 @@ local function Open(isForever, source, targetFirst, hitSide)
     assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/QualityOfLifeCombatText.lua"))("MSUF_Suite", NS)
     S.catalog, S.CreateFrame, S.CreateFontString, S.HonorProgress = NS.SuiteCatalog, New, New, NOOP
-    S.RGB, S.GlobalFontPath, S.ResolveFont, S.SetFont = function() return 1, 1, 1 end, function() return "font" end, NOOP, NOOP
+    S.RGB, NS.GlobalFontPath, S.ResolveFont = function() return 1, 1, 1 end, function() return "font" end, NOOP
+    assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", NS)
+    NS.QoLCardPalette = {}
     local P = {}
     for _, file in ipairs({ "MSUF_Suite_Modules/Runtime", "MSUF_Suite_Modules/Timers",
+        "MSUF_Suite_QualityOfLife/Bootstrap",
         "MSUF_Suite_QualityOfLife/CombatText/FloatingTextDisplay", "MSUF_Suite_QualityOfLife/CombatText/FloatingTextGains",
         "MSUF_Suite_QualityOfLife/CombatText/FloatingCombatText" }) do
         assert(loadfile(root .. "/" .. file .. ".lua"))(file:match("^[^/]+"), P)
@@ -169,6 +179,28 @@ end
 local where
 local function Check(actual, expected, message)
     if actual ~= expected then error(("%s: %s (%s instead of %s)"):format(where, message, tostring(actual), tostring(expected)), 2) end
+end
+
+do
+    local W = Open(false, ALL_ENEMIES)
+    local module = W.M
+    local c, slot = module.config, module.display.slots[1]
+    assert(slot.normal.flags == "OUTLINE" and slot.critical.flags == "OUTLINE" and slot.normal.shadowAlpha == 0)
+    c.fontOutline, c.fontRendering = 3, 2
+    c.fontShadow, c.fontShadowOpacity, c.fontShadowDistance = true, 55, 2
+    module:Refresh()
+    for _, text in ipairs({ slot.normal, slot.critical }) do
+        assert(text.flags == "THICKOUTLINE,MONOCHROME" and text.shadowAlpha == .55 and text.dx == 2 and text.dy == -2)
+    end
+    local writes = W.fontWrites
+    c.hitSide = 2
+    module:Refresh()
+    assert(W.fontWrites == writes, "moving a text lane wrote all fonts again")
+    c.fontRendering = 3
+    module:Refresh()
+    assert(slot.normal.flags == "OUTLINE,SLUG" and slot.critical.shadowAlpha == 0 and slot.critical.dx == 0)
+    assert(c.fontShadow and c.fontShadowOpacity == 55 and c.fontShadowDistance == 2)
+    W.Stop()
 end
 
 -- The selected unit can be attacked only later.

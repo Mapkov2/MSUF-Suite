@@ -13,6 +13,8 @@ NS.NameplateKindData = {
         "nativeCastFillTexture nativeCastBackgroundTexture castOutlineSize castOutlineColor castTargetHighlightStyle castSeamLine nativeCastFillColor " ..
         "nativeCastLockedColor interruptFeedbackEnabled interruptFeedbackShared interruptFeedbackDuration " ..
         "interruptFeedbackColor interruptFeedbackFlash interruptFeedbackWho castIconCombinedHeight auraClickthrough " ..
+        "labelTextEnabled labelTextOutline labelTextRendering labelTextShadow labelTextShadowOpacity labelTextShadowDistance " ..
+        "auraTextRendering auraTextShadow auraTextShadowOpacity auraTextShadowDistance interruptTextColor " ..
         "auraFont auraTextOutline auraSwipe auraSwipeAlpha auraDispelHighlight auraEnrageHighlight " ..
         "auraPandemicHighlight auraPandemicColor auraHighlightSize auraLargeSpellsRetail auraLargeSpellsForever " ..
         "auraGlowSpellsRetail auraGlowSpellsForever auraPandemicSpellsRetail auraPandemicSpellsForever auraTimePoint auraTimeX " ..
@@ -42,6 +44,14 @@ NS.NameplateKindData = {
         "enemyThreatTransitionColor castHealthColors castHealthInterruptible castHealthLocked auraColorsEnabled auraColorsAll " ..
         "auraColorsNoneEnabled auraColorsNone auraColorsIndividual auraColorsData enemySlantedHealth slantedDirection " ..
         "enemyNameOffsetX enemyNameOffsetY enemyNameRelativeAnchor threatNameColor enemyTextEnabled enemyCustomFont " ..
+        "enemyTextRendering enemyTextShadowOpacity enemyTextShadowDistance " ..
+        "enemyNameStyleOverride enemyNameShorteningOverride enemyCastStyleOverride enemyHealthTextStyleOverride " ..
+        "enemyHealthTextFont enemyHealthTextOutline enemyHealthTextRendering enemyHealthTextShadow enemyHealthTextShadowOpacity enemyHealthTextShadowDistance " ..
+        "enemyCastTextRendering enemyCastTextShadowOpacity enemyCastTextShadowDistance " ..
+        "enemyHealthTextColorEnabled enemyHealthTextColor enemyLevelTextColorEnabled enemyLevelTextColor " ..
+        "enemyCastTextColorEnabled enemyCastTextColor enemyCastTimeColorEnabled enemyCastTimeColor " ..
+        "enemyCastTargetColorEnabled enemyCastTargetColor " ..
+        "enemyPowerTextOutline enemyPowerTextRendering enemyPowerTextShadow enemyPowerTextShadowOpacity enemyPowerTextShadowDistance " ..
         "enemyTextShadow enemyNameSize enemyTextOutline enemyNameFont enemyNameSizeOverride enemyNameVisible enemyNameMouseover " ..
         "enemyNameFadeIn enemyNameFadeOut enemyNameFormat enemyNameMaxChars enemyNameClipSide enemyNameNoEllipsis " ..
         "enemyNameDuringCast enemyNameCastAlpha enemyMirrorHeader enemyHealthTextOffsetX enemyHealthTextOffsetY " ..
@@ -129,6 +139,13 @@ NS.NameplateKindData = {
     { 12,
         "friendlyHealthWidthDelta friendlyHealthHeightDelta friendlyHealthOffsetX friendlyHealthOffsetY friendlyNameOffsetX " ..
         "friendlyNameOffsetY friendlyNameRelativeAnchor friendlyNameColorEnabled friendlyNameColor friendlyTextEnabled " ..
+        "friendlyTextRendering friendlyTextShadowOpacity friendlyTextShadowDistance " ..
+        "friendlyNameStyleOverride friendlyNameShorteningOverride friendlyCastStyleOverride friendlyHealthTextStyleOverride " ..
+        "friendlyHealthTextFont friendlyHealthTextOutline friendlyHealthTextRendering friendlyHealthTextShadow friendlyHealthTextShadowOpacity friendlyHealthTextShadowDistance " ..
+        "friendlyCastTextRendering friendlyCastTextShadowOpacity friendlyCastTextShadowDistance " ..
+        "friendlyHealthTextColorEnabled friendlyHealthTextColor friendlyLevelTextColorEnabled friendlyLevelTextColor " ..
+        "friendlyCastTextColorEnabled friendlyCastTextColor friendlyCastTimeColorEnabled friendlyCastTimeColor " ..
+        "friendlyCastTargetColorEnabled friendlyCastTargetColor " ..
         "friendlyCustomFont friendlyTextShadow friendlyNameSize friendlyTextOutline friendlyNameFont friendlyNameSizeOverride " ..
         "friendlyNameVisible friendlyNameMouseover friendlyNameFadeIn friendlyNameFadeOut friendlyNameFormat " ..
         "friendlyNameMaxChars friendlyNameClipSide friendlyNameNoEllipsis friendlyNameDuringCast friendlyNameCastAlpha " ..

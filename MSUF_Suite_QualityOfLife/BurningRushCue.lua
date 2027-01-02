@@ -30,26 +30,24 @@ local function Decorate(frame, preview)
     label:SetPoint("LEFT", icon, "RIGHT", 8, 0)
     label:SetPoint("RIGHT", frame, "RIGHT", -6, 0)
     label:SetJustifyH("LEFT")
-    S.SetFont(label, nil, 14, "OUTLINE")
-    label:SetTextColor(1, .87, .82)
-    label:SetText(S.Text("Burning Rush active"))
     return icon, background, label
 end
 
-local function Paint(background, label, style)
+local function Paint(background, label, style, initial)
     if not background or not label then return end
+    local c = M.config
     S.QoLColor(background, style.background, .94)
-    label:SetTextColor(S.RGB(style.text))
+    S.QoLStyleText(label, c, S.ResolveFont(c.font), 14)
+    label:SetTextColor(S.RGB(c.textColor ~= "" and c.textColor or style.text))
+    if initial then label:SetText(S.Text("Burning Rush active")) end
 end
 
 local function ApplyStyle(self)
-    local style = S.QoLStyle(self.config)
-    local previous = self.style
-    if previous == style then return end
-    if previous and (previous.background ~= style.background or previous.text ~= style.text) then
-        Paint(self.auraBackground, self.auraLabel, style)
-        Paint(self.previewBackground, self.previewLabel, style)
-    end
+    local c = self.config
+    local style = S.QoLStyle(c)
+    if not S.QoLTextChanged(self, c, c.textColor) and self.style == style then return end
+    Paint(self.auraBackground, self.auraLabel, style)
+    Paint(self.previewBackground, self.previewLabel, style)
     self.style = style
 end
 
@@ -75,7 +73,7 @@ local function Create(self)
             button:SetMouseClickEnabled(false)
             local icon, background, label = Decorate(button, false)
             self.auraBackground, self.auraLabel = background, label
-            Paint(background, label, self.style)
+            Paint(background, label, self.style, true)
             button:SetIcon(icon)
         end,
     })
@@ -84,7 +82,7 @@ local function Create(self)
     preview:SetAllPoints(host)
     local _, previewBackground, previewLabel = Decorate(preview, true)
     self.previewBackground, self.previewLabel = previewBackground, previewLabel
-    Paint(previewBackground, previewLabel, self.style)
+    Paint(previewBackground, previewLabel, self.style, true)
     preview:Hide()
     self.host, self.container, self.preview = host, container, preview
 end
@@ -137,11 +135,6 @@ function M:Refresh()
         return
     end
     if not self.host then return end
-    if self.fontRevision ~= S.FontRevision then
-        self.fontRevision = S.FontRevision
-        if self.auraLabel then S.SetFont(self.auraLabel, nil, 14, "OUTLINE") end
-        if self.previewLabel then S.SetFont(self.previewLabel, nil, 14, "OUTLINE") end
-    end
     ApplyStyle(self)
     Place(self)
     Update(self)

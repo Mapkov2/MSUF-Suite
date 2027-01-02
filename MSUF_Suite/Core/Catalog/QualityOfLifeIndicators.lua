@@ -175,10 +175,14 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     B.Font("font", "Font"),
     Number("fontSize", "Text size", 16, 8, 30),
     Number("debuffTimerTextSize", "Debuff timer size (0 = shared)", 0, 0, 40),
+    B.Color("timerColor", "Timer color", "ffffff"),
+    B.Color("countColor", "Stack color", "ffffff"),
     -- MSUF's icon skins of the Icon Skins page rows "Buffs" and "Debuffs".
     String("buffSkin", "Icon skin", "DEFAULT", 64),
     String("debuffSkin", "Icon skin", "DEFAULT", 64),
 })
+B.TextStyle("playerAuras", "player_auras", "Player aura layout", 100)
+NS.SuiteCatalog.playerAuras.rules.timerColor.enableKey = "showDuration"
 NS.SuiteCatalog.playerAuras.rules.timerAnchor.enableKey = "showDuration"
 NS.SuiteCatalog.playerAuras.rules.borderTexture.border = "style" -- MSUF's border styles, not a SharedMedia name
 NS.SuiteCatalog.playerAuras.rules.buffSkin.hidden = true
@@ -208,6 +212,13 @@ B.Module("innervateCue", {
     editElement = "alert",
 })
 B.Section("innervateCue", "innervate_cue", "Innervate whisper cue", {
+    B.Font("font", "Font"),
+    B.Color("textColor", "Header text color", "", function()
+        return NS.RGB(NS.QoLCardPalette.Style(NS.Suite.Config("innervateCue")).text)
+    end),
+    B.Color("subtitleColor", "Subtitle", "", function()
+        return NS.RGB(NS.QoLCardPalette.Style(NS.Suite.Config("innervateCue")).muted)
+    end),
     Bool("openWorld", "Alert in the open world", true),
     Bool("party", "Alert in dungeons, delves and PvP", true),
     Bool("raid", "Alert in raids", true),
@@ -223,6 +234,7 @@ B.Section("innervateCue", "innervate_cue", "Innervate whisper cue", {
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 180, -3000, 3000),
 })
+B.TextStyle("innervateCue", "innervate_cue", "Innervate whisper cue")
 NS.SuiteCatalog.innervateCue.rules.targetName.enableKey = "highlightTarget"
 -- Another player's name stays out of shared profiles, like mail recipients.
 NS.SuiteCatalog.innervateCue.rules.targetName.personal = true
@@ -240,6 +252,9 @@ B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Bool("sound", "Play a warning sound"),
     Bool("textOnly", "Text only"),
     Bool("valueOnly", "Value only"),
+    B.Font("font", "Font"),
+    B.Color("textColor", "Header text color", "ffb394"),
+    B.Color("valueColor", "Value text color", "ff5c54"),
     Number("backgroundOpacity", "Background opacity (%)", 92, 0, 100),
     Number("borderOpacity", "Border opacity (%)", 90, 0, 100),
     Number("width", "Warning width", 250, 180, 500),
@@ -251,6 +266,8 @@ B.Section("durabilityAlert", "durability_warning", "Low durability warning", {
     Number("y", "Vertical position", 180, -3000, 3000),
 })
 
+B.TextStyle("durabilityAlert", "durability_warning", "Low durability warning")
+NS.SuiteCatalog.durabilityAlert.rules.textColor.disabledBy = "valueOnly"
 NS.SuiteCatalog.durabilityAlert.rules.backgroundOpacity.disabledBy = "textOnly"
 NS.SuiteCatalog.durabilityAlert.rules.borderOpacity.disabledBy = "textOnly"
 
@@ -272,6 +289,7 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
     Choice("visibility", "Visibility", 1, { "Automatic", "Always" }),
     B.Font("font", "Font"),
     Number("fontSize", "Font size", 11, 8, 24),
+    B.Color("textColor", "Timer color", "ffffff"),
     Bool("glossEnabled", "Glossy icons"),
     Number("glossStrength", "Gloss strength (%)", 50, 0, 100, 5),
     Number("width", "Display width", 146, 60, 350),
@@ -285,7 +303,10 @@ B.Section("battleRes", "battle_res", "Battle resurrection", {
 })
 
 NS.SuiteCatalog.battleRes.rules.glossStrength.enableKey = "glossEnabled"
-for _, key in ipairs({ "textFormat", "font", "fontSize" }) do NS.SuiteCatalog.battleRes.rules[key].enableKey = "textOnly" end
+B.TextStyle("battleRes", "battle_res", "Battle resurrection")
+for _, key in ipairs({ "textFormat", "font", "fontSize", "textColor", "fontOutline", "fontRendering", "fontShadow" }) do
+    battleRes.rules[key].enableKey = "textOnly"
+end
 -- MSUF Edit Mode's popup sets X and Y; the rules stay for the movers, profile import and undo.
 -- The screen anchor keeps its row: the popup does not offer it. Battle resurrection's X and Y are fields
 -- under its preview already (BattleResEditor.lua), not rows.
@@ -352,6 +373,20 @@ function NS.AddQoLLayers(id, prefix, layers, rangeX, rangeY)
         for _, rule in ipairs(extras) do rules[#rules + 1] = rule end
         layer.rules, layer.section = rules, prefix .. key
         B.Section(id, layer.section, label, rules)
+    end
+end
+for _, layer in ipairs(battleRes.layers) do
+    local key, label, rules = unpack(layer)
+    if key == "title" or key == "count" or key == "maximum" then
+        local function Add(rule)
+            rule.searchSection = label
+            rules[#rules + 1] = rule
+        end
+        Add(B.Color(key .. "Color", label, "", function()
+            local style = NS.QoLCardPalette.Style(NS.Suite.Config("battleRes"))
+            return NS.RGB(key == "count" and style.text or style.muted)
+        end))
+        B.AddTextStyle(Add, key)
     end
 end
 NS.AddQoLLayers("battleRes", "battle_res_", battleRes.layers, 160, 120)

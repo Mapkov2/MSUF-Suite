@@ -170,9 +170,48 @@ local function ReadCountdown(config, state)
     return changed
 end
 
--- Fonts and text colors (the result: their change restyles every bar), the
--- GCD display, the combat glow and the sound options.
+local TEXT_OUTLINE = { "", "OUTLINE", "THICKOUTLINE" }
+-- Compile each override once. Inherited bar labels can still have their
+-- own color. Nil on the renderer takes the original shared style directly.
+local function ReadTextStyle(config, state, spec)
+    local key = spec.key
+    local style = state[key]
+    local custom = not spec.switch or config[spec.switch]
+    local hex = spec.color and config[spec.color]
+    if not custom and (not hex or hex == "" or spec.prefix == "assistIconKey" and hex == "ffffff") then
+        if style then state[key] = nil return true end
+        return false
+    end
+    local source = custom and key or "font"
+    local face, flags = config[source], (custom and TEXT_OUTLINE or OUTLINE)[config[source .. "Outline"]]
+    local rendering, shadow = config[source .. "Rendering"], config[source .. "Shadow"]
+    local opacity, distance = config[source .. "ShadowOpacity"], config[source .. "ShadowDistance"]
+    if style and style.face == face and style.fontFlags == flags and style.fontRendering == rendering
+        and style.fontShadow == shadow and style.fontShadowOpacity == opacity and style.fontShadowDistance == distance
+        and style.hex == hex and style.base == state.font and style.revision == state.fontRevision then return false end
+    style = style or {}
+    state[key] = style
+    style.face, style.base, style.revision = face, state.font, state.fontRevision
+    style.fontFlags, style.fontRendering, style.fontShadow = flags, rendering, shadow
+    style.fontShadowOpacity, style.fontShadowDistance = opacity, distance
+    style.font = custom and S.ResolveFont(face) or nil
+    if spec.switch then style.font = style.font or state.font end
+    if spec.object then
+        style.native = not style.font and flags == "" and rendering == 1 and shadow and opacity == 100 and distance == 1
+    end
+    style.hex, style.r, style.g, style.b = hex, nil, nil, nil
+    if hex and hex ~= "" then style.r, style.g, style.b = S.RGB(hex) end
+    return true
+end
+
 local function ReadTextColors(config, state, text)
+    local auxiliary = false
+    for _, spec in ipairs(CDM.TEXT_STYLES) do
+        if not spec.hidden and ReadTextStyle(config, state, spec) then
+            -- The assisted key and pulse labels never repaint the bars.
+            if spec.gate then auxiliary = true else text = true end
+        end
+    end
     if seenHex.cd ~= config.cdColor then
         seenHex.cd, text = config.cdColor, true
         state.cdR, state.cdG, state.cdB = S.RGB(config.cdColor)
@@ -185,7 +224,7 @@ local function ReadTextColors(config, state, text)
         seenHex.key, text = config.keybindColor, true
         state.keyR, state.keyG, state.keyB = S.RGB(config.keybindColor)
     end
-    return text
+    return text, auxiliary
 end
 
 -- A border texture setting's key: "" takes the one from All bars.
@@ -222,7 +261,8 @@ function Settings.ReadGlobals(config, all)
             config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance
         text = true
     end
-    text = ReadTextColors(config, state, text)
+    local auxiliary
+    text, auxiliary = ReadTextColors(config, state, text)
     if ReadCountdown(config, state) then text = true end
     local gcd = config.showGCD == true
     if all or state.showGCD ~= gcd then
@@ -261,7 +301,7 @@ function Settings.ReadGlobals(config, all)
         state.muteSounds, state.soundChannel, dirty.alerts = mute, channel, true
     end
     -- Text styled outside the bars (the assisted icon) follows this count.
-    if text then state.textGen = (state.textGen or 0) + 1 end
+    if text or auxiliary then state.textGen = (state.textGen or 0) + 1 end
     return text
 end
 
@@ -295,8 +335,31 @@ end
 
 -- The focused list entry affects one preview slot. Leave the live view,
 -- its decoration, the settings work flags and the layout generations alone.
+function Settings.PreviewFonts(config)
+    local base = { font = S.ResolveFont(config.font) or S.GlobalFontPath(), fontFlags = OUTLINE[config.fontOutline] or "OUTLINE",
+        fontRendering = config.fontRendering, fontShadow = config.fontShadow,
+        fontShadowOpacity = config.fontShadowOpacity, fontShadowDistance = config.fontShadowDistance }
+    local texts = {}
+    for _, spec in ipairs(CDM.TEXT_STYLES) do
+        if spec.switch then
+            ReadTextStyle(config, base, spec)
+            texts[spec.key] = base[spec.key] or base
+        end
+    end
+    return texts
+end
+
+local draftKey, draftValue, draftGen, draftFonts
 function Settings.PreviewChoice(source, slot, key, value)
     local field = key == "uiShape" and key
+    if key:find("^font") or key:find("Font", 1, true) then
+        if draftKey ~= key or draftValue ~= value or draftGen ~= C.state.textGen then
+            local config = setmetatable({ [key] = value }, { __index = S.Config(ID) })
+            draftFonts = Settings.PreviewFonts(config)
+            draftKey, draftValue, draftGen = key, value, C.state.textGen
+        end
+        field, value = "textStyles", draftFonts
+    end
     if not field then
         for suffix, stored in pairs(KEYS[slot]) do
             if stored == key and (suffix ~= "kind" or not source.builtin) then field = suffix break end

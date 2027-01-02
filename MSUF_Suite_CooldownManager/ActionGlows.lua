@@ -247,13 +247,6 @@ local function NewDisplay(rec, part, level)
     return level
 end
 
-local function Font(fs, size, r, g, b)
-    local state = C.state
-    S.SetStyledFont(fs, state.font, size, state.fontFlags, state.fontRendering, state.fontShadow, state.fontShadowOpacity,
-        state.fontShadowDistance)
-    fs:SetTextColor(r or 1, g or 1, b or 1)
-end
-
 -- The aura icon's masks: the action icon's (lk.masks), swapped when they
 -- changed (lk.mgen).
 local function Mask(d, lk)
@@ -291,14 +284,14 @@ local function StyleDisplay(rec, part)
     d.swipe, d.mgen = lk.swipe, lk.mgen
     local state, font, time, count = C.state, K.FONT, d.time, d.count
     if time then
-        Font(time, K.TextSize(view.cdSize, font.countdown, lk.h), state.cdR, state.cdG, state.cdB)
+        K.Text(time, K.TextSize(view.cdSize, font.countdown, lk.h), (view.textStyles or state).cdFont, state.cdR, state.cdG, state.cdB)
         time:ClearAllPoints()
         time:SetPoint("CENTER", d.target, "CENTER", view.cdX or 0, view.cdY or 0)
     end
     if count then
         local pos = K.POINTS[view.stackPos] and view.stackPos or 9
         local point, inset = K.POINTS[pos], 2 * lk.px
-        Font(count, K.TextSize(view.stackSize, font.stacks, lk.h), state.stackR, state.stackG, state.stackB)
+        K.Text(count, K.TextSize(view.stackSize, font.stacks, lk.h), (view.textStyles or state).stackFont, state.stackR, state.stackG, state.stackB)
         count:ClearAllPoints()
         count:SetPoint(point, d.target, point, K.POINT_X[pos] * inset + (view.stackX or 0), K.POINT_Y[pos] * inset + (view.stackY or 0))
         count:SetJustifyH(K.JUSTIFY[pos])

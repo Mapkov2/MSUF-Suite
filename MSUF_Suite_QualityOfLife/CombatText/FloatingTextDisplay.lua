@@ -147,17 +147,22 @@ function Display:Configure(c, font)
     StylePlacement(self.placements[NAMEPLATE], NAMEPLATE, height, PLATE_TRAVEL, 1)
     for side = LEFT, RIGHT do StylePlacement(self.placements[side], side, height, c.travel, c.scrollStyle) end
     self:PlaceSides(c.sideOffset, c.screenY)
+    local changed = S.QoLTextChanged(self, c) or self.critSize ~= critSize or self.fontPath ~= font
+    self.critSize, self.fontPath = critSize, font
     for _, slot in ipairs(self.slots) do
         slot.positionAnchor, slot.positionRow, slot.motion = nil, nil, nil
         slot.normalColor, slot.criticalColor = nil, nil
         slot.frame:ClearAllPoints()
         slot.frame:SetSize(1, height)
-        S.SetFont(slot.normal, font, c.fontSize, "OUTLINE")
-        S.SetFont(slot.critical, font, critSize, "OUTLINE")
+        if changed then
+            S.QoLStyleText(slot.normal, c, font, c.fontSize)
+            S.QoLStyleText(slot.critical, c, font, critSize)
+        end
         slot.move:SetDuration(c.duration)
         slot.fade:SetStartDelay(c.duration * .45)
         slot.fade:SetDuration(c.duration * .55)
     end
+    return changed
 end
 
 function Display:NeedsPlate()

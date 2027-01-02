@@ -52,13 +52,16 @@ lootWindow.layers = {
     { "background", "Background", { Number("backgroundOpacity", "Background opacity (%)", 70, 0, 100, 5) },
         shown = false, fixed = true },
     { "icon", "Icon", { Number("iconSize", "Icon size", 24, 12, 48), Bool("iconBorder", "Quality border", true) } },
-    { "name", "Name", { Number("nameSize", "Font size", 12, 8, 24), Bool("nameQuality", "Color names by quality", true) } },
-    { "subtitle", "Quality line", { Number("subtitleSize", "Font size", 10, 7, 20) } },
-    { "count", "Amount", { Number("countSize", "Font size", 12, 8, 24) } },
+    { "name", "Name", { Number("nameSize", "Font size", 12, 8, 24), Bool("nameQuality", "Color names by quality", true),
+        B.QoLTextColor("lootWindow", "nameColor", "Name") } },
+    { "subtitle", "Quality line", { Number("subtitleSize", "Font size", 10, 7, 20),
+        B.QoLTextColor("lootWindow", "subtitleColor", "Quality line", "muted") } },
+    { "count", "Amount", { Number("countSize", "Font size", 12, 8, 24), B.QoLTextColor("lootWindow", "countColor", "Amount") } },
 }
 NS.AddQoLLayers("lootWindow", "loot_window_", lootWindow.layers, 120, 40)
 
 local rules = lootWindow.rules
+rules.nameColor.disabledBy = "nameQuality"
 -- Plain text with a soft shadow suits a list without a frame better than an outline.
 rules.fontOutline.default = 1
 for _, key in ipairs({ "point", "x", "y", "feedPoint", "feedX", "feedY" }) do rules[key].hidden = true end

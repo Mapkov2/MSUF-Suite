@@ -138,10 +138,17 @@ local CHOICES = {
     unitHealth = { "Health bar", { "native", "show", "hide" }, { native = "Blizzard", show = "Custom", hide = "Disabled" } },
     unitHealthTextFormat = { "Health text", { "", "off", "percent", "value" },
         { [""] = "Default", off = "Disabled", percent = "Percentage", value = "Current / maximum" } },
+    unitHealthTextOutline = { "Text outline", { 1, 2, 3, 4 }, { "Same as Blizzard", "None", "Outline", "Thick outline" } },
+    unitHealthTextRendering = { "Font rendering", { 1, 2, 3 }, { "Smooth", "Sharp / pixel", "Slug" } },
+    unitHealthTextShadow = { "Text shadow", { 1, 2, 3 }, { "Same as Blizzard", "On", "Off" } },
+    unitHealthTextShadowDistance = { "Shadow distance", { 1, 2 }, { "1", "2" } },
 }
+for _, suffix in ipairs({ "Outline", "Rendering", "Shadow", "ShadowDistance" }) do
+    CHOICES["unitPowerText" .. suffix] = CHOICES["unitHealthText" .. suffix]
+end
 local PALETTE = { fillColor = "Background", endColor = "Gradient color", titleColor = "Title text", accentColor = "Accent color" }
 local BAR_COLORS = { unitHealthColor = "Bar color", unitHealthBackgroundColor = "Bar background color",
-    unitPowerColor = "Bar color", unitPowerBackgroundColor = "Bar background color", unitHealthTextColor = "Color" }
+    unitPowerColor = "Bar color", unitPowerBackgroundColor = "Bar background color", unitHealthTextColor = "Color", unitPowerTextColor = "Color" }
 -- The card fields whose row is a color (ColorRow below): the editor gives them no row, the
 -- inspector's color shortcut (:::) edits them (TooltipsKeys.Rule marks them, TooltipsAdapter's Colors).
 Rows.colorFields = { headerColor = true, borderColor = true }
@@ -170,7 +177,7 @@ local function CardRow(skin, field)
         return Kit.Row("dropdown", choice[1], "theme.tooltipLayout." .. field, builderSection, Get,
             function(value) return Rows.Edit(skin, choice[1], field, value) end, Kit.Values(choice[2], choice[3]))
     end
-    if field == "unitHealthTextFont" then
+    if field == "unitHealthTextFont" or field == "unitPowerTextFont" then
         return Kit.Row("dropdown", "Font", "theme.tooltipLayout." .. field, builderSection, Get,
             function(value) return Rows.Edit(skin, "Font", field, value) end,
             function() return P.FontValues(card and card.Setting(field), "Blizzard") end)
@@ -182,10 +189,12 @@ local function CardRow(skin, field)
             Kit.Values({ "vertical", "horizontal", "down", "left" }, {
                 vertical = "Gradient up", horizontal = "Gradient right", down = "Gradient down", left = "Gradient left" }))
     end
-    if field == "borderWidth" then
-        local row = Kit.Row("number", "Tooltip frame thickness", "theme.tooltipLayout." .. field, builderSection, Get,
-            function(value) return Rows.Edit(skin, "Tooltip frame thickness", field, value) end)
-        row.min, row.max, row.step = 1, 4, 1
+    if field == "borderWidth" or field == "unitHealthTextShadowOpacity" or field == "unitPowerTextShadowOpacity" then
+        local label = field == "borderWidth" and "Tooltip frame thickness" or "Shadow opacity (%)"
+        local row = Kit.Row("number", label, "theme.tooltipLayout." .. field, builderSection, Get,
+            function(value) return Rows.Edit(skin, label, field, value) end)
+        row.min, row.max = card.Range(field)
+        row.step = field == "borderWidth" and 1 or 5
         return row
     end
     if PALETTE[field] then
@@ -203,11 +212,33 @@ local function CardRow(skin, field)
     end
 end
 
+local function TextChoice(skin, row, field, prefix, shadow)
+    local card, render = skin.ItemTooltipCard, prefix .. "Rendering"
+    local get, set, need = row.get, row.set, shadow and 2 or 4
+    local function Slug() return card.Setting(render) == P.Suite.FontRendering.SLUG end
+    row.chooseRendering = true
+    row.get = function()
+        local value = get()
+        if value == need and Slug() then return 3 end
+        return value
+    end
+    row.set = function(value, anchor)
+        if value ~= need or not Slug() then return set(value) end
+        local apply = Kit.PendingChange(skin, row.label, "theme.tooltipLayout." .. field, function(mode)
+            if not Slug() or not card.Set(render, mode == "SHARP" and 2 or 1) then return false end
+            return get() == value or card.Set(field, value)
+        end)
+        return P.FontEditing.ChooseRendering(anchor, apply)
+    end
+end
+
 function Rows.Card(skin, field, sectionId)
     if not (skin and skin.ItemTooltipCard) then return nil end
     local row = CardRow(skin, field)
     if row then
         row.sectionId = sectionId or row.sectionId
+        local prefix = field:match("^(unit%a+Text)Shadow$") or field:match("^(unit%a+Text)Outline$")
+        if prefix then TextChoice(skin, row, field, prefix, field:match("Shadow$")) end
         if row.kind == "dropdown" and not row.previewSample then
             row.previewSample = function(value) P.TooltipPreview.Try(field, value) end
         end

@@ -99,7 +99,7 @@ function A.RefreshZone(v, zone)
     if v.journalWidth then
         local size = JournalSize(zone, v.journalWidth, v.journalMax)
         if size ~= v.fonts[index] then
-            P.Suite.SetFont(label, nil, size, "OUTLINE")
+            A.Font(v, label, size)
             v.fonts[index] = size
         end
     end

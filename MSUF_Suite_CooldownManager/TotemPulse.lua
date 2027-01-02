@@ -45,6 +45,12 @@ end
 local function OnHide(icon) Stop(icon.totemPulseClock) end
 local function OnDone(clock) Refresh(clock.icon) end
 
+function Pulse.Style(clock)
+    local text = clock:GetCountdownFontString()
+    if text then C.Const.Text(text, 10, C.state.totemPulseFont, .6, .95, 1) end
+    return text
+end
+
 local function Create(icon)
     local clock = S.CreateFrame("Cooldown", nil, icon.over, "CooldownFrameTemplate")
     clock:SetSize(12, 12)
@@ -54,10 +60,8 @@ local function Create(icon)
     clock:SetDrawEdge(false)
     clock:SetDrawBling(false)
     clock:SetHideCountdownNumbers(false)
-    local text = clock:GetCountdownFontString()
+    local text = Pulse.Style(clock)
     if text then
-        S.SetFont(text, nil, 10, "OUTLINE")
-        text:SetTextColor(.6, .95, 1)
         text:ClearAllPoints()
         text:SetPoint("TOPRIGHT", icon, "TOPRIGHT", -2, -2)
     end

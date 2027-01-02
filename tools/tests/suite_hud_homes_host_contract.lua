@@ -395,6 +395,23 @@ local function CheckTab(id)
             Check(note and not note:find(" more", 1, true) and #note <= 80, "XP footer omits parts for " .. name)
         end
     end
+    local shadow = Registry.Setting("fontShadowOpacity")
+    local savedShadow
+    if shadow and shadow.showWhen then
+        savedShadow = { fontRendering = P.Get(id, "fontRendering"), fontShadow = P.Get(id, "fontShadow") }
+        for _, rendering in ipairs({ 1, 3 }) do
+            assert(P.SetMany(id, { fontRendering = rendering, fontShadow = false }))
+            for _, key in ipairs({ "fontShadowOpacity", "fontShadowDistance" }) do
+                assert(Nav.Reveal(key, { kind = scope, quiet = true }))
+                local panel = AllSettings.Current(ui)
+                local blocker = rendering == 3 and "fontRendering" or "fontShadow"
+                local target = panel and panel.rowByKey[blocker]
+                Check(target and target.frame:IsVisible(), id .. " " .. key .. " did not reveal " .. blocker)
+                Check(panel and not (panel.rowByKey[key] and panel.rowByKey[key].frame:IsVisible()), id .. " hidden " .. key .. " remained visible")
+            end
+        end
+        assert(P.SetMany(id, { fontRendering = 1, fontShadow = true }))
+    end
     local revealed, seen = 0, {}
     for _, home in ipairs(homes.List()) do
         for _, group in ipairs(homes.Sections(home.panel, scope, mod.rows.SuiteFont and mod.rows.SuiteFont() or false)) do
@@ -422,6 +439,7 @@ local function CheckTab(id)
             end
         end
     end
+    if savedShadow then assert(P.SetMany(id, savedShadow)) end
     local clicked = 0
     for name, tiles in pairs(homes.Data().tiles or {}) do
         local homeKey, section = name:match("^([^/]+)/(.+)$")
@@ -694,6 +712,14 @@ if flavor == "Forever" then
     assert(view.panel.surfaceBits == 9 and view.panel.surfaceEdges[8]:IsShown())
     assert(view.panel.flightTexture[1] == "Panel" and view.background.flightTexture[1] == "Track")
     assert(view.panel.flightTint[4] == .94 and view.background.flightTint[4] == .98)
+    Record("SetShadowOffset", "xpShadow")
+    xp.levelTextRendering, xp.levelTextShadow, xp.levelTextShadowDistance, xp.levelTextColor = 2, true, 2, "478ae2"
+    S.DrawExperienceBarPreview(stage, xp, sample)
+    assert(Color(view.levelText.flightText, "478ae2") and not Color(view.percentText.flightText, "478ae2"))
+    assert(view.levelText.xpShadow and view.levelText.xpShadow[1] == 2)
+    xp.levelTextRendering, xp.levelTextColor = 3, ""
+    S.DrawExperienceBarPreview(stage, xp, sample)
+    assert(view.levelText.xpShadow[1] == 0 and not Color(view.levelText.flightText, "478ae2"))
     xp.panelOpacity, xp.trackOpacity = 0, 27
     S.DrawExperienceBarPreview(stage, xp, sample)
     assert(not view.panel.surfaceEdges[8]:IsShown() and not view.panel.surfaceEdges[1]:IsShown())

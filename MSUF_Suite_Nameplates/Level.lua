@@ -230,8 +230,12 @@ function Level.Paint(uf, prefix, unit, config)
     local classic = S.Public(NamePlateSetupOptions.useClassicHealthBar) and NamePlateSetupOptions.useClassicHealthBar == true
     local height = Style.ScaleFontSize(baseHeight, config, classic, 10)
     if not S.Finite(height) or height <= 0 then height = NamePlateSetupOptions.levelFontHeight or 10 end
-    if S.Finite(height) and label._suiteLevelHeight ~= height then
-        label:SetTextHeight(height)
+    local scope = private.PlateScope(uf)
+    local previous = label._suiteLabelStyle
+    local valid = S.Finite(height)
+    local styled = valid and private.Text.Label(label, scope, height)
+    if valid and (label._suiteLevelHeight ~= height or previous and not styled) then
+        if not styled then label:SetTextHeight(height) end
         local width = math.max(24, height * 2)
         label:SetWidth(width)
         label._suiteLevelWidth = width
@@ -270,7 +274,7 @@ function Level.Paint(uf, prefix, unit, config)
         label:SetJustifyH(justify)
         label._suiteLevelJustify = justify
     end
-    local color = ring and unknown and Style.LevelRingBossText
+    local color = private.Text.styles[scope].levelColor or ring and unknown and Style.LevelRingBossText
         or prefix == "enemy" and config.enemyLevelColor and DifficultyColor(unit)
         or ring and Style.LevelRingText or WHITE
     if label._suiteLevelColor ~= color then

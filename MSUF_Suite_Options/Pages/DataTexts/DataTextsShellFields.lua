@@ -51,9 +51,13 @@ end
 
 local function Data(entry)
     local key, record = entry.key, entry.record
-    local rule = Rule(key)
+    local rule, link = Rule(key), P.LinkedText.Find(ID, key)
     return P.PreviewFields.Rule(ID, key, { label = Tr(Label(key)), unit = Unit(key),
-        set = function(value) return P.SetMany(ID, { [key] = value }) end,
+        get = link and function() return link:Get(key) end,
+        set = function(value)
+            if link then return link:Set(key, value) end
+            return P.SetMany(ID, { [key] = value })
+        end,
         enabled = function() return P.RuleEnabled(ID, rule) == true and Met(key, record) end })
 end
 

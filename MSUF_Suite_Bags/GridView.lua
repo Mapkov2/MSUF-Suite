@@ -15,7 +15,7 @@ end
 
 local function ApplyFont(text, path)
     if text.suiteFontPath == path then return end
-    S.SetFont(text, path, GridView.texts[text], "OUTLINE")
+    S.BagsStyleText(text, M.active and M.config or S.Config("bags"), path, GridView.texts[text])
     text.suiteFontPath = path
 end
 

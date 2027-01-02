@@ -285,7 +285,7 @@ local function PaintCastFonts(cast)
     if not style or not Accessible(cast) then return end
     local height = NamePlateSetupOptions.castBarFontHeight
     Text.Apply(cast.Text, style.spell or style, style.size, true, height)
-    Text.Apply(cast.CastTargetNameText, style, style.size, true, height)
+    Text.Apply(cast.CastTargetNameText, style.target or style, style.size, true, height)
 end
 
 function Text.RestoreCast(cast)
@@ -311,17 +311,26 @@ function Text.ApplyCast(cast, style)
     if not S.Public(shown) or shown then PaintCastFonts(cast) end
 end
 
--- The castbar styles of one plate type: the spell text carries MSUF's cast color, the time text its own size.
+-- Copy only at style compilation, never on a cast update. The spell, target and timer can each have a different tint.
+local function WithColor(style, color)
+    if color == style.color then return style end
+    local copy = {}
+    for key, value in pairs(style) do copy[key] = value end
+    copy.color = color
+    return copy
+end
+
 local function CastStyles(view, side, shared, castStyle)
     local prefix = side .. "Cast"
     local style = NS.NameplateText.FontStyle(view, prefix, shared)
-    if style.enabled and not style.keepShadow and castStyle and castStyle.textR and castStyle.textG and castStyle.textB then
-        local spell = {}
-        for key, value in pairs(style) do spell[key] = value end
-        spell.color = { r = castStyle.textR, g = castStyle.textG, b = castStyle.textB, a = castStyle.textA }
-        style.spell = spell
+    local tint = NS.NameplateText.Tint
+    local spell = tint(view, prefix .. "Text", style.color)
+    if not view[prefix .. "TextColorEnabled"] and style.enabled and not style.keepShadow
+        and castStyle and castStyle.textR and castStyle.textG and castStyle.textB then
+        spell = { r = castStyle.textR, g = castStyle.textG, b = castStyle.textB, a = castStyle.textA }
     end
     local size = view[prefix .. "TimeSize"] or 0
+    local timer = tint(view, prefix .. "Time", style.color)
     if size > 0 then
         local timeStyle = {}
         if style.enabled then
@@ -330,24 +339,58 @@ local function CastStyles(view, side, shared, castStyle)
             timeStyle.enabled, timeStyle.flags = true, "OUTLINE"
         end
         timeStyle.size = Style.ScaleFontSize(size, view, Style.ClassicNativePlate(view.nativeStyle), 10)
-        style.time = timeStyle
+        timeStyle.color, style.time = timer, timeStyle
     else
-        style.time = style
+        style.time = WithColor(style, timer)
     end
+    if spell ~= style.color then style.spell = WithColor(style, spell) end
+    local target = tint(view, prefix .. "Target", style.color)
+    if target ~= style.color then style.target = WithColor(style, target) end
     return style
+end
+
+-- Additional labels are Suite-owned and keep their original font and shadow until explicitly styled.
+local function LabelStyle(face, scale, flags, rendering, shadow, opacity, distance)
+    local on = shadow and rendering ~= NS.FontRendering.SLUG
+    return { enabled = true, font = face or S.GlobalFontPath(), fontScale = scale, flags = S.FontFlags(flags, rendering),
+        shadow = on, shadowAlpha = opacity / 100,
+        shadowX = distance, shadowY = -distance, shadowKey = on and opacity * 10 + distance }
+end
+
+function Text.Label(label, scope, size)
+    local style = Text.styles[scope].labels
+    if not style then
+        if label._suiteLabelStyle then
+            label._suiteLabelStyle = nil
+            Text.Restore(label)
+        end
+        return false
+    end
+    if label._suiteLabelStyle ~= style or label._suiteLabelSize ~= size or label._suiteLabelRev ~= S.FontRevision then
+        if Text.Apply(label, style, size or 0) then
+            label._suiteLabelStyle, label._suiteLabelSize, label._suiteLabelRev = style, size, S.FontRevision
+        end
+    end
+    return true
 end
 
 -- Every plate type has its own styles: styles[type] for the name and health text, styles[type .. "Cast"] for the
 -- castbar. Text.sharedBy[type] holds MSUF's shared typography of the type. castStyles is the castbar style by type.
 function Text.Configure(_, castStyles)
-    local result, sharedBy = {}, {}
+    local result, sharedBy, healthStyles = {}, {}, Text.healthStyles or {}
     for _, scope in ipairs(Kinds.List) do
         local view, side = Kinds.Views[scope], Kinds.Side[scope]
         local shared = NS.NameplateText.Shared(view)
         sharedBy[scope] = shared
-        result[scope] = NS.NameplateText.FontStyle(view, side, shared)
+        local main = NS.NameplateText.FontStyle(view, side, shared)
+        result[scope] = main
+        healthStyles[scope] = NS.NameplateText.HealthStyle(view, side, shared, main)
         result[scope .. "Cast"] = CastStyles(view, side, shared, castStyles and castStyles[scope])
+        main.levelColor = NS.NameplateText.Tint(view, side .. "LevelText")
+        if view.labelTextEnabled then
+            main.labels = LabelStyle(shared and shared.font or main.font, main.fontScale, NS.PrefixedTextArgs(view, "labelText"))
+        end
     end
     Text.sharedBy = sharedBy
-    Text.styles = result
+    Text.styles, Text.healthStyles = result, healthStyles
 end

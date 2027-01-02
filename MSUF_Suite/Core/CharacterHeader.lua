@@ -90,10 +90,14 @@ local function Color(text, r, g, b)
     end
 end
 
-local function Font(text, path, size)
-    if text.path == path and text.fontSize == size and text.fontRevision == S.FontRevision then return end
+local function Font(text, path, size, outline, rendering, shadow, opacity, distance)
+    if text.path == path and text.fontSize == size and text.fontRevision == S.FontRevision
+        and text.outline == outline and text.rendering == rendering and text.shadow == shadow
+        and text.shadowOpacity == opacity and text.shadowDistance == distance then return end
     text.path, text.fontSize, text.fontRevision = path, size, S.FontRevision
-    S.SetFont(text, path, size)
+    text.outline, text.rendering, text.shadow = outline, rendering, shadow
+    text.shadowOpacity, text.shadowDistance = opacity, distance
+    S.SetStyledFont(text, path, size, outline, rendering, shadow, opacity, distance)
     text.measured = nil
 end
 
@@ -167,7 +171,7 @@ local function Style(renderer, field, config, skin, globalFont)
     end
 
     local path = NS.ResolveFont(config[prefix .. "Font"]) or globalFont
-    Font(button.text, path, button.size)
+    Font(button.text, path, button.size, NS.PrefixedTextArgs(config, prefix))
     local hex = tonumber(config[prefix .. "Color"] or "", 16)
     if hex then
         Color(button.text, math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255)
@@ -175,7 +179,7 @@ local function Style(renderer, field, config, skin, globalFont)
         Color(button.text, Header.ThemeColor(field.tone or "muted", skin))
     end
     if button.label then
-        Font(button.label, path, 11)
+        Font(button.label, path, 11, NS.PrefixedTextArgs(config, prefix))
         Color(button.label, Header.ThemeColor("muted", skin))
         Text(button.label, NS.Text("Item Level"))
     end

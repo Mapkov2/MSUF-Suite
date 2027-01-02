@@ -175,7 +175,7 @@ local S = {
     CreateTexture = function(parent, ...) return parent:CreateTexture(...) end,
     CreateFontString = function(parent, ...) return parent:CreateFontString(...) end,
     RGB = function() return 1, 1, 1 end,
-    SetFont = function() end, ResolveFont = function(value) return value end,
+    SetFont = function() end, SetStyledFont = function() end, ResolveFont = function(value) return value end,
     RegisterOwnedMover = function() end, editMode = false,
 }
 local config, catalogNS = Support.CatalogDefaults(root, "buffReminders")

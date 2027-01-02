@@ -428,6 +428,9 @@ do
         Check(path == "NativeBubble.ttf" and size == Extras.Look(Extras.Sources()[1], "size"), key .. " missed Blizzard preview")
         Check(Choose("") == global, key .. " missed inherited preview")
     end
+    assert(P.SetMany("chat", { bubbleOwnNearby = true, bubbleNearbyOutline = 3, bubbleNearbyRendering = 2 }))
+    Extras.Refresh(chat)
+    Check(select(3, label:GetFont()) == "THICKOUTLINE,MONOCHROME", "speech bubble ignored its own rendering")
     assert(P.SetMany("chat", { bubbleOwnNearby = false }))
     Extras.Refresh(chat)
 end
@@ -478,6 +481,11 @@ do
     local text = SpecOf(Selected())
     Check(text and text.mode == "uniform" and text.write(15) and P.Get("chatMessenger", "fontSize") == 15,
         "the messenger text has no font grip")
+    assert(P.SetMany("chatMessenger", { fontOutline = 3, fontRendering = 2, textColor = "00ff00" }))
+    Extras.Refresh(chat)
+    local label = chat.views.messenger.messenger.text
+    local r, g, b = label:GetTextColor()
+    Check(select(3, label:GetFont()) == "THICKOUTLINE,MONOCHROME" and r == 0 and g == 1 and b == 0, "messenger text style")
     mod.nav.SelectPart("window")
     Check(mod.nav.Reveal("chatMessenger:height") and chat.view == "messenger" and Selected() == chat.targets.messenger,
         "a search hit on the messenger height did not select the messenger")

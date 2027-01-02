@@ -248,11 +248,6 @@ local function Gate(rule, key)
         end
         return true
     end
-    -- A text style of its own needs a font of its own: "Same as meter" uses the meter's.
-    local role = key:match("^(%l+)Outline$") or key:match("^(%l+)Rendering$")
-    if FONT_ROLES[role] and not P.Get(ID, role .. "FontCustom") then
-        return false, "Choose a font other than \"Same as meter\".", role .. "FontCustom", false
-    end
     if key:match("^iconBorder") and key ~= "iconBorder" and not P.Get(ID, "iconBorder") then
         return false, Tr("Turn on \"%s\" to change this."):format(Tr("Separate icon border")), "iconBorder", false
     end

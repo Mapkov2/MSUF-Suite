@@ -10,9 +10,17 @@ local PORTALS = "suite_qualityOfLife:suite_qualityOfLife_dungeonPortals_dungeon_
 -- A part of one client only lists on that client (its applies bits are 0 on the other).
 local CLIENT = P.Suite.Client.isForever and "forever" or "retail"
 local function On(client, ALL) return client == CLIENT and ALL or 0 end
+-- Last in each text group. Keep the rendering choice reachable with Slug,
+-- but show the shadow's numeric settings only when it can be drawn.
+local function ShadowRows(prefix, scope, section, conditional)
+    local gate = conditional and prefix .. "=true"
+    local on = (gate and gate .. ";" or "") .. prefix .. "Rendering=1|2;" .. prefix .. "Shadow=true"
+    return { prefix .. "Shadow", scope, section, showWhen = gate },
+        { prefix .. "ShadowOpacity", scope, section, showWhen = on },
+        { prefix .. "ShadowDistance", scope, section, showWhen = on }
+end
+
 -- Merged rows (Pages/MergedRows.lua): each choice writes its values to the row's keys in registry order.
-local MR = P.MergedRows
-local SHADOW = MR.SHADOW
 local ROTATION = { { "Blizzard setting", 1, false }, { "Blizzard setting, with north marker", 1, true },
     { "Rotate with the player", 2, false }, { "Rotate with the player, with north marker", 2, true },
     { "North stays up", 3 } }
@@ -184,9 +192,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoClockSize", ALL, "info_clock", geometry = "size" },
         { "infoClockOutline", ALL, "info_clock" },
         { "infoClockRendering", ALL, "info_clock" },
-        { "infoClockShadow", ALL, "info_clock", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoClockShadowDistance", ALL, "info_clock", editor = "choice", control = "textShadow" },
-        { "infoClockShadowOpacity", ALL, "info_clock", showWhen = "infoClockShadow=true" },
+        ShadowRows("infoClock", ALL, "info_clock"),
     },
     { "shown",
         { "infoClock", ALL, "info_clock", presence = true },
@@ -225,9 +231,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoFPSSize", ALL, "info_fps", basics = true, geometry = "size" },
         { "infoFPSOutline", ALL, "info_fps" },
         { "infoFPSRendering", ALL, "info_fps" },
-        { "infoFPSShadow", ALL, "info_fps", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoFPSShadowDistance", ALL, "info_fps", editor = "choice", control = "textShadow" },
-        { "infoFPSShadowOpacity", ALL, "info_fps", showWhen = "infoFPSShadow=true" },
+        ShadowRows("infoFPS", ALL, "info_fps"),
     },
     { "shown",
         { "infoFPS", ALL, "info_fps", presence = true },
@@ -269,9 +273,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoLatencySize", ALL, "info_latency", basics = true, geometry = "size" },
         { "infoLatencyOutline", ALL, "info_latency" },
         { "infoLatencyRendering", ALL, "info_latency" },
-        { "infoLatencyShadow", ALL, "info_latency", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoLatencyShadowDistance", ALL, "info_latency", editor = "choice", control = "textShadow" },
-        { "infoLatencyShadowOpacity", ALL, "info_latency", showWhen = "infoLatencyShadow=true" },
+        ShadowRows("infoLatency", ALL, "info_latency"),
     },
     { "shown",
         { "infoLatency", ALL, "info_latency", presence = true },
@@ -308,9 +310,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoCoordinatesSize", ALL, "info_coordinates", basics = true, geometry = "size" },
         { "infoCoordinatesOutline", ALL, "info_coordinates" },
         { "infoCoordinatesRendering", ALL, "info_coordinates" },
-        { "infoCoordinatesShadow", ALL, "info_coordinates", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoCoordinatesShadowDistance", ALL, "info_coordinates", editor = "choice", control = "textShadow" },
-        { "infoCoordinatesShadowOpacity", ALL, "info_coordinates", showWhen = "infoCoordinatesShadow=true" },
+        ShadowRows("infoCoordinates", ALL, "info_coordinates"),
     },
     { "shown",
         { "infoCoordinates", ALL, "info_coordinates", presence = true },
@@ -346,9 +346,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoDurabilitySize", ALL, "info_durability", basics = true, geometry = "size" },
         { "infoDurabilityOutline", ALL, "info_durability" },
         { "infoDurabilityRendering", ALL, "info_durability" },
-        { "infoDurabilityShadow", ALL, "info_durability", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoDurabilityShadowDistance", ALL, "info_durability", editor = "choice", control = "textShadow" },
-        { "infoDurabilityShadowOpacity", ALL, "info_durability", showWhen = "infoDurabilityShadow=true" },
+        ShadowRows("infoDurability", ALL, "info_durability"),
     },
     { "shown",
         { "infoDurability", ALL, "info_durability", presence = true },
@@ -384,9 +382,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoLocationSize", ALL, "info_location", basics = true, geometry = "size" },
         { "infoLocationOutline", ALL, "info_location" },
         { "infoLocationRendering", ALL, "info_location" },
-        { "infoLocationShadow", ALL, "info_location", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoLocationShadowDistance", ALL, "info_location", editor = "choice", control = "textShadow" },
-        { "infoLocationShadowOpacity", ALL, "info_location", showWhen = "infoLocationShadow=true" },
+        ShadowRows("infoLocation", ALL, "info_location"),
     },
     { "shown",
         { "infoLocation", ALL, "info_location", presence = true },
@@ -426,9 +422,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoWeatherSize", ALL, "info_weather", basics = true, geometry = "size" },
         { "infoWeatherOutline", ALL, "info_weather" },
         { "infoWeatherRendering", ALL, "info_weather" },
-        { "infoWeatherShadow", ALL, "info_weather", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "infoWeatherShadowDistance", ALL, "info_weather", editor = "choice", control = "textShadow" },
-        { "infoWeatherShadowOpacity", ALL, "info_weather", showWhen = "infoWeatherShadow=true" },
+        ShadowRows("infoWeather", ALL, "info_weather"),
     },
     { "shown",
         { "infoWeather", ALL, "info_weather", presence = true },
@@ -469,11 +463,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoCalendarDaySize", ALL, "info_calendarday", geometry = "size" },
         { "infoCalendarDayOutline", ALL, "info_calendarday", showWhen = "infoCalendarDay=true" },
         { "infoCalendarDayRendering", ALL, "info_calendarday", showWhen = "infoCalendarDay=true" },
-        { "infoCalendarDayShadow", ALL, "info_calendarday", editor = "choice", control = "textShadow", label = "Text shadow",
-            choices = SHADOW, showWhen = "infoCalendarDay=true" },
-        { "infoCalendarDayShadowDistance", ALL, "info_calendarday", editor = "choice", control = "textShadow" },
-        { "infoCalendarDayShadowOpacity", ALL, "info_calendarday",
-            showWhen = "infoCalendarDay=true;infoCalendarDayShadow=true" },
+        ShadowRows("infoCalendarDay", ALL, "info_calendarday", true),
     },
     { "mail", "Mail indicator", "buttons", ALL, presence = "showMail", handles = "mail" },
     { "size",
@@ -516,10 +506,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "infoDifficultySize", ALL, "info_difficulty", geometry = "size" },
         { "infoDifficultyOutline", ALL, "info_difficulty", showWhen = "infoDifficulty=true" },
         { "infoDifficultyRendering", ALL, "info_difficulty", showWhen = "infoDifficulty=true" },
-        { "infoDifficultyShadow", ALL, "info_difficulty", editor = "choice", control = "textShadow", label = "Text shadow",
-            choices = SHADOW, showWhen = "infoDifficulty=true" },
-        { "infoDifficultyShadowDistance", ALL, "info_difficulty", editor = "choice", control = "textShadow" },
-        { "infoDifficultyShadowOpacity", ALL, "info_difficulty", showWhen = "infoDifficulty=true;infoDifficultyShadow=true" },
+        ShadowRows("infoDifficulty", ALL, "info_difficulty", true),
     },
 } end
 Data[#Data + 1] = function(_, ALL) return {

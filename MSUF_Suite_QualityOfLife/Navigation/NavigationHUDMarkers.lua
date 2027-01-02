@@ -299,7 +299,7 @@ local function PaintCompass(state, view)
     end
 end
 
-local function Focus(state, view, driver, bearing)
+local function Focus(state, view, driver, bearing, config)
     local target, score
     if state.wantCompass and bearing then
         for _, point in ipairs(state.focusPoints) do
@@ -315,13 +315,14 @@ local function Focus(state, view, driver, bearing)
             state.focus = text
         end
         if state.focusFont ~= view.font then
-            state.focusFont = view.font
-            S.SetFont(state.focus, view.font, 12, "OUTLINE")
+            state.focusFont, state.nameColor = view.font, config.markerColor
+            S.QoLStyleText(state.focus, config, view.font, 12)
+            state.focus:SetTextColor(S.RGB(config.markerColor))
         end
         local meters = floor(sqrt(target.distance) * .9144 + .5)
         if state.focusName ~= target.label or state.focusMeters ~= meters then
-            state.focusName, state.focusMeters = target.label, meters
-            state.focus:SetText(("%s  |cffe0cb83%d m|r"):format(target.label, meters))
+            state.focusName, state.focusMeters, state.distanceColor = target.label, meters, config.distanceColor
+            state.focus:SetText(("%s  |cff%s%d m|r"):format(target.label, config.distanceColor or "e0cb83", meters))
         end
         if state.focusWidth ~= view.width then
             state.focusWidth = view.width
@@ -508,7 +509,7 @@ Tick = function(owner)
     end
     if changed or state.lastBearing ~= bearing or (state.focusShown and state.focusFont ~= owner.compass.font) then
         state.lastBearing = bearing
-        Focus(state, owner.compass, owner.driver, bearing)
+        Focus(state, owner.compass, owner.driver, bearing, owner.config)
     end
 end
 

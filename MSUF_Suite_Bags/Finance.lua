@@ -220,8 +220,8 @@ local function WindowRows()
             label.width = width
         end
         if label.font ~= font then
-            S.SetFont(label.left, font, 12, "OUTLINE")
-            S.SetFont(label.right, font, 12, "OUTLINE")
+            S.BagsStyleText(label.left, M.config, font, 12)
+            S.BagsStyleText(label.right, M.config, font, 12)
             label.font = font
         end
         label.left:SetText(rows[i].left)
@@ -345,7 +345,7 @@ function Finance.Refresh()
     local line = FormatFinanceLine(Finance.currencies, M.config.showGoldHistory, Finance.text)
     local font = S.ResolveFont(M.config.font) or S.GlobalFontPath()
     if Finance.font ~= font then
-        S.SetFont(Finance.label, font, 10, "OUTLINE")
+        S.BagsStyleText(Finance.label, M.config, font, 10)
         Finance.font = font
     end
     Finance.label:SetText(line)

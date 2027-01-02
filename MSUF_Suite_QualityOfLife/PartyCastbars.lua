@@ -16,7 +16,12 @@ local ENDS = {
     UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_EMPOWER_STOP = true,
 }
 
-local function NewRow()
+local function StyleLabel(label, config)
+    S.QoLStyleText(label, config, S.ResolveFont(config.font), 10)
+    label:SetTextColor(S.RGB(config.textColor))
+end
+
+local function NewRow(config)
     local row = S.CreateFrame("StatusBar", nil, UIParent)
     row:SetStatusBarTexture(WHITE)
     row:EnableMouse(false)
@@ -28,7 +33,7 @@ local function NewRow()
     name:SetPoint("RIGHT", row, "RIGHT", -22, 0)
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
-    S.SetFont(name, nil, 10, "OUTLINE")
+    StyleLabel(name, config)
     local icon = row:CreateTexture(nil, "ARTWORK")
     S.PrepareIconTexture(icon, true)
     icon:SetPoint("TOPRIGHT", row, "TOPRIGHT")
@@ -113,7 +118,7 @@ end
 local function Bind(self, unit, anchor)
     local row = self.rows[unit]
     if anchor and not row then
-        row = NewRow()
+        row = NewRow(self.config)
         self.rows[unit] = row
     end
     if row then Place(row, anchor, self.config) end
@@ -167,9 +172,8 @@ end
 
 function Module:Refresh()
     if not self.api then return end
-    if self.fontRevision ~= S.FontRevision then
-        self.fontRevision = S.FontRevision
-        for _, row in pairs(self.rows) do S.SetFont(row.label, nil, 10, "OUTLINE") end
+    if S.QoLTextChanged(self, self.config, self.config.textColor) then
+        for _, row in pairs(self.rows) do StyleLabel(row.label, self.config) end
     end
     self.api.SetPlayerSpellCastColors(self.config.playerColors or "")
     for _, event in ipairs(EVENTS) do

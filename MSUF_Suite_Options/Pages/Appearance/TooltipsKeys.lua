@@ -51,6 +51,8 @@ local CARD_LABELS = {
     unitHealthBackground = "Bar background", unitHealthColor = "Bar color", unitHealthBackgroundColor = "Bar background color",
     unitHealthTextX = "X", unitHealthTextY = "Y", unitHealthTextSize = "Font size", unitHealthTextColor = "Color",
     unitHealthTextFormat = "Health text", unitHealthTextFont = "Font",
+    unitHealthTextOutline = "Text outline", unitHealthTextRendering = "Font rendering", unitHealthTextShadow = "Text shadow",
+    unitHealthTextShadowOpacity = "Shadow opacity (%)", unitHealthTextShadowDistance = "Shadow distance",
     unitPowerX = "X", unitPowerY = "Y", unitPowerWidth = "Bar width", unitPowerHeight = "Bar height",
     unitPowerTexture = "Bar texture", unitPowerBackground = "Bar background", unitPowerColor = "Bar color",
     unitPowerBackgroundColor = "Bar background color", unitValueText = "Show bar values", unitPower = "Resource bar",
@@ -58,6 +60,9 @@ local CARD_LABELS = {
     backgroundTexture = "Background texture", lootSurface = "Loot row background", fillColor = "Background",
     paletteGradient = "Shaded surfaces", endColor = "Gradient color", paletteDirection = "Gradient direction",
 }
+for _, suffix in ipairs({ "Font", "Size", "X", "Y", "Color", "Outline", "Rendering", "Shadow", "ShadowOpacity", "ShadowDistance" }) do
+    CARD_LABELS["unitPowerText" .. suffix] = CARD_LABELS["unitHealthText" .. suffix]
+end
 local HOST_LABELS = {}
 for _, spec in ipairs(Rows.hostSpecs) do HOST_LABELS[spec[1]] = spec[2] end
 Keys.HOST_LABELS = HOST_LABELS
@@ -100,6 +105,9 @@ function Keys.Rule(key)
             _tooltipHost = kind == "host" and owner or nil,
             color = kind == "card" and P.TooltipRows.colorFields[owner] == true or nil }
         if owner == "borderWidth" then rule.min, rule.max, rule.step = 1, 4, 1 end
+        if owner == "unitHealthTextShadowOpacity" or owner == "unitPowerTextShadowOpacity" then
+            rule.min, rule.max, rule.step = 20, 100, 5
+        end
         stand[key] = rule
     end
     return rule

@@ -158,7 +158,7 @@ end
 
 local function Font(part, c, field)
     local values, text, label = c.look, c.text[field], part[field]
-    S.SetFont(label, values.font, text.size, OUTLINE[values.auraTextOutline])
+    S.SetStyledFont(label, values.font, text.size, NS.PrefixedTextArgs(values, "auraText", OUTLINE[values.auraTextOutline or 2]))
     label:ClearAllPoints()
     label:SetPoint(text.point, part.button, text.point, text.x, text.y)
     label:SetTextColor(NS.RGB(values["aura" .. field .. "Color"]))

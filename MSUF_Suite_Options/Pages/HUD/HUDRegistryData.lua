@@ -10,8 +10,6 @@ local RAID_CHOICES = {
 -- Data only: each function runs once, on the first registry lookup, and returns rows in list order:
 -- a part row, then that part's group rows (a group row whose id repeats the part's last group continues it).
 local Data = {}
--- Only Smooth and Sharp rendering draw a text shadow (SuiteCatalog LinkFontShadow): the shadow rows grey with this line.
-local SHADOW_RENDERING = "fontRendering=" .. P.Suite.FontRendering.SMOOTH .. "|" .. P.Suite.FontRendering.SHARP
 P.HUDRegistryData = Data
 local rowsObjectives = Data.objectives or {}
 Data.objectives = rowsObjectives
@@ -39,10 +37,9 @@ rowsObjectives[#rowsObjectives + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "font", ALL, "suite_hud_objectives_type", basics = true },
         { "fontOutline", ALL, "suite_hud_objectives_type" },
         { "fontRendering", ALL, "suite_hud_objectives_type" },
-        { "fontShadow", ALL, "suite_hud_objectives_type", editor = "choice", control = "textShadow",
-            label = "Text shadow", choices = P.MergedRows.SHADOW, requires = SHADOW_RENDERING },
-        { "fontShadowOpacity", ALL, "suite_hud_objectives_type", requires = SHADOW_RENDERING },
-        { "fontShadowDistance", ALL, "suite_hud_objectives_type", editor = "choice", control = "textShadow" },
+        { "fontShadow", ALL, "suite_hud_objectives_type" },
+        { "fontShadowOpacity", ALL, "suite_hud_objectives_type", showWhen = "fontRendering=1|2;fontShadow=true" },
+        { "fontShadowDistance", ALL, "suite_hud_objectives_type", showWhen = "fontRendering=1|2;fontShadow=true" },
     },
     { "shown",
         { "enabled", ALL, "suite_hud_objectives_module", presence = true },

@@ -31,9 +31,7 @@ function C.PaintClock(visual, frame, config, top, text)
         label = S.CreateFontString(frame, nil, "OVERLAY")
         visual.headerClock = label
     end
-    S.SetFont(label, S.ResolveFont(config.tabFont), config.tabFontSize > 0 and config.tabFontSize or 12, "")
-    label:SetShadowColor(0, 0, 0, 1)
-    label:SetShadowOffset(1, -1)
+    C.StyleTabLabel(label, S.ResolveFont(config.tabFont), config.tabFontSize > 0 and config.tabFontSize or 12, config, nil, true)
     label:ClearAllPoints()
     local tools = config.headerToolbar and (visual.previewToolbar or frame == ChatFrame1 or frame.isDocked)
     if tools and config.separateHeader then

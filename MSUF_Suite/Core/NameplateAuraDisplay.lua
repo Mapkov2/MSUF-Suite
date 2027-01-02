@@ -111,7 +111,9 @@ Display.Orders = { "Normal", "Reversed" }
 Display.Growth = { "Right then up", "Left then up", "Right then down", "Left then down" }
 -- The common appearance of a plate type's tracked containers, by the names the settings had before every type got its own
 -- copy: the plate type's stored key is Display.Own(scope, name), and its look (Display.Plan) holds the value under the name.
-Display.AppearanceKeys = { "auraFont", "auraTextOutline", "auraTimeText", "auraTimeSize", "auraTimePoint", "auraTimeX",
+Display.AppearanceKeys = { "auraFont", "auraTextOutline",
+    "auraTextRendering", "auraTextShadow", "auraTextShadowOpacity", "auraTextShadowDistance",
+    "auraTimeText", "auraTimeSize", "auraTimePoint", "auraTimeX",
     "auraTimeY", "auraStackText", "auraStackSize", "auraStackPoint", "auraStackX", "auraStackY", "auraSwipe",
     "auraSwipeAlpha", "auraDispelHighlight", "auraEnrageHighlight", "auraPandemicHighlight", "auraHighlightSize" }
 Display.ColorKeys = { "auraTimeColor", "auraStackColor", "auraPandemicColor" }

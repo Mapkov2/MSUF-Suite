@@ -159,7 +159,7 @@ function Display.Show(icon, label, spellIDs, units, haveTotem)
         return false
     end
     local view = views[spellIDs]
-    if shownView == view and shownIcon == icon then return true end
+    if shownView == view and shownIcon == icon and view.textGen == C.state.textGen then return true end
     Display.Hide()
     local frame = view.frame
     PaintShape(view)
@@ -169,10 +169,16 @@ function Display.Show(icon, label, spellIDs, units, haveTotem)
     -- was set in Prepare and is untouched while protected.
     frame:ClearAllPoints()
     frame:SetPoint("BOTTOM", icon, "TOP", 0, 7)
+    local style = C.state.totemCoverageFont
+    C.Const.NativeText(view.title, style, GameFontNormal)
+    C.Const.NativeText(view.hint, style, GameFontHighlightSmall)
+    if style and style.hex == "ffffff" then view.hint:SetTextColor(.72, .77, .83) end
     view.title:SetText(label)
+    view.textGen = C.state.textGen
     for i = 1, view.count do
         local unit = units[i]
         local name = S.PublicText(UnitName(unit))
+        C.Const.NativeText(view.cells[i].name, C.state.totemCoverageFont, GameFontHighlightSmall)
         view.cells[i].name:SetText(name or "")
     end
     shownIcon, shownView = icon, view

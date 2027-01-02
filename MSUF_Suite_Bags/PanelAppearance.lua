@@ -104,6 +104,6 @@ function Panel.Paint(t, c, opacity)
         t.glow:SetGradient("HORIZONTAL", CreateColor(ar, ag, ab, 0), CreateColor(ar, ag, ab, .025))
     end
     t.heading:SetTextColor(.94, .95, .98)
-    S.SetFont(t.heading, S.ResolveFont(c.font) or S.GlobalFontPath(), 22, "")
+    S.BagsStyleText(t.heading, c, nil, 22)
     t.heading:SetText(S.Text("Backpack"))
 end

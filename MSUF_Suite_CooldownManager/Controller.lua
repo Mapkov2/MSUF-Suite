@@ -200,8 +200,8 @@ function C.Cold()
     WatchCold()
     local config = S.Config(ID)
     if type(config) ~= "table" then return end
-    ReadGlobals(config, false)
-    ReadViews(config, false, false)
+    local text = ReadGlobals(config, false)
+    ReadViews(config, false, text)
     DecodeData(config)
     UpdateSpec()
     local catalog = C.Catalog

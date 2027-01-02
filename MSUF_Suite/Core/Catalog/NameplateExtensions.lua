@@ -48,6 +48,7 @@ local casting = {
     Enabled(B.Bool("interruptFeedbackShared", "Use shared interrupt color and duration", true), "interruptFeedbackEnabled"),
     Enabled(B.Number("interruptFeedbackDuration", "Interrupted feedback duration (seconds)", 1.2, .1, 5, .1), "interruptFeedbackEnabled"),
     Enabled(B.Color("interruptFeedbackColor", "Interrupted feedback color", "ff5050"), "interruptFeedbackEnabled"),
+    Enabled(B.Color("interruptTextColor", "Interrupted text color", "ffffff"), "interruptFeedbackEnabled"),
     Enabled(B.Bool("interruptFeedbackFlash", "Flash interrupted-cast feedback", false), "interruptFeedbackEnabled"),
     Enabled(B.Bool("interruptFeedbackWho", "Show who interrupted the cast", true), "interruptFeedbackEnabled"),
 }
@@ -92,6 +93,13 @@ else
     nameDisplay[#nameDisplay + 1] = B.Bool("enemyHideRealm", "Hide realm names", false)
 end
 B.Section(id, "plateNameDisplay", "Name display", nameDisplay)
+
+-- These labels normally keep their own native fonts. Only an explicit override restyles them.
+local labels = { B.Bool("labelTextEnabled", "Use custom text style", false) }
+B.AddTextStyle(function(rule)
+    labels[#labels + 1] = Enabled(rule, "labelTextEnabled")
+end, "labelText")
+B.Section(id, "plateLabels", "Other text", labels)
 -- Preserve imported keys while nameplates only offer shortening of protected names.
 for _, rule in ipairs(nameDisplay) do rule.hidden = true end
 B.Section(id, "plateHealthDisplay", "Health and level display", {
@@ -153,6 +161,7 @@ for _, scope in ipairs(X.OpacityScopes) do
         Enabled(B.Number(scope .. "RangeAlpha", "Out-of-range opacity (%)", 40, 0, 100, 5), range),
         Enabled(B.Number(scope .. "RangeUnknownAlpha", "Unknown-range opacity (%)", 100, 0, 100, 5), range),
         Enabled(B.Bool(scope .. "RangeText", "Show in-range, out-of-range or unknown text", false), range),
+        Enabled(B.Color(scope .. "RangeTextColor", "Range text color", "", X.RangeTextRGB), scope .. "RangeText"),
     }
     if scope == "friendly" or scope == "friendlyNpc" then
         rules[#rules + 1] = B.Bool(scope .. "PlateClickThrough", "Click through friendly nameplates", false)

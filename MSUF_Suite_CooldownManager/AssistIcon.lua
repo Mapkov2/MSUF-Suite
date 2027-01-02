@@ -159,7 +159,7 @@ local function Look(frame, state, art)
 end
 
 -- Size, border, picture and key of the live icon and of the settings page's sample.
-local function Paint(frame, state, spell, art, sample)
+local function Paint(frame, state, spell, art, sample, draftFont)
     local size = state.assistIconSize or 48
     if frame.laySize ~= size then
         frame.laySize = size
@@ -174,10 +174,10 @@ local function Paint(frame, state, spell, art, sample)
     end
     local own = state.assistIconKeySize or 0
     local fontSize = own > 0 and own or K.TextSize(nil, K.FONT.keybind, size)
-    if frame.layFontSize ~= fontSize or frame.layText ~= state.textGen then
+    if frame.layFontSize ~= fontSize or frame.layText ~= state.textGen or frame.layDraftFont ~= draftFont then
+        frame.layDraftFont = draftFont
         frame.layFontSize, frame.layText = fontSize, state.textGen
-        S.SetStyledFont(frame.key, state.font, fontSize, state.fontFlags,
-            state.fontRendering, state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)
+        K.Text(frame.key, fontSize, draftFont or state.assistIconKeyFont)
     end
     local key = state.assistIconKeybind and spell and C.Keybinds.Text(spell) or ""
     if sample and state.assistIconKeybind and key == "" then key = "1" end
@@ -207,7 +207,8 @@ function Effects.RecommendationSample(parent, draft)
         local own = draft.assistIconBorderTexture
         art = NS.ShapeArt.BorderLook(own ~= "" and own or draft.globalBorderTexture, state.assistIconBorder, K.SQUARE)
     end
-    Paint(frame, state, Effects.AssistSpell() or first and first.base, art, true)
+    local font = draft and C.Settings.PreviewFonts(draft).assistIconKeyFont
+    Paint(frame, state, Effects.AssistSpell() or first and first.base, art, true, font)
     if frame.layGCD ~= state.assistIconGCD then
         frame.layGCD = state.assistIconGCD
         local duration = C.Preview.Duration(frame)

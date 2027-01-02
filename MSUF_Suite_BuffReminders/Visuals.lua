@@ -192,27 +192,49 @@ function R.PaintEntry(button, entry)
     button.count:SetText("")
 end
 
-function R.StyleCount(button, config)
+local OUTLINES = { "", "OUTLINE", "THICKOUTLINE" }
+function R.StyleCount(button, config, overview)
     local point = NS.AnchorPoints[config.countPosition or 9] or "BOTTOMRIGHT"
     button.count:ClearAllPoints()
     button.count:SetPoint(point, button, point, config.countX or -2, config.countY or 2)
-    S.SetFont(button.count, S.ResolveFont(config.countFont), config.countSize or 12, "OUTLINE")
+    S.SetStyledFont(button.count, S.ResolveFont(config.countFont), config.countSize or 12,
+        OUTLINES[config.countFontOutline] or "OUTLINE", config.countFontRendering, config.countFontShadow,
+        config.countFontShadowOpacity, config.countFontShadowDistance)
+    if not overview then button.count:SetTextColor(S.RGB(config.countColor or "ffffff")) end
 end
 
--- The note texts (the ready check note, the notice lines) keep their Blizzard
--- font object, and so the client's and the skin's fonts, while their size
--- setting is 0, which is the look they always had. Another size draws the
--- object's own face at that size; label.sized remembers it, so a return to 0
--- restores the object.
-function R.StyleNote(label, object, size)
-    if size > 0 then
-        local path, _, flags = object:GetFont()
-        S.SetFont(label, path, size, flags)
-        label.sized = true
-    elseif label.sized then
-        label.sized = nil
+-- Leave an untouched note on its native object so it follows skin changes.
+-- A custom effect can still use the object's face and automatic size.
+function S.BuffRemindersStyleNote(label, object, config, prefix, critical, detail)
+    local key = prefix .. "Font"
+    local size, face = config[prefix .. "Size"] or 0, config[key]
+    local outline, rendering = config[key .. "Outline"] or 1, config[key .. "Rendering"] or 1
+    local shadow, opacity, distance = config[key .. "Shadow"] ~= false,
+        config[key .. "ShadowOpacity"] or 100, config[key .. "ShadowDistance"] or 1
+    local custom = face and face ~= "" or outline ~= 1 or rendering ~= 1 or not shadow or opacity ~= 100 or distance ~= 1
+    if detail then
+        -- The link has a fixed-height hit area. Keep its original 12-point
+        -- outlined face until a custom ready-check style has been chosen.
+        S.SetStyledFont(label, S.ResolveFont(face), 12, custom and OUTLINES[outline] or "OUTLINE",
+            rendering, shadow, opacity, distance)
+    elseif size > 0 or custom then
+        local path, nativeSize = object:GetFont()
+        S.SetStyledFont(label, S.ResolveFont(face) or path, size > 0 and size or nativeSize,
+            OUTLINES[outline], rendering, shadow, opacity, distance)
+        label.customNote = true
+    elseif label.customNote then
+        label.customNote = nil
         label:SetFontObject(object)
     end
+    local color = critical and (config.readyCheckCriticalColor or "ff4d40") or config[prefix .. "Color"]
+    if color and color ~= "" then
+        label:SetTextColor(S.RGB(color))
+    elseif prefix == "readyCheck" then
+        label:SetTextColor(1, .82, 0)
+    elseif label.noteColor then
+        label:SetTextColor(object:GetTextColor())
+    end
+    if prefix == "notice" then label.noteColor = color and color ~= "" end
 end
 
 -- The "Screen anchor" choice (catalog: point). Center and Top keep the

@@ -17,6 +17,13 @@ B.Section("lootRolls", "loot_rolls", "Loot roll window", {
     Number("scale", "Scale (%)", 100, 50, 150, 5),
     B.Font("font", "Font"),
     Number("fontSize", "Font size", 12, 9, 18),
+    Bool("nameQuality", "Color names by quality", true),
+    B.QoLTextColor("lootRolls", "nameColor", "Name"),
+    B.QoLTextColor("lootRolls", "detailsColor", "Details", "muted"),
+    B.QoLTextColor("lootRolls", "resultColor", "Result"),
+    B.QoLTextColor("lootRolls", "remainingColor", "Remaining time"),
+    B.QoLTextColor("lootRolls", "participantColor", "Roll list"),
+    B.Color("countColor", "Count", "ffffff"),
     Bool("epicGlow", "Highlight epic or better loot", false),
     Bool("showItemLevel", "Show item level", true),
     Bool("showBind", "Show bind-on-pickup status", true),
@@ -61,6 +68,8 @@ B.Module("manualRolls", {
     title = "Manual rolls", page = "suite_qualityOfLife", defaultEnabled = false, optIn = true,
     description = "Run a local round for standard /roll results that the game makes available.",
 })
+rules.nameColor.disabledBy = "nameQuality"
+rules.countColor.enableKey = "showCounts"
 rules.resultSeconds.enableKey = "showResults"
 rules.urgentSeconds.enableKey = "urgentTimer"
 for _, key in ipairs({ "point", "x", "y" }) do rules[key].hidden = true end

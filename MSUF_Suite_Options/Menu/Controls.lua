@@ -150,9 +150,7 @@ end
 
 -- Catalog summary keys are ordered by importance. Skinning supplies its own order through P.RegisterSummary.
 local SUMMARY_KEYS = {}
-function P.RegisterSummary(id, keys)
-    SUMMARY_KEYS[id] = keys
-end
+function P.RegisterSummary(id, keys) SUMMARY_KEYS[id] = keys end
 
 local function SummaryRanks(keys)
     local ranks, rank = {}, 0
@@ -174,8 +172,8 @@ end
 
 local function PopulateColorRow(row, id, rule, Key)
     row.kind = "color"
-    row.get = function() return RuleRGB(rule, P.Get(id, Key())) end
-    row.set = function(r, g, b) P.Set(id, Key(), RuleHex(rule, r, g, b)) end
+    row.get = function() return RuleRGB(rule, (P.LinkedText or P).Get(id, Key())) end
+    row.set = function(r, g, b) return (P.FontEditing or P).Set(id, Key(), RuleHex(rule, r, g, b)) end
     row.isModified = function() return P.Get(id, Key()) ~= P.LookValue(id, Key()) end
     row.resetDefault = function() P.ResetRules(id, nil, nil, { Key() }) end
 end
@@ -227,7 +225,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
         row.kind, row.previewModule, row.previewKey = "dropdown", id, Key
         local list = P.MediaList(rule)
         row.values = function()
-            local selected = P.Get(id, Key())
+            local selected = (P.LinkedText or P).Get(id, Key())
             local values = list(selected == "__BLIZZARD_CHAT_FONT__" and "" or selected, rule.defaultLabel)
             if rule.font and id == "chat" then
                 values[#values + 1] = { value = "__BLIZZARD_CHAT_FONT__", text = Tr("Blizzard chat font") }
@@ -265,7 +263,7 @@ function P.RuleRow(pageKey, id, rule, keyFn, sectionId)
     else
         return nil
     end
-    return row
+    return P.FontEditing and P.FontEditing.Bind(row, id, rule, keyFn, pageKey == "opt_fonts") or row
 end
 
 function P.PaintSettingState(label, data)
@@ -355,6 +353,11 @@ function P.RuleGrid(ctx, parent, pageKey, id, rules, y, width, keyFn, sectionId,
         for index, rule in ipairs(pending) do
             local widget = grid.controls[rule.key]
             local data = rows[index]
+            if widget and T.nameShorteningIcon and (id == "damageMeter" and rule.key == "nameMaxChars"
+                or id == "nameplates" and (rule.key:match("[Nn]ameFormattingEnabled$") or rule.key:match("NameFormat$"))) then
+                local caption = data.kind == "toggle" and HM.GetControlLabel(widget) or HM.GetControlTitle(widget)
+                if caption then P.SetTranslatedText(caption, T.nameShorteningIcon .. data.label) end
+            end
             if data.offStep then P.MergedRows.FormatOffStep(widget, data.offStep) end
             if data.kind == "color" and widget then P.BindSwatchState(widget, id, rule, keyFn) end
             local stateful = data.stateColor or (data.kind == "toggle" or data.offStep) and pageKey:match("^suite_")
@@ -448,7 +451,7 @@ function P.RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
         settingKey = "msufsuite." .. id .. "." .. key,
         isEnabled = isRelevant and function() return isRelevant(rule) end or nil,
         get = function()
-            if Current() then return RuleRGB(rule, getValue and getValue(key) or P.Get(id, key)) end
+            if Current() then return RuleRGB(rule, getValue and getValue(key) or (P.LinkedText or P).Get(id, key)) end
             return RuleRGB(rule, config[key])
         end,
         set = function(r, g, b)
@@ -456,7 +459,7 @@ function P.RuleColorTarget(id, rule, keyFn, isRelevant, getValue, activate)
             if not Current() then return false end
             local value = RuleHex(rule, r, g, b)
             if enableKey then return P.SetMany(id, { [key] = value, [enableKey] = true }) end
-            return P.Set(id, key, value)
+            return (P.FontEditing or P).Set(id, key, value)
         end,
     }
     P.BindColorState(target, id, key, enableKey, Current)

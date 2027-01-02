@@ -51,9 +51,9 @@ end
 local function Font(rec, region, kind, size, r, g, b)
     if not region then return end
     RememberText(rec, region)
-    local style, text = AB.style, AB.style.texts[kind]
-    S.SetStyledFont(region, text.font, size, text.flags, style.rendering,
-        style.shadow, style.shadowOpacity, style.shadowDistance)
+    local text = AB.style.texts[kind]
+    S.SetStyledFont(region, text.font, size, text.flags, text.rendering,
+        text.shadow, text.shadowOpacity, text.shadowDistance)
     region:SetTextColor(r, g, b, 1)
 end
 

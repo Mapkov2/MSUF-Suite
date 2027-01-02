@@ -27,6 +27,7 @@ local rules = {
 }
 -- Declared once under the names they had before the plate types split; Catalog/NameplateKinds.lua gives each
 -- plate type its own copy with the same label, range and default.
+B.AddTextStyle(function(rule) rules[#rules + 1] = rule end, "auraText", nil, false)
 B.Section(id, "auraDisplay", "Shared aura appearance", rules)
 local emphasisLabels = { "Enlarge these spells", "Glow for these spells", "Pandemic glow for these spells" }
 local emphasis = {}

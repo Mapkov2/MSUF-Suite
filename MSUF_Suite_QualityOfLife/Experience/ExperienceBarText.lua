@@ -97,10 +97,16 @@ local function Configure(view, state, path, revision)
     if size == 0 then size = spec.id == "percent" and config.displayStyle == 2 and 20 or 11 end
     local outline = OUTLINES[config[prefix .. "Outline"] or 1]
     if not outline then outline = spec.toggle and "" or "OUTLINE" end
-    if state.font ~= font or state.size ~= size or state.outline ~= outline or state.fontRevision ~= revision then
-        S.SetFont(state.region, font, size, outline)
+    local rendering, shadow, opacity, distance = config[prefix .. "Rendering"], config[prefix .. "Shadow"],
+        config[prefix .. "ShadowOpacity"], config[prefix .. "ShadowDistance"]
+    if state.font ~= font or state.size ~= size or state.outline ~= outline or state.fontRevision ~= revision
+        or state.rendering ~= rendering or state.shadow ~= shadow or state.opacity ~= opacity or state.distance ~= distance then
+        S.SetStyledFont(state.region, font, size, outline, rendering, shadow, opacity, distance)
+        state.rendering, state.shadow, state.opacity, state.distance = rendering, shadow, opacity, distance
         state.font, state.size, state.outline, state.fontRevision = font, size, outline, revision
     end
+    local color = config[prefix .. "Color"]
+    if state.color ~= color then state.color, view.appliedLook = color, nil end
     local format = config[prefix .. "Format"] or 1
     local number = config[prefix .. "Numbers"] == 3 and Text.Exact or Text.Compact
     local precision = format == 1 and (config.displayStyle == 2 and 0 or 1) or format - 2
@@ -134,8 +140,10 @@ end
 
 function Text.Color(view, r, g, b, mr, mg, mb)
     for _, spec in ipairs(Shared.Texts) do
-        local region = view[spec.region]
-        if spec.toggle then
+        local region, color = view[spec.region], view.xpTexts[spec.id].color
+        if color and color ~= "" then
+            region:SetTextColor(S.RGB(color))
+        elseif spec.toggle then
             region:SetTextColor(mr, mg, mb, 1)
         else
             region:SetTextColor(r, g, b, 1)

@@ -252,6 +252,15 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     local spec, data = LoadPage(ns)
     local client = flavor == "Forever" and "forever" or "retail"
     local count, problems = Check(ns, spec, data, client)
+    local rules = ns.SuiteCatalog[ID].rules
+    for _, prefix in ipairs({ "count", "readyCheck", "notice" }) do
+        local key = prefix .. "Font"
+        assert(rules[key].font and rules[prefix .. "Color"].color)
+        assert(rules[key .. "Outline"].default == (prefix == "count" and 2 or 1))
+        assert(rules[key .. "Shadow"].requiresChoice.key == key .. "Rendering")
+        assert(rules[key .. "ShadowDistance"].enableKey == key .. "Shadow")
+        assert(rules[key .. "ShadowOpacity"].enableKey == key .. "Shadow")
+    end
     for _, problem in ipairs(problems) do print("FAIL " .. flavor .. ": " .. problem) end
     assert(#problems == 0, #problems .. " problems on " .. flavor)
     MustFail(ns, spec, data, client, "a rule is removed", function(copy) copy.rules.classBuff["Click to cast"] = nil end)

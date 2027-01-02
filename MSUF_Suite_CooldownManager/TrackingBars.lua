@@ -93,11 +93,7 @@ function TrackingBars.StyleChargeText(icon, view)
     local text = cd:GetCountdownFontString()
     local h = icon.durationBar and (view.fillAxis or 1) > 2 and icon.w or icon.h or select(2, K.IconSize(view))
     local size = K.TextSize(view.cdSize, K.FONT.countdown, h)
-    if text then
-        S.SetStyledFont(text, state.font, size, state.fontFlags, state.fontRendering,
-            state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)
-        text:SetTextColor(state.cdR or 1, state.cdG or 1, state.cdB or 1)
-    end
+    if text then K.Text(text, size, (view.textStyles or state).cdFont, state.cdR, state.cdG, state.cdB) end
     cd:SetCountdownFormatter(icon.lastFmt)
 end
 
@@ -206,8 +202,7 @@ function TrackingBars.Style(icon, view)
         or Enum.StatusBarTimerDirection.RemainingTime
     if bar.segmentMode then PlaceSegments(bar) end
     local label = bar.name
-    S.SetStyledFont(label, C.state.font, K.TextSize(nil, K.FONT.barText, h), C.state.fontFlags,
-        C.state.fontRendering, C.state.fontShadow, C.state.fontShadowOpacity, C.state.fontShadowDistance)
+    K.Text(label, K.TextSize(nil, K.FONT.barText, h), (view.textStyles or C.state).barNameFont)
     label:ClearAllPoints()
     label:SetPoint("LEFT", bar, "LEFT", 4, 0)
     label:SetWidth(math.max(1, icon.w - (shown and h + 2 or 0) - 48))

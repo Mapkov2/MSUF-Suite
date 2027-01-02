@@ -37,12 +37,8 @@ local function Create(self)
     cooldown:SetScript("OnCooldownDone", function() if M.active then Paint(M) end end)
     local title = S.CreateFontString(host, nil, "OVERLAY")
     title:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -3)
-    S.SetFont(title, nil, 11, "OUTLINE")
-    title:SetTextColor(.7, .84, .88)
-    title:SetText(S.Text("Bloodlust lockout"))
     local status = S.CreateFontString(host, nil, "OVERLAY")
     status:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 8, 2)
-    S.SetFont(status, nil, 14, "OUTLINE")
     host:Hide()
     self.host, self.background, self.edges, self.cooldown, self.title, self.status =
         host, background, edges, cooldown, title, status
@@ -54,7 +50,14 @@ local function Place(self)
     local style = S.PaintQoLCard(ID, c, self.background, self.edges)
     S.QoLShapeCard("combat", self.host, self.background, nil, self.edges, style.border, .95)
     S.QoLShapeIcon("combat", self.host, self.icon, self.cooldowns)
-    self.title:SetTextColor(S.RGB(style.muted))
+    local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+    S.QoLStyleText(self.title, c, font, 11)
+    S.QoLStyleText(self.status, c, font, 14)
+    self.title:SetText(S.Text("Bloodlust lockout"))
+    self.labelR, self.labelG, self.labelB = S.RGB(c.textColor ~= "" and c.textColor or style.muted)
+    self.title:SetTextColor(self.labelR, self.labelG, self.labelB)
+    self.lockR, self.lockG, self.lockB = S.RGB(c.lockedColor)
+    self.readyR, self.readyG, self.readyB = S.RGB(c.readyColor)
     self.host:SetSize(c.width, c.height)
     S.PlaceHost(self.host, c)
 end
@@ -126,7 +129,7 @@ local function PaintUnreadable(self)
         return
     end
     self.status:SetText(S.Text("Unknown"))
-    self.status:SetTextColor(S.RGB(S.QoLStyle(self.config).muted))
+    self.status:SetTextColor(self.labelR, self.labelG, self.labelB)
     self.host:Show()
 end
 
@@ -141,7 +144,7 @@ local function PaintLocked(self, aura)
     local timed = Finite(duration) and duration > 0 and Finite(expiration) and expiration > duration
     if timed and self.painted == "locked" and self.lockedUntil == expiration and self.lockedLength == duration then return end
     self.status:SetText(S.Text("Locked"))
-    self.status:SetTextColor(1, .65, .3)
+    self.status:SetTextColor(self.lockR, self.lockG, self.lockB)
     if timed then
         self.cooldown:SetCooldown(expiration - duration, duration)
         self.lockedUntil, self.lockedLength, self.painted = expiration, duration, "locked"
@@ -157,7 +160,7 @@ Paint = function(self)
     if S.editMode and not NS.IsCombatLocked() then
         self.painted = nil
         self.status:SetText(S.Text("Locked"))
-        self.status:SetTextColor(1, .65, .3)
+        self.status:SetTextColor(self.lockR, self.lockG, self.lockB)
         self.cooldown:Clear()
         self.host:Show()
         return
@@ -190,7 +193,7 @@ Paint = function(self)
             self.host:Hide()
         else
             self.status:SetText(S.Text("Ready"))
-            self.status:SetTextColor(.38, .88, .55)
+            self.status:SetTextColor(self.readyR, self.readyG, self.readyB)
             self.host:Show()
         end
     end
@@ -299,8 +302,6 @@ end
 function M:Refresh()
     if not self.host then return end
     self.painted = nil
-    S.SetFont(self.title, nil, 11, "OUTLINE")
-    S.SetFont(self.status, nil, 14, "OUTLINE")
     Place(self)
     OnGroup(self)
 end

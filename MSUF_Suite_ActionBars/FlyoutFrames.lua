@@ -179,11 +179,18 @@ local function Style(button, size)
     StyleIcon(button, style, size)
     button.hover:SetColorTexture(style.ir, style.ig, style.ib, .25)
     button.press:SetColorTexture(style.ir, style.ig, style.ib, .45)
-    local text = style.texts and style.texts.count
+    local text = style.texts.count
     local fontSize = math.max(8, math.min(18, math.floor(size * .32 + .5)))
-    S.SetStyledFont(button.count, text and text.font or style.font or STANDARD_TEXT_FONT, fontSize,
-        text and text.flags or style.flags, style.rendering, style.shadow, style.shadowOpacity, style.shadowDistance)
+    S.SetStyledFont(button.count, text.font, fontSize, text.flags, text.rendering,
+        text.shadow, text.shadowOpacity, text.shadowDistance)
     button.count:SetTextColor(style.cr, style.cg, style.cb)
+    local timer = button.cooldown:GetCountdownFontString()
+    if timer then
+        text = style.texts.cooldown
+        S.SetStyledFont(timer, text.font, math.max(6, math.floor(size * .42)), text.flags, text.rendering,
+            text.shadow, text.shadowOpacity, text.shadowDistance)
+        timer:SetTextColor(style.dr, style.dg, style.db)
+    end
     button.cooldown:SetSwipeColor(style.wr, style.wg, style.wb, style.swipeAlpha)
     button.cooldown:SetHideCountdownNumbers(not AB.M.config.cooldownNumbers)
     button.styleGen, button.styledWidth = AB.styleGen, size

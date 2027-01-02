@@ -17,14 +17,15 @@ local Text = P.Suite.NameplateText
 
 Rows.OVERLAY_TITLES = {
     visibilityRules = "Visibility rules", stackingDistance = "Stacking and distance",
-    clickAndRange = "Click area and range", textStyle = "Text style", spellList = "Find aura by name or ID",
+    clickAndRange = "Click area and range", spellList = "Find aura by name or ID",
     spellEmphasis = "Spell emphasis", personalDisplay = "Personal resource display",
     dotColors = "DoT health colors", allPlates = "For all nameplates",
 }
 -- Host settings without a catalog rule: their row label.
 A.LinkLabels = {
     ["nameplates.fontColorR"] = "Default font color", ["nameplates.nameColorMode"] = "Player name color",
-    ["nameplates.nameColorR"] = "Custom player name color", ["nameplates.shortenNames"] = "Shorten names",
+    ["nameplates.nameColorR"] = "Custom player name color",
+    ["nameplates.shortenNames"] = (P.T.nameShorteningIcon or "") .. P.Tr("Shorten names"),
     ["colors.npc.color.friendly"] = "Friendly NPC color", ["general.kickReadyShowNameplates"] = "Interrupt ready glow",
 }
 

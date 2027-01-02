@@ -114,6 +114,7 @@ local function SetBadge(icon, text)
         badge:SetFontObject(GameFontHighlightSmall)
         badge:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -2, 2)
         badge:SetShadowOffset(1, -1)
+        C.Const.NativeText(badge, C.state.totemCoverageFont, GameFontHighlightSmall)
         icon.totemCoverageBadge = badge
     end
     if badge then badge:SetText(text or "") end

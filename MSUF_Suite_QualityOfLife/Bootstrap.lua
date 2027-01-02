@@ -68,6 +68,20 @@ function S.QoLStyleText(fontString, config, font, size)
         config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance)
 end
 
+-- A settings table is edited in place. Compare once per display before walking
+-- a pool of labels. A font that becomes readable later advances FontRevision.
+function S.QoLTextChanged(owner, c, tint)
+    local rev = S.FontRevision or 0
+    if owner.textRevision == rev and owner.textFont == c.font and owner.textSize == c.fontSize
+        and owner.textOutline == c.fontOutline and owner.textRendering == c.fontRendering
+        and owner.textShadow == c.fontShadow and owner.textOpacity == c.fontShadowOpacity
+        and owner.textDistance == c.fontShadowDistance and owner.textTint == tint then return false end
+    owner.textRevision, owner.textFont, owner.textSize = rev, c.font, c.fontSize
+    owner.textOutline, owner.textRendering, owner.textShadow = c.fontOutline, c.fontRendering, c.fontShadow
+    owner.textOpacity, owner.textDistance, owner.textTint = c.fontShadowOpacity, c.fontShadowDistance, tint
+    return true
+end
+
 ------------------------------------------------------------------ cards
 -- A card of a QoL module: a frame on UIParent (spec.kind, else a Frame)
 -- above the game world, without the mouse unless spec.mouse, of spec.width

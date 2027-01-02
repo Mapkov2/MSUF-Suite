@@ -96,6 +96,12 @@ local function Build()
         Fill(map, NOTE[i], NOTE)
     end
     Fill(own, CHOSEN, CHOSEN)
+    for _, spec in ipairs(CDM.TEXT_STYLES) do
+        if not spec.hidden then
+            local sample = spec.totem and NOTE or spec.object and PLAY or spec.prefix == "cd" and "cooldown" or false
+            Fill(shared, spec.fields, sample)
+        end
+    end
 end
 -- For the tests: every setting has its place here.
 function Page.SampleMaps()
@@ -268,7 +274,9 @@ function Page.MatchSample(ui)
         local state = StateOf(map, name, slot, fields)
         if state and (not best or Rank(state) < Rank(best)) then best, setting, owner = state, name, owners[i] end
         if map[name] == NOTE then ui.sampleNote = Note(name, owners[i], slot, fields) end
-        if map[name] == PLAY and P.Get(ID, map == shared and name or KEYS[slot][name]) ~= false then ui.samplePlay = name end
+        if map[name] == PLAY and (name:find("FontShadow$") or P.Get(ID, map == shared and name or KEYS[slot][name]) ~= false) then
+            ui.samplePlay = name
+        end
         if name == "emptyX" or name == "emptyY" then ui.emptyExample = true end
     end
     ui.sampleStamp, ui.sampleSetting = (ui.sampleStamp or 0) + 1, setting

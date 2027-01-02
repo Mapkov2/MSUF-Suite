@@ -36,9 +36,14 @@ end
 local function MeasureSamples(ui, config, font)
     local fontString, widths = ui.probe, ui.widths
     local normal, critical = config.fontSize, config.fontSize * config.critScale / 100
+    local lastSize
     wipe(widths)
     for _, sample in ipairs(S.FloatingTextSamples) do
-        S.SetFont(fontString, font, sample.critical and critical or normal, "OUTLINE")
+        local size = sample.critical and critical or normal
+        if size ~= lastSize then
+            S.QoLStyleText(fontString, config, font, size)
+            lastSize = size
+        end
         if sample.format then fontString:SetFormattedText(sample.format, sample.value)
         else
             fontString:SetText(sample.value)
@@ -150,12 +155,12 @@ local function Paint(ui)
         ui.display = S.FloatingTextDisplay.New(ui.content, PREVIEW_SLOTS)
     end
     local changed = ui.menu.PreviewCanvas.Changed(ui.settings, config, ui.menu.catalog[ID].rules)
-    if not ui.ready or changed or ui.font ~= font then
+    if not ui.ready or changed or ui.font ~= font or ui.fontRevision ~= S.FontRevision then
         CancelBurst(ui)
         ui.ready, ui.font, ui.stationary = true, font, true
+        ui.fontRevision = S.FontRevision
         ui.duration = config.duration
-        ui.display:Configure(config, font)
-        MeasureSamples(ui, config, font)
+        if ui.display:Configure(config, font) then MeasureSamples(ui, config, font) end
         Fit(ui, config)
         ShowWave(ui, 1, true)
     end

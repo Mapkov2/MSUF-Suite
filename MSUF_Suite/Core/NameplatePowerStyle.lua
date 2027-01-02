@@ -272,6 +272,10 @@ function EnemyPower.TextValue(mode)
     return false, false, "%d"
 end
 
+function EnemyPower.TextStyle(config)
+    return NS.PrefixedTextArgs(config, "enemyPowerText", config.enemyPowerTextOutline == nil and "OUTLINE" or nil)
+end
+
 function EnemyPower.PaintText(bar, config, font)
     local label = bar.enemyPowerText
     if config.enemyPowerTextVisible ~= true then
@@ -285,7 +289,7 @@ function EnemyPower.PaintText(bar, config, font)
     local anchor = NS.AnchorPoints[config.enemyPowerTextAnchor or 5]
     label:ClearAllPoints()
     label:SetPoint(anchor, bar, anchor, config.enemyPowerTextOffsetX or 0, config.enemyPowerTextOffsetY or 0)
-    label:SetFont(font, config.enemyPowerTextSize or 10, "OUTLINE")
+    NS.Suite.SetStyledFont(label, font, config.enemyPowerTextSize or 10, EnemyPower.TextStyle(config))
     label:SetTextColor(NS.RGB(config.enemyPowerTextColor or "ffffff"))
     label:Show()
     return label

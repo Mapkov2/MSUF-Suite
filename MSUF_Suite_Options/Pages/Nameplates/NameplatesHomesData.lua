@@ -178,7 +178,7 @@ Data.homes = {
         parts = { "plate", "visibility", "opacity" },
         styles = { Size = "open", Look = "open" },
         sections = { "Size", "Look", "~When it shows", "Which plates show", "Stacking and distance", "Click area and range",
-            "Personal resource display", "~How it looks", "Opacity", "Font", "Guild and title" } },
+            "Personal resource display", "~How it looks", "Opacity", "Font", "Long names", "Other text", "Guild and title" } },
     { key = "health", label = "Health bar", arrange = HealthPanel, sub = "Mob colors, absorbs, shape", switch = "health",
         parts = { "health", "threshold" },
         sections = { "+Color", "~Changes its color when", "It is casting", "My DoTs are on it", "It can be executed",
@@ -209,7 +209,7 @@ Data.homes = {
             ["NPC title"] = "*ExtraTextTitle" } },
     { key = "healthText", label = "Health text", sub = "Percent, value, absorb", switch = "healthText",
         parts = { "healthText", "ExtraTextAbsorb" },
-        sections = { "+What it shows", "Only on mouseover", "Absorb amount" },
+        sections = { "+What it shows", "Font and outline", "Only on mouseover", "Absorb amount" },
         switches = { ["Only on mouseover"] = "*HealthTextMouseover", ["Absorb amount"] = "*ExtraTextAbsorb" } },
     { key = "powerText", label = "Power text", switch = "powerText", lockSections = true, parts = { "powerText", "ExtraTextResource" },
         sections = { "+What it shows", "Only on mouseover", "Current and maximum text" },
@@ -278,6 +278,7 @@ rules.plate = {
     ["Font"] = "nameplates.fontOverride nameplates.fontKey nameplates.noOutline nameplates.boldText nameplates.fontColorR nameplates.fontColorG"
         .. " nameplates.fontColorB nameplates.fontMonochrome nameplates.fontSlug nameplates.textBackdrop nameplates.fontShadowOpacity"
         .. " nameplates.fontShadowDistance nameplates.fontShadowStrength nameplates.fontTextAlpha nameplates.fontBaselineOffset",
+    ["Other text"] = "*LabelTextEnabled *LabelTextOutline *LabelTextRendering *LabelTextShadow *LabelTextShadowOpacity *LabelTextShadowDistance",
     ["Stacking and distance"] = "nativeSize plateStackEnemy plateStackFriendly plateMaxDistanceMode plateMaxDistance plateOccludedMode plateOccludedPercent"
         .. " plateFadeDistance plateShrinkDistance plateSpacingMode plateOverlapV plateOverlapH plateMotionSpeed plateInsetMode plateTopInset"
         .. " plateBottomInset plateClampTarget",
@@ -285,7 +286,7 @@ rules.plate = {
         .. " nameplatePersonalAuras nameplatePersonalAuraCount"
         .. " nameplatePersonalAuraSize",
     ["Click area and range"] = "*ClickboxEnabled *ClickboxWidth *ClickboxHeight *RangeEnabled *RangeSpell *RangeAlpha *RangeUnknownAlpha *RangeText"
-        .. " *PlateClickThrough *RangeAuto",
+        .. " *RangeTextColor *PlateClickThrough *RangeAuto",
 }
 rules.health = {
     ["Texture"] = "*BarsOverride *HealthChange *NativeHealthFillTexture *NativeFocusHealthFillTexture *NativeHealthBackgroundTexture",
@@ -310,20 +311,22 @@ rules.name = {
     ["Color"] = "friendlyNameClassColor *NameColorEnabled *NameColor enemyPlateNameClassColor enemyPlateNameTypeColor *PlateNameTypeColor"
         .. " *ThreatNameColor nameplates.nameColorMode nameplates.nameClassColor nameplates.npcNameRed nameplates.nameNpcClassColor"
         .. " nameplates.nameColorR nameplates.nameColorG nameplates.nameColorB",
-    ["Font and outline"] = "*TextEnabled *CustomFont *TextShadow *TextOutline *NameFont",
+    ["Font and outline"] = "*NameStyleOverride *TextEnabled *CustomFont *NameFont *TextOutline *TextRendering *TextShadow *TextShadowOpacity *TextShadowDistance",
     ["Realm"] = "friendlyRealm",
     ["Hide realm names"] = "enemyHideRealm",
     ["Only on mouseover"] = "*NameMouseover *NameFadeIn *NameFadeOut",
-    ["Long names"] = "*NameFormattingEnabled *NameTextUseCustomSettings *NameFormat *NameMaxChars *NameClipSide *NameNoEllipsis"
-        .. " nameplates.nameFormat nameplates.shortenNameMaxChars nameplates.shortenNames",
+    ["Long names"] = "*NameShorteningOverride *NameFormattingEnabled *NameTextUseCustomSettings *NameFormat *NameMaxChars *NameClipSide *NameNoEllipsis",
+    ["plate/Long names"] = "nameplates.nameFormat nameplates.shortenNameMaxChars nameplates.shortenNames",
     ["While casting"] = "*NameDuringCast *NameCastAlpha",
 }
 rules.healthText = {
-    ["What it shows"] = "*MirrorHeader enemyTextMode *HealthTextVisible",
+    ["What it shows"] = "*MirrorHeader enemyTextMode *HealthTextVisible *HealthTextColorEnabled *HealthTextColor",
+    ["Font and outline"] = "*HealthTextStyleOverride *HealthTextFont *HealthTextOutline *HealthTextRendering"
+        .. " *HealthTextShadow *HealthTextShadowOpacity *HealthTextShadowDistance",
     ["Only on mouseover"] = "*HealthTextMouseover *HealthTextFadeIn *HealthTextFadeOut",
 }
 rules.level = {
-    ["Level"] = "*LevelAnchor *LevelAppearance *LevelColor *LevelElite *LevelEnabled *NameplateHideMaxLevel",
+    ["Level"] = "*LevelAnchor *LevelAppearance *LevelColor *LevelTextColorEnabled *LevelTextColor *LevelElite *LevelEnabled *NameplateHideMaxLevel",
 }
 rules.cast = {
     ["Border"] = "*CastOutlineSize *CastOutlineColor",
@@ -334,20 +337,21 @@ rules.cast = {
     ["What it shows"] = "enemyCastImportant enemyCastDisplay",
     ["Color"] = "*NativeCastFillColor *NativeCastLockedColor",
     ["Interrupted"] = "*InterruptFeedbackEnabled *InterruptFeedbackShared *InterruptFeedbackDuration *InterruptFeedbackColor"
-        .. " *InterruptFeedbackFlash *InterruptFeedbackWho general.kickReadyShowNameplates",
+        .. " *InterruptTextColor *InterruptFeedbackFlash *InterruptFeedbackWho general.kickReadyShowNameplates",
 }
 rules.castText = {
-    ["Spell name"] = "*CastTextEnabled *CastCustomFont *CastTextShadow *CastOutline *CastFont enemyCastSpellName",
+    ["Spell name"] = "*CastStyleOverride *CastTextEnabled *CastCustomFont *CastFont *CastOutline *CastTextRendering"
+        .. " *CastTextShadow *CastTextShadowOpacity *CastTextShadowDistance *CastTextColorEnabled *CastTextColor enemyCastSpellName",
 }
 rules.castTime = {
-    ["Cast time"] = "*CastTimeFormat *CastTimeEnabled",
+    ["Cast time"] = "*CastTimeFormat *CastTimeEnabled *CastTimeColorEnabled *CastTimeColor",
 }
 rules.castIcon = {
     ["Spell icon"] = "*CastIconRelativeAnchor *CastIconCombinedHeight *CastIconZoom *CastIconBorder *CastIconBorderSize *CastIconBorderColor"
         .. " enemyCastSpellIcon",
 }
 rules.castTarget = {
-    ["What it shows"] = "enemyCastSpellTarget",
+    ["What it shows"] = "enemyCastSpellTarget *CastTargetColorEnabled *CastTargetColor",
 }
 rules.castShield = {
 }
@@ -360,7 +364,8 @@ rules.enemyPower = {
         .. " *PowerGradientDirUp *PowerGradientDirDown *PowerGlossEnabled *PowerGlossStrength",
 }
 rules.powerText = {
-    ["What it shows"] = "*PowerTextColor *PowerTextVisible *PowerTextMode *PowerTextAnchor",
+    ["What it shows"] = "*PowerTextColor *PowerTextVisible *PowerTextMode *PowerTextAnchor *PowerTextOutline *PowerTextRendering"
+        .. " *PowerTextShadow *PowerTextShadowOpacity *PowerTextShadowDistance",
     ["Only on mouseover"] = "*PowerTextMouseover *PowerTextFadeIn *PowerTextFadeOut",
 }
 rules.auras = {
@@ -392,7 +397,8 @@ rules.CustomOne = {
         .. " aura*Custom1HideDuplicates aura*Custom1Sort aura*Custom1Order",
     ["Filter by"] = "aura*Custom1OnlyMine aura*Custom1HidePermanent aura*Custom1MaxDuration",
     ["Mouse"] = "aura*Custom1Tooltip aura*Custom1Clickthrough",
-    ["Every aura row"] = "*AuraFont *AuraTextOutline *AuraSwipe *AuraSwipeAlpha *AuraDispelHighlight *AuraEnrageHighlight *AuraPandemicHighlight"
+    ["Every aura row"] = "*AuraFont *AuraTextOutline *AuraTextRendering *AuraTextShadow *AuraTextShadowOpacity *AuraTextShadowDistance"
+        .. " *AuraSwipe *AuraSwipeAlpha *AuraDispelHighlight *AuraEnrageHighlight *AuraPandemicHighlight"
         .. " *AuraPandemicColor *AuraHighlightSize *AuraLargeSpellsRetail *AuraLargeSpellsForever *AuraGlowSpellsRetail *AuraGlowSpellsForever"
         .. " *AuraPandemicSpellsRetail *AuraPandemicSpellsForever",
 }

@@ -89,9 +89,13 @@ end
 local function Layout(self)
     Clear(self)
     local c, host = self.config, self.host
-    self.critSize = c.fontSize * c.critScale / 100
+    local critSize = c.fontSize * c.critScale / 100
+    local changed = S.QoLTextChanged(self, c) or self.critSize ~= critSize
+    local font = changed and (S.ResolveFont(c.font) or S.GlobalFontPath())
+    self.critSize = critSize
     self.damageR, self.damageG, self.damageB = S.RGB(c.damageColor)
     self.healR, self.healG, self.healB = S.RGB(c.healColor)
+    self.alertR, self.alertG, self.alertB = S.RGB(c.alertColor)
     host:SetSize(c.width, c.distance + self.critSize * 2)
     host:ClearAllPoints()
     local point = POINTS[c.point] or "CENTER"
@@ -108,8 +112,10 @@ local function Layout(self)
         local x = ((i - 1) % 4 - 1.5) * c.width * .12
         slot.frame:SetPoint(upward and "BOTTOM" or "TOP", host,
             upward and "BOTTOM" or "TOP", x, 0)
-        S.SetFont(slot.normal, nil, c.fontSize, "OUTLINE")
-        S.SetFont(slot.crit, nil, self.critSize, "OUTLINE")
+        if changed then
+            S.QoLStyleText(slot.normal, c, font, c.fontSize)
+            S.QoLStyleText(slot.crit, c, font, self.critSize)
+        end
         slot.normalKind, slot.critKind = nil, nil
         slot.move:SetOffset(0, upward and c.distance or -c.distance)
         slot.move:SetDuration(c.duration)
@@ -131,7 +137,7 @@ local function Paint(self, slot, kind, value, format)
     local colorKey = crit and "critKind" or "normalKind"
     if slot[colorKey] ~= kind then
         if kind == SPELL_ALERT then
-            text:SetTextColor(1, .82, 0)
+            text:SetTextColor(self.alertR, self.alertG, self.alertB)
         elseif heal then
             text:SetTextColor(self.healR, self.healG, self.healB)
         else

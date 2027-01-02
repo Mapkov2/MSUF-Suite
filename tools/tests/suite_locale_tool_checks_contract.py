@@ -655,6 +655,13 @@ for english in ("MYTHIC+ OVER TIME", "At full health the bar is hidden and takes
 for token in ("{range} {unit}", "0b121b", "<dynamic-or-native>", "\\x1fglobal", "\\x1fnone", "/msufraid", "GameFontNormalSmall", "BackgroundPaddingX", "[%H:%M]"):
     check(token not in extracted, "runtime identifier or timestamp example included in locale packs: " + token)
 
+# Keep native SetFont arguments out of packs without dropping the labels displayed beside them.
+for flag in ("OUTLINE", "OUTLINE,SLUG", "THICKOUTLINE", "THICKOUTLINE,SLUG", "MONOCHROME", "MONOCHROME,OUTLINE",
+             "MONOCHROME,SLUG", "THICKOUTLINE,MONOCHROME", "OUTLINE,MONOCHROME,SLUG", "THICKOUTLINE,MONOCHROME,SLUG"):
+    check(flag not in extracted, "native font flags extracted for translation: " + flag)
+for label in ("Outline", "Thick outline", "Monochrome", "Monochrome outline + SLUG"):
+    check(label in extracted, "missing outline caption: " + label)
+
 # The editor pages' data tables reach the translation sinks with their keys too:
 # keys, key paths, hint ids, search words and preview-tool notes are no text,
 # while words through a translator and preview labels are.

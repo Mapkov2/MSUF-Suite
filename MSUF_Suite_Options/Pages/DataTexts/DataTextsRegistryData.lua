@@ -5,11 +5,11 @@ local _, P = ...
 -- (a part row, then that part's group rows; a repeated group id continues that group).
 -- Scopes (DataTextsRegistry): All bars holds the shared settings only, a bar tab only that bar's own.
 -- BAR = every bar scope, SHARED = All bars, STYLE = All bars + the bars with their own style, ALL = BAR + SHARED.
--- A `style` setting is shared (SHARED); DataTextsRegistry adds its own-style copy ("bar*<Key>") for the
+-- A style setting is shared. Text can also be edited on linked bars, other style copies only on
 -- bars with their own style. Keys: "*" = the bar id, "#" = the place (1..12).
 -- Hand-edited after phase 2 (P3, 2026-12-01): the generator's mapping predates the shared/own split.
 -- Rows of several settings in one control (nesting pass, 2026-12-01): control = id + editor = id on every record
--- (Pages/MergedRows.lua: choice for Text shadow and Bar length; DataTextsShellEditors: position); showWhen hides
+-- (Pages/MergedRows.lua: choice for Bar length; DataTextsShellEditors: position); showWhen hides
 -- a row that does not apply ("*" is the bar).
 local Data = {}
 P.DataTextsRegistryData = Data
@@ -92,7 +92,7 @@ Data[#Data + 1] = function(BITS) local BAR, rows = BITS.bar, {}
     end
     return rows
 end
-Data[#Data + 1] = function(BITS) local SHARED, STYLE = BITS.allBars, BITS.style return {
+Data[#Data + 1] = function(BITS, ALL) local SHARED, STYLE = BITS.allBars, BITS.style return {
     { "background", "Background", "look", STYLE, handles = "fill gradient" },
     { "look",
         { "backgroundTexture", SHARED, "appearance", basics = true, style = true },
@@ -151,7 +151,7 @@ Data[#Data + 1] = function(BITS) local SHARED, STYLE = BITS.allBars, BITS.style 
     { "shown",
         { "bagBadge", SHARED, "appearance", presence = true, style = true, hint = "H10" },
     },
-    { "text", "Text", "text", STYLE, locked = true, previewLink = "fontSize", handles = "label" },
+    { "text", "Text", "text", ALL, locked = true, previewLink = "fontSize", handles = "label" },
     { "colors",
         { "valueColor", SHARED, "textStyle", basics = true, style = true, showWhen = "valueClassColor=false" },
         { "valueClassColor", SHARED, "textStyle", basics = true, style = true },
@@ -165,11 +165,9 @@ Data[#Data + 1] = function(BITS) local BAR, SHARED = BITS.bar, BITS.allBars retu
         { "fontSize", SHARED, "textStyle", geometry = "size", style = true },
         { "textOutline", SHARED, "textStyle", basics = true, style = true },
         { "fontRendering", SHARED, "textStyle", style = true },
-        { "fontShadow", SHARED, "textStyle", style = true, editor = "choice", control = "textShadow",
-            label = "Text shadow", choices = P.MergedRows.SHADOW },
-        { "fontShadowDistance", SHARED, "textStyle", style = true, editor = "choice", control = "textShadow" },
-        { "fontShadowOpacity", SHARED, "textStyle", style = true,
-            showWhen = "fontShadow=true;fontRendering!=" .. P.Suite.FontRendering.SLUG },
+        { "fontShadow", SHARED, "textStyle", style = true },
+        { "fontShadowOpacity", SHARED, "textStyle", style = true, showWhen = "fontRendering=1|2;fontShadow=true" },
+        { "fontShadowDistance", SHARED, "textStyle", style = true, showWhen = "fontRendering=1|2;fontShadow=true" },
         { "textAlign", SHARED, "textStyle", basics = true, style = true },
     },
     { "format",

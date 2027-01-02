@@ -104,13 +104,11 @@ local PAIRS = {
     popupAttention = { dialogFont = { "fontSize" } },
     procAlerts = { pulse = { "pulseSpeed" } },
     navigation = { navigator = { "navigatorStyle", "Off-screen direction display", "choice" } },
-    lootRolls = { showResults = { "resultSeconds" },
-        urgentTimer = { "urgentSeconds" },
-        fontShadow = { "fontShadowDistance", "Text shadow", "choice" } },
-    lootWindow = { fontShadow = { "fontShadowDistance", "Text shadow", "choice" } },
+    lootRolls = { showResults = { "resultSeconds" }, urgentTimer = { "urgentSeconds" } },
+    lootWindow = {},
 }
 
-local SHADOW_KEYS = { "fontShadow", "fontShadowOpacity" }
+local SHADOW_KEYS = { "fontShadow", "fontShadowOpacity", "fontShadowDistance" }
 
 local function PairData(id, row, pair, switch, rule)
     row.label = P.Tr(pair[2] or rule.label)
@@ -190,13 +188,13 @@ function Columns.RuleGrid(ctx, parent, page, id, rules, y, width, section, resiz
     for i = #built.pending, 1, -1 do
         if linked[built.pending[i].key] then table.remove(built.pending, i) table.remove(built.rows, i) end
     end
-    if not linked.fontShadowDistance then
+    if not (id == "lootRolls" or id == "lootWindow") then
         return P.RuleGrid(ctx, parent, page, id, rules, y, width, nil, section, nil, built, true)
     end
     local shadows = {}
     for i = #built.pending, 1, -1 do
         local key = built.pending[i].key
-        if key == "fontShadow" or key == "fontShadowOpacity" then
+        if key == "fontShadow" or key == "fontShadowOpacity" or key == "fontShadowDistance" then
             shadows[key] = { rows = { table.remove(built.rows, i) }, pending = { table.remove(built.pending, i) }, strings = {} }
         end
     end
@@ -222,7 +220,7 @@ function Columns.RuleGrid(ctx, parent, page, id, rules, y, width, section, resiz
         for _, key in ipairs(SHADOW_KEYS) do
             local frame = frames[key]
             if frame then
-                local visible = shown and (key == "fontShadow" or opacity)
+                local visible = key == "fontShadow" or opacity
                 frame:SetShown(visible)
                 if visible then
                     frame:ClearAllPoints()
@@ -259,12 +257,8 @@ local function ResolvePair(page, target)
     if id == CURSOR and (key == "gcdSize" or key == "gcdOpacity") and Placement() ~= 3 then
         owner = "gcdDetached"
     end
-    if key == "fontShadow" or key == "fontShadowDistance" or key == "fontShadowOpacity" then
-        if P.Get(id, "fontRendering") == P.Suite.FontRendering.SLUG then
-            owner = "fontRendering"
-        elseif key == "fontShadowOpacity" and not P.Get(id, "fontShadow") then
-            owner = "fontShadow"
-        end
+    if key == "fontShadowDistance" or key == "fontShadowOpacity" then
+        if P.Get(id, "fontRendering") == P.Suite.FontRendering.SLUG or not P.Get(id, "fontShadow") then owner = "fontShadow" end
     end
     for switch, pair in pairs(PAIRS[id]) do
         if key == pair[1] then owner = owner or switch end

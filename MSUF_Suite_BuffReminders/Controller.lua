@@ -260,6 +260,9 @@ local function ReadLayoutChanges(layout, c)
         or layout.columns ~= c.columns
     changed.color = not layout or layout.borderColor ~= c.borderColor
     changed.text = not layout or layout.countFont ~= c.countFont or layout.countSize ~= c.countSize
+        or layout.countColor ~= c.countColor or layout.countFontOutline ~= c.countFontOutline
+        or layout.countFontRendering ~= c.countFontRendering or layout.countFontShadow ~= c.countFontShadow
+        or layout.countFontShadowOpacity ~= c.countFontShadowOpacity or layout.countFontShadowDistance ~= c.countFontShadowDistance
         or layout.countPosition ~= c.countPosition or layout.countX ~= c.countX or layout.countY ~= c.countY
         or layout.fontRevision ~= S.FontRevision
     local shape, look = R.IconLook(c)
@@ -275,6 +278,9 @@ local function RememberLayout(layout, c)
     layout.borderColor = c.borderColor
     layout.look, layout.shape = changed.look, changed.shape
     layout.countFont, layout.countSize, layout.countPosition = c.countFont, c.countSize, c.countPosition
+    layout.countColor, layout.countFontOutline = c.countColor, c.countFontOutline
+    layout.countFontRendering, layout.countFontShadow = c.countFontRendering, c.countFontShadow
+    layout.countFontShadowOpacity, layout.countFontShadowDistance = c.countFontShadowOpacity, c.countFontShadowDistance
     layout.countX, layout.countY, layout.fontRevision = c.countX, c.countY, S.FontRevision
     return layout
 end

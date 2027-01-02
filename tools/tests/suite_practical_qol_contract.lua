@@ -294,7 +294,12 @@ local function BagDetails(forever)
     C_Item.GetItemUpgradeInfo = function()
         return { currentLevel = 2, maxLevel = 6, maxItemLevel = 255, trackString = "Champion" }
     end
-    local config = { showPetFood = forever, showUpgradeTrack = true, upgradeTextSize = 9 }
+    local config = { showPetFood = forever, showUpgradeTrack = true, upgradeTextSize = 9, upgradeTextColor = "75aaff" }
+    local paints = 0
+    function env.S.BagsStyleText(label, style, font, size, tint)
+        assert(style == config and font == "font" and size == 9 and tint == config.upgradeTextColor)
+        paints = paints + 1
+    end
     local private = { NS = env.NS, Suite = env.S, BagsModule = { active = true, config = config },
         SlotCache = { KEY = 200 } }
     assert(loadfile(root .. "/MSUF_Suite_Bags/InventoryDetails.lua"))("Test", private)
@@ -306,6 +311,18 @@ local function BagDetails(forever)
     assert(item.upgradeCap == (not forever and 255 or nil), "Forever read an upgrade rank")
     local button = env.S.CreateFrame("Button")
     details.Paint(button, item, "font")
+    if not forever then
+        details.Paint(button, item, "font")
+        assert(paints == 1, "an unchanged upgrade label was repainted")
+        -- Bags:Refresh invalidates cached label styles once per settings change.
+        private.InventoryView, private.BankInventory = { nativeCountFonts = {} }, { buttons = {} }
+        private.BagFinance = { labels = {} }
+        assert(loadfile(root .. "/MSUF_Suite_Bags/GridView.lua"))("Test", private)
+        config.upgradeTextColor = "88ff99"
+        private.GridView.ForgetFonts()
+        details.Paint(button, item, "font")
+        assert(paints == 2, "changing only the upgrade tint was ignored")
+    end
     local lines = {}
     GameTooltip = { GetOwner = function() return button end, AddLine = function(_, line) lines[#lines + 1] = line end }
     post(GameTooltip)
@@ -489,6 +506,7 @@ end
 
 local function ProcAlertsHUDDormancy()
     local env = inventory.New(root, false)
+    dofile(root .. "/tools/tests/suite_test_support.lua").QoLStyleFixture(root, env.S)
     local suite = {
         Suite = env.S,
         Dispatch = function(fn, ...) return fn(...) end,

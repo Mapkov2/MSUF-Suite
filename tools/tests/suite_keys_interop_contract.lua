@@ -65,6 +65,7 @@ local function Widget(kind, parent, template)
     function w:GetFrameLevel() return self.level end
     function w:SetScript(name, fn) self.scripts[name] = fn end
     function w:SetText(text) self.text = text end
+    function w:SetTextColor(...) self.textColor = { ... } end
     function w:SetTexCoord(...) self.texCoord = { ... } end
     function w:SetTexture(value) self.texture = value end
     function w:IsShown() return self.shown end
@@ -102,6 +103,8 @@ local function Context()
 end
 
 local function IsSecret(value) return value == "secret" end
+local fontsApplied = 0
+local platform = support.LoadPlatform(root)
 local S = {
     Install = function(id, module) installed = { id = id, module = module } end,
     Public = function(value) return not IsSecret(value) end,
@@ -119,15 +122,19 @@ local S = {
     end,
     CreateTexture = function(parent) return Widget("Texture", parent) end,
     CreateFontString = function(parent) return Widget("FontString", parent) end,
-    SetStyledFont = function() end,
+    RGB = platform.RGB,
+    SetStyledFont = function(label, ...)
+        fontsApplied = fontsApplied + 1
+        label.style = { ... }
+    end,
     GlobalFontPath = function() return "font" end,
     SlashAliasFree = function() return true end,
     RegisterSlash = function(_, handler) slashHandler = handler end,
     UnregisterSlash = function() slashHandler = nil end,
     Dispatch = support.Dispatcher(reported),
 }
-dofile(root .. "/tools/tests/suite_test_support.lua").IconSampling(root, S)
-local NS = { Safety = support.LoadPlatform(root).Safety, Client = { isForever = false },
+support.QoLStyleFixture(root, S)
+local NS = { Safety = platform.Safety, Client = { isForever = false },
     IsCombatLocked = function() return combat end, ChatLocked = function() return false end,
     Finish = function(callback, ...) return true, callback(...) end }
 
@@ -257,6 +264,25 @@ command("")
 Check(#messages == 0 and #log == 0 and keys.host.shown, "opening the window sent a request")
 Check(keys.status.text == "Page 1/1 - Suite users who answered this request", "the idle status line changed")
 Check(not keys.teleportLayer, "teleport buttons were built without a portal list")
+do
+    local c, label = keys.config, keys.labels[1]
+    c.font, c.fontSize, c.fontOutline, c.fontRendering = "Keys.ttf", 17, 3, 2
+    c.fontShadow, c.fontShadowOpacity, c.fontShadowDistance = true, 55, 2
+    c.textColor, c.statusColor = "00ff00", "0000ff"
+    keys:Refresh()
+    Check(label.style[1] == c.font and label.style[2] == 17 and keys.status.style[2] == 11,
+        "the keystone window dropped its font or its separate status size")
+    for _, text in ipairs({ label, keys.status }) do
+        local style = text.style
+        Check(style[3] == "THICKOUTLINE" and style[4] == 2 and style[5] and style[6] == 55 and style[7] == 2,
+            "a keystone label lost its style")
+    end
+    Check(label.textColor[2] == 1 and label.textColor[3] == 0 and keys.status.textColor[2] == 0 and keys.status.textColor[3] == 1,
+        "the status color leaked into a keystone row")
+    local before = fontsApplied
+    keys:Refresh()
+    Check(fontsApplied == before, "the keystone window restyled unchanged rows")
+end
 
 ------------------------------------------------------------------ the Suite protocol alone: wire format unchanged
 now = 100

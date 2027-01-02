@@ -14,6 +14,7 @@ B.Section("targetDistance", "target_distance", "Target spell-range estimate", {
     B.Choice("align", "Text alignment", 2, { "Left", "Center", "Right" }),
     B.Bool("attachTarget", "Attach below the target frame"),
     B.Number("width", "Display width", 180, 60, 500, 5),
+    B.Font("font", "Font"),
     B.Number("fontSize", "Font size", 16, 10, 32, 1),
     B.Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Color("color", "Text color", "ffffff"),
@@ -25,6 +26,7 @@ B.Section("targetDistance", "target_distance", "Target spell-range estimate", {
     B.Number("attachX", "Horizontal offset", 0, -500, 500),
     B.Number("attachY", "Vertical offset", -8, -500, 500),
 })
+B.TextStyle("targetDistance", "target_distance", "Target spell-range estimate", 70)
 -- MSUF Edit Mode owns both placements; the rules stay for profiles and undo.
 for _, key in ipairs({ "x", "y", "attachX", "attachY" }) do
     NS.SuiteCatalog.targetDistance.rules[key].hidden = true

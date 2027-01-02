@@ -1,7 +1,7 @@
 local _, P = ...
 -- The Tooltips preview's resize grips (pattern v2: every visible size is edited in the preview):
 -- the shared controller (Menu/PreviewResize.lua) on the header (height), the item or spell icon
--- (size), the health text (font size; 0 = the font's own size, resolved to the drawn size
+-- (size), the bar values (font size; 0 = the font's own size, resolved to the drawn size
 -- first), the health and resource bars (width in percent of the frame, height) and the whole
 -- tooltip (its scale; the grips sit on the frame's corners while the whole tooltip is inspected).
 -- The exact values are the selection bar's fields; a bar's width and height have theirs under it
@@ -32,7 +32,7 @@ local function HeaderSpec(preview)
 end
 
 local function UniformSpec(preview, field, label, grow, read, low)
-    return { mode = "uniform", grow = grow, live = field == "unitHealthTextSize" and "scale" or "size",
+    return { mode = "uniform", grow = grow, live = field == "iconSize" and "size" or "scale",
         read = read or function() return Card(preview).Setting(field) end,
         clamp = function(a)
             local value, limit = Clamp(preview, field, a)
@@ -87,11 +87,11 @@ local function ScaleSpec(preview)
         write = function(a) return Position.WriteScale(preview, a) end }
 end
 
--- The drawn font size of the health text (its setting may be 0 = the font's own).
-local function TextSize(preview)
-    local stored = Card(preview).Setting("unitHealthTextSize")
+-- The drawn size of a bar value when 0 selects the font's own size.
+local function TextSize(preview, id, key)
+    local stored = Card(preview).Setting(key)
     if tonumber(stored) and stored > 0 then return stored end
-    local text = preview.vitals and preview.vitals.healthText
+    local text = preview.vitals and preview.vitals[id]
     local size = text and select(2, text:GetFont())
     return math.floor((size or 12) + 0.5)
 end
@@ -109,8 +109,9 @@ function Grips.Spec(preview, handle)
     local id = handle.spec[1]
     if id == "header" and preview.header.frame:IsShown() then return HeaderSpec(preview) end
     if id == "icon" and handle.spec[4] == "iconSize" then return UniformSpec(preview, "iconSize", "Size %d", { 0, .5 }) end
-    if id == "healthText" then
-        return UniformSpec(preview, "unitHealthTextSize", "Font %d", { .5, .5 }, function() return TextSize(preview) end, 6)
+    if id == "healthText" or id == "powerText" then
+        local key = handle.spec[4] .. "Size"
+        return UniformSpec(preview, key, "Font %d", { .5, .5 }, function() return TextSize(preview, id, key) end, 6)
     end
     if BARS[id] and preview.movable(preview, handle) then return BarSpec(preview, handle, BARS[id]) end
 end

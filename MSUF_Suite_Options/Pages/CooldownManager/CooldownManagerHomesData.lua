@@ -139,12 +139,16 @@ Home("iconZoom", "Icon Zoom", "Global Scaling", nil, {
     { "Border", "globalBorderTexture" },
     { "Shape", "uiShape" },
 }, true)
-Home("font", "Text and font", "Font, shadow, colors", nil, {
+local fonts = {
     { "+Font", "font fontOutline fontRendering" },
     { "Shadow", "fontShadow fontShadowOpacity fontShadowDistance" },
     { "Colors", "cdColor stackColor keybindColor" },
     { "Countdown warnings", "thresholdSeconds thresholdColor tenthsSeconds urgentSeconds urgentColor" },
-}, true)
+}
+for _, spec in ipairs(CDM.TEXT_STYLES) do
+    if not spec.hidden then fonts[#fonts + 1] = { spec.title, spec.fields } end
+end
+Home("font", "Text and font", "Font, shadow, colors", nil, fonts, true)
 Home("animation", "Animation", "Glows and pulses", nil, {
     { "+Glow", "animateNewIcons readyGlowCombat allGlowsCombat" },
     { "Ready pulse", "pulseCombat pulseSize pulseX pulseY pulseHold pulseMotion pulseName pulseCount" },

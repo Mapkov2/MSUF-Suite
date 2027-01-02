@@ -291,20 +291,29 @@ local function StyleRow(self, row, style)
         row.qualityGreen or 1, row.qualityBlue or 1)
     row.urgent = false
     S.QoLStyleText(row.name, config, font, sizes.name)
+    if config.nameQuality == false then
+        row.name:SetTextColor(unpack(style.name))
+    elseif row.qualityRed then
+        row.name:SetTextColor(row.qualityRed, row.qualityGreen, row.qualityBlue)
+    end
     S.QoLStyleText(row.details, config, font, sizes.details)
-    row.details:SetTextColor(unpack(style.muted))
+    row.details:SetTextColor(unpack(style.details))
     S.QoLStyleText(row.status, config, font, sizes.result)
-    row.status:SetTextColor(unpack(style.text))
+    row.status:SetTextColor(unpack(style.result))
     S.QoLStyleText(row.remaining, config, font, sizes.remaining)
-    row.remaining:SetTextColor(unpack(style.text))
+    row.remaining:SetTextColor(unpack(style.remaining))
     S.QoLStyleText(row.participants.label, config, font, 16)
-    row.participants.label:SetTextColor(unpack(style.text))
+    row.participants.label:SetTextColor(unpack(style.participant))
     row.participants.label:SetText("...")
     row.timer:SetStatusBarColor(unpack(style.accent))
     for _, action in ipairs(row.actions) do
         S.QoLStyleText(action.count, config, font, 9)
-        action.count:SetTextColor(1, 1, 1)
+        action.count:SetTextColor(unpack(style.count))
     end
+end
+
+local function Tint(value, fallback)
+    return { S.RGB(value and value ~= "" and value or fallback) }
 end
 
 function View.Layout(self)
@@ -325,7 +334,9 @@ function View.Layout(self)
     local style = {
         font = S.ResolveFont(config.font) or S.GlobalFontPath(),
         background = { red, green, blue, .94 }, border = { S.RGB(palette.border) },
-        text = { S.RGB(palette.text) }, muted = { S.RGB(palette.muted) }, accent = { ar, ag, ab, 1 },
+        accent = { ar, ag, ab, 1 }, name = Tint(config.nameColor, palette.text), count = Tint(config.countColor, "ffffff"),
+        details = Tint(config.detailsColor, palette.muted), result = Tint(config.resultColor, palette.text),
+        remaining = Tint(config.remainingColor, palette.text), participant = Tint(config.participantColor, palette.text),
     }
     for index = 1, math.min(config.maxRows, MAX_ROWS) do
         local row = self.rows[index]
@@ -483,7 +494,7 @@ local function PaintRow(self, row, entry, index)
         row.qualityRed, row.qualityGreen, row.qualityBlue = red, green, blue
         S.PlaceEdges(row.iconBorder, row.item, 1, red, green, blue, 1)
         if row.iconRing then row.iconRing:SetVertexColor(red, green, blue, 1) end
-        row.name:SetTextColor(red, green, blue)
+        if self.config.nameQuality ~= false then row.name:SetTextColor(red, green, blue) end
     end
     row.icon:SetTexture(entry.icon or 134400)
     row.name:SetText(DropName(self, entry, index))

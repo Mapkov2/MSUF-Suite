@@ -24,6 +24,13 @@ end
 
 NS.AddQoLTextStyle = B.TextStyle
 
+-- A blank swatch keeps following the selected look, including class colors.
+local function CardColor(id, key, label, role)
+    return B.Color(key, label, "", function()
+        return NS.RGB(NS.QoLCardPalette.Style(NS.Suite.Config(id))[role])
+    end)
+end
+
 -- This independent recent-cast display starts with a restrained game-like
 -- palette, regardless of the profile's global Suite look.
 B.Module("actionTracker", {
@@ -510,7 +517,11 @@ B.Section("combatPetStatus", "pet_status", "Pet status warning", WarningCard({
     Bool("showDead", "Warn when pet is dead", true),
     Bool("combatOnly", "Show only in combat"),
     Bool("anyClass", "Warn on classes without a permanent pet"),
+    B.Font("font", "Font"),
+    B.Color("missingColor", "Pet missing", "ffcc6e"),
+    B.Color("deadColor", "Pet dead", "ff7a6b"),
 }, 0))
+B.TextStyle("combatPetStatus", "pet_status", "Pet status warning")
 
 B.Module("combatMovementCue", {
     title = "Movement ability cue",
@@ -530,7 +541,10 @@ B.Section("combatMovementCue", "movement_cue", "Movement ability cue", WarningCa
     Choice("layout", "Show", 1, { "Icon and text", "Text only", "Icon only" }),
     Bool("combatOnly", "Show only in combat", true),
     Number("duration", "Display duration (seconds)", 2.5, 1, 10, .5),
+    B.Font("font", "Font"),
+    CardColor("combatMovementCue", "textColor", "Text color", "text"),
 }, -120))
+B.TextStyle("combatMovementCue", "movement_cue", "Movement ability cue")
 for _, id in ipairs({ "combatPetStatus", "combatMovementCue" }) do
     local rules = NS.SuiteCatalog[id].rules
     for _, key in ipairs({ "point", "x", "y" }) do rules[key].hidden = true end
@@ -550,12 +564,15 @@ B.Module("burningRushCue", {
     editElement = "combat",
 })
 B.Section("burningRushCue", "burning_rush_cue", "Burning Rush cue", {
+    B.Font("font", "Font"),
+    CardColor("burningRushCue", "textColor", "Text color", "text"),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", -170, -3000, 3000),
 })
+B.TextStyle("burningRushCue", "burning_rush_cue", "Burning Rush cue")
 for _, key in ipairs({ "point", "x", "y" }) do
     NS.SuiteCatalog.burningRushCue.rules[key].hidden = true
 end
@@ -575,6 +592,9 @@ B.Section("loadoutReminder", "loadout_reminder", "When to remind", {
     Bool("onLfgProposal", "When a dungeon queue pops"),
     Bool("onInstanceEntry", "On instance entry", true),
     Bool("onlyMismatch", "Show only when saved selection differs"),
+    B.Font("font", "Header font"),
+    CardColor("loadoutReminder", "textColor", "Header text color", "accent"),
+    B.Color("warningColor", "Warning color", "ff8a6b"),
     Number("duration", "Display duration (seconds)", 8, 3, 20),
     Bool("sound", "Play a warning sound"),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
@@ -584,6 +604,12 @@ B.Section("loadoutReminder", "loadout_reminder", "When to remind", {
     Number("y", "Vertical position", -155, -3000, 3000),
     B.Tooltip(Bool("exportSavedSelection", "Include the saved selection in exports"), "The export string then identifies this character."),
 })
+B.TextStyle("loadoutReminder", "loadout_reminder", "When to remind")
+B.Section("loadoutReminder", "loadout_details", "Details", {
+    B.Font("detailFont", "Text font"),
+    CardColor("loadoutReminder", "detailColor", "Details", "text"),
+})
+B.AddTextStyle(function(rule) B.Add("loadoutReminder", rule, "loadout_details", "Details") end, "detail", nil, 1)
 for _, key in ipairs({ "point", "x", "y" }) do
     NS.SuiteCatalog.loadoutReminder.rules[key].hidden = true
 end
@@ -679,6 +705,10 @@ local toastIDs = B.Tooltip(String("itemIDs", "Only these item IDs", "", 800),
     "Item IDs separated by commas, empty = every qualifying item; Tooltip IDs shows them on tooltips.")
 toastIDs.ids = true
 B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
+    Bool("suiteFont", "Suite font for the toast text"),
+    B.Font("font", "Font"),
+    CardColor("lootToastFilter", "textColor", "Name", "text"),
+    CardColor("lootToastFilter", "countColor", "Count color", "muted"),
     Number("backgroundOpacity", "Background opacity (%)", 94, 0, 100),
     B.Texture("backgroundTexture", "Background texture"),
     B.Color("backgroundColor", "Background color", "", function()
@@ -694,6 +724,10 @@ B.Section("lootToastFilter", "filtered_loot", "Filtered Loot Notice", {
     Number("x", "Horizontal position", -24, -4000, 4000),
     Number("y", "Vertical position", -162, -3000, 3000),
 })
+B.AddTextStyle(function(rule) B.Add("lootToastFilter", rule, "filtered_loot", "Filtered Loot Notice") end, "font", nil, 1)
+for _, key in ipairs({ "font", "fontOutline", "fontRendering", "fontShadow" }) do
+    NS.SuiteCatalog.lootToastFilter.rules[key].enableKey = "suiteFont"
+end
 for _, key in ipairs({ "point", "x", "y" }) do
     NS.SuiteCatalog.lootToastFilter.rules[key].hidden = true
 end

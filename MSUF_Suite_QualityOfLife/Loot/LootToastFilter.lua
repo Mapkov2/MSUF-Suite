@@ -108,26 +108,46 @@ local function PositionLabel(frame, stacked)
     frame.name:SetPoint("LEFT", frame.icon, "RIGHT", 8, y)
 end
 
-local function PaintToast(frame, style, config)
-    local size = (config.look or 1) >= 6 and math.min(18, math.max(13, math.ceil(1050 / config.scale))) or nil
-    if frame.presetSize ~= size then
-        frame.presetSize = size
+local function ToastText(frame, c, size)
+    if not S.QoLTextChanged(frame, c) and frame.presetSize == size and frame.suiteFont == c.suiteFont then return end
+    local name, count = frame.name, frame.count
+    if c.suiteFont then
+        if not frame.suiteFont then
+            frame.nameShadow, frame.countShadow = { name:GetShadowColor() }, { count:GetShadowColor() }
+            frame.nameOffset, frame.countOffset = { name:GetShadowOffset() }, { count:GetShadowOffset() }
+        end
+        local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+        S.QoLStyleText(name, c, font, size or 12)
+        S.QoLStyleText(count, c, font, size and size - 2 or 11)
+    else
         if size then
             local font = S.GlobalFontPath()
-            S.SetFont(frame.name, font, size, "")
-            S.SetFont(frame.count, font, size - 2, "")
-        else
-            frame.name:SetFontObject(GameFontHighlightSmall)
-            frame.count:SetFontObject(GameFontNormalSmall)
+            S.SetFont(name, font, size, "")
+            S.SetFont(count, font, size - 2, "")
+        elseif frame.presetSize or frame.suiteFont then
+            name:SetFontObject(GameFontHighlightSmall)
+            count:SetFontObject(GameFontNormalSmall)
+        end
+        if frame.suiteFont then
+            name:SetShadowColor(unpack(frame.nameShadow))
+            count:SetShadowColor(unpack(frame.countShadow))
+            name:SetShadowOffset(unpack(frame.nameOffset))
+            count:SetShadowOffset(unpack(frame.countOffset))
         end
     end
+    frame.presetSize, frame.suiteFont = size, c.suiteFont
+end
+
+local function PaintToast(frame, style, config)
+    local size = (config.look or 1) >= 6 and math.min(18, math.max(13, math.ceil(1050 / config.scale))) or nil
+    ToastText(frame, config, size)
     PositionLabel(frame, false)
     local r, g, b = S.RGB(config.backgroundColor ~= "" and config.backgroundColor or style.background)
     NS.PaintHUDBackground(frame.bg, NS.HUDBackgroundPath(config.backgroundTexture), r, g, b, config.backgroundOpacity / 100)
     NS.PaintSurfaceGradient(frame, frame.bg, config, config.backgroundOpacity / 100, frame.gradientMask)
     S.QoLColor(frame.accent, style.accent)
-    frame.name:SetTextColor(S.RGB(style.text))
-    frame.count:SetTextColor(S.RGB(style.muted))
+    frame.name:SetTextColor(S.RGB(config.textColor ~= "" and config.textColor or style.text))
+    frame.count:SetTextColor(S.RGB(config.countColor ~= "" and config.countColor or style.muted))
 end
 
 local function Dismiss(frame)

@@ -10,9 +10,8 @@ local _, P = ...
 -- into one family member per configured bar (the framework's family scope), so each stored key
 -- (bar2Width) has one owner and the menu search finds every bar's settings. Templates:
 --   "clockSource"      a module key: All bars only
---   "backgroundColor"  a style key (flag style): the shared key, on All bars; Expand adds its own-style
---                      copy "bar*BackgroundColor" (NS.DataTextBarStyleKey) for the bars whose
---                      bar<N>StyleOverride is on, so an own-style bar edits only its own keys
+--   "backgroundColor"  a style key: All bars, plus a copy on each bar with its own style.
+--                      Text settings can also be edited directly on a linked bar.
 --   "bar*Width"        a bar key: "*" is the bar id
 --   "bar*Slot3Scale"   a key of the part place3 (places 1..12 are parts place1..place12, on every
 --                      bar, so both searches find and open every place's settings); the parts list
@@ -255,7 +254,10 @@ local function Expand(rows, families)
                 end
                 if record.control == "hideWhen" then record.editor = "hideWhen" end
                 record.editor = record.editor or ROW_EDITORS[record[1]]
-                if record.style then row[#row + 1] = Registry.Twin(record, families.own) end
+                if record.style then
+                    local direct = P.LinkedText and P.LinkedText.BarText(record[1])
+                    row[#row + 1] = Registry.Twin(record, direct and families.bar or families.own)
+                end
             end
         end
     end

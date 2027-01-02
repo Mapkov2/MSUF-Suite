@@ -33,7 +33,7 @@ for _, source in ipairs(NS.ChatBubbleSources) do
         style = "bubbleStyle" .. key, own = "bubbleOwn" .. key, font = "bubbleFont" .. key,
         size = "bubbleSize" .. key, textColor = "bubbleText" .. key, fill = "bubbleFill" .. key,
         opacity = "bubbleOpacity" .. key, edge = "bubbleEdge" .. key, pad = "bubblePad" .. key,
-        width = "bubbleWidth" .. key,
+        width = "bubbleWidth" .. key, prefix = "bubble" .. key,
     }
     looks[keys] = {}
     for _, event in ipairs(source.events) do sourceKeys[event] = keys end
@@ -61,7 +61,8 @@ local function ReadFont(region)
     return path, size, flags
 end
 
-local function OwnFont(view, fontPath, fontSize)
+local OUTLINES = { false, "OUTLINE", "THICKOUTLINE", "" }
+local function OwnFont(view, look)
     local region = view.region
     local path, size, flags = ReadFont(region)
     if not path then return end
@@ -72,7 +73,15 @@ local function OwnFont(view, fontPath, fontSize)
         if changedFace then view.nativePath = path end
         view.fontPath, view.fontSize, view.fontFlags = path, size, flags
     end
-    region:SetFont(fontPath or view.nativePath, fontSize, view.fontFlags)
+    local applied = S.FontFlags(look.outline or view.fontFlags, look.rendering)
+    region:SetFont(look.path or view.nativePath, look.size, applied)
+    if look.shadow ~= 1 or look.rendering == 3 then
+        view.shadowContext = M.context
+        C.NativeTextShadow(M.context, region, look.shadow, look.rendering, look.opacity, look.distance)
+    elseif view.shadowContext then
+        C.NativeTextShadow(view.shadowContext, region, 1)
+        view.shadowContext = nil
+    end
     view.appliedPath, view.appliedSize, view.appliedFlags = ReadFont(region)
 end
 
@@ -125,6 +134,10 @@ local function Release(view)
             region:SetFont(view.fontPath, view.fontSize, view.fontFlags)
         end
         view.appliedPath, view.appliedSize, view.appliedFlags = nil, nil, nil
+    end
+    if view.shadowContext then
+        C.NativeTextShadow(view.shadowContext, region, 1)
+        view.shadowContext = nil
     end
     if view.appliedR ~= nil then
         local r, g, b = region:GetTextColor()
@@ -183,6 +196,10 @@ local function PrepareLooks(c)
     for keys, look in pairs(looks) do
         if c[keys.style] then
             look.path = NS.ResolveChatFont(Look(c, keys, "font"))
+            local prefix = c[keys.own] and keys.prefix or "bubble"
+            look.outline, look.rendering = OUTLINES[c[prefix .. "Outline"]], c[prefix .. "Rendering"]
+            look.shadow = c[prefix .. "Shadow"]
+            look.opacity, look.distance = c[prefix .. "ShadowOpacity"], c[prefix .. "ShadowDistance"]
             look.size, look.width, look.pad = Look(c, keys, "size"), Look(c, keys, "width"), Look(c, keys, "pad")
             look.r, look.g, look.b = RGB(Look(c, keys, "textColor"))
             look.fillR, look.fillG, look.fillB = RGB(Look(c, keys, "fill"))
@@ -210,7 +227,7 @@ end
 
 local function Paint(view, keys)
     local look, region = looks[keys], view.region
-    OwnFont(view, look.path, look.size)
+    OwnFont(view, look)
     OwnColor(view, look.r, look.g, look.b)
     OwnWidth(view, look.width)
     OwnChrome(view)

@@ -27,7 +27,7 @@ end
 
 local function SampleText(part, plan, c, field, sample)
     local values, label, text = c.look, part[field], c.text[field]
-    P.StylePreviewFont(label, plan.font, text.size, OUTLINE[values.auraTextOutline])
+    P.StylePreviewFont(label, plan.font, text.size, P.Suite.PrefixedTextArgs(values, "auraText", OUTLINE[values.auraTextOutline or 2]))
     label:ClearAllPoints()
     label:SetPoint(text.point, part.frame, text.point, text.x, text.y)
     label:SetTextColor(P.RGB(values["aura" .. field .. "Color"]))

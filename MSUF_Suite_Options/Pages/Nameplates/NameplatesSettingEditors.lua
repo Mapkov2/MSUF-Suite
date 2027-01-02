@@ -284,7 +284,17 @@ end
 local function FontRow(id, source)
     return function(env, row, spec)
         for _, data in ipairs(P.NameplateFonts[source or "HostRows"]() or {}) do
-            if data.id == id then return HostRows(env, row, { data }, spec.keys) end
+            if data.id == id then
+                if id == "hostPlayerNameColor" and P.W.PickEditorTextColor then
+                    local set = data.set
+                    data.set = function(value)
+                        if value ~= "CUSTOM" then return set(value) end
+                        return P.W.PickEditorTextColor(row.widgets[1] or row.frame, "nameplates", nil, "name",
+                            { title = data.label, historySource = "suite:nameplates.hostColor" }, function() P.Refresh() end)
+                    end
+                end
+                return HostRows(env, row, { data }, spec.keys)
+            end
         end
         local host = source and P.NameplatesHostOptions
         for _, key in ipairs(host and host.HostRow and spec.keys or {}) do
@@ -297,6 +307,7 @@ local function FontRow(id, source)
 end
 Editors.hostNameplateFont = FontRow("hostNameplateFont")
 Editors.hostNameplateOutline = FontRow("hostNameplateOutline")
+Editors.hostNameplateRendering = FontRow("hostNameplateRendering")
 Editors.hostPlayerNameColor = FontRow("hostPlayerNameColor", "NameColorRows")
 Editors.hostNpcNameColor = FontRow("hostNpcNameColor", "NameColorRows")
 
@@ -313,7 +324,7 @@ function Rows.HostRow(env, row, spec)
     if spec.number and data.kind == "slider" and data.get and data.set then
         row.hostKeys = spec.keys
         return Rows.NumberField(env, row, { label = data.label, get = data.get, set = data.set, min = data.min,
-            max = data.max, step = data.step or 1 })
+            max = data.max, step = data.step or 1, enabled = data.enabled })
     end
     -- A slider writes once, when the drag ends: every write applies the whole nameplate module.
     local edit = data.kind == "slider" and host.DeferredRow(data)

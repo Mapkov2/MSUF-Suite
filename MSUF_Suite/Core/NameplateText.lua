@@ -7,7 +7,8 @@ local MODE_FULL, MODE_CUT = "FULL", "CUT"
 local MODES = { MODE_FULL, MODE_CUT, "ABBREV", "ABBREV_CUT" }
 Text.Suffixes = { "NameFormat", "NameMaxChars", "NameClipSide", "NameNoEllipsis", "NameColorEnabled", "NameColor" }
 
-Text.StyleSuffixes = { "TextEnabled", "CustomFont", "NameFont", "NameSize", "TextOutline", "TextShadow" }
+Text.StyleSuffixes = { "TextEnabled", "CustomFont", "NameFont", "NameSize",
+    "TextOutline", "TextRendering", "TextShadow", "TextShadowOpacity", "TextShadowDistance" }
 
 -- 1 retains the native name layout. Other choices pin the label to the health bar.
 function Text.NameAnchor(config, prefix)
@@ -86,7 +87,7 @@ local function OwnClassColor(shared, choice)
     return own
 end
 
-function Text.Compile(config, prefix, scope)
+function Text.Compile(config, prefix, scope, sharedBy)
     local mode = MODES[config[prefix .. "NameFormat"] or 2] or MODE_FULL
     local provider = NS.HostBridge.NameFormatter()
     local portable = NS.NameplatePortableText.Stored()
@@ -97,13 +98,17 @@ function Text.Compile(config, prefix, scope)
     local color = config[colorScope .. "NameColorEnabled"] == true
     local r, g, b
     if color then r, g, b = NS.RGB(config[colorScope .. "NameColor"] or "ffffff") end
-    local shared = Text.Shared(config)
+    -- A resolved nil is intentional for local fonts and standalone profiles.
+    local shared
+    if sharedBy then shared = sharedBy[scope] else shared = Text.Shared(config) end
     if shared and scope == "friendly" then shared = OwnClassColor(shared, config.friendlyNameClassColor) end
     local maxChars = config[prefix .. "NameMaxChars"] or 12
-    if shared then
+    if shared and not config[prefix .. "NameShorteningOverride"] then
         mode = shared.nameDisplayFormat or shared.nameFormat or (shared.nameShorten and MODE_CUT or MODE_FULL)
         maxChars = shared.nameShortenMax or maxChars
         if shared.nameDisplayMax and shared.nameDisplayMax > 0 then maxChars = shared.nameDisplayMax end
+    elseif shared then
+        formatting = config.nameFormattingEnabled == true
     end
     -- Length-limited modes use the native nameplate width.
     return { enabled = formatting and (mode == MODE_CUT or mode == "ABBREV_CUT"),
@@ -205,6 +210,43 @@ function Text.Sample(prefix)
     return value
 end
 
+-- Old profiles store the renderer in the outline. Explicit rendering overrides only that part.
+function Text.Effects(view, prefix, flags)
+    local mode = view[prefix .. "TextRendering"]
+    if mode and mode ~= 4 then
+        local outline = flags:find("THICKOUTLINE", 1, true) and "THICKOUTLINE" or flags:find("OUTLINE", 1, true) and "OUTLINE" or ""
+        flags = NS.Suite.FontFlags(outline, mode)
+    end
+    -- Only explicit Slug suppresses the shadow. Combined legacy outlines
+    -- already drew both and must keep their saved appearance.
+    return flags, view[prefix .. "TextShadow"] == true and mode ~= NS.FontRendering.SLUG,
+        view[prefix .. "TextShadowOpacity"] or 100, view[prefix .. "TextShadowDistance"] or 1
+end
+
+function Text.Tint(config, field, fallback)
+    if not config[field .. "ColorEnabled"] then return fallback end
+    local r, g, b = NS.RGB(config[field .. "Color"] or "ffffff")
+    return { r = r, g = g, b = b, a = fallback and fallback.a or 1 }
+end
+
+local function SharedEffects(style, shared)
+    style.enabled, style.font, style.flags = true, shared.font, shared.fontFlags
+    style.shadow, style.shadowAlpha = shared.fontShadow, shared.fontShadowAlpha
+    style.shadowX, style.shadowY = shared.fontShadowX, shared.fontShadowY
+    style.shadowKey = tostring(shared.fontShadow) .. ":" .. shared.fontShadowAlpha
+        .. ":" .. shared.fontShadowX .. ":" .. shared.fontShadowY
+end
+
+local function OwnEffects(style, flags, shadow, opacity, distance)
+    style.flags, style.shadow = flags, shadow
+    if shadow then
+        style.shadowAlpha, style.shadowX, style.shadowY = opacity / 100, distance, -distance
+        style.shadowKey = opacity * 10 + distance
+    else
+        style.shadowAlpha, style.shadowX, style.shadowY, style.shadowKey = nil, nil, nil, nil
+    end
+end
+
 -- Runtime and both menus compile the same typography. No live frame/profile
 -- reads occur while the name posthook paints an already compiled style.
 function Text.FontStyle(config, prefix, shared)
@@ -212,46 +254,91 @@ function Text.FontStyle(config, prefix, shared)
     local Style = NS.NameplateStyle
     local formatter = NS.HostBridge.NameFormatter()
     local sizeKey = prefix .. (cast and "Size" or "NameSize")
-    local style = { enabled = config[prefix .. "TextEnabled"] ~= false,
-        font = config[prefix .. "CustomFont"] ~= false and Style.Font(config[prefix .. (cast and "Font" or "NameFont")]) or nil,
-        flags = Style.FontFlags(config[prefix .. (cast and "Outline" or "TextOutline")]),
-        shadow = config[prefix .. "TextShadow"] == true,
-        size = Text.ResolveSize(config, sizeKey, shared),
+    local style = { size = Text.ResolveSize(config, sizeKey, shared),
         healthSize = config[prefix .. "HealthTextSize"] or 0,
         fontScale = formatter and formatter.ApplyScale }
     if shared then
-        style.enabled, style.font, style.flags = true, shared.font, shared.fontFlags
         style.healthSize = prefix == "enemy" and Text.ResolveSize(config, "enemyHealthTextSize", shared)
             or (style.healthSize > 0 and style.healthSize or shared.fontSize)
-        style.shadow, style.shadowAlpha = shared.fontShadow, shared.fontShadowAlpha
         style.color = shared.textColor
-        style.shadowX, style.shadowY = shared.fontShadowX, shared.fontShadowY
-        style.shadowKey = tostring(shared.fontShadow) .. ":" .. shared.fontShadowAlpha
-            .. ":" .. shared.fontShadowX .. ":" .. shared.fontShadowY
     end
+    -- Detaching a text style never detaches its size, name shortening,
+    -- color or baseline. Old profiles have no per-role override.
+    if shared and not config[prefix .. (cast and "StyleOverride" or "NameStyleOverride")] then
+        SharedEffects(style, shared)
+    else
+        style.enabled = shared ~= nil or config[prefix .. "TextEnabled"] ~= false
+        if shared or config[prefix .. "CustomFont"] ~= false then
+            style.font = Style.Font(config[prefix .. (cast and "Font" or "NameFont")])
+        end
+        local flags = Style.FontFlags(config[prefix .. (cast and "Outline" or "TextOutline")])
+        OwnEffects(style, Text.Effects(config, prefix, flags))
+    end
+    if not cast then style.color = Text.Tint(config, prefix .. "HealthText", style.color) end
     local side = cast and prefix:sub(1, -5) or prefix
-    if Style.HasPlateSize(config) and config[side] ~= false then
+    local resize = Style.HasPlateSize(config) and config[side] ~= false
+    if not style.enabled and (resize or style.color or cast and
+        (config[prefix .. "TextColorEnabled"] or config[prefix .. "TargetColorEnabled"] or config[prefix .. "TimeColorEnabled"])) then
+        -- A tint alone must not replace the native face, layout or shadow.
+        style.enabled, style.font, style.flags, style.keepShadow = true, nil, nil, true
+        style.shadowKey, style.size, style.healthSize = "keep", 0, 0
+    end
+    if resize then
         local classic = Style.ClassicNativePlate(config.nativeStyle)
         local nativeName = classic and 10 or NS.Client.isForever and 14 or 12
-        if not style.enabled then
-            style.enabled, style.font, style.flags, style.keepShadow = true, nil, nil, true
-            style.shadowKey, style.size, style.healthSize = "keep", 0, 0
-        end
         style.size = Style.ScaleFontSize(style.size, config, classic, cast and 10 or nativeName)
         style.healthSize = Style.ScaleFontSize(style.healthSize, config, classic, nativeName)
     end
     return style
 end
 
+-- Compile the health label only when it diverges from the name. Candies
+-- follows the old local name style until a health-only edit is made.
+function Text.HealthStyle(config, side, shared, main)
+    main = main or Text.FontStyle(config, side, shared)
+    local prefix = side .. "HealthText"
+    local own = config[prefix .. "StyleOverride"]
+    if not own and not (shared and config[side .. "NameStyleOverride"]) then return main end
+    local style = { healthSize = main.healthSize, fontScale = main.fontScale, color = main.color }
+    if own then
+        style.enabled, style.font = true, NS.NameplateStyle.Font(config[prefix .. "Font"])
+        local outline, rendering, shadow, opacity, distance = NS.PrefixedTextArgs(config, prefix)
+        OwnEffects(style, NS.Suite.FontFlags(outline, rendering), shadow and rendering ~= NS.FontRendering.SLUG, opacity, distance)
+    else
+        SharedEffects(style, shared)
+    end
+    return style
+end
+
 function Text.PaintFont(label, config, prefix, nativeSize, nativeFont, painter, health)
-    local style = Text.FontStyle(config, prefix, Text.Shared(config))
+    local shared = Text.Shared(config)
+    local style = Text.FontStyle(config, prefix, shared)
+    if health then style = Text.HealthStyle(config, prefix, shared, style) end
     local face = style.enabled and style.font or nativeFont
     local requested = health and style.healthSize or style.size
     local size = style.enabled and requested > 0 and requested or nativeSize
     local flags = style.enabled and style.flags or "OUTLINE"
-    local shadow = style.enabled and style.shadow
+    local shadow = style.enabled and not style.keepShadow and style.shadow
     painter(label, face or nativeFont, size, flags, nil, shadow, (style.shadowAlpha or 1) * 100, style.shadowX or 1)
-    return size
+    return size, style.color
+end
+
+-- Level and status samples normally use their native font object. Undoing the optional style restores it.
+function Text.PaintLabel(label, config, side, size, extra, template)
+    if config.labelTextEnabled then
+        local shared = Text.Shared(config)
+        local font = shared and shared.font or Text.FontStyle(config, side, shared).font
+        NS.Suite.SetStyledFont(label, font, size or select(2, label:GetFont()), NS.PrefixedTextArgs(config, "labelText"))
+        label._suiteLabelStyled = true
+    elseif extra then
+        NS.Suite.SetStyledFont(label, NS.GlobalFontPath(), size, "OUTLINE")
+    else
+        if label._suiteLabelStyled then
+            label:SetFontObject(template or "SystemFont_NamePlateLevel")
+            label._suiteLabelStyled = nil
+        end
+        if size then label:SetTextHeight(size) end
+    end
 end
 
 -- The setting a key stands for, without its plate type (or side) and its cast prefix.
@@ -277,6 +364,11 @@ function Text.InheritedValue(config, key)
     elseif suffix == "NameNoEllipsis" then return not shared.nameDisplayDots, true
     elseif suffix == "NameFont" or suffix == "Font" then return "", true
     elseif suffix == "TextOutline" or suffix == "Outline" then return 7, true
+    elseif suffix == "TextRendering" then
+        local flags = shared.fontFlags or ""
+        return flags:find("SLUG", 1, true) and 3 or flags:find("MONOCHROME", 1, true) and 2 or 1, true
+    elseif suffix == "TextShadowOpacity" then return (shared.fontShadowAlpha or 1) * 100, true
+    elseif suffix == "TextShadowDistance" then return shared.fontShadowX or 1, true
     elseif suffix == "TextShadow" then return shared.fontShadow, true
     elseif suffix == "TextEnabled" or suffix == "CustomFont" then return true, true end
     return nil, false

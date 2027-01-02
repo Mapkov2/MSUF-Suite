@@ -173,7 +173,7 @@ local SAMPLE_DETAILS = {
     [1] = { upgrade = "6/8", setName = true }, [2] = { upgrade = "2/8", transmog = "!" },
     [3] = { upgrade = "6/8", transmog = "+" }, [10] = { bind = "BoE" }, [11] = { petFood = true },
 }
-local function DetailText(slot, field, text, point, x, y, font, size)
+local function DetailText(slot, field, text, point, x, y, font, size, c, color)
     local regions = DETAILS[slot]
     local label = regions and regions[field]
     if not text then return label and label:Hide() end
@@ -185,7 +185,7 @@ local function DetailText(slot, field, text, point, x, y, font, size)
         regions = regions or {}
         regions[field], DETAILS[slot] = label, regions
     end
-    S.SetFont(label, font, size, "OUTLINE")
+    S.BagsStyleText(label, c, font, size, color)
     label:SetText(text)
     label:Show()
     return label
@@ -195,17 +195,18 @@ local function PaintDetails(slot, item, c, bank, suite)
     local detail = SAMPLE_DETAILS[item.itemID] or EMPTY
     local font = S.ResolveFont(c.font) or S.GlobalFontPath()
     local forever = P.Suite.Client.isForever
-    DetailText(slot, "upgrade", suite and not forever and c.showUpgradeTrack and detail.upgrade or nil, "TOPLEFT", 0, -13, font, c.upgradeTextSize)
+    DetailText(slot, "upgrade", suite and not forever and c.showUpgradeTrack and detail.upgrade or nil,
+        "TOPLEFT", 0, -13, font, c.upgradeTextSize, c, c.upgradeTextColor)
     DetailText(slot, "setName", suite and c.showEquipmentSetNames and detail.setName and (RAID or Tr("Raid")) or nil,
-        "BOTTOM", 0, 1, font, c.equipmentSetNameSize)
+        "BOTTOM", 0, 1, font, c.equipmentSetNameSize, c, c.equipmentSetNameColor)
     local keystone = suite and not forever and not bank and c.showKeystoneDetails and item.keyLevel
-    DetailText(slot, "keyLevel", keystone and tostring(keystone) or nil, "CENTER", 0, 2, font, c.keystoneLevelSize)
-    DetailText(slot, "keyMap", keystone and item.keyMap or nil, "BOTTOM", 0, 1, font, c.keystoneDungeonSize)
+    DetailText(slot, "keyLevel", keystone and tostring(keystone) or nil, "CENTER", 0, 2, font, c.keystoneLevelSize, c, c.keystoneLevelColor)
+    DetailText(slot, "keyMap", keystone and item.keyMap or nil, "BOTTOM", 0, 1, font, c.keystoneDungeonSize, c, c.keystoneDungeonColor)
     local mark = suite and c.showTransmogStatus and c.showTransmogBadges and detail.transmog or nil
-    local transmog = DetailText(slot, "transmogBadge", mark, "RIGHT", -2, 0, nil, 12)
+    local transmog = DetailText(slot, "transmogBadge", mark, "RIGHT", -2, 0, font, 12, c)
     if mark == "!" then transmog:SetTextColor(1, .78, .28) elseif mark == "+" then transmog:SetTextColor(.59, .82, 1) end
     local bind = DetailText(slot, "bindBadge", not forever and not bank and c.showBindBadge and detail.bind or nil,
-        "BOTTOMLEFT", 2, 2, nil, 10)
+        "BOTTOMLEFT", 2, 2, font, 10, c)
     if bind then bind:SetTextColor(.55, .85, .98) end
     local food = forever and suite and not P.catalog.bags.rules.showPetFood.hidden and c.showPetFood == true and detail.petFood == true
     local regions = DETAILS[slot]
@@ -240,8 +241,8 @@ local function PaintItem(slot, item, c, bank, suite)
     else
         S.BagsPaintPreviewSlot(slot, c, item)
     end
-    slot.level:SetTextColor(c.qualityColor and r or 1, c.qualityColor and g or 1, c.qualityColor and b or 1)
-    if suite then S.SetFont(slot.count, S.ResolveFont(c.font) or S.GlobalFontPath(), c.itemCountSize, "OUTLINE")
+    if c.qualityColor then slot.level:SetTextColor(r, g, b) end
+    if suite then S.BagsStyleText(slot.count, c, nil, c.itemCountSize, c.itemCountColor)
     else slot.count:SetFontObject(NumberFontNormal) end
     PaintDetails(slot, item, c, bank, suite)
 end

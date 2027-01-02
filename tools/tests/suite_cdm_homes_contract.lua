@@ -97,6 +97,25 @@ local expected = {
     assisted = "assistIcon assistIconGCD assistIconSize assistIconAnchor assistIconVis assistIconAlpha assistIconBorder assistIconBorderTexture"
         .. " assistIconBorderColor assistIconZoom assistIconKeybind assistIconKeySize assistIconKeyPos assistIconX assistIconY",
 }
+for _, prefix in ipairs({ "cd", "stack", "keybind", "barName", "assistIconKey", "pulseName", "pulseCount",
+    "totemCoverage", "totemPulse" }) do
+    local key = prefix .. "Font"
+    local rule = assert(rules[key], key)
+    if not rule.hidden then
+        if prefix ~= "pulseName" and prefix ~= "pulseCount" and not prefix:match("^totem") then
+            expected.font = expected.font .. " " .. key .. "Override"
+            assert(rule.enableKey == key .. "Override")
+        end
+        if prefix ~= "cd" and prefix ~= "stack" and prefix ~= "keybind" then
+            expected.font = expected.font .. " " .. prefix .. "Color"
+        end
+        for _, suffix in ipairs({ "", "Outline", "Rendering", "Shadow", "ShadowOpacity", "ShadowDistance" }) do
+            expected.font = expected.font .. " " .. key .. suffix
+        end
+        assert(rules[key .. "Shadow"].requiresChoice.key == key .. "Rendering")
+        assert(rules[key .. "ShadowOpacity"].enableKey == key .. "Shadow")
+    end
+end
 local function Check()
     local homes, owners = {}, {}
     for _, home in ipairs(data.homes) do

@@ -34,6 +34,12 @@ local function KindHome(key, label, sub)
         sections = { "+Border effect", "+Where to show", "+PvP" } }
 end
 
+local function FontKeys(prefix)
+    local key = prefix .. "Font"
+    return key .. " " .. key .. "Outline " .. key .. "Rendering " .. key .. "Shadow "
+        .. key .. "ShadowOpacity " .. key .. "ShadowDistance " .. prefix .. "Color"
+end
+
 local function Data()
     local present, tiles = P.BuffRemindersPartKeys()
     local kinds = { kindClass = { "Class and group reminders", "Raid buffs, class buffs, allies" },
@@ -49,7 +55,7 @@ local function Data()
             sections = { "+Shape and spacing", "+Border", "Icon skin", "Notice text" },
             styles = { ["Border"] = "tiles" } },
         { key = "count", label = "Item count", sub = "Font, size, place", tab = "icons", parts = { "count" },
-            sections = { "+Count text", "Count place" } },
+            sections = { "+Count text", "Count place", "Coverage" } },
         { key = "alerts", label = "Glow and sound", sub = "Border effect, new reminder sound", tab = "icons",
             parts = { "alerts" }, sections = { "+Border effect", "+Sound" } },
         { key = "place", label = "Position", sub = "Anchor, beside the cursor", tab = "icons", parts = { "place" },
@@ -77,10 +83,12 @@ local function Data()
         demonChoiceWarning = { ["Demons to accept"] = "demonImp demonVoidwalker demonFelhunter demonSayaad demonFelguard" },
         mapPotion = { ["Potion and maps"] = "mapPotionItem mapPotionMaps" },
         ownReminders = { ["My spells and items"] = "spellIDs items" },
-        readyCheckMana = { ["Mana note"] = "readyCheckManaPercent readyCheckDuration readyCheckSize" },
+        readyCheckMana = { ["Mana note"] = "readyCheckManaPercent readyCheckDuration readyCheckSize "
+            .. FontKeys("readyCheck") .. " readyCheckCriticalColor" },
         icons = { ["Shape and spacing"] = "uiShape iconShape spacing columns", ["Border"] = "borderColor",
-            ["Icon skin"] = "iconSkin", ["Notice text"] = "noticeSize" },
-        count = { ["Count text"] = "countFont", ["Count place"] = "countPosition" },
+            ["Icon skin"] = "iconSkin", ["Notice text"] = "noticeSize " .. FontKeys("notice") },
+        count = { ["Count text"] = FontKeys("count"), ["Count place"] = "countPosition",
+            ["Coverage"] = "raidCoveredColor raidMissingColor raidUnknownColor" },
         alerts = { ["Border effect"] = "reminderGlow reminderGlowColor", ["Sound"] = "reminderSound reminderSoundChannel" },
         place = { ["Anchor"] = "anchorTarget point relativePoint", ["Beside the cursor"] = "followCursor" },
         hide = { ["Hide the reminders"] = "instancesOnly hideMounted hideResting", ["Allies"] = "onlyInRange" },

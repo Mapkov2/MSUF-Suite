@@ -31,6 +31,10 @@ for _, side in ipairs({ "enemy", "friendly" }) do
     for _, switch in ipairs(SIDE_SWITCHES) do
         for i = 2, #switch do rules[side .. switch[i]].enableKey = side .. switch[1] end
     end
+    for _, prefix in ipairs({ side, side .. "Cast" }) do
+        Requires({ prefix .. "TextShadow", prefix .. "TextShadowOpacity", prefix .. "TextShadowDistance" },
+            prefix .. "TextRendering", { [1] = true, [2] = true, [4] = true })
+    end
     if NS.Client.isForever then
         Requires({ side .. "LevelSize", side .. "LevelAnchor", side .. "LevelElite" }, "levelAppearance", { [1] = true })
     end

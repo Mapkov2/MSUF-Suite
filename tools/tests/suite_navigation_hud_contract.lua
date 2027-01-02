@@ -202,6 +202,7 @@ local NS = { Suite = S, Text = S.Text, RGB = S.RGB, Client = { isForever = true,
     InCombat = function(event) return event == "PLAYER_REGEN_DISABLED" or world.combat == true end,
     Safety = { HookScript = function(frame, script, callback) return frame:HookScript(script, callback) end } }
 local private = { Suite = S, NS = NS }
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLStyleFixture(root, S)
 assert(loadfile(root .. "/MSUF_Suite/Core/Compass.lua"))("Core", NS)
 assert(loadfile(root .. "/MSUF_Suite_Modules/DataSources.lua"))("Modules", private)
 assert(loadfile(root .. "/MSUF_Suite_Modules/CompassHeading.lua"))("Modules", private)
@@ -720,6 +721,31 @@ do
     MarkerTick()
     assert(markers.focus.shown and writes == settled, "an unchanged layout, heading or marker tick wrote the fonts again")
     S.SetFont = setFont
+    local config = hud.config
+    config.font, config.fontOutline, config.fontRendering = "Custom.ttf", 1, 2
+    config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance = true, 65, 2
+    config.distanceColor = "55aaff"
+    local painted = {}
+    S.SetFont = function(text, path, _, outline, rendering, shadow, opacity, distance)
+        if texts[text] then
+            assert(path == config.font and outline == "" and rendering == 2 and shadow and opacity == 65 and distance == 2)
+            assert(not painted[text], "an unchanged navigation style painted again")
+            painted[text] = true
+        end
+        setFont(text, path)
+    end
+    hud:Refresh()
+    MarkerTick()
+    hud:Refresh()
+    MarkerTick()
+    for text, name in pairs(texts) do assert(painted[text], name .. " missed a style change") end
+    assert(markers.focus.text:find("|cff55aaff", 1, true), "unchanged distance retained the old color")
+    S.SetFont = setFont
+    config.font, config.distanceColor = nil, nil
+    config.fontOutline, config.fontRendering, config.fontShadow = nil, nil, nil
+    config.fontShadowOpacity, config.fontShadowDistance = nil, nil
+    hud:Refresh()
+    MarkerTick()
 end
 saved[1] = { map = 1, x = .49, y = .49, name = "Saved place" }
 EventRegistry:TriggerEvent("MSUF_Suite.SavedWaypointsChanged")

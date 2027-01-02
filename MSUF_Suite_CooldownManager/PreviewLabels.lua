@@ -176,8 +176,7 @@ function Preview.PaintLabels(syncEditor)
                 frame.selectable = options
             end
             if frame.labelName ~= name or frame.labelTextGen ~= C.state.textGen then
-                S.SetStyledFont(frame.label, C.state.font, 12, C.state.fontFlags,
-                    C.state.fontRendering, C.state.fontShadow, C.state.fontShadowOpacity, C.state.fontShadowDistance)
+                K.Text(frame.label, 12, C.state.barNameFont)
                 frame.label:SetText(name)
                 frame.labelName, frame.labelTextGen = name, C.state.textGen
             end

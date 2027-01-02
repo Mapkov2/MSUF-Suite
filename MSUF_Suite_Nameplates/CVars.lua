@@ -374,8 +374,7 @@ end
 local function FollowNativeBase()
     local module, Layout = CVars.module, private.Layout
     if not module.active or not Layout.nativeBase or CVars.NativeBase(module.config) == Layout.nativeBase then return end
-    Layout.Configure()
-    module:RefreshTextColors(true)
+    module:RefreshTextColors(true, true)
 end
 
 -- A refresh compiles after its own writes (Skin.lua). Blizzard's options and a value handed back after combat change

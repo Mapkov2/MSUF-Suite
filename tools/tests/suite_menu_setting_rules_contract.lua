@@ -7,6 +7,18 @@ arg[4] = nil
 F.world.widgets.Methods.SetMotionScriptsWhileDisabled = function() end
 F.env.C_SpecializationInfo.GetNumSpecializationsForClassID = function() return 0 end
 local P, M = F.P, F.M
+-- The Global Font list can resolve a bubble before its native page loads.
+do
+    local c = P.S.Config("chat")
+    local enabled, style, source = c.enabled, c.styleBubbles, c.bubbleStyleNearby
+    local own, rendering = c.bubbleOwnNearby, c.bubbleRendering
+    c.enabled, c.styleBubbles, c.bubbleStyleNearby = true, true, true
+    c.bubbleOwnNearby, c.bubbleRendering = false, P.Suite.FontRendering.SLUG
+    local link = assert(P.LinkedText.Find("chat", "bubbleFontNearby"))
+    assert(link:Can("bubbleNearbyRendering") and not link:Can("bubbleNearbyShadow"))
+    c.enabled, c.styleBubbles, c.bubbleStyleNearby = enabled, style, source
+    c.bubbleOwnNearby, c.bubbleRendering = own, rendering
+end
 assert(P.LoadEditors())
 assert(M.SyncExternalHistoryState())
 local function Gate(id, key) return (P.RuleEnabled(id, P.catalog[id].rules[key], nil, true)) end
@@ -215,6 +227,113 @@ do
     Height({ bar1RoundButtons = true }, false, "bar1RoundButtons")
     Height({ bar1RoundButtons = false, uiShape = 3 }, false, "uiShape")
     Height({ uiShape = 2 }, true)
+end
+
+-- The old setting IDs still route to the same part. The shadow switch
+-- remains reachable with Slug and distance no longer shares its dropdown.
+do
+    local function Separate(id, list)
+        local registry = assert(P.EditorRegistry.Module(id)).registry
+        for prefix in list:gmatch("%S+") do
+            local key = prefix .. "Shadow"
+            local switch, distance = assert(registry.Setting(key)), assert(registry.Setting(key .. "Distance"))
+            assert(not switch.control and not distance.control and distance.showWhen, id .. "." .. key)
+            assert(registry.PartOf(key) == registry.PartOf(key .. "Distance"), id .. " lost the distance route")
+        end
+    end
+    Separate("actionbars", "font keybindFont macroFont countFont cooldownFont")
+    Separate("chat", "font tab bubble bubbleNearby")
+    Separate("dataTexts", "font bar1Font")
+    Separate("minimap", "infoClock infoFPS infoLatency infoCoordinates infoDurability infoLocation infoWeather infoCalendarDay infoDifficulty")
+    for _, id in ipairs({ "bags", "objectives", "announcements", "questProgress", "afkScreen",
+        "skyriding", "flightTimer", "lootToastFilter" }) do Separate(id, "font") end
+end
+
+-- The same linked role in the local inspector and Global Font. A direct
+-- edit copies today's source once. Explicitly choosing Own revives the saved one.
+do
+    local L = assert(P.LinkedText)
+    local function Row(id, key, global)
+        return assert(P.RuleRow(global and "opt_fonts" or P.catalog[id].page, id, P.catalog[id].rules[key]))
+    end
+    local id = "actionbars"
+    assert(P.SetMany(id, { enabled = true, fontOutline = 2, fontRendering = 1, fontShadow = false,
+        fontShadowDistance = 2, fontShadowOpacity = 65, countFontOverride = false, countFontRendering = 3,
+        countFontShadow = true, countColor = "cafeba", macroFontOverride = false }))
+    local localRow, overview = Row(id, "countFontRendering"), Row(id, "countFontRendering", true)
+    assert(localRow.get() == 1 and overview.get() == 1 and not L.Get(id, "countFontShadow"))
+    Needs(id, "countFontShadow", true, "used the dormant Slug gate")
+    Needs(id, "countFontShadowOpacity", false, "used the dormant shadow")
+    local draft = assert(localRow.previewValues(2))
+    assert(draft.countFontOverride and draft.countFontRendering == 2 and draft.countFontOutline == 2
+        and draft.countFontShadow == false and draft.countFontShadowOpacity == 65 and draft.countFontShadowDistance == 2)
+    assert(not P.Get(id, "countFontOverride") and not draft.macroFontOverride and not draft.countColor)
+    F.mw:RunTimers(1000)
+    local steps = #M.historyUndo
+    overview.set(2)
+    F.mw:RunTimers(1000)
+    assert(#M.historyUndo == steps + 1 and localRow.get() == 2 and P.Get(id, "countFontOverride"))
+    assert(not P.Get(id, "macroFontOverride") and P.Get(id, "countColor") == "cafeba")
+    local gate = Row(id, "countFontOverride", true)
+    gate.set(false)
+    assert(localRow.get() == 1 and P.Get(id, "countFontRendering") == 2)
+    gate.set(true)
+    assert(localRow.get() == 2, "relink discarded the saved style")
+    gate.set(false)
+    local combat = F.env.InCombatLockdown
+    F.env.InCombatLockdown = function() return true end
+    localRow.set(2)
+    F.env.InCombatLockdown = combat
+    assert(not P.Get(id, "countFontOverride"), "a stale field detached during combat")
+
+    id = "cooldownManager"
+    assert(P.SetMany(id, { enabled = true, cdFontOverride = false, assistIcon = false, assistIconKeybind = true,
+        assistIconKeyFontOverride = false, fontRendering = 1, fontShadow = true }))
+    local cd = Row(id, "cdFontOutline")
+    for shared, own in ipairs({ 2, 3, 1 }) do
+        assert(P.Set(id, "fontOutline", shared))
+        assert(cd.get() == own and L.Find(id, "cdFont"):Edits("cdFontRendering", 2).cdFontOutline == own)
+    end
+    Row(id, "assistIconKeyFontRendering", true).set(2)
+    assert(not P.Get(id, "assistIconKeyFontOverride") and not P.Get(id, "assistIcon"))
+    assert(not L.Find(id, "pulseNameFont") and not L.Find(id, "cdColor") and not L.Find("bnetToast", "font"))
+
+    id = "chat"
+    assert(P.SetMany(id, { enabled = true, styleBubbles = true, bubbleStyleNearby = false, bubbleOwnNearby = false,
+        bubbleShadow = 2, bubbleRendering = 1, bubbleFontSize = 17, bubblePadding = 12, bubblePadNearby = 5,
+        bubbleTextColor = "aabbcc", bubbleTextNearby = "112233" }))
+    local nearby = Row(id, "bubbleNearbyRendering")
+    nearby.set(2)
+    assert(not P.Get(id, "bubbleOwnNearby") and not P.Get(id, "bubbleStyleNearby"))
+    assert(P.Set(id, "bubbleStyleNearby", true))
+    Needs(id, "bubbleNearbyShadowOpacity", true, "the shared shadow did not expose its opacity")
+    local color = P.RuleColorTarget(id, P.catalog[id].rules.bubbleTextNearby)
+    local saved = assert(color.captureState())
+    assert(color.set(1, 0, 0))
+    assert(P.Get(id, "bubbleOwnNearby") and P.Get(id, "bubbleTextNearby") == "ff0000"
+        and P.Get(id, "bubblePadNearby") == 12 and P.Get(id, "bubbleSizeNearby") == 17)
+    color.restoreState(saved)
+    assert(not P.Get(id, "bubbleOwnNearby") and P.Get(id, "bubblePadNearby") == 5
+        and P.Get(id, "bubbleTextNearby") == "112233" and L.Get(id, "bubbleTextNearby") == "aabbcc")
+
+    id = "dataTexts"
+    assert(P.SetMany(id, { enabled = true, bar1Enabled = true, bar1StyleOverride = false,
+        customColors = false, bar1CustomColors = true, bar1ValueColor = "312456", valueClassColor = false,
+        bar1FontSize = 9, fontSize = 17, fontRendering = 1, fontShadow = false }))
+    local tint = P.RuleColorTarget(id, P.catalog[id].rules.bar1ValueColor)
+    local prior, background = assert(tint.captureState()), P.Get(id, "backgroundColor")
+    assert(tint.set(1, 0, 0))
+    assert(P.Get(id, "bar1StyleOverride") and P.Get(id, "bar1CustomColors")
+        and P.Get(id, "bar1ValueColor") == "ff0000" and P.Get(id, "bar1BackgroundColor") == background)
+    tint.restoreState(prior)
+    assert(not P.Get(id, "bar1StyleOverride") and P.Get(id, "bar1ValueColor") == "312456"
+        and P.Get(id, "bar1FontSize") == 9, "color cancel did not restore the dormant bar")
+    Needs(id, "bar1FontShadowDistance", false, "shared shadow is off")
+    Row(id, "bar1FontShadow").set(true)
+    Needs(id, "bar1FontShadowDistance", true, "local shadow did not expose its distance")
+    Row(id, "bar1FontShadowDistance").set(2)
+    assert(P.Get(id, "bar1StyleOverride") and P.Get(id, "bar1FontSize") == 17 and P.Get(id, "bar1FontShadow")
+        and P.Get(id, "bar1FontShadowDistance") == 2 and not P.Get(id, "fontShadow"))
 end
 
 -- Damage meter: the shadow settings serve every text, so a text with a shadow of its own opens them.

@@ -152,6 +152,34 @@ function K.TextSize(setting, spec, height)
     return max(spec.floor, floor(height * spec.share))
 end
 
+-- A nil override inherits the bar. Names on aura bars inherit their timer
+-- color, while cooldown bars and the assisted key default to white.
+function K.Text(label, size, style, r, g, b, alpha)
+    local font = style or C.state
+    S.SetStyledFont(label, font.font, size, font.fontFlags, font.fontRendering,
+        font.fontShadow, font.fontShadowOpacity, font.fontShadowDistance)
+    label:SetTextColor(font.r or r or 1, font.g or g or 1, font.b or b or 1, alpha or 1)
+end
+
+-- Only the pulse and coverage labels start with a native FontObject.
+function K.NativeText(label, style, object)
+    if not style or label.cdmTextGen == C.state.textGen then return end
+    label.cdmTextGen = C.state.textGen
+    if style.native then
+        if label.cdmCustom then
+            label:SetFontObject(object)
+            label:SetShadowOffset(1, -1)
+            label.cdmCustom = nil
+        end
+    else
+        local path, size = object:GetFont()
+        S.SetStyledFont(label, style.font or path, size, style.fontFlags, style.fontRendering,
+            style.fontShadow, style.fontShadowOpacity, style.fontShadowDistance)
+        label.cdmCustom = true
+    end
+    label:SetTextColor(style.r or 1, style.g or 1, style.b or 1)
+end
+
 ------------------------------------------------------------------ bounded caches
 -- Native objects built per setting value (formatters, bindings, curves) are
 -- shared by every user of that value. A color picker drag or a slider makes

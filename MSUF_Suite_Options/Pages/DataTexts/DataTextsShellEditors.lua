@@ -34,23 +34,10 @@ local function Meta(key, sectionId) return P.Meta(PAGE, ID, key, "action", secti
 local function Ready() return not P.Combat() end
 
 ------------------------------------------------------------------ a bar
--- Own style: switching on copies the current shared style into the bar in one undo step; it is the
--- bar's only switch row (the parts list's switch is Show bar).
+-- Use the same first-edit and restore rules as the Global Font editor.
 function Editors.OwnStyleRow(bar, sectionId)
     local rule = Rules()["bar" .. bar .. "StyleOverride"]
-    if not rule then return nil end
-    local row = P.RuleRow(PAGE, ID, rule, nil, sectionId)
-    if not row then return nil end
-    row.set = function(value)
-        local values = { [rule.key] = value == true }
-        if value and not P.Get(ID, rule.key) then
-            for _, key in ipairs(P.Suite.DataTextStyleKeys) do
-                values[P.Suite.DataTextBarStyleKey(bar, key)] = P.Get(ID, key)
-            end
-        end
-        P.SetMany(ID, values)
-    end
-    return row
+    if rule then return P.RuleRow(PAGE, ID, rule, nil, sectionId) end
 end
 
 -- A place's data name ("FPS", "Time") as one switch. It shows what the place shows now; a click

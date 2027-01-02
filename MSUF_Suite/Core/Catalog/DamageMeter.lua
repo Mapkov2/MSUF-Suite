@@ -326,7 +326,13 @@ do
             Derive(fontProto, prefix .. "Font"),
             Derive(outlineProto, prefix .. "Outline"),
             Derive(renderingProto, prefix .. "Rendering"),
+            B.Tooltip(Number(prefix .. "ShadowOpacity", "Shadow opacity (%)", 0, 0, 100, 5), "0 = automatic."),
+            Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "Same as meter", "1", "2" }),
         })
+        local shadow = { key = prefix .. "Outline", values = SHADOWED }
+        local rules = NS.SuiteCatalog[id].rules
+        rules[prefix .. "ShadowOpacity"].requiresChoice = shadow
+        rules[prefix .. "ShadowDistance"].requiresChoice = shadow
     end
 end
 B.Section(id, "namesFont", "Name font", {

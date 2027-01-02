@@ -328,7 +328,9 @@ local function Place(label, slot, state, anchor)
     label:ClearAllPoints()
     P.Geometry.Point(label, anchor[1], owner, anchor[3], anchor[4] + slot.x, anchor[5] + slot.y)
     local style = P.Text.styles[state.scope]
-    S.SetFont(label, style and style.font or S.GlobalFontPath(), slot.size, "OUTLINE")
+    if not (style and style.labels or label._suiteLabelStyle) or not P.Text.Label(label, state.scope, slot.size) then
+        S.SetFont(label, style and style.font or S.GlobalFontPath(), slot.size, "OUTLINE")
+    end
     label:SetTextColor(S.RGB(slot.color))
 end
 

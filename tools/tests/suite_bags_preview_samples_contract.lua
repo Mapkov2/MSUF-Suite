@@ -247,11 +247,18 @@ local function Marks(slots, native, sample)
             counts = counts + 1
             assert((button.count.fontObject == NumberFontNormal) == native
                 and (native or select(2, button.count:GetFont()) == config.itemCountSize), sample .. ": wrong stack count font")
+            if not native then
+                local label = button.count
+                assert(label.textColor[1] == 1 and label.textColor[2] == 0 and label.textColor[3] == 0, "configured stack count color")
+                assert(label.shadowColor[4] == .6 and label.shadowOffset[2] == -2, "stack count ignores the bag text style")
+            end
         end
     end
     assert(counts > 0 and (arrows > 0) == not native, sample .. ": " .. arrows .. " upgrade arrows")
 end
 config.showUpgradeMarker, config.itemCountSize = true, 20
+config.itemCountColor, config.fontRendering = "ff0000", 1
+config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance = true, 60, 2
 Refresh()
 Marks(preview.nativeBackpack.slots, true, "Blizzard's grid")
 Marks(reagent.slots, true, "Blizzard's reagent bag")

@@ -791,11 +791,12 @@ local function Plan(config, scope, side, baseline)
 end
 
 -- Every plate type lays out from its own settings view; the text baseline comes from the type's shared typography.
-function Layout.Configure()
+function Layout.Configure(_, sharedBy)
     generation, anyActive, Layout.nativeBase = generation + 1, false, nil
     for _, scope in ipairs(Kinds.List) do
         local config = Kinds.Views[scope]
-        local shared = NS.NameplateText.Shared(config)
+        local shared
+        if sharedBy then shared = sharedBy[scope] else shared = NS.NameplateText.Shared(config) end
         local plan = Plan(config, scope, Kinds.Side[scope], shared and shared.fontBaselineOffset or 0)
         plans[scope] = plan
         if plan.active then anyActive = true end

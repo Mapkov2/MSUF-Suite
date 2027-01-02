@@ -175,6 +175,9 @@ end
 -- (optional) replaces the single default palette.
 function Support.QoLStyleFixture(root, suite, palettes)
     Support.IconSampling(root, suite)
+    suite.ResolveFont = suite.ResolveFont or function(key) return key and key ~= "" and key or nil end
+    suite.GlobalFontPath = suite.GlobalFontPath or function() return "font" end
+    suite.SetStyledFont = suite.SetStyledFont or function(...) return suite.SetFont(...) end
     assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", { Suite = suite })
     suite.RGB = suite.RGB or function() return 1, 1, 1 end
     local previous = _G.MSUFSuite

@@ -12,14 +12,15 @@ local bubbleSwitches, bubbleRules = {}, {
     ["Show"] = "styleBubbles hideInstanceBubbles",
     ["Show bubbles for"] = "bubbleStyleNearby bubbleStyleYell bubbleStyleParty bubbleStyleRaid bubbleStyleCreature"
         .. " bubbleStyleEmote",
-    ["Look"] = "bubbleFont bubbleTextColor bubbleBackground bubbleAlpha bubbleBorder bubblePadding",
+    ["Look"] = "bubbleFont bubbleOutline bubbleRendering bubbleShadow bubbleShadowOpacity bubbleShadowDistance"
+        .. " bubbleTextColor bubbleBackground bubbleAlpha bubbleBorder bubblePadding",
 }
 for index = 1, #OWN, 2 do
     local key, title = OWN[index], OWN[index + 1]
     bubbleSections[#bubbleSections + 1] = title
     bubbleSwitches[title] = "bubbleOwn" .. key
-    bubbleRules[title] = ("bubbleOwn%s bubbleFont%s bubbleText%s bubbleFill%s bubbleOpacity%s bubbleEdge%s bubblePad%s")
-        :gsub("%%s", key)
+    bubbleRules[title] = ("bubbleOwn%s bubbleFont%s bubble%sOutline bubble%sRendering bubble%sShadow bubble%sShadowOpacity"
+        .. " bubble%sShadowDistance bubbleText%s bubbleFill%s bubbleOpacity%s bubbleEdge%s bubblePad%s"):gsub("%%s", key)
 end
 
 -- Match HasTabStyle even when the optional Chat runtime is not loaded.
@@ -69,7 +70,8 @@ local Data = {
             sections = { "+Highlight", "Notice and sound" }, switches = { ["Notice and sound"] = "keywordAlerts:enabled" } },
         { key = "tabs", label = "Tabs", sub = "Colors, underline, background", tab = "chat",
             parts = { "tabs", "tabBackgrounds", "tabAccent" },
-            sections = { "+Style", "+Colors", "+Place and size", "Header", "Gradient", "Accent line", "Border", "Tab boxes", "Underline", "More" },
+            sections = { "+Style", "+Colors", "+Place and size", "Font", "Header", "Gradient", "Accent line", "Border",
+                "Tab boxes", "Underline", "More" },
             switches = { ["Tab boxes"] = "tabIndividualPanels", ["Underline"] = "tabAccent" },
             switchBlockers = { ["Underline"] = UnderlineBlocked },
             styles = { ["Style"] = "tiles" } },
@@ -89,7 +91,7 @@ local Data = {
         { key = "guildCover", label = "Guild chat cover", sub = "Hides it while you stream", tab = "chat",
             switch = "guildPrivacy", parts = { "guildPrivacy" }, sections = { "+Cover" } },
         { key = "whispers", label = "Whisper windows", sub = "When it shows, conversations", tab = "whispers",
-            switch = "messenger", parts = { "messenger" }, sections = { "+When it shows", "+Conversations" } },
+            switch = "messenger", parts = { "messenger" }, sections = { "+When it shows", "+Conversations", "+Font" } },
         { key = "bubbles", label = "Speech bubbles", sub = "Look, sources, own looks", tab = "bubbles",
             switch = "bubbles", parts = { "bubbles" }, sections = bubbleSections, switches = bubbleSwitches },
     },
@@ -140,7 +142,8 @@ local Data = {
             ["Style"] = "hideTabArt hideCombatLogTab",
             ["More"] = "tabPanelGap",
             ["Colors"] = "tabActiveColor tabInactiveColor tabClassColor coloredUnreadTabs",
-            ["Place and size"] = "tabPanel tabPadding tabGap tabFont",
+            ["Place and size"] = "tabPanel tabPadding tabGap",
+            ["Font"] = "tabFont tabOutline tabRendering tabShadow tabShadowOpacity tabShadowDistance",
         },
         tabBackgrounds = {
             ["Tab boxes"] = "tabBorderSize tabActiveBackground tabInactiveBackground tabActiveAlpha"
@@ -175,6 +178,8 @@ local Data = {
         },
         guildPrivacy = { ["Cover"] = "guildChatPrivacy:enabled guildChatPrivacy:revealClick guildChatPrivacy:communities" },
         messenger = {
+            ["Font"] = "chatMessenger:font chatMessenger:fontOutline chatMessenger:fontRendering chatMessenger:fontShadow"
+                .. " chatMessenger:fontShadowDistance chatMessenger:fontShadowOpacity chatMessenger:textColor",
             ["When it shows"] = "chatMessenger:enabled chatMessenger:openOnWhisper chatMessenger:hideInCombat"
                 .. " chatMessenger:launcher",
             ["Conversations"] = "chatMessenger:character chatMessenger:battleNet chatMessenger:showArchive"

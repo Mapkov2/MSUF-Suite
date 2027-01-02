@@ -493,6 +493,10 @@ local S = {
             tonumber(hex:sub(5, 6), 16) / 255
     end,
     SetFont = function(region, path, size, flags) region:SetFont(path or "fallback-font", size, flags) end,
+    SetStyledFont = function(region, path, size, flags, rendering, shadow, opacity, distance)
+        region:SetFont(path, size, flags)
+        region.effects = { rendering, shadow, opacity, distance }
+    end,
     ResolveFont = function(key) return key ~= "" and key or nil end,
     CVarBaseline = function(_, key, current)
         return cvars[key] == current and baselines[key] or current
@@ -1824,6 +1828,73 @@ module:Refresh()
 assert(name.font == "updated-native-font" and name.fontSize == 14 and name.flags == ""
     and name.shadow[4] == 0.6, "disabling typography did not restore Blizzard's latest font/shadow")
 
+-- A health-only override must work even when the name retains its native
+-- font. Use the real Suite renderer while keeping the fixture's font writer.
+do
+    local bridge = { Suite = {}, FontRendering = NS.FontRendering }
+    local load = assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))
+    setfenv(load, setmetatable({ _G = {} }, { __index = _G }))("Suite", bridge)
+    S.FontFlags = bridge.Suite.FontFlags
+    local cfg, region = module.config, bar.Text
+    bar.Text = Region()
+    bar.Text:SetFont("native-health", 11, "")
+    cfg.enemyHealthTextStyleOverride, cfg.enemyHealthTextFont = true, "health-only"
+    cfg.enemyHealthTextOutline, cfg.enemyHealthTextRendering = 3, 2
+    cfg.enemyHealthTextShadow, cfg.enemyHealthTextShadowOpacity, cfg.enemyHealthTextShadowDistance = true, 45, 2
+    module:Refresh()
+    assert(bar.Text.font == "health-only" and bar.Text.flags == "THICKOUTLINE,MONOCHROME"
+        and bar.Text.shadow[4] == .45 and bar.Text.shadowOffset[1] == 2 and name.font == "updated-native-font",
+        "the health style did not paint independently of the name")
+    cfg.enemyHealthTextStyleOverride = false
+    module:Refresh()
+    assert(bar.Text.font == "native-health" and bar.Text.shadow[4] == .6, "health relink retained stale effects")
+    bar.Text = region
+    cfg.enemyHealthTextStyleOverride, cfg.enemyHealthTextFont, cfg.enemyHealthTextOutline, cfg.enemyHealthTextRendering = nil, nil, nil, nil
+    cfg.enemyHealthTextShadow, cfg.enemyHealthTextShadowOpacity, cfg.enemyHealthTextShadowDistance = nil, nil, nil
+end
+
+-- Layout, name limits and painting must share one fresh snapshot, including
+-- a resolved nil when the plate follows its own local text settings.
+do
+    local text, kinds = NS.NameplateText, NS.NameplateKinds
+    local shared, style = text.Shared, text.FontStyle
+    local resolutions, names, casts = {}, {}, {}
+    text.Shared = function(view)
+        resolutions[view] = (resolutions[view] or 0) + 1
+        return shared(view)
+    end
+    text.FontStyle = function(view, prefix, source)
+        local counts = prefix:sub(-4) == "Cast" and casts or names
+        counts[view] = (counts[view] or 0) + 1
+        return style(view, prefix, source)
+    end
+    local view, saved = kinds.Views.enemy, {}
+    for key, value in pairs(view) do saved[key] = value end
+    view.look, view.enemy, view.nameFormattingEnabled = 1, true, true
+    view.enemyNameStyleOverride, view.enemyHealthTextStyleOverride, view.enemyNameShorteningOverride = false, false, false
+    view.enemyNameFormat, view.enemyNameMaxChars = 2, 11
+    module:RefreshTextColors(false, true)
+    local limit = assert(private.NameText.limits.enemy, "a local name limit must exercise the size calculation")
+    assert(private.Text.sharedBy.enemy == nil and private.Text.healthStyles.enemy == private.Text.styles.enemy,
+        "an unchanged local health label compiled a second style")
+    -- This fixture has no host. A different local size and limit must be
+    -- recompiled without claiming the host's native name-color hook.
+    view.look, view.enemyTextEnabled, view.enemyNameSize, view.enemyNameMaxChars = 3, true, 17, 18
+    module:RefreshTextColors(false, true)
+    text.Shared, text.FontStyle = shared, style
+    for _, scope in ipairs(kinds.List) do
+        local settings = kinds.Views[scope]
+        assert(resolutions[settings] == 2 and names[settings] == 2 and casts[settings] == 2,
+            scope .. " resolved a font more than once per refresh or reused stale typography")
+    end
+    local current = private.Text.styles.enemy
+    assert(private.Text.sharedBy.enemy == nil and current.enabled and current.size > 0
+        and private.Text.healthStyles.enemy == current and private.NameText.limits.enemy ~= limit
+        and private.NameText.limits.enemy.pixels == 18 * current.size * .6,
+        "the name limit or inherited health label did not use the refreshed local style")
+    for key in pairs(view) do view[key] = saved[key] end
+end
+
 -- Marker anchors and size are functional, not just catalog entries.
 module.config.enemyEliteMarkerAnchor, module.config.enemyEliteMarkerSize = 4, 48
 classification, unitLevel = "worldboss", -1
@@ -2301,6 +2372,18 @@ do
         and visual.quest:IsShown() and visual.quest.points[1][4] == -30, "friendly marker positions were not applied")
     assert(cast.Text.font == "friendly-font" and cast.Text.fontSize == 18 and cast.Text.flags == "THICKOUTLINE,SLUG"
         and cast.Text.shadow[4] == 1 and cast.CastTargetNameText.font == "friendly-font")
+    c.friendlyNpcCastTextColorEnabled, c.friendlyNpcCastTextColor = true, "ff0000"
+    c.friendlyNpcCastTargetColorEnabled, c.friendlyNpcCastTargetColor = true, "00ff00"
+    c.friendlyNpcCastTimeColorEnabled, c.friendlyNpcCastTimeColor = true, "0000ff"
+    c.friendlyNpcCastTextShadowOpacity, c.friendlyNpcCastTextShadowDistance = 35, 2
+    module:Refresh()
+    local timer = private.Text.styles.friendlyNpcCast.time.color
+    assert(timer and cast.Text.textColor and cast.CastTargetNameText.textColor and cast.Text.textColor[1] == 1 and cast.Text.textColor[2] == 0
+        and cast.CastTargetNameText.textColor[1] == 0 and cast.CastTargetNameText.textColor[2] == 1
+        and timer.r == 0 and timer.g == 0 and timer.b == 1, "spell, target and timer tints leaked between cast labels")
+    assert(cast.Text.shadow[4] == .35 and cast.Text.shadowOffset[2] == -2, "a shadow-only edit did not invalidate the cast")
+    c.friendlyNpcCastTextColorEnabled, c.friendlyNpcCastTargetColorEnabled, c.friendlyNpcCastTimeColorEnabled = nil, nil, nil
+    c.friendlyNpcCastTextShadowOpacity, c.friendlyNpcCastTextShadowDistance = nil, nil
     c.friendlyNpcCastTextEnabled = false
     c.friendlyNpcEliteMarker, c.friendlyNpcQuestMarker = false, false
     module:Refresh()
@@ -3948,9 +4031,13 @@ do
     local oldGlobalFont = NS.GlobalFontPath
     NS.GlobalFontPath = function() return "font" end
     settings.enemyPowerTextVisible, settings.enemyPowerTextMode = true, 2
+    settings.enemyPowerTextRendering, settings.enemyPowerTextShadow = 2, true
+    settings.enemyPowerTextShadowOpacity, settings.enemyPowerTextShadowDistance = 40, 2
     module:Refresh()
     local powerText = assert(owned.enemyPowerText)
     assert(powerText.text == "73 / 100" and powerText.shown and owned.pointWrites == points)
+    assert(powerText.effects[1] == 2 and powerText.effects[2] and powerText.effects[3] == 40 and powerText.effects[4] == 2,
+        "power text did not receive rendering and shadow settings")
     current = 61
     Update("ENERGY")
     assert(powerText.text == "61 / 100", "the resource event did not update the owned text")

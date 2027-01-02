@@ -68,10 +68,23 @@ local function Set(state, section, key, value)
     end
     if enable or section == "nameplates" and key == "fontSlug" and value then
         local shared, exact = Capture(state)
-        local typography = Suite.NameplateHostSettings.FontEdit(shared.nameplates or {}, exact and exact.nameplates, { [key] = value })
-        Apply(state, { version = 1, nameplates = typography })
+        local typography, clear = Suite.NameplateHostSettings.FontEdit(shared.nameplates or {}, exact and exact.nameplates, { [key] = value })
+        Apply(state, { version = 1, nameplates = typography, clear = clear })
     elseif value == "" then Apply(state, { version = 1, clear = { section .. "." .. key } })
     else Apply(state, { version = 1, [section] = { [key] = value } }) end
+end
+
+-- Keep this a single host edit even when the first change also detaches the style.
+function UI.ChooseRendering(anchor, changes, state)
+    P.FontEditing.ChooseRendering(anchor, function(mode)
+        state = state or {}
+        state.shared = nil
+        local shared, exact = Capture(state)
+        if not (shared.nameplates and shared.nameplates.fontSlug) then return end
+        changes.fontSlug, changes.fontMonochrome = false, mode == "SHARP"
+        local typography, clear = Suite.NameplateHostSettings.FontEdit(shared.nameplates, exact and exact.nameplates, changes)
+        Apply(state, { version = 1, nameplates = typography, clear = clear })
+    end)
 end
 
 local function Row(state, section, key, label, kind)
@@ -79,12 +92,29 @@ local function Row(state, section, key, label, kind)
     row.id, row.kind, row.label = key, kind, Tr(label)
     row.get = function() return Get(state, section, key) end
     row.set = function(value) Set(state, section, key, value) end
+    if section == "nameplates" and (key == "fontShadowOpacity" or key == "fontShadowDistance") then
+        row.enabled = function()
+            return not Get(state, section, "fontSlug") and Get(state, section, "textBackdrop") ~= false
+        end
+    end
     return row
 end
 
 local function Toggle(state, section, key, label, default)
     local row = Row(state, section, key, label, "toggle")
+    local shadow = key == "textBackdrop"
+    if shadow or key == "boldText" then
+        row.textSwitch, row.chooseRendering = shadow, true
+        row.set = function(value, anchor)
+            state.shared = nil
+            if value and Get(state, section, "fontSlug") then
+                return UI.ChooseRendering(anchor, shadow and { textBackdrop = true } or { boldText = true, noOutline = false }, state)
+            end
+            Set(state, section, key, value)
+        end
+    end
     row.get = function()
+        if (shadow or key == "boldText") and Get(state, section, "fontSlug") then return false end
         local value = Get(state, section, key)
         if value == nil then return default == true end
         return value == true
@@ -199,6 +229,8 @@ local function Content(ctx, builder, body, state)
     local y = -16
     local edits = DeferredRows(rows)
     local grid = P.W.SettingsRows(ctx, body, { x = 16, y = y, width = width, columns = 2, rows = rows })
+    local caption = P.HM.GetControlLabel(grid.controls.nameFormat)
+    if caption and P.T.nameShorteningIcon then P.SetTranslatedText(caption, P.T.nameShorteningIcon .. Tr("Shorten protected names")) end
     for _, row in ipairs(rows) do
         local edit = edits[row.id]
         if edit then

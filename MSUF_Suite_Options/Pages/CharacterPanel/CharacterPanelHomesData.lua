@@ -10,7 +10,9 @@ local RANKS = "reputationColorHated reputationColorHostile reputationColorUnfrie
     .. "reputationColorFriendly reputationColorHonored reputationColorRevered reputationColorExalted"
 
 local function Field(name)
-    return { ["Color"] = "header" .. name .. "Color", ["Font"] = "header" .. name .. "Font" }
+    local prefix = "header" .. name
+    return { ["Color"] = prefix .. "Color", ["Font"] = prefix .. "Font " .. prefix .. "Outline " .. prefix .. "Rendering",
+        ["Shadow"] = prefix .. "Shadow " .. prefix .. "ShadowOpacity " .. prefix .. "ShadowDistance" }
 end
 
 P.CharacterPanelHomesData = {
@@ -20,7 +22,7 @@ P.CharacterPanelHomesData = {
             styles = { ["Style"] = "tiles" } },
         { key = "header", label = "Header", sub = "Portrait, name, level, item level", picker = true,
             parts = { "portrait", "name", "level", "class", "specialization", "guild", "zone", "itemLevel" },
-            sections = { "+Color", "+Font" } },
+            sections = { "+Color", "+Font", "Shadow" } },
         { key = "tabs", label = "Tabs", sub = "Which tabs show, start tab, search", parts = { "tabs", "overview", "gear",
             "attributes", "skills", "pvp", "statistics", "compare", "customTab" },
             sections = { "+Shown tabs", "+Start tab", "Overview", "Search boxes" } },

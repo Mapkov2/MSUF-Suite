@@ -317,6 +317,15 @@ assert(spec.write((spec.clamp(17, nil, true, 0))) and config.bar2FontSize == 17 
     "an own-style bar's text size wrote the shared key")
 assert(P.S.SetMany(ID, { bar2StyleOverride = false }))
 mw:RunTimers(1000)
+-- A bar following All bars still has its own text inspector. A size edit
+-- through its actual corner grip must not resize the other bars.
+mod.adapter.SetScope("bar2")
+spec = assert(Spec("text"), "a linked bar lost its text inspector")
+assert(spec.read() == 15 and ui.dataTextFields:BoxFor("bar2FontSize"), "the field used a dormant size")
+assert(spec.write(16) and config.bar2StyleOverride and config.bar2FontSize == 16 and config.fontSize == 15)
+assert(config.bar2BackgroundOpacity == config.backgroundOpacity and not config.bar1StyleOverride)
+assert(P.S.SetMany(ID, { bar2StyleOverride = false }))
+mw:RunTimers(1000)
 
 -- The exact values: the selection bar's fields of the selected part (none in the inspector).
 mod.adapter.SetScope("bar2")
@@ -392,5 +401,43 @@ end
 -- Nothing runs while idle: the grips have no OnUpdate after a write.
 for _, grip in ipairs(ui.dataTextGrips.grips or {}) do
     assert(not grip:GetScript("OnUpdate"), "a resize grip kept an OnUpdate while idle")
+end
+-- The real bar inspector names the outline barNTextOutline, but its
+-- rendering is barNFontRendering. Only the compatibility popup is intercepted.
+do
+    local key, open = "bar2TextOutline", M.Widgets.OpenDropdown
+    for _, own in ipairs({ false, true }) do
+        local shared, localMode = own and 1 or 3, own and 3 or 1
+        local initial = own and 1 or 3
+        assert(P.SetMany(ID, { enabled = true, fontRendering = shared, textOutline = 1, fontSize = 17,
+            bar1StyleOverride = false, bar1FontRendering = 1, bar1TextOutline = 3,
+            bar2Enabled = true, bar2StyleOverride = own, bar2FontRendering = localMode,
+            bar2TextOutline = initial, bar2FontSize = 12 }))
+        mw:RunTimers(1000)
+        mod.adapter.SetScope("bar2")
+        assert(mod.nav.Reveal(key), "bar 2 outline is unreachable")
+        mw:RunTimers(1000)
+        local entry = assert(mod.allSettings.Reveal(mod.nav.ui, key, { quiet = true }))
+        local widget = assert(entry.widgets[1])
+        local choose
+        M.Widgets.OpenDropdown = function(anchor, options, _, pick)
+            assert(anchor == widget and #options == 2 and options[1].value == "SMOOTH" and options[2].value == "SHARP")
+            choose = pick
+        end
+        local steps, revision = #M.historyUndo, P.dataRevision
+        widget._msuf2OnValueChanged(2) -- Thick outline
+        mw:RunTimers(1000)
+        M.Widgets.OpenDropdown = open
+        assert(choose and #M.historyUndo == steps and revision == P.dataRevision
+            and config.bar2StyleOverride == own and config.bar2FontRendering == localMode and config.bar2TextOutline == initial,
+            "bar 2 wrote Thick outline before a compatible rendering was chosen")
+        choose(own and "SMOOTH" or "SHARP")
+        mw:RunTimers(1000)
+        assert(config.bar2StyleOverride and config.bar2FontRendering == (own and 1 or 2) and config.bar2TextOutline == 2
+            and config.bar2FontSize == (own and 12 or 17) and #M.historyUndo == steps + 1,
+            "bar 2 did not apply rendering and Thick outline in one edit")
+        assert(config.fontRendering == shared and config.textOutline == 1 and not config.bar1StyleOverride
+            and config.bar1FontRendering == 1 and config.bar1TextOutline == 3, "bar 2 changed another text style")
+    end
 end
 print("DataTexts preview geometry PASS")

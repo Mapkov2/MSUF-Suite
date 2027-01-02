@@ -48,10 +48,16 @@ B.Section("chatMessenger", "chatMessenger_module", "Whisper messenger", {
         "Needs \"Archive whispers by character name\"; Battle.net whispers are never saved."),
     B.Number("maxTabs", "Open conversations", 8, 2, 12),
     B.Number("maxLines", "Lines per conversation", 100, 20, 200, 10),
+    B.Font("font", "Font"),
     B.Number("fontSize", "Text size", 12, 8, 20),
+    B.Color("textColor", "Text color", "ffffff"),
     B.Number("width", "Window width", 480, 380, 1000, 10),
     B.Number("height", "Window height", 360, 340, 800, 10),
 })
+
+B.AddTextStyle(function(rule)
+    B.Add("chatMessenger", rule, "chatMessenger_module", "Whisper messenger")
+end, "font", nil, 1)
 
 local id = "chat"
 local midnight = {
@@ -306,12 +312,26 @@ B.Section(id, "text", "Message text", {
     B.Tooltip(B.Number("messageSpacing", "Message spacing", 0, 0, 12),
         "0 keeps Blizzard's spacing."),
     B.Font("font", "Font"),
-    B.Choice("fontOutline", "Text outline", 1, { "Same as Blizzard", "Outline", "Thick outline", "None" }),
-    B.Choice("fontRendering", "Font rendering", 3, { "Smooth", "Sharp / pixel", "Slug" }),
-    B.Choice("fontShadow", "Text shadow", 1, { "Same as Blizzard", "On", "Off" }),
-    B.Number("fontShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
-    B.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
 })
+
+-- Native labels keep Blizzard's original outline and shadow until explicitly styled.
+local function NativeTextStyle(prefix, section, title, gate, rendering)
+    local rules = {
+        B.Choice(prefix .. "Outline", "Text outline", 1, { "Same as Blizzard", "Outline", "Thick outline", "None" }),
+        B.Choice(prefix .. "Rendering", "Font rendering", rendering or 1, { "Smooth", "Sharp / pixel", "Slug" }),
+        B.Choice(prefix .. "Shadow", "Text shadow", 1, { "Same as Blizzard", "On", "Off" }),
+        B.Number(prefix .. "ShadowOpacity", "Shadow opacity (%)", 100, 20, 100, 5),
+        B.Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "1", "2" }),
+    }
+    local enabled = { key = prefix .. "Shadow", values = { [2] = true } }
+    for i, rule in ipairs(rules) do
+        rule.enableKey = gate
+        if i >= 4 then rule.requiresChoice = enabled end
+        B.Add(id, rule, section, title)
+    end
+end
+NativeTextStyle("font", "text", "Message text", nil, 3)
+NativeTextStyle("tab", "tabs", "Tabs and accent")
 local DATE_SPEC = "%%[aAbBcdHIjmMpSUwWxXyYzZ%%]"
 -- Both Chat and its independent preview need text from date(), never a calendar table.
 function NS.ValidChatTimestampFormat(format)
@@ -442,6 +462,7 @@ B.Section(id, "bubbles", "Speech bubbles", {
     B.Number("bubblePadding", "Space around bubble text", 8, 0, 24),
     B.Number("bubbleMaxWidth", "Widest bubble text", 300, 80, 600),
 })
+NativeTextStyle("bubble", "bubbles", "Speech bubbles", "styleBubbles")
 -- Per source: keep Blizzard's look or the MSUF one, either the shared look
 -- above or the source's own font, size, colors, spacing and width. Labels
 -- translate their format and the source name.
@@ -466,6 +487,7 @@ for _, source in ipairs(NS.ChatBubbleSources) do
     rules[2].enableKey = rules[1].key
     for index = 3, #rules do rules[index].enableKey = rules[2].key end
     for _, rule in ipairs(rules) do B.Add(id, rule, "bubbles") end
+    NativeTextStyle("bubble" .. key, "bubbles", nil, rules[2].key)
 end
 local textRules = NS.SuiteCatalog[id].rules
 textRules.timestampFormat.placeholder = "[%H:%M]"
@@ -532,6 +554,3 @@ for _, key in ipairs({ "highlightWords", "highlightOwnName", "highlightColor" })
 end
 textRules.font.defaultLabel = "MSUF global font (default)"
 textRules.tabFont.defaultLabel = "MSUF global font (default)"
-for _, key in ipairs({ "fontShadowOpacity", "fontShadowDistance" }) do
-    textRules[key].requiresChoice = { key = "fontShadow", values = { [2] = true } }
-end

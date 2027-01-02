@@ -702,9 +702,11 @@ local function ConfigureTypes(module)
     end
 end
 
-function M:RefreshTextColors(paint)
+function M:RefreshTextColors(paint, relayout)
     Text.Configure(self.config, self.castbarStyle)
-    NameText.Configure()
+    -- One fresh typography snapshot for layout, name limits and painting.
+    if relayout then Layout.Configure(self.config, Text.sharedBy) end
+    NameText.Configure(Text)
     Names.ConfigureNameOnly()
     if paint then RefreshActive(self) end
 end
@@ -725,8 +727,7 @@ function M:Refresh()
     Decor.Configure(self)
     Roles.Configure(self.config)
     CVars.Apply(self) -- Text sizes and aura rows below are compiled from Blizzard's size and plate style.
-    Layout.Configure(self.config)
-    self:RefreshTextColors()
+    self:RefreshTextColors(false, true)
     Power.ConfigureEnemy()
     Auras.Configure(c)
     Threat.Refresh()

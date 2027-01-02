@@ -9,6 +9,8 @@ local saved, borders, hooked, debuffs, laid, styled = {}, {}, {}, {}, {}, {}
 local looks, skinned, shifted, handles = {}, {}, {}, {}
 local generation, scaleGen, fontPath, combatDirty = 0, 0, nil, false
 local borderRed, borderGreen, borderBlue
+local flags, shadowAlpha, shadowDistance
+local countR, countG, countB, timerR, timerG, timerB
 local buffGeometry, debuffGeometry = {}, {}
 local countPoint = { "BOTTOMRIGHT", -2, 1 }
 local timerPoints = { { "BOTTOMLEFT", 2, 1 }, { "CENTER", 0, 0 } }
@@ -164,12 +166,12 @@ local function Refused(region, list)
     list.n = -1
     return true
 end
-local function Font(region, size)
+local function Font(region, size, r, g, b)
     if not saved[region] then return end
-    region:SetFont(fontPath, size, "OUTLINE")
-    region:SetTextColor(1, 1, 1, 1)
-    region:SetShadowColor(0, 0, 0, 1)
-    region:SetShadowOffset(1, -1)
+    region:SetFont(fontPath, size, flags)
+    region:SetTextColor(r, g, b, 1)
+    region:SetShadowColor(0, 0, 0, shadowAlpha)
+    region:SetShadowOffset(shadowDistance, -shadowDistance)
 end
 local function Pin(region, button, anchor, container)
     if not region then return end
@@ -212,10 +214,10 @@ local function Style(button, icon, geometry, dispelAtlasScale)
     NativeBorder(button.DebuffBorder, geometry, dispelAtlasScale)
     NativeBorder(button.TempEnchantBorder, geometry)
     Pin(button.Count, button, countPoint)
-    Font(button.Count, c.fontSize)
-    Font(button.Duration, geometry.timerTextSize)
+    Font(button.Count, c.fontSize, countR, countG, countB)
+    Font(button.Duration, geometry.timerTextSize, timerR, timerG, timerB)
     if saved[button.Duration] then button.Duration:SetAlpha(c.showDuration and 1 or 0) end
-    P.PlayerAuraTimer(button, saved[button.Duration], fontPath, geometry.timerTextSize)
+    P.PlayerAuraTimer(button, saved[button.Duration], fontPath, geometry.timerTextSize, flags)
     styled[button] = generation
 end
 local DISPEL_ATLAS_SCALE = 40 / 30 -- Blizzard's 40 x 40 dispel atlas centers on a 30 x 30 icon.
@@ -617,6 +619,13 @@ local function Adopt()
     buffFrame, debuffFrame = _G.BuffFrame, _G.DebuffFrame
     local c = M.config
     fontPath = S.ResolveFont(c.font) or S.GlobalFontPath()
+    -- Native buttons keep their existing reversible setters. Resolve once per layout.
+    flags = c.fontRendering and S.FontFlags(NS.PrefixedTextArgs(c, "font")) or "OUTLINE"
+    local shadow = c.fontShadow ~= false and (not c.fontRendering or c.fontRendering ~= NS.FontRendering.SLUG)
+    shadowAlpha = shadow and (c.fontShadowOpacity or 100) / 100 or 0
+    shadowDistance = shadow and (c.fontShadowDistance or 1) or 0
+    countR, countG, countB = S.RGB(c.countColor)
+    timerR, timerG, timerB = S.RGB(c.timerColor)
     timerPoint = timerPoints[c.timerAnchor] or timerPoints[1]
     borderRed, borderGreen, borderBlue = S.RGB(c.borderColor)
     UpdateGeometry(buffGeometry, c.iconWidth, c.iconHeight, c)

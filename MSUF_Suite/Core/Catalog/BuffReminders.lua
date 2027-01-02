@@ -288,7 +288,12 @@ B.Section(id, "readycheck", "Ready check", {
     Number("readyCheckDuration", "Show the mana note for (seconds)", 8, 3, 30),
     -- Size 0 keeps Blizzard's own font object, which is today's look.
     B.Tooltip(Number("readyCheckSize", "Mana note text size", 0, 0, 40), DEFAULT_SIZE_TIP),
+    B.Font("readyCheckFont", "Ready check font"),
+    Color("readyCheckColor", "Ready check text color", "ffd100"),
+    Color("readyCheckCriticalColor", "Critical mana color", "ff4d40"),
 })
+local function ReadyStyle(rule) B.Add(id, rule, "readycheck", "Ready check") end
+B.AddTextStyle(ReadyStyle, "readyCheckFont", 100, 1)
 local AREAS = {
     { "showWorld", "Open world" }, { "showDungeonNormal", "Normal dungeons" },
     { "showDungeonHeroic", "Heroic dungeons" }, { "showDungeonMythic", "Mythic dungeons" },
@@ -328,12 +333,24 @@ B.Section(id, "appearance", "Icons", {
     Number("columns", "Icons per row", 6, 1, 12),
     Color("borderColor", "Border color", NS.Client.isForever and "d8b66a" or "e8b855"),
     B.Font("countFont", "Item count font"),
+    Color("countColor", "Item count color", "ffffff"),
+    Color("raidCoveredColor", "Full coverage color", "59ff66"),
+    Color("raidMissingColor", "Missing buffs color", "ff8c40"),
+    Color("raidUnknownColor", "Unknown coverage color", "bfbfbf"),
     Number("countSize", "Item count size", 12, 8, 32),
     Choice("countPosition", "Item count position", 9, NS.AnchorLabels),
     Number("countX", "Item count X", -2, -40, 40),
     Number("countY", "Item count Y", 2, -40, 40),
     B.Tooltip(Number("noticeSize", "Notice text size", 0, 0, 40), DEFAULT_SIZE_TIP),
+    B.Font("noticeFont", "Notice font"),
+    Color("noticeColor", "Notice text color", "", function()
+        if GameFontNormal and GameFontNormal.GetTextColor then return GameFontNormal:GetTextColor() end
+        return 1, .82, 0
+    end),
 })
+local function IconStyle(rule) B.Add(id, rule, "appearance", "Icons") end
+B.AddTextStyle(IconStyle, "countFont")
+B.AddTextStyle(IconStyle, "noticeFont", 100, 1)
 -- Every anchor the Suite offers. Saved profiles stored 1 = Center and 2 = Top
 -- when those were the only two, so they stay first and the other seven follow
 -- in the Suite's order (the runtime lists the same order: R.ScreenPoint).
@@ -402,6 +419,10 @@ for key, switch in pairs({ flaskChoice = "autoFlask", foodChoice = "autoFood", r
 end
 for _, key in ipairs({ "mapPotionItem", "mapPotionMaps" }) do rules[key].enableKey = "mapPotion" end
 rules.readyCheckManaPercent.enableKey = "readyCheckMana"
+rules.readyCheckFont.defaultLabel, rules.noticeFont.defaultLabel = "Blizzard font", "Blizzard font"
+for _, key in ipairs({ "raidCoveredColor", "raidMissingColor", "raidUnknownColor" }) do
+    rules[key].enableKey = "raidBuffOverview"
+end
 for _, key in ipairs({ "cursorOffsetX", "cursorOffsetY" }) do rules[key].enableKey = "followCursor" end
 -- A demon's tick counts only while the demon warning is on.
 for _, demon in ipairs(NS.BuffReminderDemons) do rules[demon.key].enableKey = "demonChoiceWarning" end

@@ -85,16 +85,16 @@ local function HealthTextFormats()
         { [""] = "Default", off = "Disabled", percent = "Percentage", value = "Current / maximum" })
 end
 
--- The health text's right-click menu in the preview: format and font (its size and place are the
--- preview's grips and fields; its color is the Health text part's color shortcut, :::).
-function P.OpenTooltipHealthTextMenu(preview)
+-- Right-click a bar value to change its font. The preview grips edit size and position.
+function P.OpenTooltipHealthTextMenu(preview, key)
     if P.Combat() then return false end
-    local owner = preview.handles.healthText
+    local power = key == "powerText"
+    local owner = preview.handles[key or "healthText"]
     if not owner or not owner:IsVisible() then owner = preview.toolbar.sample end
     if not owner or not owner:IsVisible() then return false end
     local skin, card = preview.skin, preview.card
     P.AnchoredContextMenu(owner, function(_, menu)
-        menu:CreateTitle(Tr("Health text"))
+        menu:CreateTitle(Tr(power and "Power text" or "Health text"))
         local function Options(label, field, choices)
             local group = menu:CreateButton(Tr(label))
             if group.SetScrollMode then group:SetScrollMode(325) end
@@ -103,8 +103,9 @@ function P.OpenTooltipHealthTextMenu(preview)
                     function(value) Rows.Edit(skin, label, field, value) end, entry.value)
             end
         end
-        Options("Format", "unitHealthTextFormat", HealthTextFormats())
-        Options("Font", "unitHealthTextFont", P.FontValues(card.Setting("unitHealthTextFont"), "Blizzard"))
+        if not power then Options("Format", "unitHealthTextFormat", HealthTextFormats()) end
+        local font = power and "unitPowerTextFont" or "unitHealthTextFont"
+        Options("Font", font, P.FontValues(card.Setting(font), "Blizzard"))
     end)
     return true
 end

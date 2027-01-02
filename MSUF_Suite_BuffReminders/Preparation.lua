@@ -217,6 +217,7 @@ function R.HideReadyCheck(self)
     self.context:Cancel(R.HideReadyCheck)
     local ready = self.readyCheck
     if ready.label then ready.label:Hide() end
+    ready.showing, ready.critical = nil, nil
     if ready.hasManaText or ready.manaSlots then HideReadyMana(ready) end
 end
 
@@ -278,11 +279,10 @@ local function ShowProtectedMana(self, unit, index, limit)
     local text = ready.manaLabels[index]
     if not text then
         text = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormalLarge")
-        text:SetTextColor(1, .82, 0)
         ready.manaLabels[index] = text
     end
     local size = NumberSetting(self.config, "readyCheckSize")
-    R.StyleNote(text, GameFontNormalLarge, size)
+    S.BuffRemindersStyleNote(text, GameFontNormalLarge, self.config, "readyCheck")
     local row = (index - 1) % MAX_HEALERS
     local column = math.floor((index - 1) / MAX_HEALERS)
     local offset = math.ceil(column / 2) * (column % 2 == 1 and 300 or -300)
@@ -366,7 +366,7 @@ local function ShowPreparationAction(self, text, route)
         hooksecurefunc(text, "Hide", function() action:Hide() end)
         readyCheck.action = action
     end
-    S.SetFont(action.label, nil, 12, "OUTLINE")
+    S.BuffRemindersStyleNote(action.label, GameFontNormal, self.config, "readyCheck", false, true)
     action.route = route
     action:Show()
 end
@@ -427,10 +427,19 @@ function R.PrepareReadyCheck(self)
         -- Keep the original preparation snapshot, action and deadline.
         if ready.hasManaText then
             ready.label:SetText(ready.details)
-            ready.label:SetTextColor(1, .82, 0)
+            ready.critical = nil
         end
         HideReadyMana(ready)
         PlaceReadyNote(self, ready.label, true, 0, 0)
+    end
+    if ready.showing then
+        S.BuffRemindersStyleNote(ready.label, GameFontNormalLarge, config, "readyCheck", ready.critical)
+        if ready.action then
+            S.BuffRemindersStyleNote(ready.action.label, GameFontNormal, config, "readyCheck", false, true)
+        end
+    end
+    for i = 1, ready.manaSlots or 0 do
+        S.BuffRemindersStyleNote(ready.manaLabels[i], GameFontNormalLarge, config, "readyCheck")
     end
 end
 
@@ -453,7 +462,8 @@ function R.ReadyCheck(self, manaOnly)
         text = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormalLarge")
         readyCheck.label = text
     end
-    R.StyleNote(text, GameFontNormalLarge, NumberSetting(self.config, "readyCheckSize"))
+    readyCheck.showing, readyCheck.critical = true, critical
+    S.BuffRemindersStyleNote(text, GameFontNormalLarge, self.config, "readyCheck", critical)
     local wrap = issues ~= nil or (lineCount or 0) > 1
     if readyCheck.wrapped ~= wrap then
         if wrap or readyCheck.wrapped then
@@ -469,11 +479,6 @@ function R.ReadyCheck(self, manaOnly)
     end
     text:SetText(message)
     PlaceReadyNote(self, text, issues, lineCount or 0, slots or 0)
-    if critical then
-        text:SetTextColor(1, .3, .25)
-    else
-        text:SetTextColor(1, .82, 0)
-    end
     text:Show()
     if route then ShowPreparationAction(self, text, route) end
 end

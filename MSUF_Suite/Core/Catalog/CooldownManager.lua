@@ -271,6 +271,71 @@ B.TextSection(id, {
     B.Tooltip(Number("urgentSeconds", "Urgent warning below (seconds)", 0, 0, 10), OFF_TIP),
     Color("urgentColor", "Urgent warning color", "ff2020"),
 })
+-- Bar text inherits the shared font until its own switch is on. The pulse
+-- and the two Forever totem hints keep their original, independent faces.
+CDM.TEXT_STYLES = {
+    { prefix = "cd", title = "Countdown", label = "Countdown font", override = "Customize the countdown font" },
+    { prefix = "stack", title = "Charges and stacks", label = "Charges and stacks font", override = "Customize the stack font" },
+    { prefix = "keybind", title = "Keybind", label = "Keybind font", override = "Customize the keybind font" },
+    { prefix = "barName", title = "Bar name", label = "Bar name font", override = "Customize the bar name font" },
+    { prefix = "assistIconKey", title = "Assisted icon keybind", label = "Assisted icon keybind font",
+        override = "Customize the assisted icon keybind font", gate = "assistIconKeybind" },
+    { prefix = "pulseName", title = "Spell name on pulse", label = "Pulse spell name font", gate = "pulseName", object = "GameFontNormal" },
+    { prefix = "pulseCount", title = "Charges on pulse", label = "Pulse charges font", gate = "pulseCount", object = "GameFontNormal" },
+    { prefix = "totemCoverage", title = "Totem coverage", label = "Totem coverage font", totem = true, object = "GameFontHighlightSmall" },
+    { prefix = "totemPulse", title = "Totem pulse", label = "Totem pulse font", totem = true },
+}
+do
+    local function BarNameColor()
+        return NS.RGB(NS.Suite.Config(id).cdColor)
+    end
+    local colors = {
+        barName = Color("barNameColor", "Bar name color", "", BarNameColor),
+        assistIconKey = Color("assistIconKeyColor", "Assisted icon keybind color", "ffffff"),
+        pulseName = Color("pulseNameColor", "Pulse spell name color", "ffffff"),
+        pulseCount = Color("pulseCountColor", "Pulse charges color", "ffffff"),
+        totemCoverage = Color("totemCoverageColor", "Totem coverage color", "ffffff"),
+        totemPulse = Color("totemPulseColor", "Totem pulse color", "99f2ff"),
+    }
+    local shaman = false
+    if NS.Client.isForever and UnitClass then
+        local _, class = UnitClass("player")
+        shaman = NS.Public(class) and class == "SHAMAN"
+    end
+    for _, spec in ipairs(CDM.TEXT_STYLES) do
+        local key = spec.prefix .. "Font"
+        spec.key, spec.hidden = key, spec.totem and not shaman or nil
+        local function Add(rule)
+            rule.hidden = spec.hidden
+            B.Add(id, rule, "text", "Text")
+        end
+        local gate = spec.gate
+        if spec.override then
+            spec.switch = key .. "Override"
+            local toggle = Bool(spec.switch, spec.override, false)
+            toggle.enableKey = gate
+            Add(toggle)
+            gate = spec.switch
+        end
+        local font = B.Font(key, spec.label)
+        if spec.override then font.defaultLabel = "Same as All bars"
+        elseif spec.object then font.defaultLabel = "Blizzard font" end
+        font.enableKey = gate
+        Add(font)
+        B.AddTextStyle(function(rule)
+            if not rule.enableKey then rule.enableKey = gate end
+            Add(rule)
+        end, key, spec.object and 100 or nil, spec.object and 1 or 2)
+        local color = colors[spec.prefix]
+        if color then
+            color.enableKey = spec.gate
+            Add(color)
+            spec.color = color.key
+        end
+        spec.fields = (spec.switch and (spec.switch .. " ") or "") .. key .. " " .. key .. "Outline " .. key .. "Rendering "
+            .. key .. "Shadow " .. key .. "ShadowOpacity " .. key .. "ShadowDistance" .. (spec.color and " " .. spec.color or "")
+    end
+end
 B.Section(id, "data", "Data", {
     String("listsData", "Bar contents", "", 60000),
     String("barStyles", "Saved bar styles", "", 60000),

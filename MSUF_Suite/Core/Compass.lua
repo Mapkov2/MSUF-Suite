@@ -125,12 +125,9 @@ local function Dress(view, style)
         elseif ornate then mark.tick:SetColorTexture(.96, .81, .54, major and .92 or .58)
         else mark.tick:SetColorTexture(.85, .91, .96, major and .8 or .4) end
     end
-    for _, label in pairs(view.cardinals) do
-        if ornate then label:SetTextColor(1, .92, .74) else label:SetTextColor(.95, .97, 1) end
-    end
 end
 
-function Compass.Layout(view, width, unitsPerPixel, font, color, style)
+function Compass.Layout(view, width, unitsPerPixel, font, color, style, text)
     if not view.compact and (style == 2 or style == 3 or view.artStyle) then Dress(view, style or 1) end
     if view.width ~= width or view.unitsPerPixel ~= unitsPerPixel then
         Compass.Reset(view)
@@ -149,15 +146,31 @@ function Compass.Layout(view, width, unitsPerPixel, font, color, style)
             mark.tick:SetPoint("BOTTOM", view.rail, "BOTTOMLEFT", (mark.degree - TICK_MIN) * view.step, view.baseline)
         end
     end
-    if view.font ~= font or view.fontRevision ~= S.FontRevision then
+    local changed = text and S.QoLTextChanged(view, text) or view.font ~= font or view.fontRevision ~= S.FontRevision
+    if changed then
         view.font, view.fontRevision = font, S.FontRevision
-        for _, label in pairs(view.cardinals) do S.SetFont(label, font, view.compact and 10 or 12, "OUTLINE") end
+        for _, label in pairs(view.cardinals) do
+            if text then S.QoLStyleText(label, text, font, 12)
+            else S.SetFont(label, font, view.compact and 10 or 12, "OUTLINE") end
+        end
+    end
+    if not view.compact then
+        local tint = text and text.compassColor
+        local gold = style == 2
+        if view.compassColor ~= tint or view.gold ~= gold then
+            view.compassColor, view.gold = tint, gold
+            local r, g, b = .95, .97, 1
+            if tint and tint ~= "" then r, g, b = NS.RGB(tint)
+            elseif gold then r, g, b = 1, .92, .74 end
+            for _, label in pairs(view.cardinals) do label:SetTextColor(r, g, b) end
+        end
     end
     if view.color ~= color or not view.colorSet then
         view.color, view.colorSet = color, true
         local r, g, b = NS.RGB(color)
         view.cursor:SetColorTexture(r, g, b, .96)
     end
+    return changed
 end
 
 -- Keep the anchor and the clipped labels stable while the client slides the tape.

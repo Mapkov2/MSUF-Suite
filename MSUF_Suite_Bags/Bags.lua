@@ -133,11 +133,15 @@ local function EnsureLabel(self, button)
     return record
 end
 
-function S.BagsStylePreviewLabel(label, c, font, readable)
-    if readable == nil and S.ReadableValues then readable = S.ReadableValues() end
-    local size = c.itemLevelSize + (readable and 2 or 0)
+function S.BagsStyleText(label, c, font, size, color)
     S.SetStyledFont(label, font or S.ResolveFont(c.font), size, OUTLINES[c.fontOutline] or "OUTLINE",
         c.fontRendering, c.fontShadow, c.fontShadowOpacity, c.fontShadowDistance)
+    if color then label:SetTextColor(S.RGB(color)) end
+end
+
+function S.BagsStylePreviewLabel(label, c, font, readable)
+    if readable == nil and S.ReadableValues then readable = S.ReadableValues() end
+    S.BagsStyleText(label, c, font, c.itemLevelSize + (readable and 2 or 0), not c.qualityColor and c.itemLevelColor)
 end
 
 local function Style(self, record)
@@ -166,10 +170,10 @@ local function WaitForItem(self, pending, itemID, button)
 end
 
 local function PaintQuality(self, record, quality)
-    if record.quality == quality then return end
+    if record.quality == quality or not self.config.qualityColor then return end
     local r, g, b = 1, 1, 1
     -- WoW Forever has no global GetItemQualityColor; C_Item has it on both clients.
-    if self.config.qualityColor and type(quality) == "number" then
+    if type(quality) == "number" then
         r, g, b = C_Item.GetItemQualityColor(quality)
         if not S.Public(r) or not S.Public(g) or not S.Public(b) then r, g, b = 1, 1, 1 end
     end
@@ -287,7 +291,7 @@ local function PaintBindBadge(self, button, pending, info)
         record.bindBadge = OverlayText(button, "BOTTOMLEFT", 2, 2, "LEFT")
     end
     if not record.bindStyled then
-        S.SetFont(record.bindBadge, nil, 10, "OUTLINE")
+        S.BagsStyleText(record.bindBadge, self.config, self.fontPath, 10)
         record.bindStyled = true
     end
     -- A refresh repaints only a badge whose text changed.
@@ -713,19 +717,21 @@ function M:Refresh()
         self.readableValues = readable
         self.fontPath, self.fontRevision = fontPath, fontRevision
         labelChanged = true
-        Private.GridView.ForgetFonts()
-        for _, record in pairs(self.overlays) do record.bindStyled = nil end
     end
     local deferredWindow = self.needsStandaloneWindow or self.needsRoundedWindow
     self.needsRoundedWindow = nil
     if windowChanged or deferredWindow then self:StyleWindows() end
     if goldChanged then self:ApplyGoldEvents() end
     if labelChanged then
+        self.stackFlags = S.FontFlags(OUTLINES[c.fontOutline] or "OUTLINE", c.fontRendering)
+        self.countR, self.countG, self.countB = S.RGB(c.itemCountColor)
+        Private.GridView.ForgetFonts()
+        for _, record in pairs(self.overlays) do record.bindStyled = nil end
         if self.windows then
             for _, textures in pairs(self.windows) do
-                if textures.goldLabel then S.SetFont(textures.goldLabel, S.ResolveFont(c.font), 11, "OUTLINE") end
-                if textures.dailyGoldLabel then S.SetFont(textures.dailyGoldLabel, S.ResolveFont(c.font), 11, "OUTLINE") end
-                if textures.heading then S.SetFont(textures.heading, fontPath, 22, "") end
+                if textures.goldLabel then S.BagsStyleText(textures.goldLabel, c, fontPath, 11) end
+                if textures.dailyGoldLabel then S.BagsStyleText(textures.dailyGoldLabel, c, fontPath, 11) end
+                if textures.heading then S.BagsStyleText(textures.heading, c, fontPath, 22) end
             end
         end
         self.labelStyle = (self.labelStyle or 0) + 1

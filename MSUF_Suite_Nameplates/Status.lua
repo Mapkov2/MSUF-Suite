@@ -208,7 +208,7 @@ local function Place(item, uf, plan, anchor)
     frame:SetSize(plan.spec.sample and plan.size * 10 or plan.size, plan.size)
     if level then frame:SetFrameLevel(level) end
     if plan.spec.sample then
-        item.content:SetTextHeight(plan.size)
+        if not P.Text.Label(item.content, plan.scope, plan.size) then item.content:SetTextHeight(plan.size) end
         item.content:SetTextColor(S.RGB(plan.color))
     end
 end
@@ -404,7 +404,7 @@ local function Compile(config, prefix, scope)
         local key = prefix .. spec.key
         if config[key] and (not spec.player or players) and Style.StatusSupported(spec, prefix) then
             local point, x, y = Style.StatusPoint(config, prefix, spec)
-            plan.items[spec.key] = { spec = spec, point = point, x = x, y = y,
+            plan.items[spec.key] = { scope = scope, spec = spec, point = point, x = x, y = y,
                 size = config[key .. "Size"], layer = config[key .. "Layer"], color = config[key .. "Color"] }
             plan.player = plan.player or spec.player
             for _, event in ipairs(SIGNALS[spec.key] or FLAGS) do

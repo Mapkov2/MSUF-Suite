@@ -167,16 +167,23 @@ local function PaintBar(view, shape, style, offset, shown, showText, draft)
     return offset - shape.y + shape.height
 end
 
-local function StyleHealthText(view, draft)
-    local config = view.trial or config
-    local style, text = config.healthText, view.healthText
+local TEXT_OUTLINES = { false, "", "OUTLINE", "THICKOUTLINE" }
+local function StyleBarText(view, bar, text, style, draft)
     if view.textStyle ~= style then
-        if not view.nativeTextFont then view.nativeTextFont = { text:GetFont() } end
+        if not view.nativeTextFont then
+            view.nativeTextFont = { text:GetFont() }
+            if text.GetShadowColor and text.GetShadowOffset then
+                view.nativeTextColor, view.nativeTextOffset = { text:GetShadowColor() }, { text:GetShadowOffset() }
+            end
+        end
         local base, baseSize, flags = unpack(view.nativeTextFont)
         local size = style.size > 0 and math.max(6, style.size) or baseSize
         if base and size then
-            if text:SetFont(style.font or base, size, flags) == false and style.font then
-                text:SetFont(base, size, flags)
+            NS.Suite.SetStyledFont(text, style.font or base, size, TEXT_OUTLINES[style.outline] or flags,
+                style.rendering, style.shadow == 2, style.opacity, style.distance)
+            if style.shadow == 1 and style.rendering ~= 3 and view.nativeTextColor and view.nativeTextColor[1] then
+                text:SetShadowColor(unpack(view.nativeTextColor))
+                text:SetShadowOffset(unpack(view.nativeTextOffset))
             end
         end
         text:SetTextColor(unpack(style.color))
@@ -186,8 +193,8 @@ local function StyleHealthText(view, draft)
     if view.textX ~= x or view.textY ~= y then
         view.textX, view.textY = x, y
         text:ClearAllPoints()
-        text:SetPoint("LEFT", view.health, "LEFT", 2 + x, y)
-        text:SetPoint("RIGHT", view.health, "RIGHT", -2 + x, y)
+        text:SetPoint("LEFT", bar, "LEFT", 2 + x, y)
+        text:SetPoint("RIGHT", bar, "RIGHT", -2 + x, y)
     end
 end
 
@@ -197,10 +204,15 @@ local function Paint(view, health, power, native, nativeHeight, draft, hideHealt
     local showHealthText = not native and not hideHealthText and config.healthText.mode ~= "off"
     local hpDepth = PaintBar(view, view.healthShape, style, 1, health, showHealthText,
         not native and draft and draft.unitHealth)
-    if health and showHealthText then StyleHealthText(view, draft and draft.unitHealthText) end
+    if health and showHealthText then
+        StyleBarText(view, view.health, view.healthText, config.healthText, draft and draft.unitHealthText)
+    end
     local offset = health and (view.healthShape.height + 3) or nativeHeight and (nativeHeight + 3) or 1
     local powerDepth = PaintBar(view, view.powerShape, config.resource, offset, power, config.text,
         draft and draft.unitPower)
+    if power and config.text then
+        StyleBarText(view.powerShape, view.power, view.powerText, config.powerText, draft and draft.unitPowerText)
+    end
     return math.max(hpDepth, powerDepth)
 end
 
@@ -549,13 +561,14 @@ local function ReadStyle(prefix, resolve)
         x = Card.Setting(prefix .. "X"), y = Card.Setting(prefix .. "Y") }
 end
 
-local function ReadHealthText(suite, showValues)
-    local mode = Card.Setting("unitHealthTextFormat")
-    if mode == "" then mode = showValues and "value" or "off" end
-    local key = Card.Setting("unitHealthTextFont")
+local function ReadBarText(suite, prefix, mode)
+    local key = Card.Setting(prefix .. "Font")
     return { mode = mode, font = suite and suite.ResolveFont and suite.ResolveFont(key),
-        size = Card.Setting("unitHealthTextSize"), color = { Card.UnitBarColor("unitHealthTextColor") },
-        x = Card.Setting("unitHealthTextX"), y = Card.Setting("unitHealthTextY") }
+        size = Card.Setting(prefix .. "Size"), color = { Card.UnitBarColor(prefix .. "Color") },
+        outline = Card.Setting(prefix .. "Outline"), rendering = Card.Setting(prefix .. "Rendering"),
+        shadow = Card.Setting(prefix .. "Shadow"), opacity = Card.Setting(prefix .. "ShadowOpacity"),
+        distance = Card.Setting(prefix .. "ShadowDistance"),
+        x = Card.Setting(prefix .. "X"), y = Card.Setting(prefix .. "Y") }
 end
 
 local function DefaultTexture(_, fallback) return fallback end
@@ -567,7 +580,10 @@ local function ReadConfig(suite, config, trial)
     config.fit = Card.Setting("unitBarsFit")
     config.health = ReadStyle("unitHealth", resolve)
     config.resource = ReadStyle("unitPower", resolve)
-    config.healthText = ReadHealthText(suite, config.text)
+    local format = Card.Setting("unitHealthTextFormat")
+    if format == "" then format = config.text and "value" or "off" end
+    config.healthText = ReadBarText(suite, "unitHealthText", format)
+    config.powerText = power and config.text and ReadBarText(suite, "unitPowerText") or nil
     -- The bars' Shapes material (STYLE > Shapes, Tooltips), read once per refresh.
     local Shape = suite and suite.Shape
     local family = Shape and Shape.Family("tooltips", trial)
@@ -648,7 +664,7 @@ function Vitals.MediaRegistered(key)
 end
 
 function Vitals.FontRegistered(key)
-    if NS.DB and key and key ~= "" and key == Card.Setting("unitHealthTextFont") then
+    if NS.DB and key and key ~= "" and (key == Card.Setting("unitHealthTextFont") or key == Card.Setting("unitPowerTextFont")) then
         NS.CombatGate.RunOrDefer(RefreshMedia, RefreshMedia)
     end
 end

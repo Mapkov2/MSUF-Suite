@@ -99,7 +99,8 @@ local function Client(isForever)
     local client, events, module, compiles = {}, {}, nil, 0
     local S = {
         PixelUnit = function() return 1 end, Public = catalog.Public, Text = catalog.Text, RGB = function() return 1, 1, 1 end,
-        Install = function(_, installed) module = installed end, SetFont = Nothing, RegisterOwnedMover = Nothing, editMode = false,
+        Install = function(_, installed) module = installed end, SetFont = Nothing, SetStyledFont = Nothing,
+        RegisterOwnedMover = Nothing, editMode = false,
         ResolveFont = function(value) return value end,
         CreateFrame = function(...) return CreateFrame(...) end,
         CreateTexture = function(parent, ...) return parent:CreateTexture(...) end,

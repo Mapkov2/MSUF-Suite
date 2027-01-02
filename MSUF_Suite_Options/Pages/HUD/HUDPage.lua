@@ -67,8 +67,13 @@ end
 local Choose
 local function Resolve(ui, sectionId)
     if P.Combat() or type(sectionId) ~= "string" then return nil end
+    if sectionId == "suite_hud_afkScreen_afk_text" or sectionId == "suite_hud_afkScreen_type" then
+        local shell = Choose(ui, "afkScreen")
+        return shell and shell.afkEditor and P.AFKEditor.ShowText(shell.afkEditor, true)
+    end
     if sectionId == "suite_hud_afkScreen_afk_shown" then
         local shell = Choose(ui, "afkScreen")
+        if shell and shell.afkEditor then P.AFKEditor.ShowText(shell.afkEditor, false) end
         return shell and shell.afkEditor and shell.afkEditor.list
     end
     local id = sectionId:match("^suite_hud_([%w]+)_module$")

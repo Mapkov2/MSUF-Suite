@@ -248,13 +248,13 @@ local function PaintMarker(button, shown)
     end
 end
 
-local function PaintText(label, value, font, size)
+local function PaintText(label, value, font, size, color)
     if not value then
         label:Hide()
         return
     end
     if label.font ~= font or label.size ~= size then
-        S.SetFont(label, font, size, "OUTLINE")
+        S.BagsStyleText(label, M.config, font, size, color)
         label.font, label.size = font, size
     end
     label:SetText(value)
@@ -288,10 +288,10 @@ local function PaintDetails(button, item, font)
         record.petFood = icon
     end
     if record.petFood then record.petFood:SetShown(petFood == true) end
-    PaintText(record.name, name, font, c.equipmentSetNameSize)
-    PaintText(record.upgrade, upgrade, font, c.upgradeTextSize)
-    PaintText(record.keyLevel, keyLevel and tostring(keyLevel), font, c.keystoneLevelSize)
-    PaintText(record.keyMap, keyLevel and item.keyMap, font, c.keystoneDungeonSize)
+    PaintText(record.name, name, font, c.equipmentSetNameSize, c.equipmentSetNameColor)
+    PaintText(record.upgrade, upgrade, font, c.upgradeTextSize, c.upgradeTextColor)
+    PaintText(record.keyLevel, keyLevel and tostring(keyLevel), font, c.keystoneLevelSize, c.keystoneLevelColor)
+    PaintText(record.keyMap, keyLevel and item.keyMap, font, c.keystoneDungeonSize, c.keystoneDungeonColor)
 end
 
 Details.Paint = PaintDetails

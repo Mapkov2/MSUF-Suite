@@ -105,22 +105,19 @@ local function AuraGroup(parent, textures, reverse, empty)
     return group
 end
 
-local function PreviewFont(region, view, prefix, nativeSize, nativeOnly, health)
+local function PreviewFont(region, view, prefix, nativeSize, nativeOnly, field)
     if not nativeOnly then
-        local size = P.Suite.NameplateText.PaintFont(
-            region, view, prefix, nativeSize, NATIVE_TEXT_FONT, P.StylePreviewFont, health)
-        if health or prefix:sub(-4) == "Cast" then
-            local shared = P.Suite.NameplateText.Shared(view)
-            local color = shared and shared.textColor
-            if color then
-                region:SetTextColor(color.r, color.g, color.b, color.a)
-            else
-                region:SetTextColor(1, 1, 1, 1)
-            end
+        local text = P.Suite.NameplateText
+        local size, color = text.PaintFont(region, view, prefix, nativeSize, NATIVE_TEXT_FONT, P.StylePreviewFont, field == "HealthText")
+        if field then
+            if field ~= "HealthText" then color = text.Tint(view, prefix .. field, color) end
+            if color then region:SetTextColor(color.r, color.g, color.b, color.a)
+            else region:SetTextColor(1, 1, 1, 1) end
         end
         return size
     end
     P.StylePreviewFont(region, NATIVE_TEXT_FONT, nativeSize, "OUTLINE")
+    if field then region:SetTextColor(1, 1, 1, 1) end
     region:SetShadowColor(0, 0, 0, 0)
     region:SetShadowOffset(0, 0)
     return nativeSize
@@ -543,14 +540,14 @@ local function RenderFonts(s, m)
     local view = m.view
     PreviewFont(s.nameText, view, prefix, nativeNameSize, m.npcWorldName or m.skinDisabled)
     if s.cast then
-        local castSize = PreviewFont(s.castText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
-        PreviewFont(s.castTimeText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
-        PreviewFont(s.castTargetText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled)
+        local castSize = PreviewFont(s.castText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled, "Text")
+        PreviewFont(s.castTimeText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled, "Time")
+        PreviewFont(s.castTargetText, view, prefix .. "Cast", nativeCastSize, m.skinDisabled, "Target")
         if not m.classicCast then s.castName:SetHeight(math.max(14, castSize)) end
         s.castTime:SetHeight(math.max(14, P.NameplatesPreviewDecor.CastTimeSize(s, castSize)))
         s.castTarget:SetHeight(math.max(14, castSize))
     end
-    local healthSize = PreviewFont(s.value, view, prefix, nativeNameSize, m.skinDisabled, true)
+    local healthSize = PreviewFont(s.value, view, prefix, nativeNameSize, m.skinDisabled, "HealthText")
     local height = math.ceil(math.max(healthSize, s.value:GetStringHeight() or 0))
     s.healthText:SetHeight(math.max(18, height + 4))
 end

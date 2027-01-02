@@ -395,6 +395,10 @@ function adapter.Blocker(_, part)
     -- The Loot tooltip draws the item level and type only in the Tooltip builder style.
     if part.key == "meta" and scope == "loot" and card and card.TypeStyle("loot") ~= "custom" then return LOOT_STYLE end
     if part.key == "healthText" and card and card.Setting("unitHealth") ~= "show" then return "skin:theme.tooltipLayout.unitHealth" end
+    if part.key == "powerText" and card then
+        if not card.Setting("unitPower") then return "skin:theme.tooltipLayout.unitPower" end
+        if not card.Setting("unitValueText") then return "skin:theme.tooltipLayout.unitValueText" end
+    end
     if part.key == "health" and card and card.Setting("unitHealth") == "native" and Holds("tooltipDetails:enabled=true")
         and Holds("tooltipDetails:hideHealth=true") then return "tooltipDetails:hideHealth" end
 end
@@ -423,7 +427,7 @@ adapter.Words = {
     position = "where tooltips appear cursor fixed corner growth world units objects unit frames buttons windows side offset position",
     visibility = "hide reveal key ctrl alt shift in combat",
     -- The parts list's former group title.
-    health = "unit bars", healthText = "unit bars", power = "unit bars",
+    health = "unit bars", healthText = "unit bars", power = "unit bars", powerText = "unit bars",
 }
 
 -- Old identities: msufsuite.skin.theme.tooltipLayout.<field>, msufsuite.<module>.<rule>,

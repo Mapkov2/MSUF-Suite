@@ -37,6 +37,33 @@ function Rendering.RestoreSlot(button)
     SetItemButtonDesaturated(button, info ~= nil and S.Public(info.isLocked) and info.isLocked == true)
 end
 
+-- Count belongs to the native slot. Only take over the color or shadow
+-- when requested, and hand the original tuples back on changing layout.
+local function StyleCount(text, saved, path, size)
+    if P.NS.IsCombatLocked() then S.Queue("bags") return end
+    S.SetFont(text, path, size, M.stackFlags or "OUTLINE")
+    local c, context = M.config, M.context
+    if c.itemCountColor and c.itemCountColor ~= "ffffff" then
+        context:Tuple(text, "GetTextColor", "SetTextColor", M.countR, M.countG, M.countB, 1)
+        saved.colored = true
+    elseif saved.colored then
+        context:RestoreTuple(text, "SetTextColor")
+        saved.colored = nil
+    end
+    if c.fontShadow and c.fontRendering ~= P.NS.FontRendering.SLUG then
+        local d = c.fontShadowDistance or 1
+        context:Tuple(text, "GetShadowColor", "SetShadowColor", 0, 0, 0, (c.fontShadowOpacity or 100) / 100)
+        context:Tuple(text, "GetShadowOffset", "SetShadowOffset", d, -d)
+        saved.shaded = true
+    elseif saved.shaded then
+        context:RestoreTuple(text, "SetShadowColor")
+        context:RestoreTuple(text, "SetShadowOffset")
+        saved.shaded = nil
+    end
+    saved.path, saved.size = path, size
+    saved.context = (saved.colored or saved.shaded) and context or nil
+end
+
 -- Blizzard's SetItemButtonCount hides counts of one and shows "*" above its
 -- maximum; a merged total must be shown even where the shown stack holds one.
 -- path: the bag font, read once per render (Grid.FontPath).
@@ -50,8 +77,7 @@ local function SetCount(button, count, path)
     end
     local size = InventoryView.countSize
     if saved.path ~= path or saved.size ~= size then
-        S.SetFont(text, path, size, "OUTLINE")
-        saved.path, saved.size = path, size
+        StyleCount(text, saved, path, size)
     end
     if count > 1 then
         text:SetText(tostring(GetFormattedItemQuantity(count, button.maxDisplayCount)))

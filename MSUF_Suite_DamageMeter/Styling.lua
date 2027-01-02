@@ -508,7 +508,10 @@ function D.BuildDecorationStyle(style, c)
         target.rendering = custom and c[role .. "Rendering"] or style.rendering
         target.shadow = custom and SHADOW[c[role .. "Outline"]] == true or not custom and style.shadow
         target.shadow = target.shadow and target.rendering ~= P.NS.FontRendering.SLUG
-        target.shadowOpacity, target.shadowDistance = style.shadowOpacity, style.shadowDistance
+        local opacity = custom and c[role .. "ShadowOpacity"] or 0
+        local distance = custom and c[role .. "ShadowDistance"] or 1
+        target.shadowOpacity = opacity > 0 and opacity or style.shadowOpacity
+        target.shadowDistance = distance > 1 and distance - 1 or style.shadowDistance
         target.textAlpha = style.textAlpha
     end
 end

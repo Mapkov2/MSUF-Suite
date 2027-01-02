@@ -38,17 +38,32 @@ local function Run(locale, threshold)
     end
 
     local config = H.module.config
+    local ns, suite = H.private.NS, H.private.Suite
+    ns.Suite, ns.GlobalFontPath = suite, suite.GlobalFontPath
+    assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", ns)
+    assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", ns)
+    suite.RGB = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).RGB
     config.fontSize, config.timerAnchor = 22, 2
     H.module:Enable()
     Shows("modern.ttf", 22, "CENTER", "layout")
     H.frame:UpdateAuraButtons()
     Shows("modern.ttf", 22, "CENTER", "refill")
     config.fontSize, config.timerAnchor = 18, 1
+    config.timerColor, config.countColor = "00ff00", "0000ff"
+    config.fontOutline, config.fontRendering = 3, 2
+    config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance = true, 55, 2
     H.module:Refresh()
     Shows("modern.ttf", 18, "BOTTOMLEFT", "new settings")
+    assert(timer.font[3] == "THICKOUTLINE,MONOCHROME" and timer.shadow[4] == .55 and timer.shadowOffset[2] == -2)
+    assert(timer.color[1] == 0 and timer.color[2] == 1 and button.Count.color[2] == 0 and button.Count.color[3] == 1)
+    config.fontRendering = 3
+    H.module:Refresh()
+    Shows("modern.ttf", 18, "BOTTOMLEFT", "slug")
+    assert(timer.font[3] == "OUTLINE,SLUG" and timer.shadow[4] == 0 and timer.shadowOffset[1] == 0)
     assert((timer.SetPoint == native) == (threshold == nil), "the timer's own client hook is on the wrong clients")
     H.module:Disable()
     Shows("native.ttf", threshold and 13 or 10, "TOP", "module off")
+    assert(timer.color[1] == 1 and timer.shadow[4] == 1 and timer.shadowOffset[2] == 0, "native timer styling did not return")
     H.module:Enable()
     Shows("modern.ttf", 18, "BOTTOMLEFT", "module on again")
 end

@@ -43,6 +43,12 @@ local function Rows(ALL, flags, ...)
     return rows
 end
 
+local function FontRows(ALL, prefix)
+    local key = prefix .. "Font"
+    return Row(ALL, key), Row(ALL, key .. "Outline"), Row(ALL, key .. "Rendering"), Row(ALL, key .. "Shadow"),
+        Row(ALL, key .. "ShadowOpacity"), Row(ALL, key .. "ShadowDistance"), Row(ALL, prefix .. "Color")
+end
+
 -- The PvP areas of All reminders ("") or of one kind ("<kind>_"). WoW Forever has no arenas.
 local function PvPRows(ALL, prefix)
     return { Row(ALL, prefix .. "showBattleground"), Row(ALL, prefix .. "showArena", { client = "retail" }) }
@@ -140,7 +146,8 @@ Data[#Data + 1] = function(_, ALL)
         Tile(ALL, "readyCheckIssues", "Missing preparation", "ready", nil, {}),
         Tile(ALL, "readyCheckRaidBuffNames", "Who misses a raid buff", "ready", "retail", {}),
         Tile(ALL, "readyCheckMana", "Healer mana", "ready", nil,
-            Rows(ALL, nil, "readyCheckManaPercent", "readyCheckDuration", "readyCheckSize")))
+            { Row(ALL, "readyCheckManaPercent"), Row(ALL, "readyCheckDuration"), Row(ALL, "readyCheckSize"),
+                Row(ALL, "readyCheckCriticalColor"), FontRows(ALL, "readyCheck") }))
 end
 
 -- Icons and place: the look of an icon, its count, the border effect and sound, the position. Sizes and places
@@ -155,10 +162,11 @@ Data[#Data + 1] = function(_, ALL)
             Row(ALL, "uiShape"), Row(ALL, "iconShape"), Geometry("size", "size"), Row(ALL, "spacing"), Row(ALL, "columns"), Row(ALL, "borderColor"),
             Row(ALL, "classStyle", { noControl = true }), Row(ALL, "palette", { noControl = true }),
             Row(ALL, "iconSkin", { editor = "iconSkin" }),
-            Row(ALL, "noticeSize") },
+            Row(ALL, "noticeSize"), FontRows(ALL, "notice") },
         { "count", "Item count", "icons", ALL, locked = true },
-        { "text", Row(ALL, "countFont"), Geometry("countSize", "size"), Row(ALL, "countPosition"), Geometry("countX", "x"),
-            Geometry("countY", "y") },
+        { "text", Geometry("countSize", "size"), Row(ALL, "countPosition"), Geometry("countX", "x"),
+            Geometry("countY", "y"), Row(ALL, "raidCoveredColor"), Row(ALL, "raidMissingColor"), Row(ALL, "raidUnknownColor"),
+            FontRows(ALL, "count") },
         { "alerts", "Glow and sound", "icons", ALL, locked = true },
         { "look", Row(ALL, "reminderGlow"), Row(ALL, "reminderGlowColor") },
         { "sound", Row(ALL, "reminderSound", { editor = "soundChoice" }), Row(ALL, "reminderSoundChannel") },

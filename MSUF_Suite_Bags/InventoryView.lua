@@ -576,6 +576,15 @@ end
 
 -- Blizzard's own layout of the combined bag, from the native methods.
 RestoreLayout = function()
+    for label, saved in pairs(InventoryView.nativeCountFonts) do
+        if saved[1] then label:SetFont(unpack(saved)) end
+        if saved.colored then saved.context:RestoreTuple(label, "SetTextColor") end
+        if saved.shaded then
+            saved.context:RestoreTuple(label, "SetShadowColor")
+            saved.context:RestoreTuple(label, "SetShadowOffset")
+        end
+        InventoryView.nativeCountFonts[label] = nil
+    end
     P.ReagentInventory.Release()
     if Keyring then Keyring.Hide() end
     InventoryView.restorePending = false
@@ -626,10 +635,6 @@ function InventoryView.Release()
     if M.config.showTransmogStatus then P.BagTransmog.HideBadges(true) end
     local frame = InventoryView.frame
     if not frame or not InventoryView.controlsReady or not (wasActive or InventoryView.restorePending) then return end
-    for label, font in pairs(InventoryView.nativeCountFonts) do
-        if font[1] then label:SetFont(unpack(font)) end
-        InventoryView.nativeCountFonts[label] = nil
-    end
     if NS.IsCombatLocked() then
         InventoryView.restorePending = true
         InventoryView.events:SetScript("OnEvent", OnEvent)

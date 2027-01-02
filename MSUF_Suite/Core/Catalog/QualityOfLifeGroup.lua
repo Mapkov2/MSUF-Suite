@@ -14,14 +14,21 @@ B.Section("groupDeathAlert", "group_death_alert", "Group death alert", {
     B.Tooltip(Bool("screen", "Show deaths on screen"),
         "Large red death notices with a skull appear near the center of the screen, including during combat."),
     Bool("sound", "Play a sound for group deaths"),
+    B.Font("font", "Font"),
+    B.Color("textColor", "Text color", "ff3333"),
     Number("scale", "On-screen notice scale (%)", 100, 50, 200, 5),
     Choice("point", "Anchor on screen", 5, NS.AnchorLabels),
     B.FrameAnchor(),
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 55, -3000, 3000),
 })
+B.TextStyle("groupDeathAlert", "group_death_alert", "Group death alert", 100)
 do
     local rules = NS.SuiteCatalog.groupDeathAlert.rules
+    rules.fontShadowDistance.default = 2
+    for _, key in ipairs({ "font", "textColor", "fontOutline", "fontRendering", "fontShadow" }) do
+        rules[key].enableKey = "screen"
+    end
     -- MSUF Edit Mode places the on-screen notice; the position stays for its
     -- mover, profile import and undo.
     for _, key in ipairs({ "point", "x", "y" }) do rules[key].hidden = true end
@@ -225,9 +232,13 @@ B.Section("mythicKeyShare", "keystone_command", "Keystone overview", {
         "Hold Shift while opening the pedestal to skip it."),
     B.Tooltip(Bool("otherAddons", "Also read keys from other keystone addons", true),
         "Also asks LibKeystone or LibOpenRaid, so players without the Suite are listed."),
+    B.Font("font", "Font"),
     Number("fontSize", "Keystone text size", 14, 10, 20, 1),
+    B.Color("textColor", "Text color", "ffffff"),
+    B.Color("statusColor", "Status", "ffffff"),
     Number("windowScale", "Keystone window scale (%)", 100, 60, 160, 5),
 })
+B.TextStyle("mythicKeyShare", "keystone_command", "Keystone overview", 70)
 
 B.Module("delveSolePower", {
     title = "Single Delve power",
@@ -266,6 +277,12 @@ B.Module("groupBloodlust", {
 })
 B.Section("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout", {
     Bool("onlyWhenLocked", "Show only while exhausted"),
+    B.Font("font", "Font"),
+    B.Color("textColor", "Label text color", "", function()
+        return NS.RGB(NS.QoLCardPalette.Style(NS.Suite.Config("groupBloodlust")).muted)
+    end),
+    B.Color("lockedColor", "Locked", "ffa64d"),
+    B.Color("readyColor", "Ready", "61e08c"),
     Number("width", "Display width", 172, 160, 350),
     Number("height", "Display height", 42, 42, 80),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
@@ -274,6 +291,7 @@ B.Section("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout", {
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 120, -3000, 3000),
 })
+B.TextStyle("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout")
 NS.AddQoLVisualStyle("groupBloodlust", "bloodlust_lockout", "Bloodlust lockout")
 for _, key in ipairs({ "point", "x", "y" }) do
     NS.SuiteCatalog.groupBloodlust.rules[key].hidden = true

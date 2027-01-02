@@ -469,6 +469,39 @@ local afkLayouts = {
 }
 NS.AFKLayouts, NS.AFKFields = afkLayouts, afkFields
 B.Add("afkScreen", B.Choice("layout", "AFK layout", 1, afkNames), "module", "AFK Screen")
+B.Add("afkScreen", B.Font("font", "Font"), "type", "AFK text")
+B.TextStyle("afkScreen", "type", "AFK text")
+B.Section("afkScreen", "type", "AFK text", {
+    B.Color("textColor", "Primary text", "", function()
+        if NS.Suite.Config("afkScreen").layout == 1 then return .96, .95, .91 end
+        return .97, .97, .95
+    end),
+    B.Color("mutedColor", "Muted text", "", function()
+        if NS.Suite.Config("afkScreen").layout == 1 then return .67, .72, .76 end
+        return .74, .80, .84
+    end),
+}, { inlineColorPage = "suite_hud" })
+
+-- A preset or live preview can change any of these fields in place.
+function NS.AFKTextChanged(view, c)
+    local revision = NS.Suite.FontRevision or 0
+    if view.textRevision == revision and view.textFont == c.font and view.outline == c.fontOutline
+        and view.rendering == c.fontRendering and view.shadow == c.fontShadow and view.opacity == c.fontShadowOpacity
+        and view.distance == c.fontShadowDistance and view.textColor == c.textColor and view.mutedColor == c.mutedColor then
+        return false
+    end
+    view.textRevision, view.textFont, view.outline = revision, c.font, c.fontOutline
+    view.rendering, view.shadow = c.fontRendering, c.fontShadow
+    view.opacity, view.distance = c.fontShadowOpacity, c.fontShadowDistance
+    view.textColor, view.mutedColor = c.textColor, c.mutedColor
+    return true
+end
+
+function NS.AFKTextRGB(hex, fallback)
+    if hex and hex ~= "" then return NS.RGB(hex) end
+    return fallback[1], fallback[2], fallback[3]
+end
+
 for index = 1, #afkLayouts do
     local def = afkLayouts[index]
     local prefix, mask = def[1], 0

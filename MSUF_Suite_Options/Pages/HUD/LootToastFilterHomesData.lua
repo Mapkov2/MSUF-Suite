@@ -22,6 +22,8 @@ P.LootToastFilterHomesData = {
     homes = {
         { key = "whole", label = "Whole notice", sub = "Style, items, loot goals", switch = "lootNotice", parts = { "lootNotice" },
             sections = { "+Style", "+Background", "+Which items", "Only these items", "Loot goals" }, styles = { ["Style"] = "tiles" } },
+        { key = "text", label = "Text", sub = "Font, outline, shadow", parts = {},
+            sections = { "+Font", "+Colors", "Text shadow" } },
         { key = "time", label = "How long it shows", sub = "Time, fade in and out", parts = { "animation" },
             sections = { "+How long it shows" } },
     },
@@ -29,6 +31,9 @@ P.LootToastFilterHomesData = {
         lootNotice = {
             ["Style"] = "look",
             ["Background"] = "backgroundOpacity backgroundTexture surfaceGradient surfaceTint surfaceDirection backgroundColor",
+            ["text/Font"] = "suiteFont font fontOutline fontRendering",
+            ["text/Colors"] = "textColor countColor",
+            ["text/Text shadow"] = "fontShadow fontShadowOpacity fontShadowDistance",
             ["Which items"] = "minQuality kindFilter",
             ["Only these items"] = "itemIDs",
             ["Loot goals"] = "itemGoals goalSound",

@@ -122,6 +122,17 @@ local function PaintWindow(self)
     local c = self.config or {}
     ApplyScale(self, (c.windowScale or 100) / 100)
     local size = c.fontSize or 14
+    if S.QoLTextChanged(self, c, c.textColor) or self.statusColor ~= c.statusColor then
+        self.statusColor = c.statusColor
+        local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+        local r, g, b = S.RGB(c.textColor)
+        for _, label in ipairs(self.labels) do
+            S.QoLStyleText(label, c, font, size)
+            label:SetTextColor(r, g, b)
+        end
+        S.QoLStyleText(self.status, c, font, 11)
+        self.status:SetTextColor(S.RGB(c.statusColor))
+    end
     local rows = {}
     for name, key in pairs(self.rows) do rows[#rows + 1] = { name, key } end
     table.sort(rows, function(a, b) return a[1] < b[1] end)
@@ -131,7 +142,6 @@ local function PaintWindow(self)
     for i = 1, perPage do
         local row = rows[(self.page - 1) * perPage + i]
         local label = self.labels[i]
-        S.SetStyledFont(label, S.GlobalFontPath(), size, "OUTLINE", 1, true, 70, 1)
         label:SetText(row and (row[1] .. "  -  " .. row[2]) or "")
         local entry = row and self.entries[row[1]]
         self.rowMaps[i] = entry and entry.mapID or nil
@@ -221,7 +231,6 @@ local function CreateWindow(self)
     end
     self.status = S.CreateFontString(host, nil, "OVERLAY")
     self.status:SetPoint("BOTTOMLEFT", 16, 15)
-    S.SetStyledFont(self.status, S.GlobalFontPath(), 11, "OUTLINE", 1, true, 70, 1)
     -- Escape closes the window like Blizzard's own panels.
     table.insert(UISpecialFrames, "MSUFSuiteKeystones")
 end

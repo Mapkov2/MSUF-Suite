@@ -173,8 +173,12 @@ local function Style(owner)
     local config = owner.config
     local palette = S.QoLStyle(config)
     local font = S.ResolveFont(config.font) or S.GlobalFontPath()
-    local text, muted = { S.RGB(palette.text) }, { S.RGB(palette.muted) }
+    local name, sub, count = config.nameColor, config.subtitleColor, config.countColor
+    local text = { S.RGB(name and name ~= "" and name or palette.text) }
+    local muted = { S.RGB(sub and sub ~= "" and sub or palette.muted) }
     owner.textColor, owner.mutedColor = text, muted
+    owner.countColor = { S.RGB(count and count ~= "" and count or palette.text) }
+    owner.questColor = sub and sub ~= "" and muted or QUEST_COLOR
     local red, green, blue = S.RGB(palette.background)
     owner.panel:SetColorTexture(red, green, blue, (config.backgroundOpacity or 0) / 100)
     local trial = owner.previewParent and config.uiShape
@@ -231,10 +235,10 @@ local function PaintText(owner, row, entry, red, green, blue)
     local subtitle = config.subtitleShown ~= false and entry.subtitle or ""
     row.twoLines = subtitle ~= ""
     row.subtitle:SetText(subtitle)
-    local color = entry.quest and QUEST_COLOR or muted
+    local color = entry.quest and owner.questColor or muted
     row.subtitle:SetTextColor(color[1], color[2], color[3])
     row.count:SetText(entry.amount or "")
-    row.count:SetTextColor(text[1], text[2], text[3])
+    row.count:SetTextColor(unpack(owner.countColor))
     row.name:SetShown(config.nameShown ~= false)
     row.subtitle:SetShown(row.twoLines)
     row.count:SetShown(config.countShown ~= false)

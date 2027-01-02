@@ -10,8 +10,7 @@ local _, P = ...
 -- Editors, by the fields of the row's first record:
 --   choice     one dropdown over positions of the row's keys. choices = { { "Label", v1, v2 }, ... }: choice i
 --              writes v1 to the row's first key, v2 to its second ...; the first choice whose values all equal
---              the profile's is shown (fallback = its index, default 1); label names the row
---              (MR.SHADOW: "Text shadow" Off / 1 px / 2 px over { shadow switch, shadow distance }).
+--              the profile's is shown (fallback = its index, default 1); label names the row.
 --              readChoice(id, keys) and choiceValues(id, keys, choice) can apply the module's own precedence and resume rules.
 --              reapply = true: a pick writes more than the row shows, so picking the shown choice again counts.
 --   numberOff  one number for a switch and its number, keys = { switch, number }: `off` (default 0) is the
@@ -224,9 +223,11 @@ function Editors.surfaceDirection(env, row, spec)
     return StyleButtons(env, row, id, key, -30 - height)
 end
 
--- The shared "Text shadow" choice, for keys = { shadow switch, shadow distance (1 = 1 px, 2 = 2 px) }.
-MR.SHADOW = { { "Off", false }, { "1", true, 1 }, { "2", true, 2 } }
-local OFF_CHOICE = "__OFF__"
+local OFF_CHOICE, OWN_CHOICE = "__OFF__", "__OWN__"
+local function Effective(id, key)
+    if P.LinkedText then return P.LinkedText.Get(id, key) end
+    return P.Get(id, key)
+end
 local ALL_ON, ALL_OFF, MIXED = 1, 2, 3
 
 ------------------------------------------------------------------ shared steps
@@ -418,8 +419,10 @@ function Editors.pickOrOff(env, row, spec)
     local data = Data(env, spec, proxy)
     if not data then return 0 end
     local list = data.values
+    local link = P.LinkedText and P.LinkedText.Find(mod.id, valueKey)
     data.values = function()
         local values = { { value = OFF_CHOICE, text = Tr(spec.record.first) } }
+        if link and not link:Own() then values[#values + 1] = { value = OWN_CHOICE, text = Tr("Own style") } end
         for _, entry in ipairs(list()) do values[#values + 1] = entry end
         return values
     end
@@ -428,6 +431,11 @@ function Editors.pickOrOff(env, row, spec)
         return P.Get(mod.id, valueKey)
     end
     P.MapDropdown(data, mod.id, valueKey, function(value)
+        if link then
+            if value == OFF_CHOICE then return link:Edits(switch, false) end
+            if value == OWN_CHOICE then return link:Edits(switch, true, true) end
+            return link:Edits(valueKey, value or "")
+        end
         if value == OFF_CHOICE then return { [switch] = false }, switch end
         return { [switch] = true, [valueKey] = value or "" }
     end)
@@ -496,7 +504,7 @@ local function Holds(id, condition, scope)
     key = key:gsub("^@", scope or "")
     local rule = P.catalog[id].rules[key]
     if not rule then return true end
-    local current = tostring(P.Get(id, key))
+    local current = tostring(Effective(id, key))
     local found = false
     for value in wanted:gmatch("[^|]+") do
         if value == current then found = true end

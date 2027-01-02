@@ -10,7 +10,6 @@ local NS, S = P.NS, P.Suite
 local AB = P.ActionBars
 local M = AB.M
 local max, floor = math.max, math.floor
-local OUTLINES = { "OUTLINE", "THICKOUTLINE", "" }
 -- The color setting of each usable state (S.USABLE).
 local USABLE = S.USABLE
 local TINT_KEYS = { [USABLE.USABLE] = "usableColor", [USABLE.NO_POWER] = "noPowerColor", [USABLE.UNUSABLE] = "unusableColor" }
@@ -55,16 +54,11 @@ function AB.BuildStyle()
     local style = AB.style or {}
     AB.style = style
     style.font = S.ResolveFont(config.font)
-    style.flags = OUTLINES[config.fontOutline] or ""
-    style.rendering, style.shadow = config.fontRendering, config.fontShadow
-    style.shadowOpacity, style.shadowDistance = config.fontShadowOpacity, config.fontShadowDistance
     style.texts = style.texts or {}
     for _, key in ipairs({ "keybind", "macro", "count", "cooldown" }) do
         local text = style.texts[key] or {}
         style.texts[key] = text
-        local custom = config[key .. "FontOverride"]
-        text.font = custom and S.ResolveFont(config[key .. "Font"]) or style.font
-        text.flags = custom and OUTLINES[config[key .. "FontOutline"]] or style.flags
+        NS.ActionBarTextStyle(text, config, key, style.font)
     end
     style.zoom = config.iconZoom / 100
     AB.ResolveShape(style, config)
@@ -164,10 +158,9 @@ end
 
 local function Text(fontString, size, r, g, b, shown, kind)
     if not fontString then return end
-    local style = AB.style
-    local text = kind and style.texts[kind] or style
-    S.SetStyledFont(fontString, text.font, size, text.flags, style.rendering,
-        style.shadow, style.shadowOpacity, style.shadowDistance)
+    local text = AB.style.texts[kind]
+    S.SetStyledFont(fontString, text.font, size, text.flags, text.rendering,
+        text.shadow, text.shadowOpacity, text.shadowDistance)
     fontString:SetTextColor(r, g, b)
     fontString:SetAlpha(shown and 1 or 0)
 end

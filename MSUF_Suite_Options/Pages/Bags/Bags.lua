@@ -49,7 +49,7 @@ local function Choose(choice, setting) return string.format(Tr("Choose %s for \"
 
 P.Gates[ID] = function(rule)
     -- Bags and bank share the item level's size and colors.
-    if (rule.key == "itemLevelSize" or rule.key == "qualityColor") and not P.Get(ID, "showItemLevel")
+    if (rule.key == "itemLevelSize" or rule.key == "qualityColor" or rule.key == "itemLevelColor") and not P.Get(ID, "showItemLevel")
         and not P.Get(ID, "showBankItemLevel") then
         return false, Tr("Turn on \"%s\" to change this."):format(Tr(P.catalog[ID].rules.showItemLevel.label)), "showItemLevel", false
     end

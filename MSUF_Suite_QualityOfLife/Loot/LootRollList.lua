@@ -195,7 +195,8 @@ local function Style(panel, config)
     S.QoLSwapLines(panel.edges, S.QoLRing(panel.frame, geometry, panel.edges), r, g, b, 1)
     for _, button in ipairs(panel.items and panel.items.rows or {}) do S.QoLShapeIcon("loot", button, button.icon) end
     if panel.players then S.QoLShapeIcon("loot", panel.players.item, panel.players.item.icon) end
-    panel.textColor = { S.RGB(palette.text) }
+    local color = config.participantColor
+    panel.textColor = { S.RGB(color and color ~= "" and color or palette.text) }
     local font = S.ResolveFont(config.font) or S.GlobalFontPath()
     for _, region in ipairs(panel.texts) do
         S.QoLStyleText(region, config, font, math.min(13, config.fontSize))

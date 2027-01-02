@@ -4490,6 +4490,32 @@ assert(style.button.Count.font[3]=="THICKOUTLINE,MONOCHROME"
 assert(S.Set("actionbars","fontRendering",3))
 assert(style.button.Count.font[3]=="OUTLINE,SLUG" and style.button.Count.shadowColor[4]==0,
     "Action Bar Slug retained a shadow")
+do
+    local legacy = { countFontOverride=true, fontRendering=2, fontShadow=true, fontShadowDistance=2, fontShadowOpacity=75 }
+    for _, key in ipairs({"keybindFont","macroFont","countFont","cooldownFont"}) do
+        local rules=Suite.SuiteCatalog.actionbars.rules
+        assert(rules[key.."Rendering"].enableKey==key.."Override" and rules[key.."Rendering"].default==1)
+        assert(rules[key.."Shadow"].requiresChoice.key==key.."Rendering")
+        assert(rules[key.."ShadowDistance"].enableKey==key.."Shadow")
+    end
+    Suite.SuiteCatalog.actionbars.prepareConfig(legacy)
+    assert(legacy.countFontRendering==2 and legacy.countFontShadow and legacy.countFontShadowDistance==2
+        and legacy.countFontShadowOpacity==75, "a saved count face lost the bar's previous text effects")
+    legacy.countFontShadow=false
+    legacy.macroFontOverride, legacy.fontRendering=true, nil
+    Suite.SuiteCatalog.actionbars.prepareConfig(legacy)
+    assert(legacy.countFontShadow==false and legacy.macroFontRendering==3, "a saved override or legacy Slug default was lost")
+    local button=style.button
+    local count=button.Count
+    assert(S.SetMany("actionbars",{countFontOverride=true,countFontOutline=3,countFontRendering=2,
+        countFontShadow=true,countFontShadowOpacity=60,countFontShadowDistance=2,countColor="00ff00"}))
+    assert(count.font[3]=="MONOCHROME" and count.shadowColor[4]==.6 and count.shadowOffset[1]==2
+        and count.textColor[1]==0 and count.textColor[2]==1 and button.Name.font[3]=="OUTLINE,SLUG")
+    assert(S.Set("actionbars","countFontRendering",3))
+    assert(count.font[3]=="SLUG" and count.shadowColor[4]==0 and count.shadowOffset[1]==0)
+    assert(S.SetMany("actionbars",{countFontOverride=false,countColor=Suite.SuiteCatalog.actionbars.rules.countColor.default}))
+    assert(count.font[3]=="OUTLINE,SLUG" and c.countFontShadow==true, "restoring inheritance lost the saved override")
+end
 assert(Button(2,1).button.cooldown.hideNumbers==false and Button(2,1).button.chargeCooldown.hideNumbers==false)
 assert(S.Set("actionbars","cooldownNumbers",false))
 assert(Button(2,1).button.cooldown.hideNumbers==true and Button(2,1).button.chargeCooldown.hideNumbers==true)

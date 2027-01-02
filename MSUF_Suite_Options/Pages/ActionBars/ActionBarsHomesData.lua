@@ -5,6 +5,11 @@ local _, P = ...
 -- Highlights and Range and mana open their shared settings from each bar tab.
 -- "<home key>/<Section>" puts a part's settings into another home. Settings the preview edits (X, Y, sizes,
 -- layer), noControl rows and a part's own on/off switch need no rule.
+local function FontKeys(prefix)
+    local key = prefix .. "Font"
+    return prefix .. "Color " .. key .. "Override " .. key .. " " .. key .. "Outline " .. key .. "Rendering "
+        .. key .. "Shadow " .. key .. "ShadowOpacity " .. key .. "ShadowDistance"
+end
 P.ActionBarsHomesData = {
     homes = {
         { key = "rows", label = "Rows and size", sub = "Buttons, spacing, place", parts = { "actionBar", "anchor" },
@@ -83,7 +88,7 @@ P.ActionBarsHomesData = {
         cooldowns = { ["Swipe and fading"] = "swipeAlpha swipeColor desaturateCooldown cooldownAlpha cooldownReadyFlash" },
         cooldownText = {
             ["Cooldown numbers"] = "rechargeNumbers *CooldownAutoSize *CooldownPoint",
-            ["Number font"] = "cooldownColor cooldownFontOverride cooldownFont cooldownFontOutline",
+            ["Number font"] = FontKeys("cooldown"),
         },
         usable = {
             ["Out of range"] = "rangeColoring rangeIndicator rangeColor",
@@ -91,15 +96,15 @@ P.ActionBarsHomesData = {
         },
         keybind = {
             ["Keybind text"] = "allBars.keybind shortKeybinds *KeybindPoint",
-            ["Font and color"] = "keybindColor keybindFontOverride keybindFont keybindFontOutline",
+            ["Font and color"] = FontKeys("keybind"),
         },
         macro = {
             ["Macro name"] = "allBars.macro *MacroPoint",
-            ["Font and color"] = "macroColor macroFontOverride macroFont macroFontOutline",
+            ["Font and color"] = FontKeys("macro"),
         },
         count = {
             ["Stack count"] = "hideEmptyCharges *CountPoint",
-            ["Font and color"] = "countColor countFontOverride countFont countFontOutline",
+            ["Font and color"] = FontKeys("count"),
         },
         background = { ["Background"] = "*BackgroundShape *BackgroundBorder *BackgroundColor *BackgroundAlpha" },
         leftEndcap = { ["Left end"] = "*LeftEndcap" },

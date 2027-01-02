@@ -20,7 +20,7 @@ local waiting, count = {}, 0 -- icons that wait their turn, and how many
 local playing = false
 local shown, shownAt = {}, nil
 
-local function Label(owner, field, point)
+local function Label(owner, field, point, style)
     if not owner[field] then
         local text = S.CreateFontString(owner, nil, "OVERLAY", "GameFontNormal")
         text:SetTextColor(1, 1, 1)
@@ -34,6 +34,7 @@ local function Label(owner, field, point)
         end
         owner[field] = text
     end
+    K.NativeText(owner[field], style, GameFontNormal)
     return owner[field]
 end
 
@@ -55,10 +56,10 @@ local function Draw(f, state, icon, name, charges, size, motion)
         f.grow:SetScaleTo(finish, finish)
         f.motion = motion
     end
-    if state.pulseName then Label(f, "spellName", "TOP"):SetText(name) end
+    if state.pulseName then Label(f, "spellName", "TOP", state.pulseNameFont):SetText(name) end
     if f.spellName then f.spellName:SetShown(state.pulseName == true) end
     -- A protected charge count only goes into the native text setter.
-    if state.pulseCount then Label(f, "quantity", "BOTTOMRIGHT"):SetText(charges) end
+    if state.pulseCount then Label(f, "quantity", "BOTTOMRIGHT", state.pulseCountFont):SetText(charges) end
     if f.quantity then f.quantity:SetShown(state.pulseCount == true) end
     local crop = NS.CDM.IconCrop(state.globalZoom or NS.CDM.DEFAULT_ZOOM, false, true)
     f.icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)

@@ -119,6 +119,11 @@ function E.Interrupt(state, guid)
     else
         visual.fill:SetColorTexture(S.RGB(side.interruptColor))
     end
+    P.Text.Label(visual.text, state.scope)
+    if visual.textColor ~= side.interruptTextColor then
+        visual.text:SetTextColor(S.RGB(side.interruptTextColor))
+        visual.textColor = side.interruptTextColor
+    end
     visual.text:SetText(NS.Text("Interrupted"))
     if side.interruptWho and (NS.IsSecret(guid) or type(guid) == "string" and guid ~= "") then
         -- UnitNameFromGUID explicitly allows tainted callers with secret
@@ -174,6 +179,7 @@ function E.Reminder(state, wanted)
             label:SetText(NS.Text("Set a hostile focus"))
             state.focusLabel = label
         end
+        P.Text.Label(label, state.scope)
         local color = state.plan.focusColor
         if state.focusColor ~= color then
             if state.plan.focusR ~= nil then
@@ -199,6 +205,13 @@ function E.Range(state, target)
             label = state.uf:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
             label:SetPoint("TOP", state.health, "BOTTOM", 0, -14)
             state.rangeLabel = label
+        end
+        P.Text.Label(label, state.scope)
+        local color = state.interaction.rangeTextColor
+        if label.rangeColor ~= color then
+            if color ~= "" then label:SetTextColor(S.RGB(color))
+            elseif label.rangeColor then label:SetTextColor(NS.NameplateExtensions.RangeTextRGB()) end
+            label.rangeColor = color
         end
         local key = state.range or 3
         if state.rangeTextKey ~= key then

@@ -41,7 +41,10 @@ end
 
 local function Open(host, flavor)
     local MenuWorld = assert(loadfile(host .. "/tools/tests/menu_core_world.lua"))()
-    local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = InstallMethods })
+    local mw = MenuWorld.Open(host, flavor, { locale = "enUS", clientScriptBindings = true, beforeCore = function(world)
+        MenuWorld.InstallNativeUnitInputs(world)
+        InstallMethods(world)
+    end })
     local env = mw.env
     env.InCombatLockdown, env.UnitAffectingCombat = function() return false end, function() return false end
     env.GetCurrentKeyBoardFocus = function() return nil end
@@ -161,7 +164,7 @@ local function HostControl(mw, P, key)
     local function Find(frame)
         for _, child in ipairs({ frame:GetChildren() }) do
             local row = child._msufSuiteEditorRow
-            local found = row and row.keys[1] == key and row.widgets[1] or Find(child)
+            local found = row and row.keys[1] == key and child:IsVisible() and row.widgets[1] or Find(child)
             if found then return found end
         end
     end
@@ -185,7 +188,10 @@ local function CheckFirstTextEdit(mw, MenuWorld, P, Suite)
             path = font.font, flags = font.fontFlags }
     end
     local function Click(widget) widget:GetScript("OnClick")(widget, "LeftButton") end
-    local function Slide(widget) MenuWorld.FireScript(widget, "OnValueChanged", .8) end
+    local function Slide(widget)
+        assert(not widget._msufSuiteEditorRow.spec.overlay, "the inspector opened another menu in place of the opacity slider")
+        MenuWorld.FireScript(widget, "OnValueChanged", .8)
+    end
     for _, case in ipairs({ { "nameFormat", Click, "format", "CUT", true }, { "textBackdrop", Click, "shadow", false, false },
         { "fontTextAlpha", Slide, "alpha", .8, .8 } }) do
         local key, edit, field, wanted, shown = unpack(case)
@@ -196,7 +202,13 @@ local function CheckFirstTextEdit(mw, MenuWorld, P, Suite)
         expected[field] = wanted
         edit(widget)
         mw:RunTimers(1000)
-        assert(Equal(Text(), expected), "the first edit of an inherited nameplate text did not show, or changed more: " .. key)
+        local actual = Text()
+        for name, value in pairs(expected) do
+            assert(actual[name] == value, ("%s changed inherited %s to %s, expected %s (stored %s, override %s)")
+                :format(key, name, tostring(actual[name]), tostring(value),
+                    tostring(db.nameplates[key]), tostring(db.nameplates.fontOverride)))
+        end
+        assert(Equal(actual, expected), "the first edit added an unexpected text value: " .. key)
         assert(HostRow("nameplates." .. key, {}).get() == shown, "the inspector does not show the edited " .. key)
     end
     Start()
@@ -286,13 +298,51 @@ local function CheckSlugOutline(mw, P)
         widget._msuf2OnValueChanged(value)
         mw:RunTimers(1000)
     end
-    assert(widget:TextFor(1) and not widget:TextFor(2) and widget:TextFor(3) and row.get() == 1,
-        "an inherited Slug outline offers or shows Thick outline")
+    assert(widget:TextFor(1) and widget:TextFor(2) and widget:TextFor(3) and row.get() == 1,
+        "an inherited Slug outline must offer Thick while showing the effective outline")
     assert(row.previewValues(2).previewHostText.fontFlags == "OUTLINE,SLUG" and not db.nameplates,
         "preview changed storage or showed an impossible Slug outline")
+    local open, pending, origin = mw.M.Widgets.OpenDropdown
+    mw.M.Widgets.OpenDropdown = function(anchor, options, _, fn)
+        assert(#options == 2 and options[1].value == "SMOOTH" and options[2].value == "SHARP")
+        pending, origin = fn, anchor
+    end
+    local depth = #mw.M.historyUndo
     Choose(2)
-    assert(row.get() == 1 and widget:GetValue() == 1 and db.nameplates.boldText == false and Flags() == "OUTLINE,SLUG",
-        "a stale Thick outline callback saved an impossible Slug outline")
+    assert(origin == widget and row.get() == 1 and widget:GetValue() == 1 and not db.nameplates
+        and Flags() == "OUTLINE,SLUG" and #mw.M.historyUndo == depth, "opening a choice wrote nameplate settings")
+    pending("SMOOTH")
+    mw:RunTimers(1000)
+    assert(row.get() == 2 and Flags() == "THICKOUTLINE" and #mw.M.historyUndo == depth + 1, "thick outline choice split history")
+    assert(mw.M.Undo(), "choosing a compatible renderer must undo")
+    mw:RunTimers(1000)
+    db = mw.M.EnsureDB()
+    assert(not db.nameplates and Flags() == "OUTLINE,SLUG")
+    local switch = HostControl(mw, P, "nameplates.textBackdrop")
+    assert(switch:IsEnabled() and switch._msuf2SwitchKnob and not switch:GetChecked(), "missing actionable shadow switch")
+    switch:GetScript("OnClick")(switch, "LeftButton")
+    mw:RunTimers(1000)
+    assert(origin == switch and not db.nameplates, "shadow was written before choosing a compatible renderer")
+    mw.M.Widgets.OpenDropdown = open
+    pending("SHARP")
+    mw:RunTimers(1000)
+    assert(db.nameplates.textBackdrop and db.nameplates.fontMonochrome and not db.nameplates.fontSlug and switch:GetChecked())
+    assert(db.nameplates.fontKey == nil and db.nameplates.fontTextAlpha == nil,
+        "enabling a nameplate shadow pinned unrelated global font settings")
+    local original = db.general.fontKey
+    for _, face in ipairs(mw.M.GlobalPage.FontValues(false)) do
+        if face.value ~= mw.M.GlobalPage.SharedFontValue() then
+            db.general.fontKey = face.value
+            assert(mw.core.UF.Config.ResolveNameplateFont({}).font == mw.core.MSUF_GetFontPathForKey(face.value),
+                "the local nameplate editor stopped following the global face")
+            db.general.fontKey = original
+            break
+        end
+    end
+    assert(mw.M.Undo())
+    mw:RunTimers(1000)
+    db = mw.M.EnsureDB()
+    widget = HostControl(mw, P, "nameplates.noOutline")
     Choose(3)
     assert(row.get() == 3 and widget:GetValue() == 3 and Flags() == "SLUG", "None changed its stored choice in Slug mode")
     mw.M.GlobalPage.FontScopeSetFor("nameplates", "fontSlug", false)
@@ -303,18 +353,20 @@ local function CheckSlugOutline(mw, P)
     local slugSwitch = assert(P.NameplatesHostOptions.HostRow("nameplates.fontSlug", {}))
     slugSwitch.set(true)
     mw:RunTimers(1000)
-    assert(not widget:TextFor(2) and row.get() == 1 and not db.nameplates.boldText and Flags() == "OUTLINE,SLUG"
-        and mw.M.GlobalPage.FontOutlineGetFor("nameplates") == "OUTLINE", "the Suite Slug switch kept Thick outline")
+    assert(widget:TextFor(2) and row.get() == 1 and db.nameplates.boldText and Flags() == "OUTLINE,SLUG"
+        and mw.M.GlobalPage.FontOutlineGetFor("nameplates") == "THICKOUTLINE", "Slug must mask the saved Thick outline")
     assert(mw.M.Undo(), "Slug change did not have a single Undo")
-    mw.world.widgets:ClearTimers()
+    mw:RunTimers(1000)
     db = mw.M.EnsureDB()
     assert(row.get() == 2 and Flags() == "THICKOUTLINE", "Slug Undo did not restore Thick")
     db.general.fontSlug, db.general.boldText, db.general.noOutline, db.nameplates = false, true, false, nil
     slugSwitch.set(true)
-    assert(not db.nameplates.boldText and Flags() == "OUTLINE,SLUG", "first Slug edit copied an inherited Thick outline")
+    assert(db.nameplates.boldText == nil and Flags() == "OUTLINE,SLUG"
+        and mw.M.GlobalPage.FontOutlineGetFor("nameplates") == "THICKOUTLINE", "first Slug edit pinned or lost the inherited Thick outline")
     db.general.noOutline, db.nameplates = true, nil
     slugSwitch.set(true)
-    assert(db.nameplates.noOutline and Flags() == "SLUG", "first Slug edit lost None")
+    assert(db.nameplates.noOutline == nil and Flags() == "SLUG"
+        and mw.M.GlobalPage.FontOutlineGetFor("nameplates") == "NONE", "first Slug edit pinned or lost None")
     for _, inheritNone in ipairs({ true, false }) do
         db.general.noOutline = inheritNone
         db.nameplates = { fontOverride = true, fontTextAlpha = 0.8 }
@@ -327,7 +379,7 @@ local function CheckSlugOutline(mw, P)
         assert(mw.M.GlobalPage.FontOutlineGetFor("nameplates") == expected, "sparse outline differs in Core")
         assert(db.nameplates.boldText == nil and db.nameplates.fontTextAlpha == 0.8, "Slug claimed a missing outline")
         assert(mw.M.Undo(), "sparse Slug could not undo")
-        mw.world.widgets:ClearTimers()
+        mw:RunTimers(1000)
         db = mw.M.EnsureDB()
         assert(db.nameplates.boldText == nil and not db.nameplates.fontSlug and db.nameplates.fontTextAlpha == 0.8)
         if inheritNone then assert(db.nameplates.noOutline == nil) else assert(db.nameplates.noOutline == false) end
@@ -482,6 +534,7 @@ local function CheckNameColorCancel(mw, P)
         return target, state
     end
     for _, stored in ipairs({ false, { fontOverride = false, noOutline = false, fontTextAlpha = .8 },
+        { fontOverride = false, fontKey = "DORMANT", nameColorR = .1, nameColorB = .8, fontColorG = .5, fontTextAlpha = .8 },
         { fontOverride = true, nameColorMode = "CUSTOM", nameColorR = .1, noOutline = false },
         { fontOverride = true, nameColorMode = "DEFAULT", nameColorR = .1,
             fontStyle = { nameColorMode = false, nameClassColor = false, npcNameRed = false, fontSize = true } } }) do
@@ -624,7 +677,52 @@ local function CheckFontList(host, flavor)
         mw:RunTimers()
         assert(ui.selected == row and ui.details:IsShown(), row.id)
     end
-    local seen, count = {}, 0
+    do
+        local bar = assert(ui.byId["actionbars.font"])
+        if not bar.unavailable then
+            ui.module._msuf2OnValueChanged(bar.group)
+            mw:RunTimers()
+            local function CheckParts(open)
+                for _, key in ipairs({ "keybindFont", "macroFont", "countFont", "cooldownFont" }) do
+                    local child = assert(ui.byId["actionbars." .. key], key)
+                    assert(child.parent == bar and (child.top ~= nil) == open, "More did not cover " .. key)
+                end
+            end
+            assert(bar.top and ui.pool[1].item == bar and ui.pool[1].more:IsShown(), "missing primary bar text")
+            CheckParts(false)
+            MenuWorld.FireScript(ui.pool[1].more, "OnClick", "LeftButton")
+            CheckParts(true)
+            MenuWorld.FireScript(ui.headers[1].toggle, "OnClick", "LeftButton")
+            assert(not bar.top, "Action Bars did not close completely")
+            CheckParts(false)
+            MenuWorld.FireScript(ui.headers[1].toggle, "OnClick", "LeftButton")
+            CheckParts(false)
+            list.Clear(ui)
+        end
+    end
+    -- Exercise every available text against the rules its own editor uses.
+    local function CheckTypography(row)
+        local keys = {}
+        for _, rule in ipairs(row.style) do
+            assert(row.spec.rules[rule.key] == rule, row.id .. " stale style rule " .. rule.key)
+            keys[rule.key:lower()] = true
+        end
+        local function Has(suffix)
+            for key in pairs(keys) do if key:sub(-#suffix) == suffix then return true end end
+        end
+        for _, suffix in ipairs({ "outline", "rendering", "shadowopacity", "shadowdistance" }) do
+            assert(Has(suffix), row.id .. " lacks " .. suffix)
+        end
+        assert(Has("shadow") or row.mod == "damageMeter", row.id .. " lacks shadow switch")
+        -- Blizzard supplies the per-line status colors of its Battle.net toast.
+        assert(#row.swatches > 0 or row.mod == "bnetToast", row.id .. " lacks editable color")
+        for _, rule in ipairs(row.swatches) do
+            assert(row.spec.rules[rule.key] == rule and rule.color, row.id .. " wrong color " .. rule.key)
+        end
+        row:sample()
+        assert(type(row.flags) == "string" and not (row.shadow and row.flags:find("SLUG", 1, true)), row.id .. " shadow on Slug")
+    end
+    local seen, count, available = {}, 0, 0
     for _, row in ipairs(ui.items) do
         assert(not seen[row.id], row.id)
         seen[row.id] = true
@@ -639,6 +737,8 @@ local function CheckFontList(host, flavor)
                 else
                     Show(row)
                     assert(row:values()[1] and row:values()[1].value == "", key)
+                    CheckTypography(row)
+                    available = available + 1
                 end
                 count = count + 1
             end
@@ -646,14 +746,15 @@ local function CheckFontList(host, flavor)
     end
     assert(count >= 78 and #ui.pool < 30, "catalog coverage or visible row budget")
     for _, kind in ipairs(Suite.NameplateKinds.List) do
-        for _, part in ipairs({ "Name", "Cast", "Aura" }) do
+        for _, part in ipairs({ "Name", "HealthText", "Cast", "Aura" }) do
             local row = assert(ui.byId["nameplates." .. kind .. part .. "Font"])
             assert(row.plate == kind and row.part == part, row.id .. " owns the wrong type")
             local size = kind .. (part == "Aura" and "AuraTime" or part) .. "Size"
             assert(row.sizeKey == size, row.id .. " controls " .. tostring(row.sizeKey))
             for _, rules in ipairs({ row.style, row.swatches }) do
                 for _, other in ipairs(rules) do
-                    assert(Suite.NameplateKinds.KindOf(other.key) == kind, row.id .. " writes " .. other.key)
+                    local reminder = kind == "enemy" and part == "Name" and other.key == "focusReminderColor"
+                    assert(reminder or Suite.NameplateKinds.KindOf(other.key) == kind, row.id .. " writes " .. other.key)
                 end
             end
         end
@@ -694,25 +795,55 @@ local function CheckFontList(host, flavor)
     local f = names:fields()[1]
     if f.get() then f.set(false) end
     assert(config.nameMaxChars == 0, "full name did not clear limit")
+    list.Refresh(ui)
+    MenuWorld.FireScript(ui.namesButton, "OnClick", "LeftButton")
+    assert(not names.top and not values.top, "zero limit appeared under active shortening")
     f.set(true)
+    list.Refresh(ui)
+    assert(names.top and names.shortened and names.limit == config.nameMaxChars, "meter shortening not indexed")
+    assert(not values.top and ui.namesCount == #ui.visible, "unrelated text in the active filter")
+    list.Clear(ui)
+    local cd = assert(ui.byId["cooldownManager.font"])
+    assert(#cd.swatches == 5 and cd.swatches[1].key == "cdColor" and cd.swatches[5].key == "urgentColor", "CDM text colors")
+    local nav = ui.byId["navigation.font"]
+    local tints = {}
+    for _, rule in ipairs(nav.swatches) do tints[rule.key] = true end
+    assert(tints.textColor and tints.detailColor and tints.distanceColor and not tints.waypointColor, "navigation text and waypoint color mixed")
+    for _, rule in ipairs(ui.byId["lootRolls.font"].style) do
+        assert(rule.key ~= "timerSize" and rule.key ~= "buttonsSize", "geometry listed as font size")
+    end
     assert(config.nameMaxChars == (saved > 0 and saved or 12), "name length not restored")
     local custom = config.namesFontCustom
     local before = config.namesFont
     P.Set("damageMeter", "namesFontCustom", false)
     list.Refresh(ui)
-    assert(not names.enabled, "inactive font is editable")
-    names:set("unreachable")
-    assert(config.namesFont == before, "disabled role accepted edit")
-    P.Set("damageMeter", "namesFontCustom", true)
+    assert(names.enabled and names.linked and names.value == config.font, "inherited font cannot be edited directly")
+    local previous = { namesFont = before, namesFontCustom = custom, nameMaxChars = saved, namesOutline = config.namesOutline,
+        namesRendering = config.namesRendering, namesShadowOpacity = config.namesShadowOpacity, namesShadowDistance = config.namesShadowDistance }
+    local chosen = names:values()[2].value
+    names:set(chosen)
     list.Refresh(ui)
-    assert(names.custom and names.enabled, "role override did not activate")
-    names:set(names:values()[2].value)
+    assert(config.namesFontCustom and names.custom and not names.linked and config.namesFont == chosen, "first edit failed to unlink")
+    assert(config.namesRendering == config.rendering and config.namesOutline == config.outline, "first edit changed unrelated style")
+    assert(names:fields().owner.set(false) ~= false)
     list.Refresh(ui)
-    assert(config.namesFont == names.value and names.value ~= before, "role selection did not reach its owner")
-    P.SetMany("damageMeter", { namesFont = before, namesFontCustom = custom, nameMaxChars = saved })
+    assert(names.linked and config.namesFont == chosen, "linking destroyed the saved choice")
+    names:fields().owner.set(true)
+    list.Refresh(ui)
+    assert(not names.linked and names.value == chosen, "custom mode lost the saved choice")
+    P.SetMany("damageMeter", previous)
+
+    do
+        local left, heat = config.leftClassColor, config.valueHeat
+        assert(P.SetMany("damageMeter", { leftClassColor = true, valueHeat = true }))
+        list.Refresh(ui)
+        assert(names.custom and names.ownColors and not names.ownStyle, "class-colored names counted as a style")
+        assert(values.custom and values.ownColors, "value heat not listed as a color override")
+        assert(P.SetMany("damageMeter", { leftClassColor = left, valueHeat = heat }))
+    end
 
     local function ActiveSlot(pool, id)
-        for _, widget in ipairs(ui.slots[pool]) do
+        for _, widget in pairs(ui.slots[pool]) do
             if widget:IsShown() and widget.field and widget.field.id == id then return widget end
         end
         error("Global Font control missing " .. id)
@@ -726,7 +857,141 @@ local function CheckFontList(host, flavor)
         field:SetValue(value)
         MenuWorld.FireScript(field, "OnValueChanged", value)
     end
+    do
+        local id = "damageMeter"
+        local keys = { "enabled", "rendering", "outline", "rightSize", "valuesFontCustom", "valuesRendering", "valuesOutline",
+            "valuesShadowDistance", "valuesShadowOpacity", "rightColor", "rightClassColor", "valueHeat" }
+        local restore = {}
+        for _, key in ipairs(keys) do restore[key] = config[key] end
+        assert(P.SetMany(id, { enabled = true, rendering = 3, outline = 2, valuesFontCustom = false, valuesOutline = 6,
+            valuesRendering = 1, valuesShadowOpacity = 75, valuesShadowDistance = 3, rightClassColor = true, valueHeat = false }))
+        Show(values)
+        local function Slot(kind, key) return ActiveSlot(kind, values.id .. "." .. key) end
+        local function Local(key) return P.RuleRow("suite_damageMeter", id, values.spec.rules[key]) end
+        assert(values.linked and values.enabled and ui.styleOwner.buttons[1]._msuf2Active, "inherited style needs a visible source")
+        assert(Local("valuesOutline").get() == 2 and Local("valuesRendering").get() == 3, "local editor used the dormant style")
+        local size = config.rightSize == 14 and 15 or 14
+        SetSlider(Slot("slider", "rightSize"), size)
+        mw:RunTimers()
+        assert(config.rightSize == size and not config.valuesFontCustom, "size detached the font")
+        for _, name in ipairs({ "damageMeter.font", "damageMeter.detailsFont" }) do
+            for _, item in ipairs(assert(ui.byId[name]):fields()) do
+                assert(not (item.id and item.id:match("ClassColor$")), "duplicate color mode in " .. name)
+            end
+        end
+        local color = Slot("segment", "colorMode")
+        MenuWorld.FireScript(color.buttons[3], "OnClick", "LeftButton")
+        mw:RunTimers()
+        assert(not config.rightClassColor and config.valueHeat and not config.valuesFontCustom, "value modes conflict")
+        local picker = assert(values:colors()[1])
+        local savedColor = picker.captureState()
+        assert(picker.set(1, 0, 0) and config.rightColor == "ff0000" and not config.valueHeat, "fixed color stayed dormant")
+        picker.restoreState(savedColor)
+        mw:RunTimers()
+        assert(config.valueHeat and not config.rightClassColor and not config.valuesFontCustom, "picker cancel lost the gradient")
+        local toggle = Slot("toggle", "shadow")
+        assert(toggle:IsEnabled() and not toggle:GetChecked() and toggle._msuf2SwitchKnob, "Slug has no actionable switch")
+        local choose, popup = nil, M.Widgets.OpenDropdown
+        M.Widgets.OpenDropdown = function(anchor, options, _, fn)
+            assert(anchor == toggle and #options == 2 and options[1].value == "SMOOTH" and options[2].value == "SHARP")
+            choose = fn
+        end
+        local steps = #M.historyUndo
+        MenuWorld.FireScript(toggle, "OnClick", "LeftButton")
+        mw:RunTimers()
+        assert(choose and not config.valuesFontCustom and #M.historyUndo == steps, "opening a choice must not write")
+        local stale = choose
+        Show(names)
+        stale("SMOOTH")
+        assert(not config.valuesFontCustom, "old rendering popup was retargeted")
+        Show(values)
+        toggle = Slot("toggle", "shadow")
+        MenuWorld.FireScript(toggle, "OnClick", "LeftButton")
+        mw:RunTimers()
+        Suite.Registry.profiles = Suite.Registry.profiles + 1
+        choose("SHARP")
+        assert(not config.valuesFontCustom and #M.historyUndo == steps, "old rendering popup wrote across Suite profiles")
+        list.Refresh(ui)
+        toggle = Slot("toggle", "shadow")
+        MenuWorld.FireScript(toggle, "OnClick", "LeftButton")
+        mw:RunTimers()
+        M.Widgets.OpenDropdown = popup
+        choose("SHARP")
+        mw:RunTimers()
+        assert(config.valuesFontCustom and config.valuesOutline == 5 and config.valuesRendering == 2 and config.rendering == 3
+            and config.outline == 2 and #M.historyUndo == steps + 1, "rendering + shadow were not one role edit")
+        assert(Slot("slider", "valuesShadowOpacity"):IsShown() and Local("valuesRendering").get() == 2, "desynchronized local shadow")
+        assert(M.Undo(), "combined shadow edit has no Undo")
+        mw:RunTimers()
+        assert(not P.Get(id, "valuesFontCustom") and P.Get(id, "valuesOutline") == 6 and P.Get(id, "valuesShadowOpacity") == 75,
+            "Undo did not restore the dormant style")
+        Local("valuesRendering").set(1)
+        mw:RunTimers()
+        assert(not values.linked and Slot("dropdown", "valuesRendering"):GetValue() == 1, "local direct edit not reflected globally")
+        assert(P.SetMany(id, restore))
+        mw:RunTimers()
+        config = Suite.Suite.Config(id)
+    end
     local plateConfig = Suite.Suite.Config("nameplates")
+    do
+        local row = assert(ui.byId["nameplates.neutralNameFont"])
+        local health = assert(ui.byId["nameplates.neutralHealthTextFont"])
+        assert(P.SetMany("nameplates", { neutralLook = 3, enemy = true }))
+        Show(row)
+        assert(row.parentId == "nameplates" and row.enabled and row.linked and row.names, "neutral name did not start linked")
+        local render = ActiveSlot("dropdown", row.id .. ".neutralTextRendering")
+        local hits = 0
+        for _, field in ipairs(row:fields()) do
+            if field.id:find("Rendering", 1, true) then hits = hits + 1 end
+        end
+        assert(hits == 1 and render:IsEnabled(), "neutral rendering hidden among duplicate or disabled fields")
+        local nextRender = render:GetValue() == 1 and 2 or 1
+        render._msuf2OnValueChanged(nextRender)
+        mw:RunTimers()
+        assert(row.custom and not row.linked and health.linked and P.Get("nameplates", "neutralTextRendering") == nextRender,
+            "editing a name must leave health text linked")
+        MenuWorld.FireScript(ui.styleOwner.buttons[1], "OnClick", "LeftButton")
+        mw:RunTimers()
+        assert(row.linked and health.linked, "failed to relink the neutral name")
+        local other = P.Get("nameplates", "enemyNameMaxChars")
+        ActiveSlot("dropdown", row.id .. ".format")._msuf2OnValueChanged(2)
+        mw:RunTimers()
+        local chars = ActiveSlot("slider", row.id .. ".neutralNameMaxChars")
+        SetSlider(chars, 9)
+        mw:RunTimers()
+        assert(row.shortened and row.limit == 9 and row.ownNames and row.linked and health.linked,
+            "per-type name limit must be independent of typography")
+        assert(P.Get("nameplates", "enemyNameMaxChars") == other, "neutral shortening changed enemy length")
+        ActiveSlot("dropdown", row.id .. ".format")._msuf2OnValueChanged(1)
+        mw:RunTimers()
+        assert(not row.shortened and row.ownNames, "full name did not release its width limit")
+        ActiveSlot("dropdown", row.id .. ".format")._msuf2OnValueChanged(0)
+        mw:RunTimers()
+        assert(row.sharedNames and not row.ownNames and not P.Get("nameplates", "neutralNameShorteningOverride"),
+            "name limit did not reconnect to Nameplates")
+        assert(P.SetMany("nameplates", { neutralNameSizeOverride = 19, neutralNameColorEnabled = true, neutralLook = 2 }))
+        list.Refresh(ui)
+        for _, role in ipairs({ row, health, assert(ui.byId["nameplates.neutralCastFont"]) }) do
+            Show(role)
+            assert(not role.enabled and not role.shared and not role.custom and role.reason and ui.info:IsShown()
+                and not ui.styleOwner:IsShown(), "Blizzard-managed text hid its owner or counted an inactive edit: " .. role.id)
+        end
+        assert(P.Set("nameplates", "neutralLook", 3))
+        list.Refresh(ui)
+        assert(row.enabled and row.size == 19 and row.custom, "returning from Blizzard lost independent name settings")
+        assert(P.SetMany("nameplates", { neutralNameSizeOverride = 0, neutralNameColorEnabled = false }))
+        local db = M.EnsureDB()
+        local saved = db.nameplates
+        db.nameplates = { fontOverride = true, fontTextAlpha = .8, nameColorMode = "CUSTOM",
+            nameColorR = .95, nameColorG = .25, nameColorB = .15 }
+        list.Refresh(ui)
+        for _, role in ipairs({ row, health, ui.byId["nameplates.neutralCastFont"] }) do
+            role:sample()
+            assert(role.alpha == .8, "shared opacity missing from " .. role.id)
+        end
+        assert(row.r == .95 and row.g == .25 and row.b == .15, "preview ignored the shared name color")
+        db.nameplates = saved
+    end
     local npc = ui.byId["nameplates.friendlyNpcNameFont"]
     Show(npc)
     local friendly = plateConfig.friendlyNameSizeOverride
@@ -742,6 +1007,17 @@ local function CheckFontList(host, flavor)
     assert(P.SetMany("nameplates", { enemyLook = 1, friendlyLook = 2, neutralLook = 2, friendlyNpcLook = 2 }))
     list.Refresh(ui)
     assert(plates.nameLock and ui.byId["nameplates.enemyNameFont"].names, "wrong width gate for mixed looks")
+    do
+        local enemy = ui.byId["nameplates.enemyNameFont"]
+        local was, active, mode = plateConfig.enemy, P.Get("nameplates", enemy.formatKey), plateConfig.enemyNameFormat
+        assert(P.SetMany("nameplates", { enemy = true, [enemy.formatKey] = true, enemyNameFormat = 2 }))
+        list.Refresh(ui)
+        assert(enemy.shortened and enemy.limit > 0, "active name width missing")
+        assert(P.Set("nameplates", "enemy", false))
+        list.Refresh(ui)
+        assert(enemy.names and not enemy.shortened, "disabled plate listed as actively shortened")
+        assert(P.SetMany("nameplates", { enemy = was, [enemy.formatKey] = active, enemyNameFormat = mode }))
+    end
     assert(P.SetMany("nameplates", { friendlyNpcLook = 3, friendlyNpcNameColorEnabled = true, friendlyNpcNameColor = "ff0000" }))
     list.Refresh(ui)
     assert(not plates.nameLock and npc.custom and npc.hasColors, "shared typography hid a local name color")
@@ -762,21 +1038,53 @@ local function CheckFontList(host, flavor)
     local bars = Suite.Suite.Config("dataTexts")
     local shared = ui.byId["dataTexts.font"]
     local font = shared:values()[2].value
+    do
+        local useClass = bars.valueClassColor
+        assert(P.Set("dataTexts", "valueClassColor", true))
+        list.Refresh(ui)
+        assert(shared.ownColors, "bar class colors not categorized as colors")
+        for _, tint in ipairs(shared:colors()) do
+            assert(tint.label ~= P.Tr(shared.spec.rules.valueColor.label), "class-colored bar offered a dormant value tint")
+        end
+        assert(P.Set("dataTexts", "valueClassColor", useClass))
+    end
     for bar = 1, 3 do
         local prefix = "bar" .. bar
         local barRow = ui.byId["dataTexts." .. prefix .. "Font"]
         if not bars[prefix .. "Enabled"] then
             Show(barRow)
-            assert(not ActiveSlot("toggle", barRow.id .. "." .. prefix .. "StyleOverride"):IsEnabled(), "disabled bar gate")
+            assert(not ui.styleOwner.buttons[2]:IsEnabled(), "disabled bar gate")
         end
         assert(P.SetMany("dataTexts", { font = font, fontSize = 17, [prefix .. "Enabled"] = true, [prefix .. "StyleOverride"] = false,
             [prefix .. "Font"] = "", [prefix .. "FontSize"] = 9 }))
         Show(barRow)
-        local toggle = ActiveSlot("toggle", barRow.id .. "." .. prefix .. "StyleOverride")
+        local toggle = ui.styleOwner.buttons[2]
         MenuWorld.FireScript(toggle, "OnClick", "LeftButton")
         mw:RunTimers()
         assert(bars[prefix .. "Enabled"] == true and bars[prefix .. "StyleOverride"]
-            and bars[prefix .. "FontSize"] == 17 and bars[prefix .. "Font"] == font, "bar did not copy the shared style")
+            and bars[prefix .. "FontSize"] == 9 and bars[prefix .. "Font"] == "", "explicit Custom did not restore the saved bar")
+        MenuWorld.FireScript(ui.styleOwner.buttons[1], "OnClick", "LeftButton")
+        mw:RunTimers()
+        local height = ActiveSlot("slider", barRow.id .. "." .. prefix .. "FontSize")
+        assert(height:GetValue() == 17 and not bars[prefix .. "StyleOverride"], "bar did not show inherited size")
+        SetSlider(height, 18)
+        mw:RunTimers()
+        assert(bars[prefix .. "StyleOverride"] and bars[prefix .. "Font"] == font and bars[prefix .. "FontSize"] == 18,
+            "direct edit did not snapshot the visible bar")
+        if bar == 1 then
+            assert(P.SetMany("dataTexts", { bar1FontRendering = 3, bar1TextOutline = 4 }))
+            mw:RunTimers()
+            local outline = ActiveSlot("dropdown", barRow.id .. ".bar1TextOutline")
+            assert(outline:GetValue() == 1 and bars.bar1TextOutline == 4, "Slug did not mask the saved monochrome outline")
+            outline._msuf2OnValueChanged(4)
+            mw:RunTimers()
+            assert(outline._msuf2DropdownListSelect and bars.bar1FontRendering == 3, "monochrome changed Slug silently")
+            outline._msuf2DropdownListSelect("SHARP")
+            M.Widgets.CloseDropdown()
+            mw:RunTimers()
+            assert(bars.bar1FontRendering == 2 and bars.bar1TextOutline == 4 and outline:GetValue() == 4,
+                "monochrome selection did not restore the compatible outline")
+        end
     end
 
     local chat = ui.byId["chat.font"]
@@ -831,17 +1139,33 @@ local function CheckFontList(host, flavor)
     Show(countRow)
     assert(countRow.face == font and countRow.flags:find("THICKOUTLINE", 1, true) and countRow.r == 1
         and countRow.g == 0 and countRow.b == 0, "inherited face lost own color or outline")
+    for _, name in ipairs({ "pulseNameFont", "pulseCountFont" }) do
+        local pulse = ui.byId["cooldownManager." .. name]
+        if pulse and not pulse.unavailable then
+            assert(pulse.value == "" and pulse.source == P.Tr("Blizzard default") and pulse.face == "",
+                "the pulse inherited the bar font: " .. name)
+        end
+    end
     local xp = ui.byId["xpBar.xpTextFont"]
     if not xp.unavailable then
         assert(P.SetMany("xpBar", { look = 4, separateTextColor = false }))
         local targets = xp:colors()
-        assert(#targets == 1 and targets[1].settingKey == "msufsuite.xpBar.customBorder", "shared XP color missing")
+        local tint = "msufsuite.xpBar.xpTextColor"
+        assert(#targets == 2 and targets[1].settingKey == tint and targets[2].settingKey == "msufsuite.xpBar.customBorder",
+            "role or shared XP color missing")
         assert(P.Set("xpBar", "separateTextColor", true))
         targets = xp:colors()
-        assert(#targets == 1 and targets[1].settingKey == "msufsuite.xpBar.customText", "separate XP color missing")
+        assert(#targets == 2 and targets[1].settingKey == tint and targets[2].settingKey == "msufsuite.xpBar.customText",
+            "role or separate XP color missing")
         assert(P.SetMany("xpBar", { look = 1, separateTextColor = false }))
         list.Refresh(ui)
-        assert(not xp.hasColors and #xp:colors() == 0, "inactive XP color offered")
+        local personal = xp:colors()
+        assert(xp.hasColors and #personal == 1 and personal[1].settingKey == tint, "shared XP tint leaked to a different look")
+        local savedTint = P.Get("xpBar", "xpTextColor")
+        personal[1].set(1, 0, 0)
+        xp:sample()
+        assert(P.Get("xpBar", "xpTextColor") == "ff0000" and xp.r == 1 and xp.g == 0 and xp.b == 0, "XP tint owner mismatch")
+        P.Set("xpBar", "xpTextColor", savedTint)
         for _, field in ipairs(xp:fields()) do
             if field.id == xp.id .. ".separateTextColor" then assert(not field.enabled(), "inactive XP toggle enabled") end
         end
@@ -888,10 +1212,11 @@ local function CheckFontList(host, flavor)
     Load(root, mw.world, "MSUF_Suite_Modules", {})
     Load(root, mw.world, "MSUF_Suite_Tooltips", {})
     local tips = ui.byId["tooltips.health"]
-    Show(tips)
-    assert(tips.enabled and not Suite.Skin.LoadedEngine() and #tips:colors() == 1, "wrong tooltip owner")
     local card = Suite.Tooltips.ItemTooltipCard
     assert(card.Set("unitHealth", "show") and card.Set("unitHealthTextFormat", "percent"))
+    list.Refresh(ui)
+    Show(tips)
+    assert(tips.enabled and not Suite.Skin.LoadedEngine() and #tips:colors() == 1, "wrong tooltip owner")
     local saved = card.CaptureColor("unitHealthTextColor")
     assert(card.SetUnitBarColor("unitHealthTextColor", .2, .4, .9, .25))
     list.Refresh(ui)
@@ -910,7 +1235,7 @@ local function CheckFontList(host, flavor)
         "local tooltip size missing from Overrides")
     assert(card.Set("unitHealth", "native"))
     list.Refresh(ui)
-    assert(not tips.custom and tips.size == nil and not tipSize:IsShown(), "native health used custom typography")
+    assert(not tips.enabled and not tips.hasColors and not tips.custom and tips.size == nil and not tipSize:IsShown(), "native health used custom typography")
     assert(card.Set("unitHealth", "show"))
     list.Refresh(ui)
     assert(tips.custom and tips.size == 17, "saved tooltip size was lost")
@@ -930,6 +1255,29 @@ local function CheckFontList(host, flavor)
     assert(Suite.Tooltips.ItemTooltipCard.Setting("unitHealthTextFont") == testFont and not Suite.Skin.LoadedEngine(),
         "tooltip font selected through the skin engine")
 
+    do
+        local power = assert(ui.byId["tooltips.power"])
+        assert(card.Set("unitPower", true) and card.Set("unitValueText", true))
+        assert(card.Set("unitPowerTextRendering", 1) and card.Set("unitPowerTextShadow", 2))
+        list.Refresh(ui)
+        Show(power)
+        assert(#power:colors() == 1 and #power:fields() == 6 and power.size ~= nil, "missing tooltip power controls")
+        SetSlider(ActiveSlot("slider", power.id .. ".unitPowerTextSize"), 16)
+        mw:RunTimers()
+        assert(power.size == 16 and card.Setting("unitHealthTextSize") == 0, "power text resized health")
+        local fields = power:fields()
+        assert(fields[5].kind == "slider" and fields[5].id == power.id .. ".unitPowerTextShadowOpacity")
+        assert(fields[4].enabled() and fields[5].enabled() and fields[6].enabled())
+        assert(card.Set("unitPowerTextRendering", 3))
+        assert(#power:fields() == 4 and fields[4].enabled() and fields[4].chooseRendering and not fields[5].enabled() and not fields[6].enabled(),
+            "Slug must offer a rendering choice without enabling shadow metrics")
+        assert(card.Set("unitPowerTextRendering", 1) and card.Set("unitPowerTextShadow", 1))
+        assert(#power:fields() == 4 and fields[4].enabled() and not fields[5].enabled() and not fields[6].enabled())
+        assert(card.Set("unitValueText", false))
+        list.Refresh(ui)
+        assert(not power.size and #power:fields() == 0, "inactive power text still live")
+    end
+
     -- The synthetic host opens a history session before loading Suite. Capture the now registered roots.
     M.SyncExternalHistoryState()
     button = FontButton(chat)
@@ -942,7 +1290,8 @@ local function CheckFontList(host, flavor)
     list.Refresh = refresh
     assert(P.Get("chat", "font") == testFont and runs == 1, "list refreshed " .. runs .. " times")
     assert(M.Undo() and P.Get("chat", "font") == original, "chat font did not undo")
-    print("PASS Global Font " .. flavor .. " " .. count .. " Suite texts, " .. #ui.pool .. " visible buttons")
+    print("PASS Global Font " .. flavor .. " " .. available .. "/" .. count .. " Suite texts available, "
+        .. #ui.pool .. " visible buttons")
 end
 
 local function Verify(host, flavor)
@@ -1044,11 +1393,12 @@ local function Verify(host, flavor)
         CheckTextSliderDrag(mw, MenuWorld, P, Suite)
         CheckNameColorCancel(mw, P)
         CheckDotSamples(mw, P, Suite, preview)
+        -- This probe needs the menu scheduler live. The later isolated Undo cases discard pending HUD timers.
+        CheckSlugOutline(mw, P)
         CheckResetPosition(mw, P, Suite, preview)
         CheckNameColorOwners(mw, P, Suite)
         CheckNameColorCycles(mw, P, Suite)
         CheckCustomNameOwners(mw, P, Suite)
-        CheckSlugOutline(mw, P)
         assert(Suite.HostBridge.OpenNameplateFonts(M, "fonts_global_font"), "native Fonts scope is unreachable")
         assert(M.activeKey == "opt_fonts")
         print("PASS Nameplates menu, typography linked to the host's Fonts " .. flavor .. " " .. host:match("([^/]+)$"))

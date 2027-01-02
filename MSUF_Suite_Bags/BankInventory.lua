@@ -86,7 +86,7 @@ local function StyleItem(button, item, font)
     end
     local level = c.showBankItemLevel and item.level
     if button.font ~= font or button.levelSize ~= c.itemLevelSize or button.countSize ~= c.itemCountSize then
-        S.SetFont(button.Count, font, c.itemCountSize, "OUTLINE")
+        S.BagsStyleText(button.Count, c, font, c.itemCountSize, c.itemCountColor)
         button.font, button.levelSize, button.countSize = font, c.itemLevelSize, c.itemCountSize
     end
     M:StyleItemLevel(button.levelStyle)

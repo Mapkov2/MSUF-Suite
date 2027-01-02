@@ -114,7 +114,7 @@ local function CopyCategory(rule, field)
     if STYLE_SECTIONS[section] then return "style" end
     if section == "general" then return GENERAL_FIELDS[field] end
     if section == "plateOpacity" then return "opacity" end
-    if section == "plateNameDisplay" then return "text" end
+    if section == "plateNameDisplay" or section == "plateLabels" then return "text" end
     if section == "plateInteraction" or section == "plateExtras" then
         if field:match("^Range") then return "range" end
         if field:match("^Clickbox") or field == "PlateClickThrough" then return "clicks" end
@@ -128,6 +128,7 @@ local function CopyCategory(rule, field)
         if field:match("^Cast") then return "cast" end
         if section == "plateStatus" or field:match("^Raid") then return "status" end
         if section == "plateTextDisplay" or section == "nameText" or field:match("^Name") or field:match("^HealthText")
+            or field == "TextOutline" or field == "TextShadow" or field == "TextEnabled" or field == "CustomFont"
             or field:match("^PowerText") then
             return "text"
         end
@@ -384,7 +385,8 @@ P.Gates[ID] = function(rule, key)
     end
     if rule.section and (rule.section:match("^auraEnemy") or rule.section:match("^auraNeutral")) then skin = "enemy" end
     if rule.section and rule.section:match("^auraFriendly") then skin = "friendly" end
-    if rule.section == "plateTextDisplay" or rule.section == "castPresentation" or rule.section == "plateStatus" then
+    if rule.section == "plateTextDisplay" or rule.section == "plateLabels"
+        or rule.section == "castPresentation" or rule.section == "plateStatus" then
         skin = side or "friendly"
     end
     if (key:match("LevelSize$") or key:match("LevelAnchor$")) and not P.Suite.Client.isForever

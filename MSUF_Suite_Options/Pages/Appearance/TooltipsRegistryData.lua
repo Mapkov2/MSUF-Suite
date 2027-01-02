@@ -158,6 +158,20 @@ Data[#Data + 1] = function(B)
         },
     }
 end
+local function TextGroup(prefix, bits, format)
+    local key = CARD .. prefix
+    local shadow = key .. "Rendering=1|2;" .. key .. "Shadow=2"
+    local group = { "text",
+        { key .. "Font", bits, UNITS, basics = true },
+        { key .. "Outline", bits, UNITS },
+        { key .. "Rendering", bits, UNITS },
+        { key .. "Shadow", bits, UNITS },
+        { key .. "ShadowOpacity", bits, UNITS, requires = shadow },
+        { key .. "ShadowDistance", bits, UNITS, requires = shadow },
+    }
+    if format then table.insert(group, 2, format) end
+    return group
+end
 -- The unit tooltip's bars (one card setting set shared by the unit and the enemy unit tooltip).
 Data[#Data + 1] = function(B)
     local UB = B.unit + B.creature
@@ -191,10 +205,8 @@ Data[#Data + 1] = function(B)
         { "colors",
             { CARD .. "unitHealthTextColor", UB, UNITS, basics = true },
         },
-        { "text",
-            { CARD .. "unitHealthTextFormat", UB, UNITS, basics = true, presence = true, on = "value", off = "off", control = "healthTextFormat" },
-            { CARD .. "unitHealthTextFont", UB, UNITS, basics = true },
-        },
+        TextGroup("unitHealthText", UB,
+            { CARD .. "unitHealthTextFormat", UB, UNITS, basics = true, presence = true, on = "value", off = "off", control = "healthTextFormat" }),
         { "power", "Resource bar", "bars", UB, presence = CARD .. "unitPower", handles = "power" },
         { "size",
             { CARD .. "unitPowerX", UB, false, geometry = "x" },
@@ -211,12 +223,20 @@ Data[#Data + 1] = function(B)
             { CARD .. "unitPowerBackgroundColor", UB, UNITS },
         },
         { "text",
-            { CARD .. "unitValueText", UB, UNITS, basics = true, shared = "healthText" },
+            { CARD .. "unitValueText", UB, UNITS, basics = true, shared = "healthText powerText" },
         },
         -- The part's switch is its only control (no second "Resource bar" row with the same key).
         { "shown",
             { CARD .. "unitPower", UB, UNITS, presence = true, noControl = true },
         },
+        { "powerText", "Power text", "bars", UB, parent = "power", handles = "powerText" },
+        { "size",
+            { CARD .. "unitPowerTextX", UB, false, geometry = "x" },
+            { CARD .. "unitPowerTextY", UB, false, geometry = "y" },
+            { CARD .. "unitPowerTextSize", UB, UNITS, geometry = "size" },
+        },
+        { "colors", { CARD .. "unitPowerTextColor", UB, UNITS, basics = true } },
+        TextGroup("unitPowerText", UB),
     }
 end
 -- The frame (what every tooltip shares), its Anchor (the default position on All tooltips, one group per

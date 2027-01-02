@@ -10,9 +10,9 @@ local PARTY, RAID = {}, {}
 for i = 1, 4 do PARTY[i] = "party" .. i end
 for i = 1, 40 do RAID[i] = "raid" .. i end
 
--- A death notice: the raid skull, the message, in warning red.
+-- A death notice uses the screen color and leaves chat colors alone.
 local function AddNotice(frame, message)
-    frame:AddMessage("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:32|t " .. message, 1, .2, .2)
+    frame:AddMessage("|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:32|t " .. message, M.red, M.green, M.blue)
 end
 
 -- MSUF Edit Mode keeps one sample on the frame, to place it.
@@ -33,9 +33,6 @@ local function PrepareScreen(self)
             frame:SetSize(960, 210)
             frame:SetFrameStrata("HIGH")
             frame:EnableMouse(false)
-            S.SetFont(frame, nil, 36, "OUTLINE")
-            frame:SetShadowColor(0, 0, 0, 1)
-            frame:SetShadowOffset(2, -2)
             frame:SetJustifyH("CENTER")
             frame:SetInsertMode("TOP")
             frame:SetSpacing(6)
@@ -44,7 +41,12 @@ local function PrepareScreen(self)
             frame:SetFading(true)
             self.screen = frame
         end
-        S.PlaceHost(self.screen, self.config)
+        local c = self.config
+        if S.QoLTextChanged(self, c, c.textColor) then
+            S.QoLStyleText(self.screen, c, S.ResolveFont(c.font), 36)
+            self.red, self.green, self.blue = S.RGB(c.textColor)
+        end
+        S.PlaceHost(self.screen, c)
         self.screen:Show()
         if S.editMode then ShowSample(self.screen) end
     elseif self.screen then
@@ -252,10 +254,6 @@ end
 
 function M:Refresh()
     PrepareScreen(self)
-    if self.screen and self.fontRevision ~= S.FontRevision then
-        self.fontRevision = S.FontRevision
-        S.SetFont(self.screen, nil, 36, "OUTLINE")
-    end
     Sync(self)
 end
 

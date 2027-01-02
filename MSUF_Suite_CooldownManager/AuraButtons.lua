@@ -249,11 +249,6 @@ local function Mutable(rec)
     return true
 end
 
-local function Text(fs, size, r, g, b, lk)
-    S.SetStyledFont(fs, lk.font, size, lk.flags, lk.rendering, lk.shadow, lk.shadowOpacity, lk.shadowDistance)
-    fs:SetTextColor(r, g, b)
-end
-
 -- The stacks a stack-filled bar marks: every stack below the maximum, or
 -- the listed ones below it (each once, rising). One list per container,
 -- refilled only when the look's markers or maximum changed.
@@ -335,7 +330,7 @@ local function StyleBar(rec, part, lk, b, icon)
     end
     local dur = part.dur
     if dur then
-        Text(dur, lk.cs, lk.cr, lk.cg, lk.cb, lk)
+        K.Text(dur, lk.cs, (rec.view and rec.view.textStyles or C.state).cdFont, lk.cr, lk.cg, lk.cb)
         dur:ClearAllPoints()
         local view = rec.view or EMPTY
         local align = lk.tall and "CENTER" or "RIGHT"
@@ -346,7 +341,7 @@ local function StyleBar(rec, part, lk, b, icon)
     for i = 1, 2 do
         local name = i == 1 and part.name or part.label
         if name then
-            Text(name, lk.cs, lk.cr, lk.cg, lk.cb, lk)
+            K.Text(name, lk.cs, (rec.view and rec.view.textStyles or C.state).barNameFont, lk.cr, lk.cg, lk.cb)
             name:ClearAllPoints()
             -- Room for the time text without anchoring to a sealed string.
             name:SetPoint("LEFT", bar, "LEFT", 4 * px, 0)
@@ -376,7 +371,7 @@ local function StyleIcon(rec, part, lk, b, icon)
     end
     local dur = part.dur
     if dur then
-        Text(dur, lk.cs, lk.cr, lk.cg, lk.cb, lk)
+        K.Text(dur, lk.cs, (rec.view and rec.view.textStyles or C.state).cdFont, lk.cr, lk.cg, lk.cb)
         dur:ClearAllPoints()
         dur:SetPoint("CENTER", icon, "CENTER", view.cdX or 0, view.cdY or 0)
     end
@@ -454,7 +449,7 @@ local function Style(rec, part)
     -- Stack and countdown X, Y and layers are relooks (Settings.lua): read from the view, they add nothing to an
     -- unchanged sync.
     local view = rec.view or EMPTY
-    Text(count, lk.ss, lk.sr, lk.sg, lk.sb, lk)
+    K.Text(count, lk.ss, (view.textStyles or C.state).stackFont, lk.sr, lk.sg, lk.sb)
     count:ClearAllPoints()
     count:SetPoint(point, icon, point, K.POINT_X[pos] * inset + (view.stackX or 0), K.POINT_Y[pos] * inset + (view.stackY or 0))
     count:SetJustifyH(K.JUSTIFY[pos])

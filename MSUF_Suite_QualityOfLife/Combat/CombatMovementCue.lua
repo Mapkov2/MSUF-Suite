@@ -37,7 +37,6 @@ local function Build(view, parent)
     local icon = S.PrepareIconTexture(S.CreateTexture(host, nil, "ARTWORK"), true)
     icon:SetSize(27, 27)
     local label = S.CreateFontString(host, nil, "OVERLAY")
-    S.SetFont(label, nil, 13, "OUTLINE") -- before any SetText: the menu sample writes its text right away
     host:Hide()
     view.host, view.bg, view.stripe, view.icon, view.label = host, bg, stripe, icon, label
 end
@@ -63,12 +62,16 @@ end
 
 local function Paint(view, c)
     Layout(view, LAYOUTS[c.layout] or LAYOUTS[1])
-    S.SetFont(view.label, nil, 13, "OUTLINE")
+    if S.QoLTextChanged(view, c) then S.QoLStyleText(view.label, c, S.ResolveFont(c.font), 13) end
+    if view.sampleText then
+        view.label:SetText(view.sampleText)
+        view.sampleText = nil
+    end
     local style = S.PaintQoLCard(ID, c, view.bg)
     S.QoLShapeCard("combat", view.host, view.bg, view.stripe)
     S.QoLShapeIcon("combat", view.host, view.icon)
     S.QoLColor(view.stripe, style.accent)
-    view.label:SetTextColor(S.RGB(style.text))
+    view.label:SetTextColor(S.RGB(c.textColor ~= "" and c.textColor or style.text))
     S.QoLPulse(view.host, c.pulse)
 end
 
@@ -151,9 +154,6 @@ end
 
 function M:Enable()
     Create(self)
-    self.ids = ParseIDs(self.config.spellIDs)
-    Place(self)
-    SyncEvent(self)
     self:Refresh()
 end
 
@@ -183,7 +183,7 @@ local function BuildSample(view, parent)
     Build(view, parent)
     local name, icon = S.PublicText(C_Spell.GetSpellName(SAMPLE_SPELL)), C_Spell.GetSpellTexture(SAMPLE_SPELL)
     view.icon:SetTexture(S.Public(icon) and icon or QUESTION)
-    view.label:SetText(name and string.format(S.Text("%s ready for movement"), name) or S.Text("Movement ability ready"))
+    view.sampleText = name and string.format(S.Text("%s ready for movement"), name) or S.Text("Movement ability ready")
 end
 
 function S.DrawMovementCuePreview(parent, config, _, viewport)

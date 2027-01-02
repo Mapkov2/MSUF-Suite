@@ -16,6 +16,48 @@ Editors.pickOrOff = P.MergedRows.Editors.pickOrOff
 Editors.numberOff = P.MergedRows.Editors.numberOff
 
 local function Rule(key) return P.catalog[ID].rules[key] end
+
+function Editors.textColorMode(env, row, spec)
+    local key = spec.keys[1]
+    local data = P.MeterText.ColorMode(key ~= "leftClassColor", key)
+    local write = data.set
+    local holder
+    data.id = key
+    data.set = function(value) return write(value, holder) end
+    for name, value in pairs(P.Meta(PAGE, ID, key, "setting", env.sectionId)) do data[name] = value end
+    local y = env.ui.mod.rows.PlainRows(env, row, { data }, spec.keys)
+    holder = row.widgets[#row.widgets]
+    -- Fixed opens the picker. It becomes selected only when that picker applies
+    -- a color, so closing it untouched leaves Class / Gradient selected.
+    holder.buttons[1]:SetScript("OnClick", function()
+        if data.enabled() then write("fixed", holder) end
+    end)
+    P.GateControls(env.ctx, ID, { { widget = holder, rule = Rule(key) } })
+    return y
+end
+
+-- One catalog setting stores both choices. Keep one search result and one undo record.
+function Editors.textEdge(env, row, spec)
+    local key = spec.keys[1]
+    local rule = env.ui.mod.rows.Proxy(Rule(key))
+    local y, entries = P.RuleGrid(env.ctx, row.frame, PAGE, ID, { rule }, 0, env.controlWidth, nil, env.sectionId, 1)
+    for _, entry in ipairs(entries) do
+        if entry.widget then row.widgets[#row.widgets + 1] = entry.widget end
+    end
+    local shadow = P.MeterText.ShadowField(key)
+    local switch = W.SwitchAt(row.frame, shadow.label, 16, y - 4, math.max(20, env.controlWidth - 48))
+    switch:SetScript("OnClick", function(self)
+        if shadow.enabled() then shadow.set(not shadow.get(), self) end
+        self:SetChecked(shadow.get())
+    end)
+    M.TrackRefresh(env.ctx, function()
+        if not row.frame:IsShown() then return end
+        switch:SetChecked(shadow.get())
+        W.SetControlEnabled(switch, shadow.enabled())
+    end)
+    row.widgets[#row.widgets + 1] = switch
+    return y - 34
+end
 Editors.choice = P.MergedRows.Editors.choice
 
 local function Meta(widget, key, sectionId, label, kind)

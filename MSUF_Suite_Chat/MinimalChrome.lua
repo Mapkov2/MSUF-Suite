@@ -24,13 +24,11 @@ function C.SeparatePanel(visual, frame, c, height)
     end
     local caption = visual.caption
     local font = S.ResolveFont(c.tabFont) or S.GlobalFontPath()
+    C.StyleTabLabel(caption, font, 10, c, nil, true)
     if visual.captionFont ~= font then
-        caption:SetFont(font, 10, "")
         caption:SetText(S.Text("Chat"))
         visual.captionFont = font
     end
-    caption:SetShadowColor(0, 0, 0, 1)
-    caption:SetShadowOffset(1, -1)
     caption:SetTextColor(S.RGB(c.tabInactiveColor))
     caption:ClearAllPoints()
     caption:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 0, 12)

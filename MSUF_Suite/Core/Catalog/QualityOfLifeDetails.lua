@@ -201,8 +201,15 @@ B.Section("characterExtras", "character_extras", "Summary beside the character s
     Bool("summaryPvP", "PvP item level"),
     Bool("shortcutVault", "Great Vault button", true),
     Bool("shortcutExpansion", "Expansion page button", true),
+    B.Font("summaryFont", "Font"),
     Number("summaryFontSize", "Text size of the summary and item levels", 11, 8, 22),
+    B.Color("summaryColor", "Text color", "ffffff"),
+    B.Color("openSocketColor", "Empty sockets", "ffc759"),
+    B.Color("filledSocketColor", "Filled sockets", "9edb9e"),
 })
+B.AddTextStyle(function(rule)
+    B.Add("characterExtras", rule, "character_extras", "Summary beside the character sheet")
+end, "summary")
 B.Section("characterExtras", "character_model", "On the character sheet", {
     Bool("modelDurability", "Total durability on the character model"),
     Number("modelDurabilityX", "Durability text X", 0, -200, 200),
@@ -364,10 +371,20 @@ B.Section("popupAttention", "popup_revive", "Resurrection offers", {
 })
 B.Section("popupAttention", "popup_toasts", "Loot toasts", {
     Bool("lootQualityName", "Write the item quality on loot toasts", true),
+    B.Font("qualityFont", "Font"),
+    B.Color("qualityColor", "Item quality", "", function()
+        local epic = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[4]
+        if epic then return epic.r, epic.g, epic.b end
+        return NS.RGB("a335ee")
+    end),
     Bool("moneyToastFrame", "Gold frame on money toasts", true),
 })
+B.AddTextStyle(function(rule) B.Add("popupAttention", rule, "popup_toasts", "Loot toasts") end, "quality")
 do
     local rules = NS.SuiteCatalog.popupAttention.rules
+    for _, key in ipairs({ "qualityFont", "qualityColor", "qualityOutline", "qualityRendering", "qualityShadow" }) do
+        rules[key].enableKey = "lootQualityName"
+    end
     -- MSUF Edit Mode moves the dialogs; x and y stay for its mover, profile
     -- import and undo.
     rules.x.hidden, rules.y.hidden = true, true

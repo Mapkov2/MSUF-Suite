@@ -342,7 +342,8 @@ B.Section(id, "cooldowns", "Cooldowns and states", {
     Color("unusableColor", "Unusable color", "666666"),
     Bool("hideEmptyCharges", "Hide the charge count at zero", false),
 })
-B.TextSection(id, {
+local TEXTS = { "keybind", "macro", "count", "cooldown" }
+local textRules = {
     Color("keybindColor", "Keybind color", initial.keybindColor),
     Color("macroColor", "Macro name color", initial.macroColor),
     Color("countColor", "Count color", initial.countColor),
@@ -359,7 +360,39 @@ B.TextSection(id, {
     Bool("cooldownFontOverride", "Customize the cooldown font", false),
     B.Font("cooldownFont", "Cooldown font"),
     Choice("cooldownFontOutline", "Cooldown outline", 1, { "Outline", "Thick outline", "None" }),
-})
+}
+local function AddStyle(rule) textRules[#textRules + 1] = rule end
+for _, prefix in ipairs(TEXTS) do B.AddTextStyle(AddStyle, prefix .. "Font", nil, false) end
+B.TextSection(id, textRules)
+
+-- Older overrides owned the face and outline only. Start their new controls
+-- at the bar's saved effects, including an explicit false shadow.
+local EFFECTS = { "Rendering", "Shadow", "ShadowOpacity", "ShadowDistance" }
+NS.SuiteCatalog[id].prepareConfig = function(config)
+    for _, prefix in ipairs(TEXTS) do
+        local key = prefix .. "Font"
+        if config[key .. "Override"] == true then
+            for _, effect in ipairs(EFFECTS) do
+                if config[key .. effect] == nil then
+                    local shared = "font" .. effect
+                    local value = config[shared]
+                    if value == nil then value = NS.SuiteCatalog[id].rules[shared].default end
+                    config[key .. effect] = value
+                end
+            end
+        end
+    end
+end
+
+-- Runtime, the editor and its flyout preview share the original outline IDs.
+local OUTLINES = { "OUTLINE", "THICKOUTLINE", "" }
+function NS.ActionBarTextStyle(out, config, kind, barFont)
+    local key = config[kind .. "FontOverride"] and kind .. "Font" or "font"
+    out.font = key ~= "font" and NS.ResolveFont(config[key]) or barFont
+    out.flags = OUTLINES[config[key .. "Outline"]] or OUTLINES[config.fontOutline] or ""
+    out.rendering, out.shadow = config[key .. "Rendering"], config[key .. "Shadow"]
+    out.shadowOpacity, out.shadowDistance = config[key .. "ShadowOpacity"], config[key .. "ShadowDistance"]
+end
 B.Section(id, "behavior", "Behavior", {
     Bool("shortKeybinds", "Shorten keybind text", true),
     Choice("autoAddSpells", "Add newly learned spells to action bars", 1, { "Use Blizzard setting", "Enable", "Disable" }),
@@ -583,10 +616,12 @@ rules.flyoutArrowStyle.enableKey = "flyoutArrow"
 for _, key in ipairs({ "specialKeybind", "specialKeybindSize", "specialCooldownSize" }) do
     rules[key].enableKey = "styleSpecialButtons"
 end
-for _, prefix in ipairs({ "keybind", "macro", "count", "cooldown" }) do
-    rules[prefix .. "Font"].enableKey = prefix .. "FontOverride"
-    rules[prefix .. "Font"].defaultLabel = "Bar font with its own outline"
-    rules[prefix .. "FontOutline"].enableKey = prefix .. "FontOverride"
+for _, prefix in ipairs(TEXTS) do
+    local key = prefix .. "Font"
+    rules[key].defaultLabel = "Bar font with its own outline"
+    for _, suffix in ipairs({ "", "Outline", "Rendering", "Shadow" }) do
+        rules[key .. suffix].enableKey = key .. "Override"
+    end
 end
 rules.imported.hidden = true
 rules.parkedSetup.hidden = true

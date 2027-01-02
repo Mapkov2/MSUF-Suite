@@ -208,13 +208,14 @@ local function TimerWritten(timer, point, relative)
     local state = timers[timer]
     if point ~= "TOP" or relative ~= state.timerOf then return end -- The grid anchors it to the Icon.
     timer:ClearPoint("TOP")
-    timer:SetFont(state.timerFont, state.timerSize, "OUTLINE")
+    timer:SetFont(state.timerFont, state.timerSize, state.timerFlags)
 end
-function P.PlayerAuraTimer(button, state, font, size)
+function P.PlayerAuraTimer(button, state, font, size, flags)
     if not state or GetLocale() ~= "zhTW" then return end
     local timer = button.Duration
     if not timers[timer] then hooksecurefunc(timer, "SetPoint", TimerWritten) end
     timers[timer], state.timerOf, state.timerFont, state.timerSize = state, button, font, size
+    state.timerFlags = flags
 end
 
 -- Restore native geometry while keeping the layout cache on an owned receiver.

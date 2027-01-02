@@ -8,19 +8,22 @@ local _, P = ...
 -- Merged rows (Pages/MergedRows.lua): records with one `control` and an `editor` of that file are one row.
 local Data = {}
 P.ChatRegistryData = Data
--- Text shadow in one choice over { fontShadow, fontShadowDistance }: Follow Blizzard (1), Off (3),
--- on (2) with 1 or 2 px. The opacity row follows only while the shadow is on.
-local SHADOW = { { "Same as Blizzard", 1 }, { "Off", 3 }, { "1", 2, 1 }, { "2", 2, 2 } }
+-- Chat keeps Blizzard, On and Off. Distance applies only to an explicit shadow.
 local SOURCES = { "Nearby", "Yell", "Party", "Raid", "Creature", "Emote" }
 -- The speech bubble sources by key (ChatRegistry.lua reads them for the old section ids).
 Data.SOURCES = SOURCES
 
--- One speech bubble source's group: its "own bubble look" switch, then the settings it uses while that is on
--- (the preview's bubble edits size and width).
+-- The preview edits size and width. A direct text edit takes this source off the shared look.
 local function OwnLook(ALL, key)
+    local shadow = "bubble" .. key .. "Rendering=1|2;bubble" .. key .. "Shadow=2"
     return { "own" .. key,
         { "bubbleOwn" .. key, ALL, "bubbles" },
         { "bubbleFont" .. key, ALL, "bubbles" },
+        { "bubble" .. key .. "Outline", ALL, "bubbles" },
+        { "bubble" .. key .. "Rendering", ALL, "bubbles" },
+        { "bubble" .. key .. "Shadow", ALL, "bubbles" },
+        { "bubble" .. key .. "ShadowOpacity", ALL, "bubbles", showWhen = shadow },
+        { "bubble" .. key .. "ShadowDistance", ALL, "bubbles", showWhen = shadow },
         { "bubbleSize" .. key, ALL, "bubbles", geometry = "size" },
         { "bubbleText" .. key, ALL, "bubbles" },
         { "bubbleFill" .. key, ALL, "bubbles" },
@@ -174,9 +177,9 @@ Data[#Data + 1] = function(_, ALL) return {
         { "fontSize", ALL, "text", geometry = "size" },
         { "fontOutline", ALL, "text", basics = true },
         { "fontRendering", ALL, "text" },
-        { "fontShadow", ALL, "text", editor = "choice", control = "textShadow", label = "Text shadow", choices = SHADOW },
-        { "fontShadowDistance", ALL, "text", editor = "choice", control = "textShadow" },
-        { "fontShadowOpacity", ALL, "text", showWhen = "fontShadow=2" },
+        { "fontShadow", ALL, "text" },
+        { "fontShadowOpacity", ALL, "text", showWhen = "fontRendering=1|2;fontShadow=2" },
+        { "fontShadowDistance", ALL, "text", showWhen = "fontRendering=1|2;fontShadow=2" },
     },
     { "shown",
         { "compactChat", ALL, "messageVisibility", basics = true },
@@ -291,6 +294,11 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "text",
         { "tabFont", ALL, "tabs", basics = true },
+        { "tabOutline", ALL, "tabs" },
+        { "tabRendering", ALL, "tabs" },
+        { "tabShadow", ALL, "tabs" },
+        { "tabShadowOpacity", ALL, "tabs", showWhen = "tabRendering=1|2;tabShadow=2" },
+        { "tabShadowDistance", ALL, "tabs", showWhen = "tabRendering=1|2;tabShadow=2" },
         { "tabFontSize", ALL, "tabs", geometry = "size" },
     },
 } end
@@ -390,6 +398,13 @@ Data[#Data + 1] = function(_, ALL) return {
     },
     { "text",
         { "chatMessenger:fontSize", ALL, "chatMessenger_module", geometry = "size" },
+        { "chatMessenger:font", ALL, "chatMessenger_module" },
+        { "chatMessenger:fontOutline", ALL, "chatMessenger_module" },
+        { "chatMessenger:fontRendering", ALL, "chatMessenger_module" },
+        { "chatMessenger:fontShadow", ALL, "chatMessenger_module" },
+        { "chatMessenger:fontShadowDistance", ALL, "chatMessenger_module" },
+        { "chatMessenger:fontShadowOpacity", ALL, "chatMessenger_module" },
+        { "chatMessenger:textColor", ALL, "chatMessenger_module" },
     },
     { "shown",
         { "chatMessenger:enabled", ALL, "chatMessenger_module", presence = true, editor = "messengerOpen" },
@@ -420,6 +435,11 @@ Data[#Data + 1] = function(_, ALL)
         },
         { "text",
             { "bubbleFont", ALL, "bubbles", basics = true },
+            { "bubbleOutline", ALL, "bubbles" },
+            { "bubbleRendering", ALL, "bubbles" },
+            { "bubbleShadow", ALL, "bubbles" },
+            { "bubbleShadowOpacity", ALL, "bubbles", showWhen = "bubbleRendering=1|2;bubbleShadow=2" },
+            { "bubbleShadowDistance", ALL, "bubbles", showWhen = "bubbleRendering=1|2;bubbleShadow=2" },
             { "bubbleFontSize", ALL, "bubbles", geometry = "size" },
             { "bubblePadding", ALL, "bubbles", basics = true },
             { "bubbleMaxWidth", ALL, "bubbles", geometry = "width" },

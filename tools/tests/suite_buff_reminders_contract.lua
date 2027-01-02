@@ -209,6 +209,10 @@ local S = {
     Text=function(value) return value end,
     ResolveFont=function(value) return value end,
     SetFont=function(font, path, size, flags) font.fontPath, font.fontSize, font.fontFlags = path, size, flags end,
+    SetStyledFont=function(font, path, size, flags, rendering, shadow, opacity, distance)
+        font.fontPath, font.fontSize, font.fontFlags = path, size, flags
+        font.rendering, font.shadow, font.opacity, font.distance = rendering, shadow, opacity, distance
+    end,
     CreateFrame=function(...) return CreateFrame(...) end,
     CreateTexture=function(parent, ...)
         local region = parent:CreateTexture(...)
@@ -497,8 +501,8 @@ module:Refresh()
 -- drawn again although no setting changed, once, and no secure action is written.
 do
     local count, writes = module.view.buttons[3].count, 0
-    local SetFont = S.SetFont
-    S.SetFont = function(label, ...)
+    local SetFont = S.SetStyledFont
+    S.SetStyledFont = function(label, ...)
         if label == count then writes = writes + 1 end
         return SetFont(label, ...)
     end
@@ -509,7 +513,22 @@ do
     assert(writes == 1, "a new MSUF font did not reach the item count")
     module:Refresh()
     assert(writes == 1 and attributeWrites == beforeAttributes, "a new font kept writing or rewrote secure actions")
-    S.SetFont = SetFont
+    local c = module.config
+    c.countFontOutline, c.countFontRendering, c.countFontShadow = 3, 2, true
+    c.countFontShadowOpacity, c.countFontShadowDistance, c.countColor = 70, 2, "00ff00"
+    module:Refresh()
+    assert(writes == 2 and count.fontFlags == "THICKOUTLINE" and count.rendering == 2 and count.shadow
+        and count.opacity == 70 and count.distance == 2 and count.color[1] == 0 and count.color[2] == 1)
+    c.countFontShadow = false
+    module:Refresh()
+    assert(writes == 3 and count.shadow == false and attributeWrites == beforeAttributes)
+    S.SetStyledFont = SetFont
+    local native = { GetFont = function() return "native", 14 end, GetTextColor = function() return 1, .82, 0 end }
+    local label = { SetTextColor = count.SetTextColor, SetFontObject = function(self, obj) self.object = obj end }
+    S.BuffRemindersStyleNote(label, native, { noticeFontRendering=3, noticeColor="ff0000" }, "notice")
+    assert(label.fontPath == "native" and label.fontSize == 14 and label.rendering == 3 and label.color[2] == 0)
+    S.BuffRemindersStyleNote(label, native, { noticeSize=0 }, "notice")
+    assert(label.object == native and label.color[2] == .82, "return to the native note lost its color or font object")
 end
 module:Disable()
 assert(undriven == module.view.host and not module.view.host.shown and not next(eventFrame.events))
@@ -1126,11 +1145,16 @@ do
     assert(label.text:find("20%%") and label.color[2] < .5 and label.text:find("Low durability"))
     local wait = module.context.timers[private.BuffReminders.HideReadyCheck]
     local due, duration = wait.due, c.readyCheckDuration
+    c.readyCheckCriticalColor, c.readyCheckColor = "0000ff", "00ff00"
+    module:Refresh()
+    assert(label.color[1] == 0 and label.color[3] == 1 and wait.due == due, "live mana recolor lost the critical state")
     c.readyCheckMana, c.readyCheckDuration = false, duration + 1
     S.ReadyCheckPreparation = function() error("refresh resampled the ready check") end
     module:Refresh()
     assert(label.shown and label.text == "Ready check\nLow durability" and label.color[2] > .5 and wait.due == due,
         "disabling mana lost, recolored or restarted the remaining preparation note")
+    assert(label.color[1] == 0 and label.color[2] == 1, "the preparation note inherited the critical color")
+    c.readyCheckCriticalColor, c.readyCheckColor = nil, nil
     c.readyCheckMana, c.readyCheckDuration, UnitPower = true, duration, oldPower
     S.ReadyCheckPreparation=function() return "Missing buffs\nLow durability" end
     UIParent.GetWidth=function() return 2560 end

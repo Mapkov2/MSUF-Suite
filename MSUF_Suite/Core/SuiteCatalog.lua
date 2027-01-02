@@ -230,6 +230,13 @@ function Build.Color(key, label, value, resolve)
     if resolve then rule.inheritColor, rule.resolveColor = true, resolve end
     return rule
 end
+-- An empty override follows the module's current look, including after a preset change.
+function Build.QoLTextColor(id, key, label, tone)
+    return Build.Color(key, label, "", function()
+        local palette = NS.QoLCardPalette.Style(NS.Suite.Config(id))
+        return NS.RGB(palette[tone or "text"])
+    end)
+end
 -- Empty font keys inherit the MSUF font. Chat offers an explicit Blizzard
 -- choice; empty texture keys keep the module default.
 function Build.Font(key, label)
@@ -330,12 +337,13 @@ NS.FontRendering = RENDERING
 
 -- Only Smooth and Sharp rendering draw a text shadow; its opacity and
 -- distance also follow the shadow switch.
-function Build.LinkFontShadow(rules)
-    local rendering = { key = "fontRendering", values = { [RENDERING.SMOOTH] = true, [RENDERING.SHARP] = true } }
-    rules.fontShadow.requiresChoice = rendering
-    for _, key in ipairs({ "fontShadowOpacity", "fontShadowDistance" }) do
-        rules[key].enableKey = "fontShadow"
-        rules[key].requiresChoice = rendering
+function Build.LinkFontShadow(rules, prefix)
+    prefix = prefix or "font"
+    local rendering = { key = prefix .. "Rendering", values = { [RENDERING.SMOOTH] = true, [RENDERING.SHARP] = true } }
+    rules[prefix .. "Shadow"].requiresChoice = rendering
+    for _, suffix in ipairs({ "ShadowOpacity", "ShadowDistance" }) do
+        local rule = rules[prefix .. suffix]
+        rule.enableKey, rule.requiresChoice = prefix .. "Shadow", rendering
     end
 end
 
@@ -359,15 +367,30 @@ end
 -- shadow, in the section a module already has for its text. Every surface
 -- starts with the text it always drew: outlined and smooth, with a shadow of
 -- shadowOpacity percent, or none when that is nil.
+function Build.AddTextStyle(addRule, prefix, shadowOpacity, defaultOutline)
+    local rules = {}
+    local function Add(rule)
+        rules[rule.key] = rule
+        addRule(rule)
+    end
+    if defaultOutline ~= false then
+        Add(Build.Choice(prefix .. "Outline", "Text outline", defaultOutline or 2, { "None", "Outline", "Thick outline" }))
+    end
+    Add(Build.Choice(prefix .. "Rendering", "Font rendering", RENDERING.SMOOTH, { "Smooth", "Sharp / pixel", "Slug" }))
+    Add(Build.Bool(prefix .. "Shadow", "Text shadow", shadowOpacity ~= nil))
+    Add(Build.Number(prefix .. "ShadowOpacity", "Shadow opacity (%)", shadowOpacity or 100, 20, 100, 5))
+    Add(Build.Choice(prefix .. "ShadowDistance", "Shadow distance", 1, { "1", "2" }))
+    Build.LinkFontShadow(rules, prefix)
+end
+
 function Build.TextStyle(id, section, sectionTitle, shadowOpacity)
-    Build.Section(id, section, sectionTitle, {
-        Build.Choice("fontOutline", "Text outline", 2, { "None", "Outline", "Thick outline" }),
-        Build.Choice("fontRendering", "Font rendering", RENDERING.SMOOTH, { "Smooth", "Sharp / pixel", "Slug" }),
-        Build.Bool("fontShadow", "Text shadow", shadowOpacity ~= nil),
-        Build.Number("fontShadowOpacity", "Shadow opacity (%)", shadowOpacity or 100, 20, 100, 5),
-        Build.Choice("fontShadowDistance", "Shadow distance", 1, { "1", "2" }),
-    })
-    Build.LinkFontShadow(catalog[id].rules)
+    Build.AddTextStyle(function(rule) Build.Add(id, rule, section, sectionTitle) end, "font", shadowOpacity)
+end
+
+local TEXT_OUTLINES = { "", "OUTLINE", "THICKOUTLINE" }
+function NS.PrefixedTextArgs(config, prefix, outline)
+    return outline or TEXT_OUTLINES[config[prefix .. "Outline"]] or "", config[prefix .. "Rendering"] or RENDERING.SMOOTH,
+        config[prefix .. "Shadow"], config[prefix .. "ShadowOpacity"] or 100, config[prefix .. "ShadowDistance"] or 1
 end
 
 -- Automation: settings that make the Suite act on the player's behalf without

@@ -110,7 +110,7 @@ local GROUPS = {
     { id = "mythicResetReminder", title = "Mythic+ reset reminder (Retail)", switch = "enabled",
         sections = { "mythic_reset" } },
     { id = "loadoutReminder", title = "Loadout reminder (Retail)", switch = "enabled",
-        sections = { "loadout_reminder", "loadout_expectation" } },
+        sections = { "loadout_reminder", "loadout_details", "loadout_expectation" } },
     { id = "lootRolls", title = "Loot roll window", switch = "enabled", sections = { "loot_rolls" },
         aliases = { "loot rolls", "need greed pass", "roll window", "würfelfenster", "beute würfeln" } },
     { id = "manualRolls", title = "Manual rolls", switch = "enabled", sections = { "manual_rolls" } },

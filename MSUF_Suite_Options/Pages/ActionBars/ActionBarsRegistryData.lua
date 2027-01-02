@@ -113,6 +113,17 @@ local function Family(id, scope, section, flags, ...)
     return row
 end
 
+local function FontRows(scope, key)
+    local on = key .. "Rendering=1|2;" .. key .. "Shadow=true"
+    return { key .. "Override", scope, "text", control = key, editor = "pickOrOff", first = "Same as bar" },
+        { key, scope, "text", control = key, editor = "pickOrOff", first = "Same as bar" },
+        { key .. "Outline", scope, "text" },
+        { key .. "Rendering", scope, "text" },
+        { key .. "Shadow", scope, "text" },
+        { key .. "ShadowOpacity", scope, "text", showWhen = on },
+        { key .. "ShadowDistance", scope, "text", showWhen = on }
+end
+
 Data[#Data + 1] = function(BITS, ALL)
     local SH = BITS.all
     local B12 = Bars(BITS, 12)
@@ -140,10 +151,9 @@ Data[#Data + 1] = function(BITS, ALL)
             { "font", SH, "text" },
             { "fontOutline", SH, "text" },
             { "fontRendering", SH, "text", searchWords = "text rendering and shadow smooth sharp pixel slug" },
-            { "fontShadow", SH, "text", control = "shadow", editor = "choice", label = "Text shadow",
-                choices = P.MergedRows.SHADOW },
-            { "fontShadowDistance", SH, "text", control = "shadow", editor = "choice" },
+            { "fontShadow", SH, "text" },
             { "fontShadowOpacity", SH, "text", showWhen = "fontRendering=1|2;fontShadow=true" },
+            { "fontShadowDistance", SH, "text", showWhen = "fontRendering=1|2;fontShadow=true" },
         },
         { "shown",
             { "*UseGlobalVisibility", B12, "bar_visibility", control = "visibility", basics = true, editor = "choice", label = "Show this bar",
@@ -308,9 +318,7 @@ Data[#Data + 1] = function(BITS, ALL)
         { "text",
             { "*KeybindSize", B12, "bar_text", geometry = "size" },
             { "shortKeybinds", SH, "behavior", basics = true },
-            { "keybindFontOverride", SH, "text", control = "keybindFont", editor = "pickOrOff", first = "Same as bar" },
-            { "keybindFont", SH, "text", control = "keybindFont", editor = "pickOrOff", first = "Same as bar" },
-            { "keybindFontOutline", SH, "text", showWhen = "keybindFontOverride=true" },
+            FontRows(SH, "keybindFont"),
         },
         { "shown",
             { "*Keybind", B12, "bar_text", basics = true, presence = true },
@@ -335,9 +343,7 @@ Data[#Data + 1] = function(BITS, ALL)
     local B10, B12 = Bars(BITS, 10), Bars(BITS, 12)
     return {
         { "text",
-            { "macroFontOverride", SH, "text", control = "macroFont", editor = "pickOrOff", first = "Same as bar" },
-            { "macroFont", SH, "text", control = "macroFont", editor = "pickOrOff", first = "Same as bar" },
-            { "macroFontOutline", SH, "text", showWhen = "macroFontOverride=true" },
+            FontRows(SH, "macroFont"),
         },
         { "shown",
             { "*Macro", B10, "bar_text", basics = true, presence = true },
@@ -354,9 +360,7 @@ Data[#Data + 1] = function(BITS, ALL)
         },
         { "text",
             { "*CountSize", B12, "bar_text", geometry = "size" },
-            { "countFontOverride", SH, "text", control = "countFont", editor = "pickOrOff", first = "Same as bar" },
-            { "countFont", SH, "text", control = "countFont", editor = "pickOrOff", first = "Same as bar" },
-            { "countFontOutline", SH, "text", showWhen = "countFontOverride=true" },
+            FontRows(SH, "countFont"),
         },
         { "shown",
             { "hideEmptyCharges", SH, "cooldowns", basics = true },
@@ -373,9 +377,7 @@ Data[#Data + 1] = function(BITS, ALL)
         { "text",
             { "*CooldownSize", B12, "bar_text", geometry = "size" },
             { "*CooldownAutoSize", B12, "bar_text", basics = true },
-            { "cooldownFontOverride", SH, "text", control = "cooldownFont", editor = "pickOrOff", first = "Same as bar" },
-            { "cooldownFont", SH, "text", control = "cooldownFont", editor = "pickOrOff", first = "Same as bar" },
-            { "cooldownFontOutline", SH, "text", showWhen = "cooldownFontOverride=true" },
+            FontRows(SH, "cooldownFont"),
         },
         { "shown",
             { "cooldownNumbers", SH, "cooldowns", basics = true, presence = true },

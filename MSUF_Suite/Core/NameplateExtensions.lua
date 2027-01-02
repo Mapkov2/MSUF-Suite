@@ -315,6 +315,15 @@ function X.PaintClassArt(icon, art)
     icon:SetTexCoord(art.left, art.right, art.top, art.bottom)
 end
 X.RangeLabels = { "In range", "Out of range", "Range unknown" }
+-- The optional range text inherits the color of its original Blizzard font object.
+function X.RangeTextRGB()
+    local font = _G.GameFontNormalSmall
+    if NS.Public(font) and font and font.GetTextColor then
+        local r, g, b, a = font:GetTextColor()
+        if NS.NameplateText.FiniteColor(r, g, b, a) then return r, g, b end
+    end
+    return 1, .82, 0
+end
 
 function X.RoleLabel(role)
     if not role then return nil end
@@ -475,6 +484,7 @@ local function ScopePlan(c, scope)
         interruptDuration = Number(Own("interruptFeedbackDuration"), 1.2, .1, 5),
         interruptColor = Own("interruptFeedbackColor") or "ff5050", interruptFlash = Own("interruptFeedbackFlash") == true,
         interruptWho = Own("interruptFeedbackWho") ~= false,
+        interruptTextColor = Own("interruptTextColor") or "ffffff",
         execute = Own("executePulseEnabled") == true and executeAlpha > 0, executeAt = Number(Own("executePulsePercent"), 20, 1, 99) / 100,
         executeColor = Own("executePulseColor") or "ff3030", executeAlpha = executeAlpha,
         focusScale = Own("focusScaleEnabled") and X.ScaleFactor(Own("focusScalePercent")) or 1,
@@ -521,6 +531,7 @@ local function Interaction(c, plan)
             rangeAlpha = Number(c[scope .. "RangeAlpha"], 40, 0, 100) / 100,
             rangeUnknownAlpha = Number(c[scope .. "RangeUnknownAlpha"], 100, 0, 100) / 100,
             rangeText = c[scope .. "RangeText"] == true,
+            rangeTextColor = c[scope .. "RangeTextColor"] or "",
         }
         if entry.rangeAuto and NS.HostBridge then
             entry.rangeSpell = NS.HostBridge.NameplateRangeSpell(friendly)

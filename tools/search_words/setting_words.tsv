@@ -7756,3 +7756,570 @@ suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	skyriding drag
 suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	experience xp bar panel gradient end tint fade color colour
 msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,msufsuite.nameplates.friendlyNpcHoverPatternEnabled	hover mouseover pattern texture overlay show hide enable
 msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled	hover mouseover marker indicator symbol show hide enable
+msufsuite.actionbars.cooldownFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.actionbars.countFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.actionbars.keybindFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.actionbars.macroFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.afkScreen.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.battleRes.countShadowDistance	shadow offset, distance, gap, placement
+msufsuite.battleRes.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.battleRes.maximumShadowDistance	shadow offset, distance, gap, placement
+msufsuite.battleRes.titleShadowDistance	shadow offset, distance, gap, placement
+msufsuite.buffReminders.countFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.buffReminders.noticeFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.buffReminders.readyCheckFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.castEnhancements.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterExtras.summaryShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerClassShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerGuildShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerItemLevelShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerLevelShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerNameShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerSpecializationShadowDistance	shadow offset, distance, gap, placement
+msufsuite.characterPanel.headerZoneShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubbleCreatureShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubbleEmoteShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubbleNearbyShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubblePartyShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubbleRaidShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubbleShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.bubbleYellShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chat.tabShadowDistance	shadow offset, distance, gap, placement
+msufsuite.chatMessenger.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.combatMovementCue.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.combatPetStatus.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.combatStatsHUD.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.combatStatsHUD.fpsShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.assistIconKeyFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.barNameFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.cdFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.keybindFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.pulseCountFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.pulseNameFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.cooldownManager.stackFontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.damageMeter.detailsShadowDistance	shadow offset, distance, gap, placement
+msufsuite.damageMeter.headerShadowDistance	shadow offset, distance, gap, placement
+msufsuite.damageMeter.namesShadowDistance	shadow offset, distance, gap, placement
+msufsuite.damageMeter.timerShadowDistance	shadow offset, distance, gap, placement
+msufsuite.damageMeter.valuesShadowDistance	shadow offset, distance, gap, placement
+msufsuite.durabilityAlert.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.floatingCombatText.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.groupBloodlust.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.groupDeathAlert.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.loadoutReminder.detailShadowDistance	shadow offset, distance, gap, placement
+msufsuite.loadoutReminder.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.lootToastFilter.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.mythicKeyShare.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.enemyAuraTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.enemyCastTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.enemyLabelTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.enemyPowerTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.enemyTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyAuraTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyCastTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyLabelTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyNpcAuraTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyNpcCastTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyNpcLabelTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyNpcTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.friendlyTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.neutralAuraTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.neutralCastTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.neutralLabelTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.neutralPowerTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.nameplates.neutralTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.navigation.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.navigationHUD.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.playerAuras.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.popupAttention.qualityShadowDistance	shadow offset, distance, gap, placement
+msufsuite.procAlerts.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.targetDistance.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.etaTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.levelTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.levelTimeTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.percentTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.rateTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.sessionTextShadowDistance	shadow offset, distance, gap, placement
+msufsuite.xpBar.xpTextShadowDistance	shadow offset, distance, gap, placement
+suite_tooltips|suite_tooltips_healthText_text|Shadow distance	shadow offset, distance, gap, placement
+suite_tooltips|suite_tooltips_powerText_text|Shadow distance	shadow offset, distance, gap, placement
+msufsuite.afkScreen.font	typeface, lettering, typography, font face, text style
+msufsuite.buffReminders.noticeFont	typeface, lettering, typography, font face, text style
+msufsuite.buffReminders.readyCheckFont	typeface, lettering, typography, font face, text style
+msufsuite.castEnhancements.font	typeface, lettering, typography, font face, text style
+msufsuite.characterExtras.summaryFont	typeface, lettering, typography, font face, text style
+msufsuite.chatMessenger.font	typeface, lettering, typography, font face, text style
+msufsuite.combatMovementCue.font	typeface, lettering, typography, font face, text style
+msufsuite.combatPetStatus.font	typeface, lettering, typography, font face, text style
+msufsuite.combatStatsHUD.font	typeface, lettering, typography, font face, text style
+msufsuite.combatStatsHUD.fpsFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.assistIconKeyFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.barNameFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.cdFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.keybindFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.pulseCountFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.pulseNameFont	typeface, lettering, typography, font face, text style
+msufsuite.cooldownManager.stackFont	typeface, lettering, typography, font face, text style
+msufsuite.durabilityAlert.font	typeface, lettering, typography, font face, text style
+msufsuite.enemyCastStack.font	typeface, lettering, typography, font face, text style
+msufsuite.groupBloodlust.font	typeface, lettering, typography, font face, text style
+msufsuite.groupDeathAlert.font	typeface, lettering, typography, font face, text style
+msufsuite.loadoutReminder.detailFont	typeface, lettering, typography, font face, text style
+msufsuite.loadoutReminder.font	typeface, lettering, typography, font face, text style
+msufsuite.lootToastFilter.font	typeface, lettering, typography, font face, text style
+msufsuite.lootToastFilter.suiteFont	typeface, lettering, typography, font face, text style
+msufsuite.mythicKeyShare.font	typeface, lettering, typography, font face, text style
+msufsuite.navigationHUD.font	typeface, lettering, typography, font face, text style
+msufsuite.popupAttention.qualityFont	typeface, lettering, typography, font face, text style
+msufsuite.procAlerts.font	typeface, lettering, typography, font face, text style
+msufsuite.targetDistance.font	typeface, lettering, typography, font face, text style
+suite_tooltips|suite_tooltips_powerText_text|Font	typeface, lettering, typography, font face, text style
+suite_tooltips|suite_tooltips_powerText|Power text	typeface, lettering, typography, font face, text style
+suite_tooltips|suite_tooltips_powerText_size|Horizontal offset	move text, position, alignment
+suite_tooltips|suite_tooltips_powerText_size|Vertical offset	move text, position, alignment
+msufsuite.actionbars.cooldownFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.actionbars.countFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.actionbars.keybindFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.actionbars.macroFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.afkScreen.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.battleRes.countShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.battleRes.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.battleRes.maximumShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.battleRes.titleShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.buffReminders.countFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.buffReminders.noticeFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.buffReminders.readyCheckFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.castEnhancements.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterExtras.summaryShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerClassShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerGuildShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerItemLevelShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerLevelShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerNameShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerSpecializationShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.characterPanel.headerZoneShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubbleCreatureShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubbleEmoteShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubbleNearbyShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubblePartyShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubbleRaidShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubbleShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.bubbleYellShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chat.tabShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.chatMessenger.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.combatMovementCue.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.combatPetStatus.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.combatStatsHUD.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.combatStatsHUD.fpsShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.assistIconKeyFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.barNameFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.cdFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.keybindFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.pulseCountFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.pulseNameFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.cooldownManager.stackFontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.damageMeter.detailsShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.damageMeter.headerShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.damageMeter.namesShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.damageMeter.timerShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.damageMeter.valuesShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.durabilityAlert.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.floatingCombatText.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.groupBloodlust.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.groupDeathAlert.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.loadoutReminder.detailShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.loadoutReminder.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.lootToastFilter.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.mythicKeyShare.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.enemyAuraTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.enemyCastTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.enemyLabelTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.enemyPowerTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.enemyTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyAuraTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyCastTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyLabelTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyNpcAuraTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyNpcCastTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyNpcLabelTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyNpcTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.friendlyTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.neutralAuraTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.neutralCastTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.neutralLabelTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.neutralPowerTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.nameplates.neutralTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.navigation.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.navigationHUD.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.playerAuras.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.popupAttention.qualityShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.procAlerts.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.targetDistance.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.etaTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.levelTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.levelTimeTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.percentTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.rateTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.sessionTextShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.xpBar.xpTextShadowOpacity	shadow strength, transparency, fade, darkness
+suite_tooltips|suite_tooltips_healthText_text|Shadow opacity (%)	shadow strength, transparency, fade, darkness
+suite_tooltips|suite_tooltips_powerText_text|Shadow opacity (%)	shadow strength, transparency, fade, darkness
+msufsuite.afkScreen.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.battleRes.countOutline	stroke, letter border, outline, glyph edge
+msufsuite.battleRes.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.battleRes.maximumOutline	stroke, letter border, outline, glyph edge
+msufsuite.battleRes.titleOutline	stroke, letter border, outline, glyph edge
+msufsuite.buffReminders.countFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.buffReminders.noticeFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.buffReminders.readyCheckFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.castEnhancements.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterExtras.summaryOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerClassOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerGuildOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerItemLevelOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerLevelOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerNameOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerSpecializationOutline	stroke, letter border, outline, glyph edge
+msufsuite.characterPanel.headerZoneOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubbleCreatureOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubbleEmoteOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubbleNearbyOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubbleOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubblePartyOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubbleRaidOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.bubbleYellOutline	stroke, letter border, outline, glyph edge
+msufsuite.chat.tabOutline	stroke, letter border, outline, glyph edge
+msufsuite.chatMessenger.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.combatMovementCue.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.combatPetStatus.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.combatStatsHUD.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.combatStatsHUD.fpsOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.assistIconKeyFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.barNameFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.cdFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.keybindFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.pulseCountFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.pulseNameFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.stackFontOutline	stroke, letter border, outline, glyph edge
+msufsuite.durabilityAlert.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.floatingCombatText.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.groupBloodlust.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.groupDeathAlert.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.loadoutReminder.detailOutline	stroke, letter border, outline, glyph edge
+msufsuite.loadoutReminder.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.lootToastFilter.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.mythicKeyShare.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.nameplates.enemyLabelTextOutline	stroke, letter border, outline, glyph edge
+msufsuite.nameplates.enemyPowerTextOutline	stroke, letter border, outline, glyph edge
+msufsuite.nameplates.friendlyLabelTextOutline	stroke, letter border, outline, glyph edge
+msufsuite.nameplates.friendlyNpcLabelTextOutline	stroke, letter border, outline, glyph edge
+msufsuite.nameplates.neutralLabelTextOutline	stroke, letter border, outline, glyph edge
+msufsuite.nameplates.neutralPowerTextOutline	stroke, letter border, outline, glyph edge
+msufsuite.navigation.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.navigationHUD.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.playerAuras.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.popupAttention.qualityOutline	stroke, letter border, outline, glyph edge
+msufsuite.procAlerts.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.targetDistance.fontOutline	stroke, letter border, outline, glyph edge
+suite_tooltips|suite_tooltips_healthText_text|Text outline	stroke, letter border, outline, glyph edge
+suite_tooltips|suite_tooltips_powerText_text|Text outline	stroke, letter border, outline, glyph edge
+msufsuite.cooldownManager.assistIconKeyFontOverride	custom font, text style, override, separate font
+msufsuite.cooldownManager.barNameFontOverride	custom font, text style, override, separate font
+msufsuite.cooldownManager.cdFontOverride	custom font, text style, override, separate font
+msufsuite.cooldownManager.keybindFontOverride	custom font, text style, override, separate font
+msufsuite.cooldownManager.stackFontOverride	custom font, text style, override, separate font
+msufsuite.nameplates.enemyLabelTextEnabled	custom font, text style, override, separate font
+msufsuite.nameplates.friendlyLabelTextEnabled	custom font, text style, override, separate font
+msufsuite.nameplates.friendlyNpcLabelTextEnabled	custom font, text style, override, separate font
+msufsuite.nameplates.neutralLabelTextEnabled	custom font, text style, override, separate font
+msufsuite.actionbars.cooldownFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.actionbars.countFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.actionbars.keybindFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.actionbars.macroFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.afkScreen.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.battleRes.countRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.battleRes.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.battleRes.maximumRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.battleRes.titleRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.buffReminders.countFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.buffReminders.noticeFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.buffReminders.readyCheckFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.castEnhancements.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterExtras.summaryRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerClassRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerGuildRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerItemLevelRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerLevelRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerNameRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerSpecializationRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.characterPanel.headerZoneRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubbleCreatureRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubbleEmoteRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubbleNearbyRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubblePartyRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubbleRaidRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubbleRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.bubbleYellRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chat.tabRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.chatMessenger.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.combatMovementCue.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.combatPetStatus.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.combatStatsHUD.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.combatStatsHUD.fpsRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.assistIconKeyFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.barNameFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.cdFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.keybindFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.pulseCountFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.pulseNameFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.cooldownManager.stackFontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.durabilityAlert.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.floatingCombatText.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.groupBloodlust.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.groupDeathAlert.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.loadoutReminder.detailRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.loadoutReminder.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.lootToastFilter.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.mythicKeyShare.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.enemyAuraTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.enemyCastTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.enemyLabelTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.enemyPowerTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.enemyTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyAuraTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyCastTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyLabelTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyNpcAuraTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyNpcCastTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyNpcLabelTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyNpcTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.friendlyTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.neutralAuraTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.neutralCastTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.neutralLabelTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.neutralPowerTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.nameplates.neutralTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.navigation.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.navigationHUD.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.playerAuras.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.popupAttention.qualityRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.procAlerts.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.targetDistance.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.etaTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.levelTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.levelTimeTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.percentTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.rateTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.sessionTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.xpBar.xpTextRendering	antialiasing, smoothing, sharp, pixelated, slug
+suite_tooltips|suite_tooltips_healthText_text|Font rendering	antialiasing, smoothing, sharp, pixelated, slug
+suite_tooltips|suite_tooltips_powerText_text|Font rendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.actionbars.cooldownFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.actionbars.countFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.actionbars.keybindFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.actionbars.macroFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.afkScreen.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.battleRes.countShadow	drop shadow, depth, letter shade, text effects
+msufsuite.battleRes.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.battleRes.maximumShadow	drop shadow, depth, letter shade, text effects
+msufsuite.battleRes.titleShadow	drop shadow, depth, letter shade, text effects
+msufsuite.buffReminders.countFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.buffReminders.noticeFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.buffReminders.readyCheckFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.castEnhancements.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterExtras.summaryShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerClassShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerGuildShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerItemLevelShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerLevelShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerNameShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerSpecializationShadow	drop shadow, depth, letter shade, text effects
+msufsuite.characterPanel.headerZoneShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubbleCreatureShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubbleEmoteShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubbleNearbyShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubblePartyShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubbleRaidShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubbleShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.bubbleYellShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chat.tabShadow	drop shadow, depth, letter shade, text effects
+msufsuite.chatMessenger.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.combatMovementCue.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.combatPetStatus.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.combatStatsHUD.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.combatStatsHUD.fpsShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.assistIconKeyFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.barNameFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.cdFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.keybindFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.pulseCountFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.pulseNameFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.cooldownManager.stackFontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.durabilityAlert.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.floatingCombatText.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.groupBloodlust.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.groupDeathAlert.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.loadoutReminder.detailShadow	drop shadow, depth, letter shade, text effects
+msufsuite.loadoutReminder.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.lootToastFilter.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.mythicKeyShare.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.enemyAuraTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.enemyLabelTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.enemyPowerTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.friendlyAuraTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.friendlyLabelTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.friendlyNpcAuraTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.friendlyNpcLabelTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.neutralAuraTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.neutralLabelTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.nameplates.neutralPowerTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.navigation.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.navigationHUD.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.playerAuras.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.popupAttention.qualityShadow	drop shadow, depth, letter shade, text effects
+msufsuite.procAlerts.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.targetDistance.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.etaTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.levelTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.levelTimeTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.percentTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.rateTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.sessionTextShadow	drop shadow, depth, letter shade, text effects
+msufsuite.xpBar.xpTextShadow	drop shadow, depth, letter shade, text effects
+suite_tooltips|suite_tooltips_healthText_text|Text shadow	drop shadow, depth, letter shade, text effects
+suite_tooltips|suite_tooltips_powerText_text|Text shadow	drop shadow, depth, letter shade, text effects
+suite_tooltips|suite_tooltips_powerText_size|Font size	text scale, font height, bigger letters
+gameplay|suite_qualityOfLife_battleRes_battle_res|Battle resurrection (Retail) Colors	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_battleRes_battle_res|Charges	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_battleRes_battle_res|Maximum charges	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_battleRes_battle_res|Timer color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_battleRes_battle_res|Title	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_castEnhancements_cast_extras|Spell name	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatMovementCue_movement_cue|Movement ability cue (Retail) Colors	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatMovementCue_movement_cue|Text color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatPetStatus_pet_status|Pet dead	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatPetStatus_pet_status|Pet missing	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatPetStatus_pet_status|Pet status warning Colors	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatStatsHUD_secondary_stats|Frame rate	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatStatsHUD_secondary_stats|Label text color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_combatStatsHUD_secondary_stats|Value text color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_enemyCastStack_dungeon_casts|Cast target text	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_enemyCastStack_dungeon_casts|Spell name	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_enemyCastStack_dungeon_casts|Timer color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_groupBloodlust_bloodlust_lockout|Bloodlust lockout (Retail) Colors	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_groupBloodlust_bloodlust_lockout|Label text color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_groupBloodlust_bloodlust_lockout|Locked	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_groupBloodlust_bloodlust_lockout|Ready	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_groupDeathAlert_group_death_alert|Group death alert Colors	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_groupDeathAlert_group_death_alert|Text color	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_procAlerts_proc_alerts|Spell name	text tint, custom color, color picker
+gameplay|suite_qualityOfLife_procAlerts_proc_alerts|Stack color	text tint, custom color, color picker
+msufsuite.afkScreen.mutedColor	text tint, custom color, color picker
+msufsuite.afkScreen.textColor	text tint, custom color, color picker
+msufsuite.bags.equipmentSetNameColor	text tint, custom color, color picker
+msufsuite.bags.itemCountColor	text tint, custom color, color picker
+msufsuite.bags.itemLevelColor	text tint, custom color, color picker
+msufsuite.bags.keystoneDungeonColor	text tint, custom color, color picker
+msufsuite.bags.keystoneLevelColor	text tint, custom color, color picker
+msufsuite.bags.upgradeTextColor	text tint, custom color, color picker
+msufsuite.buffReminders.countColor	text tint, custom color, color picker
+msufsuite.buffReminders.noticeColor	text tint, custom color, color picker
+msufsuite.buffReminders.raidCoveredColor	text tint, custom color, color picker
+msufsuite.buffReminders.raidMissingColor	text tint, custom color, color picker
+msufsuite.buffReminders.raidUnknownColor	text tint, custom color, color picker
+msufsuite.buffReminders.readyCheckColor	text tint, custom color, color picker
+msufsuite.buffReminders.readyCheckCriticalColor	text tint, custom color, color picker
+msufsuite.chatMessenger.textColor	text tint, custom color, color picker
+msufsuite.cooldownManager.assistIconKeyColor	text tint, custom color, color picker
+msufsuite.cooldownManager.barNameColor	text tint, custom color, color picker
+msufsuite.cooldownManager.pulseCountColor	text tint, custom color, color picker
+msufsuite.cooldownManager.pulseNameColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyCastTargetColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyCastTextColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyCastTimeColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyHealthTextColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyInterruptTextColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyLevelTextColor	text tint, custom color, color picker
+msufsuite.nameplates.enemyRangeTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyCastTargetColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyCastTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyCastTimeColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyHealthTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyInterruptTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyLevelTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcCastTargetColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcCastTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcCastTimeColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcHealthTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcInterruptTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcLevelTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyNpcRangeTextColor	text tint, custom color, color picker
+msufsuite.nameplates.friendlyRangeTextColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralCastTargetColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralCastTextColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralCastTimeColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralHealthTextColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralInterruptTextColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralLevelTextColor	text tint, custom color, color picker
+msufsuite.nameplates.neutralRangeTextColor	text tint, custom color, color picker
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Count color	text tint, custom color, color picker
+suite_hud|suite_qualityOfLife_lootToastFilter_filtered_loot|Name	text tint, custom color, color picker
+suite_hud|suite_qualityOfLife_xpBar_xp_bar|Text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_characterExtras_character_extras|Character sheet additions (Retail) Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_characterExtras_character_extras|Empty sockets	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_characterExtras_character_extras|Filled sockets	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_characterExtras_character_extras|Text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_durabilityAlert_durability_warning|Header text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_durabilityAlert_durability_warning|Low durability warning Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_durabilityAlert_durability_warning|Value text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_loadoutReminder_loadout_reminder|Details	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_loadoutReminder_loadout_reminder|Header text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_loadoutReminder_loadout_reminder|Loadout reminder (Retail) Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_loadoutReminder_loadout_reminder|Warning color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Count	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Details	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Loot roll window Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Name	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Remaining time	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Result	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootRolls_loot_rolls|Roll list	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootWindow_loot_window|Amount - Amount	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootWindow_loot_window|Minimal loot window Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootWindow_loot_window|Name - Name	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_lootWindow_loot_window|Quality line - Quality line	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_mythicKeyShare_keystone_command|Keystone command (Retail) Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_mythicKeyShare_keystone_command|Status	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_mythicKeyShare_keystone_command|Text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigationHUD_navigation_hud|Compass	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigationHUD_navigation_hud|Distance	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigationHUD_navigation_hud|Focus marker color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigationHUD_navigation_hud|Title	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigation_navigation_basics|Destination color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigation_navigation_basics|Distance	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_navigation_navigation_basics|Secondary text color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_playerAuras_player_auras|Stack color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_playerAuras_player_auras|Timer color	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_popupAttention_popup_attention|Dialogs and loot toasts (Retail) Colors	text tint, custom color, color picker
+suite_qualityOfLife|suite_qualityOfLife_popupAttention_popup_attention|Item quality	text tint, custom color, color picker
+suite_tooltips|suite_tooltips_powerText_colors|Color	text tint, custom color, color picker
+msufsuite.lootRolls.nameQuality	color override, enable custom text color
+msufsuite.nameplates.enemyCastTargetColorEnabled	color override, enable custom text color
+msufsuite.nameplates.enemyCastTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.enemyCastTimeColorEnabled	color override, enable custom text color
+msufsuite.nameplates.enemyHealthTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.enemyLevelTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyCastTargetColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyCastTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyCastTimeColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyHealthTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyLevelTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyNpcCastTargetColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyNpcCastTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyNpcCastTimeColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyNpcHealthTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.friendlyNpcLevelTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.neutralCastTargetColorEnabled	color override, enable custom text color
+msufsuite.nameplates.neutralCastTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.neutralCastTimeColorEnabled	color override, enable custom text color
+msufsuite.nameplates.neutralHealthTextColorEnabled	color override, enable custom text color
+msufsuite.nameplates.neutralLevelTextColorEnabled	color override, enable custom text color

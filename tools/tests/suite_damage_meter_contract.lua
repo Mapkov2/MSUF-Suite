@@ -584,6 +584,13 @@ assert(Row(win,1).nameText.font[3]=="MONOCHROME" and Row(win,1).nameText.shadowO
     and Row(win,1).nameText.shadowColor[4]==.55 and Row(win,1).nameText.text=="Tank","sharp font or shadow styling failed")
 assert(S.Set("damageMeter","outline",5) and Row(win,1).nameText.font[3]=="OUTLINE,MONOCHROME"
     and Row(win,1).nameText.shadowOffset[1]==2,"outline plus shadow style failed")
+assert(S.SetMany("damageMeter",{namesFontCustom=true,namesOutline=5,namesRendering=1,namesShadowOpacity=75,namesShadowDistance=2}))
+assert(Row(win,1).nameText.shadowOffset[1]==1 and Row(win,1).nameText.shadowColor[4]==.75,
+    "separate name shadow did not override the shared meter settings")
+assert(S.SetMany("damageMeter",{namesShadowOpacity=0,namesShadowDistance=1}))
+assert(Row(win,1).nameText.shadowOffset[1]==2 and Row(win,1).nameText.shadowColor[4]==.55,
+    "automatic name shadow did not return to the meter settings")
+assert(S.SetMany("damageMeter",{namesFontCustom=false,namesOutline=2,namesRendering=3}))
 assert(S.SetMany("damageMeter",{rendering=1,outline=1,shadowOpacity=100,shadowDistance=1}))
 local rejected={calls={}}
 function rejected:SetFont(path,size,flags)

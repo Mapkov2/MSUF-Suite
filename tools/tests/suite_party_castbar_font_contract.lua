@@ -4,6 +4,7 @@ local root = assert(arg[1], "repository root required")
 for _, forever in ipairs({ false, true }) do
     local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, forever)
     local S, NS = fixture.S, fixture.NS
+    dofile(root .. "/tools/tests/suite_test_support.lua").QoLStyleFixture(root, S)
     S.OwnedElementLevel = dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root).OwnedElementLevel
     local font, writes = "First.ttf", 0
     UIParent = fixture.Frame("Frame")
@@ -58,6 +59,18 @@ for _, forever in ipairs({ false, true }) do
     local before = writes
     module:Refresh()
     assert(writes == before, "an unchanged font was set again")
+    local c = module.config
+    c.font, c.fontOutline, c.fontRendering = "Custom.ttf", 3, 2
+    c.fontShadow, c.fontShadowOpacity, c.fontShadowDistance = true, 65, 2
+    local write = S.SetFont
+    S.SetFont = function(label, path, size, outline, rendering, shadow, opacity, distance)
+        assert(size == 10 and outline == "THICKOUTLINE" and rendering == 2 and shadow and opacity == 65 and distance == 2)
+        write(label, path)
+    end
+    module:Refresh()
+    module:Refresh()
+    assert(row.label.font == "Custom.ttf" and writes == before + 1, "an existing party cast label missed its style change")
+    S.SetFont, c.font = write, ""
     -- The font can change while the module is off.
     module.active = false
     module:Disable()

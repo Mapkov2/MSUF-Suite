@@ -5272,6 +5272,29 @@ do
     assert(effectCanvas.rows[1].name.fontFlags=="OUTLINE,SLUG"
         and effectCanvas.rows[1].name.shadowColor[4]==0,
         "Cooldown Manager Slug retained a shadow")
+    config.barNameFontOverride,config.barNameFontOutline,config.barNameFontRendering=true,3,2
+    config.barNameFontShadow,config.barNameFontShadowOpacity,config.barNameFontShadowDistance=true,65,2
+    config.barNameColor="00ff00"
+    module:Refresh();Run()
+    effectCanvas=assert(S.CooldownManagerRenderPreview(barStage,"bar",400,200))
+    local name=effectCanvas.rows[1].name
+    assert(name.fontFlags=="THICKOUTLINE,MONOCHROME" and name.shadowColor[4]==.65 and name.shadowOffset[1]==2
+        and C.state.barNameFont.g==1 and C.state.barNameFont.r==0, "bar name did not take its own style")
+    local revision=C.state.textGen
+    local draft=S.CooldownManagerRenderPreview(barStage,"bar",400,200,nil,"barNameFontRendering",3)
+    assert(draft.rows[1].name.fontFlags=="OUTLINE,SLUG" and draft.rows[1].name.shadowColor[4]==0
+        and C.state.barNameFont.fontRendering==2 and config.barNameFontRendering==2, "hover wrote live text settings")
+    effectCanvas=assert(S.CooldownManagerRenderPreview(barStage,"bar",400,200))
+    assert(effectCanvas.rows[1].name.fontFlags=="THICKOUTLINE,MONOCHROME", "preview retained the hovered font")
+    module:Refresh();Run()
+    assert(C.state.textGen==revision, "unchanged text invalidated every bar")
+    config.barNameFontRendering=3
+    module:Refresh();Run()
+    effectCanvas=assert(S.CooldownManagerRenderPreview(barStage,"bar",400,200))
+    assert(effectCanvas.rows[1].name.fontFlags=="OUTLINE,SLUG" and effectCanvas.rows[1].name.shadowColor[4]==0)
+    config.barNameFontOverride,config.barNameColor=false,""
+    module:Refresh();Run()
+    assert(not C.state.barNameFont and config.barNameFontShadow, "restoring inheritance discarded the saved shadow")
 end
 (function()
     local savedLists, savedSpells, livePlans = C.lists, C.spells, C.plans

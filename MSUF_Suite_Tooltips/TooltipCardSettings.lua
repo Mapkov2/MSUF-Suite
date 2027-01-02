@@ -6,12 +6,17 @@ NS.ItemTooltipCard = Card
 local defaults = NS.Defaults.theme.tooltipLayout
 local limits = { iconSize = { 16, 38 }, x = { 4, 64 }, y = { -14, 14 }, height = { 36, defaults.height },
     borderWidth = { 1, 4 }, unitHealthHeight = { 8, 36 }, unitPowerHeight = { 8, 36 },
-    unitHealthTextSize = { 0, 32 }, unitHealthTextX = { -150, 150 }, unitHealthTextY = { -100, 100 } }
-local unitFields = { "unitHealth", "unitPower", "unitValueText", "unitHealthTextFormat", "unitHealthTextFont",
-    "unitHealthTextSize", "unitHealthTextColor", "unitHealthTextX", "unitHealthTextY", "unitBarsFit" }
+    unitHealthTextShadowOpacity = { 20, 100 }, unitPowerTextShadowOpacity = { 20, 100 } }
+local unitFields = { "unitHealth", "unitPower", "unitValueText", "unitHealthTextFormat", "unitBarsFit" }
 local unitBars = { unitHealth = true, unitPower = true }
-local unitColors = { unitHealthTextColor = true }
+local unitColors = {}
 for prefix in pairs(unitBars) do
+    local text = prefix .. "Text"
+    limits[text .. "Size"], limits[text .. "X"], limits[text .. "Y"] = { 0, 32 }, { -150, 150 }, { -100, 100 }
+    for _, key in ipairs({ "Font", "Size", "X", "Y", "Color", "Outline", "Rendering", "Shadow", "ShadowOpacity", "ShadowDistance" }) do
+        unitFields[#unitFields + 1] = text .. key
+    end
+    unitColors[text .. "Color"] = true
     limits[prefix .. "Width"] = { 25, 150 }
     limits[prefix .. "X"] = { -150, 150 }
     limits[prefix .. "Y"] = { -100, 100 }
@@ -36,7 +41,12 @@ local surfaceModes = {
     paletteDirection = { VERTICAL = true, HORIZONTAL = true, DOWN = true, LEFT = true },
     unitHealth = { native = true, show = true, hide = true },
     unitHealthTextFormat = { [""] = true, off = true, value = true, percent = true },
+    unitHealthTextOutline = { true, true, true, true }, unitHealthTextRendering = { true, true, true },
+    unitHealthTextShadow = { true, true, true }, unitHealthTextShadowDistance = { true, true },
 }
+for _, key in ipairs({ "Outline", "Rendering", "Shadow", "ShadowDistance" }) do
+    surfaceModes["unitPowerText" .. key] = surfaceModes["unitHealthText" .. key]
+end
 local function Setting(field)
     local settings = NS.previewLayout or NS.DB.theme.tooltipLayout
     local value
@@ -136,7 +146,7 @@ local function ClampBarDimension(field, value)
 end
 
 local function SetBarPair(prefix, first, second, a, b)
-    if NS.IsCombatLocked() or not Safety.Public(prefix) or not (unitBars[prefix] or prefix == "unitHealthText" and first == "X")
+    if NS.IsCombatLocked() or not Safety.Public(prefix) or not (unitBars[prefix] or (prefix == "unitHealthText" or prefix == "unitPowerText") and first == "X")
         or not Safety.Public(a) or not Safety.Public(b) or type(a) ~= "number" or type(b) ~= "number"
         or a ~= a or b ~= b then return false end
     local keyA, keyB = prefix .. first, prefix .. second

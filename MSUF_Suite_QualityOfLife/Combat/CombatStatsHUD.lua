@@ -58,11 +58,6 @@ local function PaintValue(field, mode, value, rating)
     end
 end
 
-local function StyleField(field, c)
-    S.SetFont(field.label, nil, math.max(MIN_LABEL, c.fontSize - LABEL_STEP), "OUTLINE")
-    S.SetFont(field.value, nil, c.fontSize, "OUTLINE")
-end
-
 local function Create(self)
     if self.host then return end
     local host = S.CreateFrame("Frame", nil, UIParent)
@@ -80,10 +75,6 @@ local function Create(self)
     local fields = {}
     for i = 1, #FIELDS do
         local field = { label = S.CreateFontString(host, nil, "OVERLAY"), value = S.CreateFontString(host, nil, "OVERLAY") }
-        StyleField(field, self.config)
-        field.label:SetText(S.Text(FIELDS[i].label))
-        field.label:SetTextColor(.68, .74, .79)
-        field.value:SetTextColor(1, .87, .56)
         fields[i] = field
     end
     host:Hide()
@@ -101,7 +92,9 @@ local function FPSPlacement(self)
 end
 
 local function StyleFPS(self)
-    S.SetStyledFont(self.fpsText, S.GlobalFontPath(), self.config.fontSize - FPS_STEP, "OUTLINE", 1, true, 70, 1)
+    local c = self.config
+    S.SetStyledFont(self.fpsText, S.ResolveFont(c.fpsFont), c.fontSize - FPS_STEP, NS.PrefixedTextArgs(c, "fps"))
+    self.fpsText:SetTextColor(S.RGB(c.fpsColor))
 end
 
 local function PaintFPS(self)
@@ -164,6 +157,8 @@ local function Colors(self)
         local style = S.QoLPalette(c.look == CLASS_LOOK and CLASS_PALETTE or c.look)
         muted, accent = style.muted, style.accent
     end
+    muted = c.labelColor ~= "" and c.labelColor or muted
+    accent = c.textColor ~= "" and c.textColor or accent
     for i, field in ipairs(self.fields) do
         if muted then field.label:SetTextColor(S.RGB(muted)) else field.label:SetTextColor(.68, .74, .79) end
         local own = FIELDS[i].color
@@ -200,10 +195,16 @@ local function Layout(self)
     end
     local count = #active
     local visible = 0
+    local changed = S.QoLTextChanged(self, c)
+    local font = changed and (S.ResolveFont(c.font) or S.GlobalFontPath())
+    local labelSize = math.max(MIN_LABEL, c.fontSize - LABEL_STEP)
     for i = 1, #FIELDS do
         local field, definition = self.fields[i], FIELDS[i]
         local shown = Enabled(c, definition)
-        StyleField(field, c)
+        if changed then
+            S.QoLStyleText(field.label, c, font, labelSize)
+            S.QoLStyleText(field.value, c, font, c.fontSize)
+        end
         field.label:SetText(S.Text(c.labelStyle == FULL_NAMES and definition.full or definition.label))
         field.label:SetShown(shown)
         field.value:SetShown(shown)

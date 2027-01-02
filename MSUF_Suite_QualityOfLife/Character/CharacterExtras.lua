@@ -16,9 +16,15 @@ local MAX_ROWS, ROW_HEIGHT, BUTTON_HEIGHT = 12, 18, 22
 local SLOTS = { "Head", "Neck", "Shoulder", "Back", "Chest", "Shirt", "Tabard", "Wrist", "Hands", "Waist",
     "Legs", "Feet", "Finger0", "Finger1", "Trinket0", "Trinket1", "MainHand", "SecondaryHand" }
 
+local function StyleText(text)
+    local c = M.config
+    S.SetStyledFont(text, M.fontPath, c.summaryFontSize, NS.PrefixedTextArgs(c, "summary"))
+    text:SetTextColor(S.RGB(c.summaryColor))
+end
+
 local function Text(parent)
     local text = S.CreateFontString(parent, nil, "OVERLAY")
-    S.SetFont(text, nil, M.config.summaryFontSize, "OUTLINE")
+    StyleText(text)
     text:SetJustifyH("LEFT")
     return text
 end
@@ -108,20 +114,17 @@ local function Build(self)
 end
 
 local function Restyle(self)
-    local path, size = S.GlobalFontPath(), self.config.summaryFontSize
-    if self.fontPath == path and self.fontSize == size and self.fontRevision == S.FontRevision then return end
-    self.fontRevision = S.FontRevision
-    self.fontPath, self.fontSize = path, size
+    self.fontPath = S.ResolveFont(self.config.summaryFont) or S.GlobalFontPath()
     local panel = self.panel
     if panel then
         for _, text in ipairs({ panel.title, panel.durability, panel.pvp, panel.sockets,
             panel.vault.label, panel.expansion.label }) do
-            S.SetFont(text, path, size, "OUTLINE")
+            StyleText(text)
         end
     end
-    for _, row in ipairs(self.rows) do S.SetFont(row.text, path, size, "OUTLINE") end
-    for _, label in pairs(self.flyoutLabels) do S.SetFont(label, path, size, "OUTLINE") end
-    if self.modelText then S.SetFont(self.modelText, path, size, "OUTLINE") end
+    for _, row in ipairs(self.rows) do StyleText(row.text) end
+    for _, label in pairs(self.flyoutLabels) do StyleText(label) end
+    if self.modelText then StyleText(self.modelText) end
 end
 
 ------------------------------------------------------------------ summary
@@ -156,7 +159,7 @@ local function FillSocketRows(self)
                 row.text:SetText(string.format(S.Text("%s: %d of %d sockets filled"),
                     S.PublicText(C_Item.GetItemInfo(link)) or tostring(slot), filled, total))
                 local open = filled < total
-                row.text:SetTextColor(open and 1 or .62, open and .78 or .86, open and .35 or .62)
+                row.text:SetTextColor(S.RGB(open and self.config.openSocketColor or self.config.filledSocketColor))
             end
         end
     end
@@ -194,7 +197,7 @@ local function ModelDurability(self, durability)
     local text = self.modelText
     if not text then
         text = S.CreateFontString(CharacterModelScene, nil, "OVERLAY")
-        S.SetFont(text, nil, c.summaryFontSize, "OUTLINE")
+        StyleText(text)
         self.modelText = text
     end
     text:ClearAllPoints()
@@ -248,7 +251,6 @@ function M:Update()
     self.repaint:Clear()
     local durability = self.readDurability and DurabilityPercent() or nil
     ModelDurability(self, durability)
-    Restyle(self)
     if not self.sheetOpen or not self.config.summaryPanel then
         if self.panel then self.panel:Hide() end
         return
@@ -340,7 +342,7 @@ local function Flyout()
         if S.Finite(level) and level > 0 then
             if not label then
                 label = S.CreateFontString(button, nil, "OVERLAY")
-                S.SetFont(label, nil, M.config.summaryFontSize, "OUTLINE")
+                StyleText(label)
                 label:SetPoint("TOPLEFT", button, "TOPLEFT", 2, -2)
                 M.flyoutLabels[button] = label
             end
@@ -379,6 +381,7 @@ local function Slots(self)
 end
 
 function M:Enable()
+    Restyle(self)
     self.repaint = self.context:Coalesce(0, M.Update)
     Install(self)
     Slots(self)
@@ -386,6 +389,7 @@ function M:Enable()
 end
 
 function M:Refresh()
+    Restyle(self)
     Slots(self)
     if self.sheetOpen then SyncGear(true) end
     self:Update()

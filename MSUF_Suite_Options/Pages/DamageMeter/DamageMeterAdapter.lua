@@ -16,7 +16,14 @@ local ID = "damageMeter"
 local Tr = P.Tr
 local A = {}
 P.DamageMeterAdapter = A
-A.RowShown = P.MergedRows.RowShown(ID)
+local RowShown = P.MergedRows.RowShown(ID)
+function A.RowShown(spec, scope)
+    local key = spec.keys and spec.keys[1]
+    if key and (key:match("[Ss]hadowOpacity$") or key:match("[Ss]hadowDistance$")) then
+        return P.MeterText.ShowShadow(key)
+    end
+    return RowShown(spec, scope)
+end
 
 ------------------------------------------------------------------ the selected window
 local Window = {}

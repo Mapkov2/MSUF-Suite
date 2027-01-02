@@ -59,7 +59,7 @@ function Preview.ExtraText(editor, sample, metrics)
             frame:ClearAllPoints()
             frame:SetPoint(anchor[1], owner, anchor[3], anchor[4] + Get(metrics, key .. "X"), anchor[5] + Get(metrics, key .. "Y"))
             local size = Get(metrics, key .. "Size")
-            P.StylePreviewFont(label, P.Suite.GlobalFontPath(), size, "OUTLINE")
+            P.Suite.NameplateText.PaintLabel(label, metrics.view, sample.prefix, size, true)
             label:SetTextColor(P.RGB(Get(metrics, key .. "Color")))
             P.SetTranslatedText(label, Preview.ExtraTextSample(source, scope, key, metrics))
             frame:SetSize(math.max(size, label:GetStringWidth() + 4), size + 4)
@@ -310,7 +310,7 @@ function Preview.PaintLevel(editor, s, m, setup, place)
     end
     label:SetShown(not skull)
     label:SetText(sample)
-    label:SetTextHeight(size)
+    P.Suite.NameplateText.PaintLabel(label, m.view, prefix, size)
     -- An active part shows on every sample: the elite ring too (silver on the rare sample, gold on the others).
     local ring = number and Get(m, prefix .. "LevelElite") and Style.LevelRing(m.role == 3 and "rare" or "elite")
     if ring or s.levelRing then
@@ -318,7 +318,7 @@ function Preview.PaintLevel(editor, s, m, setup, place)
         Style.PaintLevelRing(s.levelRing, level, ring, level:GetWidth(), sample == "??")
     end
     label:SetJustifyH(number and not anchor and not ring and "RIGHT" or "CENTER")
-    local color = ring and sample == "??" and Style.LevelRingBossText
+    local color = P.Suite.NameplateText.Tint(m.view, prefix .. "LevelText") or ring and sample == "??" and Style.LevelRingBossText
         or prefix == "enemy" and (not number or Get(m, "enemyLevelColor"))
         and (m.role == 9 and TRIVIAL_DIFFICULTY_COLOR or FAIR_DIFFICULTY_COLOR) or ring and Style.LevelRingText
     if color then
@@ -491,7 +491,7 @@ function Preview.PaintStatus(editor, s, m)
             visual.frame:SetFrameLevel(s.cell:GetFrameLevel() + Get(m, key .. "Layer"))
             local width = size
             if item.sample then
-                visual.content:SetTextHeight(size)
+                P.Suite.NameplateText.PaintLabel(visual.content, m.view, s.prefix, size)
                 visual.content:SetTextColor(P.RGB(Get(m, key .. "Color")))
                 width = math.max(size, visual.content:GetUnboundedStringWidth() + 4)
             end
@@ -589,7 +589,7 @@ function Preview.CastPresentation(editor, sample, metrics)
         end
     end
     local side = sample.prefix
-    if sample.castText and style and style.textR and style.textG and style.textB
+    if sample.castText and not Get(metrics, side .. "CastTextColorEnabled") and style and style.textR and style.textG and style.textB
         and (Get(metrics, side .. "CastTextEnabled") ~= false or P.Suite.NameplateText.Shared(metrics.view)) then
         sample.castText:SetTextColor(style.textR, style.textG, style.textB, style.textA)
     end
@@ -618,7 +618,7 @@ function Preview.InterruptedCast(editor, sample, metrics, style)
         frame:SetFrameLevel(sample.castProgress:GetFrameLevel() + 4)
         local fill = frame:CreateTexture(nil, "BACKGROUND")
         fill:SetAllPoints(frame)
-        local text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        local text = frame:CreateFontString(nil, "OVERLAY", "SystemFont_NamePlateCastBar")
         text:SetPoint("CENTER", frame, "CENTER")
         preview = { frame = PixelLayoutRegion(frame), fill = fill, text = text }
         sample.interruptPreview = preview
@@ -631,11 +631,11 @@ function Preview.InterruptedCast(editor, sample, metrics, style)
         else
             preview.fill:SetColorTexture(P.RGB(Get(metrics, "interruptFeedbackColor")))
         end
-        if Get(metrics, "interruptFeedbackWho") then
-            P.SetTranslatedText(preview.text, P.Tr("Interrupted by %s"):format(P.Suite.NameplateText.Sample("friendly")))
-        else
-            P.SetTranslatedText(preview.text, P.Tr("Interrupted"))
-        end
+        local text = P.Suite.NameplateText
+        text.PaintLabel(preview.text, metrics.view, sample.prefix, nil, nil, "SystemFont_NamePlateCastBar")
+        preview.text:SetTextColor(P.RGB(Get(metrics, "interruptTextColor")))
+        P.SetTranslatedText(preview.text, Get(metrics, "interruptFeedbackWho")
+            and P.Tr("Interrupted by %s"):format(text.Sample("friendly")) or P.Tr("Interrupted"))
     end
 end
 

@@ -55,12 +55,12 @@ end
 function Names.Bind(module) M = module end
 
 -- config: the settings view of one plate type, side: its side prefix.
-local function NameLimit(config, look, side)
+local function NameLimit(config, look, side, style)
     if not look.enabled or not config[side] or config.look == private.Mode.LOOK_BLIZZARD then return end
     local shared = look.shared
     local max = look.max
     if not NS.Finite(max) or max <= 0 then return end
-    local style = Text.FontStyle(config, side, shared)
+    style = style or Text.FontStyle(config, side, shared)
     local size = style.size
     local healthSize = NS.Finite(style.healthSize) and style.healthSize > 0 and style.healthSize
         or Text.ResolveSize(config, side .. "HealthTextSize", shared)
@@ -483,13 +483,14 @@ function Names.CustomNameColor(scope)
 end
 
 -- Every plate type compiles its own look from its settings view (the color of neutral names has keys of its own).
-function Names.Configure()
+function Names.Configure(compiled)
+    local sharedBy, styles = compiled and compiled.sharedBy, compiled and compiled.styles
     local limits, threatNames, dormant = {}, false, false
     looks = {}
     for _, scope in ipairs(Kinds.List) do
         local view, side = Kinds.Views[scope], Kinds.Side[scope]
-        local look = Text.Compile(view, side, scope)
-        limits[scope] = NameLimit(view, look, side)
+        local look = Text.Compile(view, side, scope, sharedBy)
+        limits[scope] = NameLimit(view, look, side, styles and styles[scope])
         customNameColors[scope] = Text.CustomNameColor(look)
         looks[scope] = Owning(look, side)
         dormant = dormant or not looks[scope]

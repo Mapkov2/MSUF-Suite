@@ -172,7 +172,7 @@ function R.LayoutRaidOverview(self, open)
                 button.icon:SetTexture(R.Texture("spell", row.id))
             end
             button:SetSize(c.size, c.size)
-            R.StyleCount(button, c)
+            R.StyleCount(button, c, true)
             R.StyleIcon(button, c, look, shape)
             if button.reminderBorderArt then
                 button.border:SetVertexColor(S.RGB(c.borderColor))
@@ -208,13 +208,13 @@ function R.DrawRaidOverview(self, sample)
             if button.covered ~= covered or button.total ~= total or button.unknown ~= unknown then
                 button.covered, button.total, button.unknown = covered, total, unknown
                 button.count:SetText(covered .. "/" .. total .. (unknown > 0 and " ?" or ""))
-                if unknown > 0 then
-                    button.count:SetTextColor(.75, .75, .75)
-                elseif covered == total then
-                    button.count:SetTextColor(.35, 1, .4)
-                else
-                    button.count:SetTextColor(1, .55, .25)
-                end
+            end
+            local config = self.config
+            local color = unknown > 0 and (config.raidUnknownColor or "bfbfbf")
+                or covered == total and (config.raidCoveredColor or "59ff66") or (config.raidMissingColor or "ff8c40")
+            if button.coverageColor ~= color then
+                button.coverageColor = color
+                button.count:SetTextColor(S.RGB(color))
             end
         end
         if button.overviewShown ~= shown then

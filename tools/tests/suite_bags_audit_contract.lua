@@ -293,7 +293,7 @@ do
         BagsPaintPreviewTool = function() end,
         BagsPaintPreviewWindow = function(_, look) painted = { look.backgroundColor, look.backgroundOpacity,
             look.accentColor } end,
-        BagsStylePreviewLabel = function() end }
+        BagsStylePreviewLabel = function() end, BagsStyleText = function() end }
     local methods = {}
     local function Noop() end
     local function Region() return setmetatable({slotEdges=false}, { __index = function(_, key) return methods[key] or Noop end }) end

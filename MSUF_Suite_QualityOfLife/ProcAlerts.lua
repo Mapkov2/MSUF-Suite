@@ -45,7 +45,6 @@ local function CreateCue(host)
     local icon = frame:CreateTexture(nil, "ARTWORK", nil, 1)
     S.PrepareIconTexture(icon, true)
     local text = frame:CreateFontString(nil, "OVERLAY")
-    S.SetFont(text, nil, 12, "OUTLINE") -- the Icon style hides the name but still writes it
     text:SetWordWrap(false)
     local cooldown = S.CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
     cooldown:SetAllPoints(icon)
@@ -54,7 +53,6 @@ local function CreateCue(host)
     cooldown:SetHideCountdownNumbers(false)
     cooldown:Hide()
     local stacks = cooldown:CreateFontString(nil, "OVERLAY")
-    S.SetFont(stacks, nil, 11, "OUTLINE")
     stacks:SetPoint("BOTTOMRIGHT", cooldown, "BOTTOMRIGHT", 1, -1)
     local pulse = line:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
@@ -72,12 +70,27 @@ local function StyleOf(config)
     return STYLES[config.style] and config.style or CARD
 end
 
-local function ApplyStyle(cue, style)
-    if cue.fontRevision ~= S.FontRevision then
-        cue.fontRevision = S.FontRevision
-        S.SetFont(cue.stacks, nil, 11, "OUTLINE")
-        S.SetFont(cue.text, nil, STYLES[style].font or 12, "OUTLINE")
+local function StyleText(view, config, style)
+    local spec = STYLES[style]
+    local color = config.textColor
+    if not color or color == "" then color = spec.tint and config.color or "ffffff" end
+    if not S.QoLTextChanged(view, config, color) and view.stackColor == config.stackColor and view.nameSize == spec.font then
+        return
     end
+    view.stackColor, view.nameSize = config.stackColor, spec.font
+    local font = S.ResolveFont(config.font) or S.GlobalFontPath()
+    local r, g, b = S.RGB(color)
+    local sr, sg, sb = S.RGB(config.stackColor)
+    for _, cue in ipairs(view.cues) do
+        -- The icon-only style hides the name but still assigns text.
+        S.QoLStyleText(cue.stacks, config, font, 11)
+        S.QoLStyleText(cue.text, config, font, spec.font or 12)
+        cue.stacks:SetTextColor(sr, sg, sb)
+        cue.text:SetTextColor(r, g, b)
+    end
+end
+
+local function ApplyStyle(cue, style)
     if cue.style == style then return end
     cue.style = style
     local spec, frame, icon, line, text = STYLES[style], cue.frame, cue.icon, cue.line, cue.text
@@ -88,7 +101,6 @@ local function ApplyStyle(cue, style)
     cue.background:SetShown(spec.card == true)
     icon:SetShown(spec.icon ~= nil)
     text:SetShown(spec.font ~= nil)
-    cue.tint = spec.tint
     if spec.icon == "fill" then
         icon:SetPoint("TOPLEFT", 2, -2)
         icon:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -108,9 +120,7 @@ local function ApplyStyle(cue, style)
         line:SetHeight(2)
     end
     if not spec.font then return end
-    S.SetFont(text, nil, spec.font, "OUTLINE")
     text:SetJustifyH(spec.justify or "LEFT")
-    if not spec.tint then text:SetTextColor(1, 1, 1) end
     if spec.textY then
         text:SetPoint("TOPLEFT", 4, spec.textY)
         text:SetPoint("TOPRIGHT", -4, spec.textY)
@@ -149,7 +159,6 @@ local function Paint(cue, config, texture, name)
     cue.text:SetText(name)
     local r, g, b = S.RGB(config.color)
     cue.line:SetColorTexture(r, g, b, 1)
-    if cue.tint then cue.text:SetTextColor(r, g, b) end
     cue.frame:Show()
     if config.pulse and not cue.pulse:IsPlaying() then
         cue.fade:SetDuration(config.pulseSpeed / 1000)
@@ -386,6 +395,7 @@ function Module:Refresh()
     -- STYLE > Shapes: each cue card clipped to the combat helpers' shape, once per refresh.
     local cues = self.cues
     local panel, icon = S.QoLShapePanel, S.QoLShapeIcon
+    StyleText(self, config, style)
     for i = 1, #cues do
         local cue = cues[i]
         ApplyStyle(cue, style)
@@ -433,6 +443,7 @@ function S.DrawProcAlertsPreview(parent, config, _, viewport)
         parent.suiteProcAlertsPreview = view
     end
     local style = StyleOf(config)
+    StyleText(view, config, style)
     for index, cue in ipairs(view.cues) do
         ApplyStyle(cue, style)
         S.QoLShapePanel("combat", cue.frame, cue.background, cue.line)

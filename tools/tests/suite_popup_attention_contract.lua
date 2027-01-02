@@ -19,6 +19,8 @@ local function Region()
     function r:SetTextColor(...) self.textColor = { ... } end
     function r:SetText(value) self.text = value end
     function r:SetFont(...) self.font = { ... } end
+    function r:SetShadowColor(...) self.shadowColor = { ... } end
+    function r:SetShadowOffset(...) self.shadowOffset = { ... } end
     function r:GetFont() return unpack(self.font) end
     function r:Show() self.shown = true end
     function r:Hide() self.shown = false end
@@ -154,7 +156,9 @@ S.Public = function(value) return value ~= "secret" end
 S.PublicText = function(value) return S.Public(value) and type(value) == "string" and value ~= "" and value or nil end
 S.Finite = function(value) return S.Public(value) and type(value) == "number" and value == value end
 S.Text = function(value) return value end
-S.SetFont = function(region, ...) region:SetFont(...) end
+local sharedFont = "First.ttf"
+S.RGB = dofile(root .. "/tools/tests/suite_test_support.lua").LoadPlatform(root).RGB
+S.ResolveFont = function(key) return key and key ~= "" and key or nil end
 -- Suite-created regions remember their parent, so a test can see whether
 -- the module reached a Blizzard frame at all.
 local created = {}
@@ -176,13 +180,17 @@ S.RegisterOwnedMover = function(id, element, spec) movers[id] = { element = elem
 S.Install = function(id, module) modules[id] = module end
 local combat = false
 local NS = { Safety = { IsForbidden = function() return false end }, IsCombatLocked = function() return combat end }
+NS.Suite, NS.GlobalFontPath = S, function() return sharedFont end
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", NS)
+assert(loadfile(root .. "/MSUF_Suite/Core/FontBridge.lua"))("MSUF_Suite", NS)
 assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/PopupAttention.lua"))("test", { NS = NS, Suite = S })
 local popup = modules.popupAttention
 popup.active = true
 popup.context = { events = {}, Event = function(self, event, fn) self.events[event] = fn end,
     RemoveEvent = function(self, event) self.events[event] = nil end }
 popup.config = { skin = false, dialogFont = false, fontSize = 16, minHeight = 0, move = false, x = 50, y = 80,
-    reviveCue = 2, reviveButton = true, lootQualityName = true, moneyToastFrame = true }
+    reviveCue = 2, reviveButton = true, lootQualityName = true, moneyToastFrame = true,
+    qualityOutline = 2, qualityRendering = 1, qualityShadow = false, qualityColor = "" }
 popup:Enable()
 popup:Enable()
 popup:RegisterMovers() -- the controller registers movers after Enable
@@ -193,6 +201,16 @@ Check(RegionsOn(toast) > 0, "a queued loot toast never reached the module")
 local label = popup.qualityLabels[toast]
 Check(label and label.shown and label.text == "Epic" and label.textColor[1] == .64,
     "a queued loot toast did not name its quality")
+Check(label.font[3] == "OUTLINE" and label.shadowColor[4] == 0, "the default quality label style changed")
+popup.config.qualityColor, popup.config.qualityOutline, popup.config.qualityRendering = "00ff00", 3, 2
+popup.config.qualityShadow, popup.config.qualityShadowOpacity, popup.config.qualityShadowDistance = true, 65, 2
+popup:Refresh()
+Check(label.textColor[1] == 0 and label.textColor[2] == 1 and label.font[3] == "THICKOUTLINE,MONOCHROME"
+    and label.shadowColor[4] == .65 and label.shadowOffset[2] == -2, "the current quality label kept its old style")
+popup.config.qualityColor, popup.config.qualityRendering = "", 3
+popup:Refresh()
+Check(label.textColor[1] == .64 and label.font[3] == "OUTLINE,SLUG" and label.shadowColor[4] == 0,
+    "resetting the color lost the item's own quality or Slug kept its shadow")
 local currency = LootAlertSystem:ShowAlert("epic", 1, nil, nil, nil, true)
 Check(not popup.qualityLabels[currency] or not popup.qualityLabels[currency].shown, "a currency toast got a quality name")
 LootWonAlertFrame_SetUp(BonusRollLootWonFrame, "rare", 1)
@@ -215,7 +233,7 @@ popup.context.events.GET_ITEM_INFO_RECEIVED(popup, "GET_ITEM_INFO_RECEIVED", 12,
 Check(not popup.context.events.GET_ITEM_INFO_RECEIVED and not popup.qualityLabels[gone],
     "a hidden toast kept waiting or was labelled")
 -- The labels stay with Blizzard's toast frames for the session, so a new shared font has to reach them.
-S.SetFont = function(region, _, ...) region:SetFont("Second.ttf", ...) end
+sharedFont = "Second.ttf"
 S.FontRevision = 2
 popup:Refresh()
 Check(label.shown and label.font[1] == "Second.ttf" and popup.qualityLabels[late].font[1] == "Second.ttf",
@@ -386,7 +404,7 @@ Check(popup.preview and popup.preview.shown and spec.getFrame() == popup.preview
 popup.config.minHeight = 150
 popup:Refresh()
 Check(popup.preview.height == 150, "the sample ignored the minimum height")
-S.SetFont = function(region, _, ...) region:SetFont("Third.ttf", ...) end
+sharedFont = "Third.ttf"
 S.FontRevision = 3
 popup:Refresh()
 Check(popup.preview.text.font[1] == "Third.ttf", "the open sample kept the old font")

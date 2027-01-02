@@ -446,6 +446,7 @@ local function FieldRules(field, options)
         color.inheritColor = field.tone or "muted"
         rules[#rules + 1] = Build.Font(field.prefix .. "Font", "Font")
         rules[#rules + 1] = color
+        Build.AddTextStyle(function(rule) rules[#rules + 1] = rule end, field.prefix, nil, 1)
     end
     Build.Section(ID, field.id, field.label, rules, options)
 end

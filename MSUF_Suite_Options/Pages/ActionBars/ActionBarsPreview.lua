@@ -6,7 +6,6 @@ local ID, PAGE = "actionbars", "suite_actionbars"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING = "Interface\\AddOns\\MSUF_Suite_Modules\\Media\\Minimap\\Halo"
-local OUTLINES = { "OUTLINE", "THICKOUTLINE", "" }
 local PROC_GLOW, ASSIST = Suite.ActionBarEnum.PROC_GLOW, Suite.ActionBarEnum.ASSIST_STYLE
 local Flyouts = Suite.ActionBarFlyouts
 -- A click selects a preview handle and its part. SECTIONS keeps the legacy search ids.
@@ -146,8 +145,8 @@ local function NewTile(ui, ordinal)
 end
 local function Font(label, config, prefix, group, default, x, y, size, color, shown, owner, look)
     local style = look.fonts[group]
-    P.StylePreviewFont(label, style.path, math.max(6, size), style.outline,
-        config.fontRendering, config.fontShadow, config.fontShadowOpacity, config.fontShadowDistance)
+    P.StylePreviewFont(label, style.font, math.max(6, size), style.flags,
+        style.rendering, style.shadow, style.shadowOpacity, style.shadowDistance)
     local point = Suite.AnchorPoints[(config[prefix .. group .. "Point"] or 1) - 1]
     if point then x, y = 0, 0 else point = default end
     label:ClearAllPoints()
@@ -240,17 +239,11 @@ local function TileForm(c, roundButtons)
     form.swipeA = c.swipeAlpha / 100
     form.slotR, form.slotG, form.slotB = P.RGB(c.slotColor)
     form.slotA = c.slotAlpha / 100
-    local basePath, baseOutline = Suite.ResolveFont(c.font), OUTLINES[c.fontOutline] or ""
+    local basePath = Suite.ResolveFont(c.font)
     for i = 1, 4 do
         local group = GROUP_KEYS[i]
         local kind, slot = GROUP_LOWER[group], form.fonts[group]
-        if c[kind .. "FontOverride"] then
-            local chosen = c[kind .. "Font"]
-            slot.path = chosen and chosen ~= "" and Suite.ResolveFont(chosen) or basePath
-            slot.outline = OUTLINES[c[kind .. "FontOutline"]] or baseOutline
-        else
-            slot.path, slot.outline = basePath, baseOutline
-        end
+        Suite.ActionBarTextStyle(slot, c, kind, basePath)
     end
     return form
 end
@@ -471,8 +464,7 @@ local function PaintFlyout(ui, tile, direction, size, c, color)
     local layout = FLYOUT_POINTS[direction]
     ArtForm(flyoutLook, c, false)
     flyoutLook.slotR, flyoutLook.slotG, flyoutLook.slotB, flyoutLook.slotA = form.slotR, form.slotG, form.slotB, form.slotA
-    local font = c.countFontOverride and c.countFont ~= "" and c.countFont or c.font
-    local outline = c.countFontOverride and c.countFontOutline or c.fontOutline
+    local text = form.fonts.Count
     local fontSize = math.max(8, math.min(18, math.floor(size * .32 + .5)))
     for i, entry in ipairs(sample.entries) do
         local offset = FLYOUT_GAP + (i - 1) * (size + FLYOUT_GAP)
@@ -480,8 +472,8 @@ local function PaintFlyout(ui, tile, direction, size, c, color)
         entry:SetPoint(layout[1], tile, layout[2], layout[3] * offset, layout[4] * offset)
         entry:SetSize(size, size)
         StyleArt(entry, c, size, size, color, flyoutLook, true)
-        P.StylePreviewFont(entry.count, Suite.ResolveFont(font), fontSize, OUTLINES[outline] or "",
-            c.fontRendering, c.fontShadow, c.fontShadowOpacity, c.fontShadowDistance)
+        P.StylePreviewFont(entry.count, text.font, fontSize, text.flags,
+            text.rendering, text.shadow, text.shadowOpacity, text.shadowDistance)
         entry.count:SetTextColor(P.RGB(c.countColor))
         entry.count:SetShown(c.flyoutStackCounts ~= false)
     end

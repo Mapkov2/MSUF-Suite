@@ -12,6 +12,11 @@ local function Swatches(look)
     return { { RGB(preset.accentColor) }, { RGB(preset.panelColor) } }
 end
 
+local function Font(prefix)
+    return prefix .. "Font " .. prefix .. "Outline " .. prefix .. "Rendering " .. prefix .. "Shadow "
+        .. prefix .. "ShadowOpacity " .. prefix .. "ShadowDistance " .. prefix .. "Color"
+end
+
 P.XPBarHomesData = {
     homes = {
         { key = "whole", label = "Whole bar", sub = "Layout, style, size, place", switch = "whole", parts = { "whole", "anchor" },
@@ -51,18 +56,18 @@ P.XPBarHomesData = {
         background = { ["Bar background"] = "backgroundTexture trackOpacity",
             ["Panel"] = "panelOpacity panelTexture surfaceGradient surfaceTint surfaceDirection", ["Color"] = "customPanel" },
         outline = { ["Border"] = "borderSize", ["Color"] = "customBorder" },
-        level = { ["What it shows"] = "levelTextVisibility levelTextFormat levelTextNumbers", ["Font"] = "levelTextFont levelTextOutline",
+        level = { ["What it shows"] = "levelTextVisibility levelTextFormat levelTextNumbers", ["Font"] = Font("levelText"),
             ["Place"] = "levelTextAnchor" },
-        xp = { ["What it shows"] = "xpTextVisibility xpTextFormat xpTextNumbers", ["Font"] = "xpTextFont xpTextOutline",
+        xp = { ["What it shows"] = "xpTextVisibility xpTextFormat xpTextNumbers", ["Font"] = Font("xpText"),
             ["Place"] = "xpTextAnchor" },
-        percent = { ["What it shows"] = "percentTextVisibility percentTextFormat", ["Font"] = "percentTextFont percentTextOutline",
+        percent = { ["What it shows"] = "percentTextVisibility percentTextFormat", ["Font"] = Font("percentText"),
             ["Place"] = "percentTextAnchor" },
-        session = { ["What it shows"] = "sessionTextFormat sessionTextNumbers", ["Font"] = "sessionTextFont sessionTextOutline",
+        session = { ["What it shows"] = "sessionTextFormat sessionTextNumbers", ["Font"] = Font("sessionText"),
             ["Place"] = "sessionTextAnchor" },
-        rate = { ["What it shows"] = "rateTextFormat rateTextNumbers", ["Font"] = "rateTextFont rateTextOutline",
+        rate = { ["What it shows"] = "rateTextFormat rateTextNumbers", ["Font"] = Font("rateText"),
             ["Place"] = "rateTextAnchor" },
-        eta = { ["What it shows"] = "etaTextFormat", ["Font"] = "etaTextFont etaTextOutline", ["Place"] = "etaTextAnchor" },
-        levelTime = { ["What it shows"] = "levelTimeTextFormat", ["Font"] = "levelTimeTextFont levelTimeTextOutline",
+        eta = { ["What it shows"] = "etaTextFormat", ["Font"] = Font("etaText"), ["Place"] = "etaTextAnchor" },
+        levelTime = { ["What it shows"] = "levelTimeTextFormat", ["Font"] = Font("levelTimeText"),
             ["Place"] = "levelTimeTextAnchor" },
     },
     -- Catalog choices (QualityOfLifeIndicators.lua): displayStyle Framed, Minimal, Segmented, Single row; look Midnight Blue,

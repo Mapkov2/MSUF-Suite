@@ -1,6 +1,8 @@
 local root = assert(arg[1])
 local fixture = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, false)
 local S = fixture.S
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", fixture.NS)
+dofile(root .. "/tools/tests/suite_test_support.lua").QoLStyleFixture(root, S)
 local platform, layers = dofile(root .. "/tools/tests/suite_test_support.lua").LayerPlatform(root)
 S.ApplyHUDLayer = platform.ApplyHUDLayer
 local zone, guid, reads, learned = 101, "Player-1-0001", 0, false

@@ -54,6 +54,12 @@ B.Section("procAlerts", "proc_alerts", "Proc alerts", {
     Choice("mode", "Spells to show", 1, { "All spell glows", "Selected spell IDs" }),
     B.String("spells", "Spell IDs separated by commas", "", 480),
     B.Color("color", "Proc alert color", "f5bf67"),
+    B.Font("font", "Font"),
+    B.Color("textColor", "Spell name", "", function()
+        local c = NS.Suite.Config("procAlerts")
+        return NS.RGB(c.style == 6 and c.color or "ffffff")
+    end),
+    B.Color("stackColor", "Stack color", "ffffff"),
     Bool("pulse", "Pulse while the spell glows", true),
     Number("pulseSpeed", "Pulse duration (milliseconds)", 440, 200, 1200, 20),
     Bool("auraDetails", "Show readable aura timers and stacks", true),
@@ -66,8 +72,10 @@ B.Section("procAlerts", "proc_alerts", "Proc alerts", {
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 170, -3000, 3000),
 })
+B.TextStyle("procAlerts", "proc_alerts", "Proc alerts")
 do
     local rules = NS.SuiteCatalog.procAlerts.rules
+    rules.stackColor.enableKey = "auraDetails"
     rules.spells.spells = true
     rules.pulseSpeed.enableKey = "pulse"
     rules.minimumStacks.enableKey, rules.auraOverrides.enableKey = "auraDetails", "auraDetails"
@@ -117,9 +125,15 @@ B.Section("castEnhancements", "cast_extras", "Party castbars and spell colors", 
     Choice("partyPosition", "Party castbar position", 1, { "Below the frame", "Above the frame", "Along the bottom edge" }),
     Number("partyHeight", "Party castbar height", 13, 8, 30),
     B.Color("partyColor", "Party castbar color", "629bc0"),
+    B.Font("font", "Font"),
+    B.Color("textColor", "Spell name", "ffffff"),
     Bool("partyMotion", "Animate castbar appearance", false),
     B.String("playerColors", "Player spell colors (spell ID:hex color)", "", 1800),
 })
+B.TextStyle("castEnhancements", "cast_extras", "Party castbars and spell colors")
+for _, key in ipairs({ "font", "textColor", "fontOutline", "fontRendering", "fontShadow" }) do
+    NS.SuiteCatalog.castEnhancements.rules[key].enableKey = "party"
+end
 
 B.Module("combatStatsHUD", {
     title = "Secondary stats",
@@ -141,6 +155,7 @@ B.Section("combatStatsHUD", "secondary_stats", "Secondary stats", {
     Bool("showSpeed", "Add speed (the stat, not running speed)"),
     Bool("combatOnly", "Show only in combat"),
     Number("width", "Display width", 300, 180, 480),
+    B.Font("font", "Font"),
     Number("fontSize", "Text size", 15, 10, 24),
     Number("scale", "Scale (%)", 100, 50, 200, 5),
     B.Color("backgroundColor", "Background color", "10151b"),
@@ -151,19 +166,32 @@ B.Section("combatStatsHUD", "secondary_stats", "Secondary stats", {
     Number("x", "Horizontal position", 0, -4000, 4000),
     Number("y", "Vertical position", 0, -3000, 3000),
 })
+B.TextStyle("combatStatsHUD", "secondary_stats", "Secondary stats")
+local function StatsColor(key, label, role, fallback)
+    return B.Color(key, label, "", function()
+        local look = NS.Suite.Config("combatStatsHUD").look
+        if look == 5 then return NS.RGB(fallback) end
+        return NS.RGB(NS.QoLCardPalette.ByIndex(look == 6 and 5 or look)[role])
+    end)
+end
 B.Section("combatStatsHUD", "stats_numbers", "Numbers, names and colors", {
     Choice("valueFormat", "Numbers", 1, { "Percentages", "Combat rating", "Both, on two lines" }),
     Choice("labelStyle", "Stat names", 1, { "Short", "Full" }),
+    StatsColor("labelColor", "Label text color", "muted", "adbdc9"),
+    StatsColor("textColor", "Value text color", "accent", "ffde8f"),
     B.Color("leechColor", "Leech color", "9cd7c9"),
     B.Color("avoidanceColor", "Avoidance color", "c9b3f2"),
     B.Color("speedColor", "Speed color", "8cc4e8"),
 })
 B.Section("combatStatsHUD", "stats_fps", "Frame rate", {
     Choice("fps", "Frame rate readout", 1, { "Hidden", "Below the stats", "On its own" }),
+    B.Font("fpsFont", "Frame rate font"),
+    B.Color("fpsColor", "Frame rate", "ffffff"),
     B.FrameAnchor("fpsFrameAnchor"),
     Number("fpsX", "FPS horizontal position", 0, -4000, 4000),
     Number("fpsY", "FPS vertical position", -55, -3000, 3000),
 })
+B.AddTextStyle(function(rule) B.Add("combatStatsHUD", rule, "stats_fps", "Frame rate") end, "fps", 70)
 do
     local rules = NS.SuiteCatalog.combatStatsHUD.rules
     for _, key in ipairs({ "point", "x", "y", "fpsX", "fpsY" }) do rules[key].hidden = true end
@@ -215,6 +243,7 @@ B.Section("enemyCastStack", "dungeon_casts", "Dungeon cast stack", {
     Choice("growth", "New casts appear", 1, { "Below the last", "Above the last" }),
     Number("width", "Display width", 280, 180, 550, 5),
     Number("rowHeight", "Row height", 30, 22, 52),
+    B.Font("font", "Font"),
     Number("fontSize", "Text size", 12, 9, 18),
     Number("scale", "Scale (%)", 100, 60, 160, 5),
     B.FrameAnchor(),
@@ -224,10 +253,14 @@ B.Section("enemyCastStack", "dungeon_casts", "Dungeon cast stack", {
     B.Color("priorityColor", "Important cast color", "d65a5a"),
     B.Color("lockedColor", "Uninterruptible cast color", "7d8290"),
     B.Color("stripeColor", "Ready mark color", "63c88a"),
+    B.Color("textColor", "Spell name", "ffffff"),
+    B.Color("targetColor", "Cast target text", "ffffff"),
+    B.Color("timerColor", "Timer color", "ffffff"),
 })
 NS.AddQoLTextStyle("enemyCastStack", "dungeon_casts", "Dungeon cast stack", 70)
 do
     local rules = NS.SuiteCatalog.enemyCastStack.rules
+    rules.targetColor.enableKey = "targetLine"
     rules.glossStrength.enableKey = "glossEnabled"
     rules.x.hidden, rules.y.hidden = true, true
     rules.readyStyle.enableKey, rules.stripeColor.enableKey = "readyStripe", "readyStripe"

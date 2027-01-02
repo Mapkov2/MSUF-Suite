@@ -158,8 +158,32 @@ function Editor.Header(ed, holder)
         function(v) P.Set(ID, "enabled", v) end, P.Meta("suite_hud", ID, "enabled", "setting", "suite_hud_afkScreen_module"))
 end
 
+function Editor.ShowText(ed, show)
+    if show and not ed.typography then
+        local panel = Frame(ed.contents)
+        panel:SetPoint("TOP", ed.contents, "TOP", 0, -42)
+        panel:SetSize(236, 470)
+        local rules = P.SectionRules(ID, "type")
+        local bottom = P.RuleGrid(ed.ctx, panel, "suite_hud", ID, rules, 0, 204, nil, "suite_hud_afkScreen_afk_text", 1, nil, true)
+        if bottom < -470 then panel:SetScale(470 / -bottom) end
+        ed.typography = panel
+    end
+    ed.options:SetShown(not show)
+    if ed.typography then ed.typography:SetShown(show) end
+    ed.textButton:SetAlpha(show and 1 or .75)
+    ed.contentButton:SetAlpha(show and .75 or 1)
+    return show and ed.typography or ed.contents
+end
+
 local function Content(ed, parent)
-    Title(parent, "Contents", 12)
+    local contents = T.Button(parent, "Contents", 116, 24, { noSearch = true })
+    local text = T.Button(parent, "Text", 92, 24, { noSearch = true })
+    contents:SetPoint("TOPLEFT", 12, -8)
+    text:SetPoint("LEFT", contents, "RIGHT", 4, 0)
+    contents:SetScript("OnClick", function() Editor.ShowText(ed, false) end)
+    text:SetScript("OnClick", function() Editor.ShowText(ed, true) end)
+    ed.contentButton, ed.textButton = contents, text
+    text:SetAlpha(.75)
     local body = Frame(parent)
     body:SetAllPoints(parent)
     ed.fields, ed.options = {}, body

@@ -182,7 +182,8 @@ local function Classic(ui)
         V.ShapePanel(V.Fill(ui, x, 0, 208, 396, { .004, .008, .014 }, .95), .004, .008, .014, .95)
         afk.rules[i] = V.Fill(ui, x + 14, -78, 180, 1, accent, .72)
     end
-    if Suite.AFKFieldOn(mask, 2) then V.Label(ui, UnitName("player"), 18, -18, 180, 22, WHITE) end
+    local primary, muted = { Suite.AFKTextRGB(config.textColor, WHITE) }, { Suite.AFKTextRGB(config.mutedColor, MUTED) }
+    if Suite.AFKFieldOn(mask, 2) then V.Label(ui, UnitName("player"), 18, -18, 180, 22, primary) end
     afk.class = nil
     if Suite.AFKFieldOn(mask, 3) then
         local level = UnitLevel("player")
@@ -190,9 +191,9 @@ local function Classic(ui)
         if Suite.Number(level) and level > 0 then class = Tr("LEVEL %d"):format(level) .. "  " .. class end
         afk.class = V.Label(ui, class, 18, -51, 180, 11, accent)
     end
-    V.Label(ui, Tr("AFK"), 532, -8, 170, 30, WHITE)
+    V.Label(ui, Tr("AFK"), 532, -8, 170, 30, primary)
     afk.subtitle = V.Label(ui, Tr("AWAY FROM KEYBOARD"), 532, -38, 176, 9, accent)
-    if Suite.AFKFieldOn(mask, 6) then V.Label(ui, GetZoneText(), 532, -56, 170, 12, MUTED) end
+    if Suite.AFKFieldOn(mask, 6) then V.Label(ui, GetZoneText(), 532, -56, 170, 12, muted) end
     for _, icon in ipairs(afk.icons) do icon:Hide() end
     if not Suite.AFKFieldOn(mask, 5) then return end
     local count = Suite.AFKSlotCount()
@@ -207,7 +208,8 @@ local function Remember(ui, config, def)
     local sample = ui.afkSample or {}
     ui.afkSample = sample
     sample.source, sample.def = config, def
-    sample.font, sample.shape = P.S.FontRevision, Suite.Shape.Revision()
+    Suite.AFKTextChanged(sample, config)
+    sample.shape = Suite.Shape.Revision()
     sample.mask, sample.variant = config[p .. "Fields"] or def.mask, config[p .. "Variant"]
     sample.message, sample.accent = config[p .. "Message"], config[p .. "Accent"]
     sample.scale, sample.dim = config[p .. "Scale"], config[p .. "Dim"]
@@ -237,7 +239,7 @@ function V.SyncAFK(ui)
     if not prev or prev.source ~= c or prev.def ~= Suite.AFKLayouts[c.layout or 1] then return false end
     local def = prev.def
     local p = def[1]
-    if prev.font ~= P.S.FontRevision or prev.shape ~= Suite.Shape.Revision()
+    if Suite.AFKTextChanged(prev, c) or prev.shape ~= Suite.Shape.Revision()
         or prev.mask ~= (c[p .. "Fields"] or def.mask) or prev.variant ~= c[p .. "Variant"]
         or prev.message ~= c[p .. "Message"] then return false end
     if prev.accent ~= c[p .. "Accent"] then

@@ -29,7 +29,6 @@ local function Build(view, parent)
     local host, bg, stripe = S.QoLCard(CARD, parent)
     local label = S.CreateFontString(host, nil, "OVERLAY")
     label:SetPoint("CENTER")
-    S.SetFont(label, nil, 14, "OUTLINE")
     host:Hide()
     view.host, view.bg, view.stripe, view.label = host, bg, stripe, label
 end
@@ -39,7 +38,9 @@ local function Create(self)
 end
 
 local function Paint(view, c)
-    S.SetFont(view.label, nil, 14, "OUTLINE")
+    S.QoLStyleText(view.label, c, S.ResolveFont(c.font), 14)
+    view.missingR, view.missingG, view.missingB = S.RGB(c.missingColor)
+    view.deadR, view.deadG, view.deadB = S.RGB(c.deadColor)
     S.PaintQoLCard(ID, c, view.bg)
     S.QoLShapeCard("combat", view.host, view.bg, view.stripe)
     S.QoLPulse(view.host, c.pulse)
@@ -52,7 +53,7 @@ end
 
 local function Missing(view)
     view.label:SetText(S.Text("Pet missing"))
-    view.label:SetTextColor(1, .8, .43)
+    view.label:SetTextColor(view.missingR, view.missingG, view.missingB)
     view.stripe:SetColorTexture(1, .68, .3)
 end
 
@@ -79,7 +80,7 @@ local function Update(self, event)
             return
         end
         self.label:SetText(S.Text("Pet dead"))
-        self.label:SetTextColor(1, .48, .42)
+        self.label:SetTextColor(self.deadR, self.deadG, self.deadB)
         self.stripe:SetColorTexture(1, .32, .28)
     else
         if not self.config.showMissing or not self.petClass and not self.config.anyClass then

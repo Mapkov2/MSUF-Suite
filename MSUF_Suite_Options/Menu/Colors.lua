@@ -50,6 +50,8 @@ function P.BindColorState(target, id, key, enableKey, current)
                 values[colorKey] = config[colorKey] or spec.rules[colorKey].default
             end
         end
+        local link = P.LinkedText and P.LinkedText.Find(id, key)
+        if link and link.Capture then link:Capture(values, key) end
         local state = P.S.ModuleState(id, false)
         local edited, marks = state and state.edited, {}
         if edited then

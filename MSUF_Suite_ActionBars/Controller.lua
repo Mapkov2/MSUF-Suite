@@ -145,7 +145,9 @@ Global({ "borderArt", "borderScale", "borderExpansion", "iconSkin" }, { style = 
 Global({ "mediaBorder", "mediaBorderSize", "mediaBorderPadding" }, { style = true })
 Global({ "styleSpecialButtons", "hideSpecialArtwork", "specialKeybind", "specialKeybindSize", "specialCooldownSize" }, { extras = true })
 for _, prefix in ipairs({ "keybind", "macro", "count", "cooldown" }) do
-    Global({ prefix .. "FontOverride", prefix .. "Font", prefix .. "FontOutline" }, { style = true })
+    local key = prefix .. "Font"
+    Global({ key .. "Override", key, key .. "Outline", key .. "Rendering", key .. "Shadow",
+        key .. "ShadowOpacity", key .. "ShadowDistance" }, { style = true })
 end
 Global({ "shortKeybinds" }, { keys = true })
 Global({ "buttonShape" }, { style = true, allLayout = true, allGeometry = true })

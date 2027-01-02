@@ -111,14 +111,19 @@ end
 
 local function UniformSpec(key, live, format, grow)
     if not Rule(key) then return nil end
+    local link = P.LinkedText.Find(ID, key)
+    if link and not link:Can(key) then return nil end
     return { usesAlt = true, mode = "uniform", grow = grow or { .5, .5 }, live = live,
-        read = function() return P.Get(ID, key) end,
+        read = function() return P.LinkedText.Get(ID, key) end,
         clamp = function(a, _, free, tolerance)
             local value, limited, onLook = Clamp(key, a, free, tolerance)
             return value, nil, limited, onLook
         end,
         text = function(a) return Tr(format):format(a or 0) end,
-        write = function(a) return Write({ [key] = a }) end }
+        write = function(a)
+            if link then return link:Set(key, a) end
+            return Write({ [key] = a })
+        end }
 end
 
 -- A style key on the selected scope: the shared key on All bars, the bar's own copy on its tab.

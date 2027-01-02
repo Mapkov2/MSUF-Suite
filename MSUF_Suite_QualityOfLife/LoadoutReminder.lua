@@ -123,8 +123,9 @@ function M:SetDungeonAbilities(text, expectedZone, expectedGuid, expectedConfig)
 end
 
 local function Place(self)
-    S.SetFont(self.title, nil, 13, "OUTLINE")
-    S.SetFont(self.detail, nil, 11, "")
+    local c = self.config
+    S.QoLStyleText(self.title, c, S.ResolveFont(c.font), 13)
+    S.SetStyledFont(self.detail, S.ResolveFont(c.detailFont), 11, NS.PrefixedTextArgs(c, "detail"))
     S.QoLShapeCard("hud", self.host, self.background, self.border)
     S.PlaceHost(self.host, self.config)
 end
@@ -151,15 +152,16 @@ local function Create(self)
 end
 
 local function Paint(self, mismatch)
-    local style = S.PaintQoLCard(ID, self.config, self.background)
+    local c = self.config
+    local style = S.PaintQoLCard(ID, c, self.background)
     if mismatch then
-        self.title:SetTextColor(1, .54, .42)
+        self.title:SetTextColor(S.RGB(c.warningColor))
         self.border:SetColorTexture(1, .42, .28, 1)
     else
-        self.title:SetTextColor(S.RGB(style.accent))
+        self.title:SetTextColor(S.RGB(c.textColor ~= "" and c.textColor or style.accent))
         S.QoLColor(self.border, style.accent)
     end
-    self.detail:SetTextColor(S.RGB(style.text))
+    self.detail:SetTextColor(S.RGB(c.detailColor ~= "" and c.detailColor or style.text))
 end
 
 -- Edit Mode shows a sample so the reminder can be placed.

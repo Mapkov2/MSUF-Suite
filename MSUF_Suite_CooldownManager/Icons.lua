@@ -79,13 +79,6 @@ function Icons.ChargeCooldown(icon)
 end
 
 ------------------------------------------------------------------ styling
-local function Font(fontString, size, r, g, b)
-    local state = C.state
-    S.SetStyledFont(fontString, state.font, size, state.fontFlags, state.fontRendering,
-        state.fontShadow, state.fontShadowOpacity, state.fontShadowDistance)
-    fontString:SetTextColor(r or 1, g or 1, b or 1)
-end
-
 local function PlaceText(fontString, icon, pos, inset, x, y)
     if not K.POINTS[pos] then pos = 9 end
     local point = K.POINTS[pos]
@@ -127,7 +120,7 @@ local function StyleKey(icon, view)
     if not key then return end
     local state = C.state
     local size = TextSize(view.keybindSize, FONT.keybind, icon.durationBar and (view.fillAxis or 1) > 2 and icon.w or icon.h or 36)
-    Font(key, size, state.keyR, state.keyG, state.keyB)
+    K.Text(key, size, (view.textStyles or state).keybindFont, state.keyR, state.keyG, state.keyB)
     PlaceText(key, icon, view.keybindPos or 3, K.Pixels(1) + (icon.border or 0))
     key:SetShown(view.keybind == true and not view.numbers)
     KeyBadge(icon, view)
@@ -220,8 +213,11 @@ local function StylePlain(icon, view, width, height, framed)
     -- may take no text before its first font.
     local text = cooldown:GetCountdownFontString()
     if icon.durationBar and (view.fillAxis or 1) > 2 then h = w end
-    if text then Font(text, TextSize(view.cdSize, FONT.countdown, h), state.cdR, state.cdG, state.cdB) end
-    Font(icon.count, TextSize(view.stackSize, FONT.stacks, h), state.stackR, state.stackG, state.stackB)
+    local fonts = view.textStyles or state
+    if text then K.Text(text, TextSize(view.cdSize, FONT.countdown, h), fonts.cdFont, state.cdR, state.cdG, state.cdB) end
+    K.Text(icon.count, TextSize(view.stackSize, FONT.stacks, h), fonts.stackFont, state.stackR, state.stackG, state.stackB)
+    if icon.totemCoverageBadge then K.NativeText(icon.totemCoverageBadge, state.totemCoverageFont, GameFontHighlightSmall) end
+    if icon.totemPulseClock then C.TotemPulse.Style(icon.totemPulseClock) end
     local entry = icon.entry
     icon.textBaseLevel = nil -- a new countdown layer places the swipe again
     Texts(icon, view, entry and entry.ov or EMPTY)

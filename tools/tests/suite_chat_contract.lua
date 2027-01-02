@@ -112,6 +112,8 @@ local function Frame(name)
                 if label.value == nil then label.firstTextFont = label.font end
                 label.value = value
             end,
+            GetShadowColor = function(label) return unpack(label.shadowColor or { 0, 0, 0, 0 }) end,
+            GetShadowOffset = function(label) return unpack(label.shadowOffset or { 0, 0 }) end,
             SetShadowColor = function(label, ...) label.shadowColor = { ... } end,
             SetShadowOffset = function(label, ...) label.shadowOffset = { ... } end,
             Show = function(label) label.shown = true end, Hide = function(label) label.shown = false end,
@@ -508,6 +510,12 @@ end
 S.SetFont = S.SetFont or function(fontString, path, size, flags)
     fontString:SetFont(path or globalFont, size, flags or "")
     return flags
+end
+function S.SetStyledFont(label, path, size, outline, rendering, shadow, opacity, distance)
+    S.SetFont(label, path, size, S.FontFlags(outline, rendering))
+    local on = shadow and rendering ~= 3
+    label:SetShadowColor(0, 0, 0, on and opacity / 100 or 0)
+    label:SetShadowOffset(on and distance or 0, on and -distance or 0)
 end
 assert(loadfile(root .. "/MSUF_Suite_Modules/Dialogs.lua"))("MSUF_Suite_Modules", { Suite = S })
 -- The shared tool window (ToolListWindow.lua): Disable only has to close the saved chat search it opened.
@@ -939,6 +947,12 @@ module:Refresh()
 assert(ChatFrame1Tab.Text.font[1] == globalFont and ChatFrame1Tab.Text.font[2] == 18
     and sidebar.tabLabel == ChatFrame1Tab.Text and sidebar.tabLabel:GetText() == "General",
     "tab size changed ownership or replaced Blizzard's native title")
+module.config.tabOutline, module.config.tabRendering, module.config.tabShadow = 3, 2, 2
+module.config.tabShadowOpacity, module.config.tabShadowDistance = 60, 2
+module:Refresh()
+assert(ChatFrame1Tab.Text.font[3] == "THICKOUTLINE,MONOCHROME" and ChatFrame1Tab.Text.shadowColor[4] == .6
+    and ChatFrame1Tab.Text.shadowOffset[1] == 2, "tab shadow did not follow its own rendering")
+module.config.tabOutline, module.config.tabRendering, module.config.tabShadow = 1, 1, 1
 module.config.tabFontSize = 0
 module:Refresh()
 assert(ChatFrame1Tab.Text.font[2] == 12, "tab size 0 did not follow Blizzard's tab size")

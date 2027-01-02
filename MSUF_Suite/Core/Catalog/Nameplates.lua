@@ -633,6 +633,25 @@ end
 -- controls live. Each pair mirrors the runtime: Text.Configure, Skin.lua
 -- PaintHealth/PaintMarker, Roles.Base, CVars.lua Casts/Auras/Signals,
 -- Threat.lua and Selection.lua.
+-- Existing plate outlines may already carry rendering flags. Preserve them until an explicit rendering is chosen.
+local function AddPlateTextStyle(rows, prefix)
+    local shadow, rendering = prefix .. "TextShadow", prefix .. "TextRendering"
+    local function Add(rule, parent)
+        rule.enableKey = parent
+        rows[#rows + 1] = rule
+    end
+    Add(B.Choice(rendering, "Font rendering", 4, { "Smooth", "Sharp / pixel", "Slug", "From outline" }), prefix .. "TextEnabled")
+    Add(B.Number(shadow .. "Opacity", "Shadow opacity (%)", 100, 20, 100, 5), shadow)
+    Add(B.Choice(shadow .. "Distance", "Shadow distance", 1, { "1", "2" }), shadow)
+end
+
+local function AddTextTint(rows, prefix, label)
+    local switch = B.Bool(prefix .. "ColorEnabled", label, false)
+    local color = B.Color(prefix .. "Color", label, "ffffff")
+    color.enableKey, color.inlineColorPage = switch.key, "opt_fonts"
+    rows[#rows + 1], rows[#rows + 2] = switch, color
+end
+
 local function AddTextDisplayRules()
     local textDisplay = {}
     local function TextVisibility(prefix, title)
@@ -654,6 +673,22 @@ local function AddTextDisplayRules()
         for _, label in ipairs(NS.AnchorLabels) do anchors[#anchors + 1] = label end
         textDisplay[#textDisplay + 1] = B.Choice(side .. "NameRelativeAnchor", "Anchor", 1, anchors)
         TextVisibility(side .. "HealthText", "Show health text")
+        AddPlateTextStyle(textDisplay, side)
+        AddPlateTextStyle(textDisplay, side .. "Cast")
+        for _, suffix in ipairs({ "NameStyleOverride", "HealthTextStyleOverride", "CastStyleOverride" }) do
+            textDisplay[#textDisplay + 1] = B.Bool(side .. suffix, "Use custom text style", false)
+        end
+        textDisplay[#textDisplay + 1] = B.Bool(side .. "NameShorteningOverride", "Use custom settings for this scope", false)
+        local health = side .. "HealthText"
+        local face = B.Font(health .. "Font", "Font")
+        face.enableKey = health .. "StyleOverride"
+        textDisplay[#textDisplay + 1] = face
+        B.AddTextStyle(function(rule) textDisplay[#textDisplay + 1] = rule end, health)
+        AddTextTint(textDisplay, side .. "HealthText", "Health text color")
+        AddTextTint(textDisplay, side .. "LevelText", "Level text color")
+        AddTextTint(textDisplay, side .. "CastText", "Cast text color")
+        AddTextTint(textDisplay, side .. "CastTime", "Cast time color")
+        AddTextTint(textDisplay, side .. "CastTarget", "Cast target color")
     end
     TextVisibility("enemyPowerText", "Show power text")
     textDisplay[#textDisplay + 1] = B.Number("friendlyHealthTextSize", "Font size", 0, 0, 32)
@@ -663,11 +698,12 @@ local function AddTextDisplayRules()
     textDisplay[#textDisplay + 1] = B.Number("enemyPowerTextOffsetX", "Power text X", 0, -POSITION_LIMIT, POSITION_LIMIT)
     textDisplay[#textDisplay + 1] = B.Number("enemyPowerTextOffsetY", "Power text Y", 0, -POSITION_LIMIT, POSITION_LIMIT)
     textDisplay[#textDisplay + 1] = B.Color("enemyPowerTextColor", "Power text color", "ffffff")
+    B.AddTextStyle(function(rule) textDisplay[#textDisplay + 1] = rule end, "enemyPowerText")
     B.Section(id, "plateTextDisplay", "Text", textDisplay)
     local textLookReq = { key = "look", values = { [1] = true, [3] = true, [4] = true } }
     for _, rule in ipairs(textDisplay) do
         local key = rule.key
-        rule.requiresChoice = textLookReq
+        rule.requiresChoice = rule.requiresChoice or textLookReq
         if key == "enemyPowerTextVisible" then rule.enableKey = "enemyPowerEnabled"
         elseif key:match("^enemyPowerText") and not rule.enableKey then rule.enableKey = "enemyPowerTextVisible" end
     end

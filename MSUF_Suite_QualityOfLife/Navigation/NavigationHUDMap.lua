@@ -102,7 +102,7 @@ function Map:Project()
     self.pinX, self.pinY = nil, nil
 end
 
-function Map:Layout(config, pixelScale)
+function Map:Layout(config, pixelScale, font)
     local width, zoom = config.mapWidth, config.mapZoom
     if self.width ~= width or self.zoom ~= zoom then
         self.width, self.height, self.zoom = width, width * MAP_ASPECT, zoom
@@ -119,7 +119,10 @@ function Map:Layout(config, pixelScale)
         for _, slot in pairs(self.tiles) do slot.texture:SetAlpha(opacity) end
     end
     self.pin:SetVertexColor(S.RGB(config.accentColor))
-    S.SetFont(self.title, S.GlobalFontPath(), 14, "OUTLINE")
+    if S.QoLTextChanged(self, config, config.textColor) then
+        S.QoLStyleText(self.title, config, font, 14)
+        self.title:SetTextColor(S.RGB(config.textColor))
+    end
 end
 
 function Map:SelectArt()

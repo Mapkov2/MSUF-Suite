@@ -234,6 +234,16 @@ local function Wait(frame, link)
     M.context:Event("GET_ITEM_INFO_RECEIVED", ItemArrived)
 end
 
+local function StyleQuality(label, c)
+    S.SetStyledFont(label, S.ResolveFont(c.qualityFont), 10, NS.PrefixedTextArgs(c, "quality"))
+end
+
+local function TintQuality(label, c)
+    local color = label.qualityColor
+    if c.qualityColor and c.qualityColor ~= "" then label:SetTextColor(S.RGB(c.qualityColor))
+    else label:SetTextColor(color.r, color.g, color.b) end
+end
+
 local function StopWaiting(self)
     for frame in pairs(self.waiting) do self.waiting[frame] = nil end
     self.context:RemoveEvent("GET_ITEM_INFO_RECEIVED")
@@ -256,12 +266,13 @@ local function QualityName(frame, link, _, _, _, _, isCurrency)
     end
     if not label then
         label = S.CreateFontString(frame, nil, "OVERLAY")
-        S.SetFont(label, nil, 10, "OUTLINE")
+        StyleQuality(label, M.config)
         label:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -24, 14)
         M.qualityLabels[frame] = label
     end
     label:SetText(name)
-    label:SetTextColor(color.r, color.g, color.b)
+    label.qualityColor = color
+    TintQuality(label, M.config)
     label:Show()
 end
 
@@ -406,8 +417,11 @@ end
 function M:Refresh()
     if self.fontRevision ~= S.FontRevision then
         self.fontRevision = S.FontRevision
-        for _, label in pairs(self.qualityLabels) do S.SetFont(label, nil, 10, "OUTLINE") end
         if self.preview then S.SetFont(self.preview.text, nil, 14, "OUTLINE") end
+    end
+    for _, label in pairs(self.qualityLabels) do
+        StyleQuality(label, self.config)
+        TintQuality(label, self.config)
     end
     Repaint(self)
     Preview(self)

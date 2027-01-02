@@ -75,6 +75,7 @@ local VITAL_LAYERS = {
     { "health", "Health bar", "unitHealth", "unitHealth" },
     { "healthText", "Health text", "unitHealthTextFormat", "unitHealthText" },
     { "power", "Resource bar", "unitPower", "unitPower" },
+    { "powerText", "Power text", "unitPowerTextFont", "unitPowerText" },
 }
 
 -- True preview: the custom card shows only while the kind's style draws it in the game.
@@ -157,10 +158,9 @@ function P.BindTooltipDetailPreview(ui, rows)
     end
 end
 
--- A handle's settings (its double-click, the selection bar's settings button): the part in
--- the editor's All settings; the health text opens its menu.
+-- A bar value opens its font menu. Other handles open their part in All settings.
 local function Open(preview, spec)
-    if spec[3] == "unitHealthTextFormat" and P.OpenTooltipHealthTextMenu(preview) then return true end
+    if (spec[1] == "healthText" or spec[1] == "powerText") and P.OpenTooltipHealthTextMenu(preview, spec[1]) then return true end
     local open = preview.ui.OpenHandle
     return open ~= nil and open(spec) == true
 end
@@ -233,15 +233,12 @@ local function LayerTargets(preview)
     local targets = { header = header.frame, title = header.title, icon = header.icon, data = preview.body,
         rule = header.rule, border = preview.outline.edges[1], background = preview.frame }
     if preview.vitals then
-        targets.health, targets.power, targets.healthText = preview.vitals.health, preview.vitals.power, preview.vitals.healthText
+        for _, spec in ipairs(VITAL_LAYERS) do targets[spec[1]] = preview.vitals[spec[1]] end
     end
     return targets
 end
 
-local function PlaceHit(handle, region)
-    handle:ClearAllPoints()
-    handle:SetAllPoints(region)
-end
+local function PlaceHit(handle, region) handle:ClearAllPoints() handle:SetAllPoints(region) end
 
 local Position = P.TooltipPositionPreview
 local ReadAnchor, WriteAnchor = Position.Read, Position.Write
@@ -254,18 +251,18 @@ local function Movable(preview, handle)
     local key = handle.spec[1]
     if key == "health" then return preview.card.Setting("unitHealth") == "show" end
     if key == "power" then return preview.card.Setting("unitPower") == true end
-    if key == "healthText" then return true end
+    if key == "healthText" or key == "powerText" then return true end
     return handle.spec[4] ~= nil and SAMPLES[preview.selected].id ~= "loot" and preview.header.frame:IsShown()
 end
 
 local function BarPrefix(handle)
     local field = handle and handle.spec[4]
-    if field == "unitHealth" or field == "unitPower" or field == "unitHealthText" then return field end
+    if field == "unitHealth" or field == "unitPower" or field == "unitHealthText" or field == "unitPowerText" then return field end
 end
 
 local function SizeField(handle)
     local field = handle and handle.spec[4]
-    if field == "iconSize" or field == "height" then return field end
+    return (field == "iconSize" or field == "height") and field or nil
 end
 
 -- The name bar under the preview shows only while it has something to say: the selected element
@@ -299,8 +296,7 @@ local function Highlight(preview, handle)
             M.PreviewSelectionBar.Refresh(preview.stage)
         end
     end
-    local open
-    if handle then open = handle.open end
+    local open = handle and handle.open
     Interaction.Select(preview.bar, handle, handle and handle.spec[2], open, 0)
     local refresh = preview.ui.Refresh
     if refresh then refresh(preview) end
@@ -479,8 +475,10 @@ local function TooltipGroup(preview)
         limits = function(handle) return GroupLimits(preview, handle) end,
         target = function(handle) return GroupTarget(preview, handle) end,
         rides = function(handle, set)
-            if handle ~= preview.handles.healthText or not set[preview.handles.health] then return false end
-            return P.TooltipsPreviewGrips.Fitted(preview, preview.handles.health) and "y" or true
+            local h = preview.handles
+            local bar = handle == h.healthText and h.health or handle == h.powerText and h.power
+            if not bar or not set[bar] then return false end
+            return P.TooltipsPreviewGrips.Fitted(preview, bar) and "y" or true
         end,
         guard = function()
             local db, profile = preview.skin and preview.skin.DB, P.ProfileGuard()
@@ -558,7 +556,7 @@ local function BuildHandles(preview)
         if BarPrefix(handle) then read, write, follow = BindBarDrag(preview, handle)
         elseif spec[4] then read, write, follow = BindDrag(preview, handle) end
         local controls = follow and { follow = follow, can = function() return Movable(preview, handle) end }
-        if key == "healthText" then controls.clicks = { "LeftButtonUp", "RightButtonUp" } end
+        if key == "healthText" or key == "powerText" then controls.clicks = { "LeftButtonUp", "RightButtonUp" } end
         preview.kit:Add(key, handle, read, write, controls)
         HM.SkipHistoryCheckpoint(handle)
     end
@@ -580,9 +578,9 @@ local function RefreshAnchorMode(preview, sampling)
     Layout.Place(preview)
 end
 
-local function FitHealthTextHandle(preview)
-    local text, handle = preview.vitals.healthText, preview.handles.healthText
-    local shown = preview.vitals.health:IsShown() and text:IsShown()
+local function FitTextHandle(preview, key, bar)
+    local text, handle = preview.vitals[key], preview.handles[key]
+    local shown = bar:IsShown() and text:IsShown()
     handle:SetShown(shown)
     if not shown then return end
     local align = text:GetJustifyH()
@@ -606,7 +604,8 @@ local function PaintVitals(preview, sample, sampling)
         preview.vitals.healthText:SetText(Tr("Dead"))
     end
     if not sampling then
-        FitHealthTextHandle(preview)
+        FitTextHandle(preview, "healthText", preview.vitals.health)
+        FitTextHandle(preview, "powerText", preview.vitals.power)
         preview.handles.health:SetShown(preview.vitals.health:IsShown())
         preview.handles.power:SetShown(preview.vitals.power:IsShown())
     end

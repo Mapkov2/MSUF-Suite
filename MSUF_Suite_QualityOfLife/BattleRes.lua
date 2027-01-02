@@ -55,8 +55,6 @@ local function Create(self)
     local title = S.CreateFontString(host, nil, "OVERLAY")
     title:SetJustifyH("LEFT")
     title:SetWordWrap(false)
-    S.SetFont(title, nil, 11, "OUTLINE")
-    title:SetText(S.Text("Battle Rez"))
 
     local count = S.CreateFontString(host, nil, "OVERLAY")
     local maximum = S.CreateFontString(host, nil, "OVERLAY")
@@ -82,10 +80,6 @@ local function CreateText(self)
     if self.time then return end
     self.time = S.CreateFontString(self.host, nil, "OVERLAY")
     self.separator = S.CreateFontString(self.host, nil, "OVERLAY")
-    local c = self.config
-    local font = S.ResolveFont(c.font) or (c.font ~= "" and c.font or nil)
-    S.SetFont(self.time, font, c.fontSize, "OUTLINE")
-    S.SetFont(self.separator, font, c.fontSize, "OUTLINE")
     if self.previewParent then return end
     local binding = C_DurationUtil.CreateDurationTextBinding()
     binding:SetFontString(self.time)
@@ -307,15 +301,19 @@ local function PaintElements(self, style)
         self.customSwipe = nil
     end
     local compactFont = compact and (S.ResolveFont(c.font) or (c.font ~= "" and c.font or nil)) or nil
-    S.SetFont(self.title, S.ResolveFont(c.titleFont), c.titleSize or 11, "OUTLINE")
+    S.SetStyledFont(self.title, S.ResolveFont(c.titleFont), c.titleSize or 11, NS.PrefixedTextArgs(c, "title"))
+    if not self.titleReady then
+        self.title:SetText(S.Text("Battle Rez"))
+        self.titleReady = true
+    end
     self.title:SetWidth(math.ceil(self.title:GetUnboundedStringWidth()) + 4)
     local countFont = S.ResolveFont(c.countFont) or compactFont
     local countSize = CustomDimension(c.countSize, compact and c.fontSize or 22)
-    S.SetFont(self.count, countFont, countSize, "OUTLINE")
-    S.SetFont(self.maximum, S.ResolveFont(c.maximumFont), c.maximumSize or 12, "OUTLINE")
-    self.title:SetTextColor(S.RGB(style.muted))
-    self.count:SetTextColor(S.RGB(style.text))
-    self.maximum:SetTextColor(S.RGB(style.muted))
+    S.SetStyledFont(self.count, countFont, countSize, NS.PrefixedTextArgs(c, "count"))
+    S.SetStyledFont(self.maximum, S.ResolveFont(c.maximumFont), c.maximumSize or 12, NS.PrefixedTextArgs(c, "maximum"))
+    self.title:SetTextColor(S.RGB(c.titleColor ~= "" and c.titleColor or style.muted))
+    self.count:SetTextColor(S.RGB(c.countColor ~= "" and c.countColor or style.text))
+    self.maximum:SetTextColor(S.RGB(c.maximumColor ~= "" and c.maximumColor or style.muted))
     self.countShown, self.maximumShown = c.countShown ~= false, not compact and c.maximumShown ~= false
     self.timerShown = c.timerShown ~= false
     Shown(self.icon, not compact and c.iconShown ~= false)
@@ -325,12 +323,13 @@ local function PaintElements(self, style)
     Shown(self.cooldown, not compact and self.timerShown)
     if compact then
         CreateText(self)
-        SetTextFormat(self)
         local size = c.fontSize * (c.timerSize or 100) / 100
-        S.SetFont(self.time, compactFont, size, "OUTLINE")
-        S.SetFont(self.separator, compactFont, size, "OUTLINE")
-        self.time:SetTextColor(1, 1, 1)
-        self.separator:SetTextColor(1, 1, 1)
+        S.QoLStyleText(self.time, c, compactFont, size)
+        S.QoLStyleText(self.separator, c, compactFont, size)
+        local r, g, b = S.RGB(c.textColor)
+        self.time:SetTextColor(r, g, b)
+        self.separator:SetTextColor(r, g, b)
+        SetTextFormat(self)
     end
     if self.compact ~= compact or not self.timerShown then ClearTimer(self) end
     self.compact = compact

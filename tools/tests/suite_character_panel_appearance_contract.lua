@@ -252,6 +252,15 @@ assert(loadfile(root .. "/MSUF_Suite/Core/CharacterBindings.lua"))("MSUF_Suite",
 ns.Host.CharacterTabs = ns.CharacterTabs
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", ns.Host)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CharacterPanel.lua"))("MSUF_Suite", ns)
+do
+    local defaults = {}
+    assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", defaults)
+    ns.PrefixedTextArgs = defaults.PrefixedTextArgs
+    function suite.SetStyledFont(font, path, size, outline, rendering, shadow, opacity, distance)
+        suite.SetFont(font, path, size)
+        font.style = { outline, rendering, shadow, opacity, distance }
+    end
+end
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterHeader.lua"))("MSUF_Suite", ns)
 assert(loadfile(root .. "/tools/fixtures/window_caption.lua"))("MSUF_Suite", ns)
 ns.Skin = { GetWindowGripStyle = function() return "automatic" end }
@@ -463,11 +472,14 @@ local data = { level = 22, class = "Priest", specialization = "Holy", guild = "G
 local fields = view.header.buttons
 view:ApplyHeaderSettings({
     headerPortraitVisible = false, headerNameFont = "Alternate", headerNameSize = 28, headerNameColor = "ff5500",
+    headerNameOutline = 3, headerNameRendering = 2, headerNameShadow = true, headerNameShadowOpacity = 65, headerNameShadowDistance = 2,
     headerGuildVisible = true, headerZoneVisible = true, headerOrder = "zone,guild",
 })
 view:SetHeader("Mapko", nil, "19", "player", "guid", data)
 assert(not fields.portrait.shown and name.fontPath == "Alternate.ttf" and name.fontSize == 28)
 assert(name.color[1] == 1 and name.color[2] == 85 / 255, "explicit text color lost to skin")
+assert(name.style and name.style[1] == "THICKOUTLINE" and name.style[2] == 2 and name.style[3] == true
+    and name.style[4] == 65 and name.style[5] == 2 and fields.level.text.style[1] == "", "header font settings leaked across fields")
 assert(fields.zone.shown and fields.guild.shown and fields.zone.x < fields.guild.x, "header field order not applied")
 assert(fields.level.text.text == "Level 22", "header rendered an unlabelled level")
 beforeWrites = writes

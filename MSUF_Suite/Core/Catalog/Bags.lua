@@ -144,6 +144,12 @@ B.Section("bags", "itemLevels", "Item levels", {
     B.Bool("showBindBadge", "Show BoE and Warbound badges on items"),
     B.Number("itemLevelSize", "Item level text size", 12, 8, 20),
     B.Bool("qualityColor", "Color item levels by quality", true),
+    B.Color("itemLevelColor", "Item level", "ffffff"),
+    B.Color("itemCountColor", "Stack count", "ffffff"),
+    B.Color("upgradeTextColor", "Upgrade rank", "ffffff"),
+    B.Color("equipmentSetNameColor", "Equipment set", "ffffff"),
+    B.Color("keystoneLevelColor", "Keystone level", "ffffff"),
+    B.Color("keystoneDungeonColor", "Dungeon name", "ffffff"),
     B.Font("font", "Font"),
     B.Choice("fontRendering", "Font rendering", NS.FontRendering.SLUG, { "Smooth", "Sharp / pixel", "Slug" }),
     B.Choice("fontOutline", "Text outline", 1, { "Outline", "Thick outline", "None" }),
@@ -340,6 +346,11 @@ rules.equipmentSetNameSize.enableKey = "showEquipmentSetNames"
 rules.upgradeTextSize.enableKey = "showUpgradeTrack"
 rules.keystoneLevelSize.enableKey = "showKeystoneDetails"
 rules.keystoneDungeonSize.enableKey = "showKeystoneDetails"
+rules.itemLevelColor.disabledBy = "qualityColor"
+for _, name in ipairs({ "upgradeText", "equipmentSetName", "keystoneLevel", "keystoneDungeon" }) do
+    local source, color = rules[name .. "Size"], rules[name .. "Color"]
+    color.hidden, color.enableKey = source.hidden, source.enableKey
+end
 rules.customCategories.hidden = true
 rules.recentHours.enableKey = "showRecent"
 rules.showTransmogBadges.enableKey = "showTransmogStatus"

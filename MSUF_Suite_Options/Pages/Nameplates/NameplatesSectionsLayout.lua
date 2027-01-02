@@ -224,9 +224,7 @@ local function TextSample(ctx, card, side, tab, width, y)
                 or mode == 2 or mode == 4
             local showValue = mode == 1 and P.Suite.NameplateStyle.NativeBit("nameplateInfoDisplay", 2, false)
                 or mode == 3 or mode == 4
-            model.PaintFont(sample, config, side, 12, P.Suite.GlobalFontPath(), P.StylePreviewFont, true)
-            local shared = model.Shared(config)
-            local color = shared and shared.textColor
+            local _, color = model.PaintFont(sample, config, side, 12, P.Suite.GlobalFontPath(), P.StylePreviewFont, true)
             if color then sample:SetTextColor(color.r, color.g, color.b, color.a)
             else sample:SetTextColor(unpack(P.T.colors.text)) end
             sample:SetText(showValue and ("630k" .. (showPercent and " 63%" or "")) or (showPercent and "63%" or ""))
@@ -234,7 +232,8 @@ local function TextSample(ctx, card, side, tab, width, y)
             local power = P.Suite.NameplateStyle.EnemyPower
             local _, _, format = power.TextValue(P.Get(ID, "enemyPowerTextMode"))
             sample:SetFormattedText(format, 63, 100)
-            P.StylePreviewFont(sample, P.Suite.GlobalFontPath(), P.Get(ID, "enemyPowerTextSize"), "OUTLINE")
+            P.StylePreviewFont(sample, P.Suite.GlobalFontPath(), P.Get(ID, "enemyPowerTextSize"),
+                power.TextStyle(config))
             sample:SetTextColor(P.RGB(P.Get(ID, "enemyPowerTextColor")))
         end
     end
@@ -329,7 +328,7 @@ local function CastTabs(side)
     size.rightKeys = { p .. "ManualWidth", p .. "WidthDelta", p .. "Height" }
     size.span, size.group = true, true
     local interrupt = CastCard(nil, { side .. "InterruptFeedbackEnabled", side .. "InterruptFeedbackWho" },
-        { side .. "InterruptFeedbackColor" })
+        { side .. "InterruptFeedbackColor", side .. "InterruptTextColor" })
     interrupt.interrupt, interrupt.enabledKey = true, side .. "InterruptFeedbackEnabled"
     local surface = CastCard("Provider and surface", { "enemyCastDisplay" })
     surface.group, surface.links = true, true
@@ -703,6 +702,7 @@ local function ExtendBasics(sections, basics, scope, kinds, display, suffixes)
     clickTab.help = "plateClickArea"
     tabs[#tabs + 1] = clickTab
     local spell = Tab("spell", "Spell range", range)
+    spell.colors = { scope .. "RangeTextColor" }
     spell.help = "plateRange"
     local distance = Tab("distance", "Distance", DISTANCE)
     distance.help = "distance"

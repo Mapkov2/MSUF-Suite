@@ -758,6 +758,51 @@ do
     assert(#failures == 0, table.concat(failures, "\n"))
     assert(picked and picked > 0 and shown > 0, "the two-way selection checked nothing")
 end
+-- Walk the actual local controls, including the inherited row and the value-color shortcuts.
+do
+    local id = "damageMeter"
+    local function Local(key)
+        assert(mod.nav.Reveal(key))
+        mw:RunTimers()
+        local panel = assert(mod.allSettings.Current(shell))
+        local row = assert(panel.rowByKey[key], "missing meter inspector row " .. key)
+        assert(row.frame:IsVisible(), key .. " is hidden")
+        return row.widgets
+    end
+    assert(P.SetMany(id, { enabled = true, outline = 2, rendering = 1, valuesFontCustom = false, valuesOutline = 6,
+        valuesRendering = 3, rightClassColor = true, valueHeat = false }))
+    -- The preceding navigation walk ended on window 5. Let the saved window count
+    -- settle the active tab before following a new link into the inspector.
+    mw:RunTimers(200)
+    local controls = Local("valuesOutline")
+    local outline, shadow = controls[1], controls[2]
+    assert(outline:IsEnabled() and outline:GetValue() == 2, "dormant outline displayed")
+    assert(shadow:IsEnabled() and shadow._msuf2SwitchKnob and not shadow:GetChecked(), "no switch in the meter inspector")
+    MenuWorld.FireScript(shadow, "OnClick", "LeftButton")
+    mw:RunTimers()
+    assert(P.Get(id, "valuesFontCustom") and P.Get(id, "valuesOutline") == 5 and P.Get(id, "valuesRendering") == 1)
+    assert(P.Get(id, "outline") == 2 and Local("valuesShadowDistance")[1]:IsEnabled(), "shared meter was changed")
+    local color = Local("rightClassColor")[1]
+    assert(color.buttons and #color.buttons == 3 and color:GetValue() == "class", "color modes missing in local inspector")
+    MenuWorld.FireScript(color.buttons[3], "OnClick", "LeftButton")
+    mw:RunTimers()
+    assert(P.Get(id, "valueHeat") and not P.Get(id, "rightClassColor"), "local color modes diverged from Global Font")
+    local saved, finish = M.Widgets.OpenContextColors
+    M.Widgets.OpenContextColors = function(anchor, _, targets, done)
+        assert(anchor == color and #targets == 1)
+        finish = done
+    end
+    local depth, rgb = #M.historyUndo, P.Get(id, "rightColor")
+    MenuWorld.FireScript(color.buttons[1], "OnClick", "LeftButton")
+    finish(true)
+    assert(color:GetValue() == "heat" and P.Get(id, "valueHeat") and #M.historyUndo == depth, "picker cancel selected a fixed color")
+    MenuWorld.FireScript(color.buttons[1], "OnClick", "LeftButton")
+    M.Widgets.OpenContextColors = saved
+    finish(false)
+    mw:RunTimers()
+    assert(color:GetValue() == "fixed" and not P.Get(id, "valueHeat") and not P.Get(id, "rightClassColor")
+        and P.Get(id, "rightColor") == rgb and #M.historyUndo == depth + 1, "confirming the original swatch did not select it")
+end
 for _, message in ipairs(world.reported or {}) do
     assert(not message:find("DamageMeter%a*%.lua:"), "the meter page raised an error: " .. message)
 end

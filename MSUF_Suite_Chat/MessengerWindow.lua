@@ -550,7 +550,8 @@ function W.Apply(settings)
         Place(panel, state, "window", "CENTER", 0, 0)
         S.ApplyHUDLayer(panel, settings.surfaceLayer)
         panel:SetSize(settings.width, settings.height)
-        S.SetFont(panel.text, nil, settings.fontSize, "")
+        S.SetStyledFont(panel.text, S.ResolveFont(settings.font), settings.fontSize, NS.PrefixedTextArgs(settings, "font"))
+        panel.text:SetTextColor(S.RGB(settings.textColor))
     end
     -- The chat's control shape; the refresh below repaints the tabs' and launcher's own colours.
     for button, height in pairs(flatButtons) do

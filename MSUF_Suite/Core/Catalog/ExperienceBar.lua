@@ -23,6 +23,13 @@ for _, spec in ipairs(NS.ExperienceBarLayout.Texts) do
     Add(B.Font(prefix .. "Font", Label("%s: Font")))
     Add(B.Tooltip(B.Number(prefix .. "Size", Label("%s: Size"), 0, 0, 40), "0 = automatic."))
     Add(B.Choice(prefix .. "Outline", Label("%s: Outline"), 1, { "Automatic", "None", "Outline", "Thick outline" }))
+    B.AddTextStyle(Add, prefix, nil, false)
+    Add(B.Color(prefix .. "Color", "Text color", "", function()
+        local c = NS.Suite.Config(ID)
+        if c.look == 4 then return NS.RGB(c.separateTextColor and c.customText or c.customBorder) end
+        local shared = NS.ChatLookPresets[c.look]
+        return NS.RGB(spec.toggle and shared.tabInactiveColor or shared.tabActiveColor)
+    end))
     Add(B.Choice(prefix .. "Anchor", Label("%s: Anchor"), 1, anchors))
     Add(B.Number(prefix .. "X", Label("%s: Horizontal position"), 0, -1000, 1000))
     Add(B.Number(prefix .. "Y", Label("%s: Vertical position"), 0, -1000, 1000))

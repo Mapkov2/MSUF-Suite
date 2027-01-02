@@ -133,6 +133,7 @@ do (function()
     end
     -- Another valid value of a rule.
     local function Other(rule,value)
+        if rule.font then return "Sample Font" end
         if type(rule.default)=="boolean" then return not value end
         if rule.color then return value=="12ab34" and "ab3412" or "12ab34" end
         if rule.choices then return value%#rule.choices+1 end
@@ -314,6 +315,18 @@ do (function()
     for name in pairs(shared) do sharedNames[#sharedNames+1]=name end
     table.sort(sharedNames)
     for _, name in ipairs(sharedNames) do
+        -- Make only the text under test independent, leaving the global
+        -- controls observable on every other text. Its shadow must be on
+        -- to see a change in opacity or distance.
+        local font=name:match("^(.+Font)")
+        local saved={}
+        if font and rules[font.."Override"] then
+            for suffix, sample in pairs({Override=true,Outline=1,Rendering=1,Shadow=true,ShadowOpacity=70}) do
+                local key=font..suffix
+                saved[#saved+1]={key,config[key]}
+                config[key]=sample
+            end
+        end
         local old, ui=config[name], { scope="all" }
         local value=SHARED[name]
         if value==nil then value=Other(rules[name],P.Get(ID,name)) end
@@ -328,6 +341,7 @@ do (function()
             if before==Overview(ui) then Miss("all "..name.." -> "..tostring(value).." ["..tostring(ui.overviewState).."]") end
         end
         config[name]=old
+        for _, row in ipairs(saved) do config[row[1]]=row[2] end
     end
     _G.MSUF_ResolveFontKeyPath = resolveFont
     -- A buff or totem slot counts down what is up: its swipe runs reversed and "Reversed" flips it, in play

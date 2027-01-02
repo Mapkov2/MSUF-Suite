@@ -74,7 +74,7 @@ P.DamageMeterHomesData = {
             ["Gradient"] = "headerGradient headerTint headerDirection",
             ["Accent line"] = "headerLine headerAccentColor",
             ["Border"] = "headerBorderSize headerBorderColor",
-            ["Text"] = "headerFontSize headerFontCustom headerFont headerOutline headerRendering",
+            ["Text"] = "headerFontSize headerFontCustom headerFont headerOutline headerRendering headerShadowOpacity headerShadowDistance",
             ["Texture and place"] = "headerTextured headerTexture headerOutside",
         },
         title = {
@@ -114,13 +114,13 @@ P.DamageMeterHomesData = {
         name = {
             ["Color"] = "leftClassColor leftColor",
             ["Length and server"] = "showRealm nameMaxChars nameEllipsis",
-            ["Font"] = "namesFontCustom namesFont namesOutline namesRendering",
+            ["Font"] = "namesFontCustom namesFont namesOutline namesRendering namesShadowOpacity namesShadowDistance",
         },
         value = {
             ["What it shows"] = "numberFormat percent valueOrder valueSeparator",
             ["Color"] = "rightClassColor rightColor valueHeat",
             ["Number format"] = "englishNumbers englishDecimals englishKDecimals",
-            ["Font"] = "valuesFontCustom valuesFont valuesOutline valuesRendering",
+            ["Font"] = "valuesFontCustom valuesFont valuesOutline valuesRendering valuesShadowOpacity valuesShadowDistance",
         },
         windowBg = {
             ["Color"] = "bgColor bgAlpha",
@@ -133,7 +133,7 @@ P.DamageMeterHomesData = {
         details = {
             ["What it shows"] = "inlineRecap combatDetails spellTooltips",
             ["Texture"] = "breakdownOwnTexture breakdownTexture",
-            ["Font"] = "detailsFontCustom detailsFont detailsOutline detailsRendering",
+            ["Font"] = "detailsFontCustom detailsFont detailsOutline detailsRendering detailsShadowOpacity detailsShadowDistance",
         },
         tooltip = {
             ["Tooltip"] = "tooltipAnchor tooltipRows",
@@ -142,7 +142,7 @@ P.DamageMeterHomesData = {
             ["Clock"] = "timerFormat timerDecimals timerKeep toggleTimer",
             ["Place"] = "timerAnchor timerWindow timerAlign",
             ["Color"] = "timerTextColor timerDesaturate timerBackground timerBackgroundAlpha timerBorderColor timerBorderSize",
-            ["Font"] = "timerFontCustom timerFont timerOutline timerRendering",
+            ["Font"] = "timerFontCustom timerFont timerOutline timerRendering timerShadowOpacity timerShadowDistance",
         },
     },
     tiles = {

@@ -179,6 +179,10 @@ local function Refresh(view)
     view.status:SetShown(not ready)
     if ready then
         view.statusHeight = nil
+        if EnsureRuntime() then
+            local config = P.PreviewConfig(ID, view.frame, Refresh, view)
+            S.BuffRemindersStyleNote(view.ready, GameFontNormalLarge, config, "readyCheck")
+        end
         view.ready:SetText(ReadyText())
         view.caption:SetText("The ready check lists what is missing before the pull.")
         return
@@ -333,7 +337,7 @@ function Pane.New(shell, parent)
     view.viewport, view.stage = viewport, stage
     view.status = P.Text(frame, "", INSET, -INSET, 400, T.colors.muted)
     view.caption = P.Text(frame, "", INSET, -INSET, 400, T.colors.muted)
-    view.ready = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    view.ready = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     view.ready:SetJustifyH("LEFT")
     view.ready:SetWidth(400)
     view.caption:ClearAllPoints()

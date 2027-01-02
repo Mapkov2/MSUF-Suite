@@ -37,6 +37,9 @@ Build.Section("navigation", "navigation_appearance", "Appearance", {
     Number("cardWidth", "Destination card width", 280, 180, 480, 10),
     Number("fontSize", "Navigation text size", 14, 10, 24),
     Build.Font("font", "Navigation font"),
+    Color("textColor", "Destination color", "ffffff"),
+    Color("detailColor", "Secondary text color", "ccd9e6"),
+    Color("distanceColor", "Distance", "d9e6f2"),
     Bool("worldScale", "Scale the waypoint with its distance"),
     Number("minScale", "Minimum waypoint scale (%)", 65, 30, 100, 5),
     Number("maxScale", "Maximum waypoint scale (%)", 120, 100, 180, 5),
@@ -51,6 +54,7 @@ Build.Section("navigation", "navigation_appearance", "Appearance", {
     Color("beamColor", "Light beam color", "b5e1ff"),
     Color("backgroundColor", "Destination card background", "111820"),
 })
+Build.TextStyle("navigation", "navigation_appearance", "Appearance")
 Build.Section("navigation", "navigation_sources", "Destinations and maps", {
     Bool("trackQuests", "Follow the focused quest", true),
     Bool("trackerLinks", "Offer navigation in the objective tracker", true),
@@ -126,6 +130,14 @@ Build.Section("navigationHUD", "navigation_hud", "Map overlay and compass", {
     Number("compassWidth", "Compass width", 280, 180, 520, 10),
     Choice("compassStyle", "Artwork style", 1, { "Default", "Wayfarer", "Vector" }),
     Color("accentColor", "Accent color", "57c7df"),
+    Build.Font("font", "Font"),
+    Color("textColor", "Title", "f2f7ff"),
+    Color("compassColor", "Compass", "", function()
+        if NS.Suite.Config("navigationHUD").compassStyle == 2 then return 1, .92, .74 end
+        return .95, .97, 1
+    end),
+    Color("markerColor", "Focus marker color", "ffffff"),
+    Color("distanceColor", "Distance", "e0cb83"),
     Build.FrameAnchor("mapFrameAnchor"),
     Number("mapX", "Horizontal offset", 0, -4000, 4000),
     Number("mapY", "Vertical offset", 24, -4000, 4000),
@@ -133,6 +145,9 @@ Build.Section("navigationHUD", "navigation_hud", "Map overlay and compass", {
     Number("compassX", "Horizontal offset", 0, -4000, 4000),
     Number("compassY", "Vertical offset", -62, -4000, 4000),
 })
+Build.TextStyle("navigationHUD", "navigation_hud", "Map overlay and compass")
+hud.rules.compassColor.enableKey = "showCompass"
+hud.rules.markerColor.enableKey, hud.rules.distanceColor.enableKey = "showCompass", "showCompass"
 for _, key in ipairs({ "mapX", "mapY", "compassX", "compassY" }) do hud.rules[key].hidden = true end
 hud.rules.compassWidth.enableKey = "showCompass"
 hud.rules.compassStyle.enableKey = "showCompass"

@@ -272,38 +272,41 @@ function HostBridge.ApplyNameplateSettings(payload, transition)
     return true, report
 end
 
--- Seeding a new scope copies the visible style without claiming untouched name colors.
+-- A direct edit owns only its changed fields. Keep independent name colors,
+-- and clear dormant settings in the same transaction so they cannot reappear.
+-- Preview needs resolved values. Explicitly enabling the saved style restores it.
 function Settings.FontEdit(current, stored, changes, trial)
     local first = not (stored and stored.fontOverride == true)
-    local values = { fontOverride = true }
+    local values, clear = { fontOverride = true }
+    local restore = first and changes.fontOverride == true
+    if trial then
+        for key, value in pairs(first and current or stored) do values[key] = value end
+        values.fontOverride = true
+    end
     if first or trial then
-        -- Switching the saved style back on restores it in place. Copying today's
-        -- shared look here would replace the user's face, colors, size and shadow.
-        local restore = first and changes.fontOverride == true and stored and stored.fontStyle
-        if not restore then
-            for key, value in pairs(first and current or stored) do values[key] = value end
-            values.fontOverride = true
-        end
-        if stored and stored.fontStyle then
-            local owners = {}
-            for key in pairs(NAME_COLOR_KEYS) do
-                if changes[key] ~= nil then owners[key] = true
-                elseif first then
-                    local owner = stored.fontStyle[key]
-                    if restore then
-                        owners[key] = owner == true or (owner == nil and stored[key] ~= nil)
-                    else
-                        owners[key] = owner == true
-                        values[key] = stored[key]
-                    end
-                else owners[key] = stored.fontStyle[key] end
+        local owners, prior = {}, stored and stored.fontStyle or {}
+        for key in pairs(NAME_COLOR_KEYS) do
+            if changes[key] ~= nil then owners[key] = true
+            elseif not first then owners[key] = prior[key]
+            elseif restore then owners[key] = prior[key] == true or (prior[key] == nil and stored ~= nil and stored[key] ~= nil)
+            else
+                owners[key] = prior[key] == true
+                if trial and stored then values[key] = stored[key] end
             end
-            values.fontStyle = owners
+        end
+        values.fontStyle = owners
+        if first and stored and not restore and not trial then
+            for key in pairs(stored) do
+                local rgb = owners.nameColorMode and (key == "nameColorR" or key == "nameColorG" or key == "nameColorB")
+                if values[key] == nil and changes[key] == nil and not owners[key] and not rgb then
+                    clear = clear or {}
+                    clear[#clear + 1] = "nameplates." .. key
+                end
+            end
         end
     end
     for key, value in pairs(changes) do values[key] = value end
-    if changes.fontSlug and current.boldText and (first or not current.noOutline) then values.boldText = false end
-    return values
+    return values, clear
 end
 
 -- Cold editors enumerate this schema instead of maintaining another field list.

@@ -162,7 +162,8 @@ end
 local function Layout(self)
     local scale, pixel = UIParent:GetEffectiveScale(), PixelUtil.GetPixelToUIUnitFactor()
     local pixelScale = S.Finite(scale) and scale > 0 and S.Finite(pixel) and pixel > 0 and scale / pixel or 1
-    self.map:Layout(self.config, pixelScale)
+    local font = S.ResolveFont(self.config.font) or S.GlobalFontPath()
+    self.map:Layout(self.config, pixelScale, font)
     if self.config.showCompass then
         local compass, config = self.compass, self.config
         if not compass then
@@ -173,10 +174,13 @@ local function Layout(self)
         local target = config.compassFrameAnchor
         local parent = (target or "") ~= "" and S.MoverParent(compass.frame, target, "TOP") or UIParent
         compass.frame:SetPoint("TOP", parent, "TOP", config.compassX, config.compassY)
-        local revision, markers = compass.fontRevision, self.markerState
-        Compass.Layout(compass, config.compassWidth, 1 / pixelScale, S.GlobalFontPath(), config.accentColor, config.compassStyle)
-        -- The marker text caches the path, which stays the same when a refused font file is ready.
-        if markers and compass.fontRevision ~= revision then markers.focusFont = nil end
+        local changed = Compass.Layout(compass, config.compassWidth, 1 / pixelScale, font, config.accentColor,
+            config.compassStyle, config)
+        local markers = self.markerState
+        if markers then
+            if changed or markers.nameColor ~= config.markerColor then markers.focusFont = nil end
+            if markers.distanceColor ~= config.distanceColor then markers.focusName = nil end
+        end
     end
 end
 
