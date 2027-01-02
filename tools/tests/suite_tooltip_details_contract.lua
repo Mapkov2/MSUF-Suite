@@ -672,8 +672,61 @@ Check(tooltip.anchor == "ANCHOR_NONE" and tooltip.points[1][1] == "BOTTOMLEFT"
     and tooltip.ownerCalls == ownerCalls and tooltip.owner == owner, "an explicit owner or stale unit marker bypassed the shared anchor")
 Check(comparisonMoves == beforeMove + 1, "the new fixed item position did not notify the comparison layout")
 local placements = tooltip.points
+do
+    local oldHold, oldVitals, types = private.ItemTooltipCard.HoldCorner, private.TooltipVitals, Enum.TooltipDataType
+    local depth, reads, get, moves = 0, 0, tooltip.GetPoint, comparisonMoves
+    local priorLock = private.IsCombatLocked
+    private.IsCombatLocked = NS.IsCombatLocked
+    private.TooltipVitals = { Depth = function() return depth end }
+    types.UnitAura, types.PetAction, types.Totem, types.Flyout, types.Macro = 101, 102, 103, 104, 105
+    assert(loadfile(root .. "/MSUF_Suite_Tooltips/ItemTooltipCard.lua"))("test", private)
+    types.UnitAura, types.PetAction, types.Totem, types.Flyout, types.Macro = nil, nil, nil, nil, nil
+    local card = private.ItemTooltipCard
+    tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
+    tooltip.GetPoint = function(self, index) reads = reads + 1 return get(self, index) end
+    card.ReachChanged(tooltip)
+    Check(reads == 1 and placements == tooltip.points, "unchanged corner read GetPoint twice or repainted")
+    local originalY = placements[1][5]
+    depth = 13
+    card.ReachChanged(tooltip)
+    Check(tooltip.points[1][5] == originalY + depth, "a deeper card kept the old corner")
+    tooltip:SetPoint("TOPRIGHT", owner, "BOTTOMLEFT", 0, 0)
+    card.ReachChanged(tooltip)
+    Check(#tooltip.points == 1, "a second native point survived the reach update")
+    tooltip.points[1][3] = "TOP"
+    card.ReachChanged(tooltip)
+    Check(tooltip.points[1][3] == "BOTTOMLEFT", "wrong relative point not repaired")
+    tooltip.points[1][4] = tooltip.points[1][4] + 50
+    local moved = tooltip.points
+    depth = 0
+    card.ReachChanged(tooltip)
+    Check(tooltip.points == moved, "reclaimed a tooltip moved by a different owner")
+    tooltip.GetPoint, tooltip.points = get, placements
+    private.ItemTooltipCard.HoldCorner, private.TooltipVitals = oldHold, oldVitals
+    comparisonMoves, private.IsCombatLocked = moves, priorLock
+end
 tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
 Check(tooltip.points == placements and comparisonMoves == beforeMove + 1, "a stable fixed anchor rewrote geometry")
+do
+    local probes, previous = 0, NS.HasSecretValues
+    NS.HasSecretValues = function(...)
+        probes = probes + 1
+        for i = 1, select("#", ...) do
+            if not S.Public(select(i, ...)) then return true end
+        end
+        return false
+    end
+    tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
+    Check(probes == 1 and tooltip.points == placements, "fixed anchor did not check its tuple in one probe")
+    for i = 1, 5 do
+        local old = placements[1][i]
+        placements[1][i] = Strict.New(i >= 4 and "number" or "string")
+        tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
+        Check(tooltip.points == placements and comparisonMoves == beforeMove + 1, "secret anchor changed geometry")
+        placements[1][i] = old
+    end
+    NS.HasSecretValues = previous
+end
 tooltip:SetPoint("TOPRIGHT", owner, "BOTTOMLEFT", 0, 0)
 tooltips.Run(Enum.TooltipDataType.Item, tooltip, primary)
 Check(#tooltip.points == 1 and tooltip.points[1][1] == "BOTTOMLEFT", "an extra native point survived the shared anchor")

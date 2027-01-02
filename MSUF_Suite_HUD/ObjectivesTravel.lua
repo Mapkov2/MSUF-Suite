@@ -221,14 +221,25 @@ function O.StopTravel(self)
     O.SyncJourney(self, true)
 end
 
+local function Reward(name, icon, quantity)
+    if not S.PublicText(name) then return end
+    local prefix = Finite(icon) and ("|T%d:14|t "):format(icon) or ""
+    local suffix = Finite(quantity) and quantity > 1 and (" × " .. quantity) or ""
+    GameTooltip:AddLine(prefix .. name .. suffix, .9, .92, 1, true)
+end
+
 local function Items(id, count, getter)
     if not Finite(count) then return end
-    for index = 1, math.min(8, count) do
-        local name, icon, quantity = getter(index, id)
-        if S.PublicText(name) then
-            local prefix = Finite(icon) and ("|T%d:14|t "):format(icon) or ""
-            local suffix = Finite(quantity) and quantity > 1 and (" × " .. quantity) or ""
-            GameTooltip:AddLine(prefix .. name .. suffix, .9, .92, 1, true)
+    for index = 1, math.min(8, count) do Reward(getter(index, id)) end
+end
+
+local function Currencies(id)
+    local rewards = Read(C_QuestLog.GetQuestRewardCurrencies, id)
+    if type(rewards) ~= "table" or not canaccesstable(rewards) then return end
+    for index = 1, #rewards do
+        local entry = rewards[index]
+        if Public(entry) and type(entry) == "table" and canaccesstable(entry) then
+            Reward(entry.name, entry.texture, entry.totalRewardAmount)
         end
     end
 end
@@ -238,6 +249,9 @@ local function AddRewards(id)
     if xp and xp > 0 then GameTooltip:AddLine(S.Text("%s XP"):format(BreakUpLargeNumbers(xp)), .6, 1, .7) end
     local money = GetQuestLogRewardMoney(id)
     if Finite(money) and money > 0 then GameTooltip:AddLine(GetMoneyString(money, true)) end
+    Currencies(id)
+    local honor = GetQuestLogRewardHonor(id)
+    if Finite(honor) and honor > 0 then Reward(S.BlizzardText("HONOR", "Honor"), nil, honor) end
     Items(id, GetNumQuestLogRewards(id), GetQuestLogRewardInfo)
     local count = GetNumQuestLogChoices(id)
     if Finite(count) and count > 0 then

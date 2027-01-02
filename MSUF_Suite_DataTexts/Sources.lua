@@ -252,7 +252,7 @@ local providers = {}
 -- provider: Format(binding, config) -> label, value (required); optional
 -- Rebind(module, wanted) and Disable() manage what it owns, Sample() reads
 -- what Format shows, Prime(module) does so once for an unwanted kind (Sample
--- unless it has its own), Lines(tooltip, button) adds the detail lines of its
+-- unless it has its own), Lines(tooltip, button, redraw) adds the detail lines of its
 -- tooltip, and delay (seconds) folds a burst of its events into one refresh.
 local function Nothing() end
 
@@ -404,13 +404,14 @@ function Sources.Format(key, config)
 end
 
 ------------------------------------------------------------------ events
-local function RefreshCrestTooltip()
-    if not crestTooltipDirty then return end
-    crestTooltipDirty = nil
+local function RefreshTooltip(kind)
+    if kind == "crests" and not crestTooltipDirty then return end
+    if kind == "crests" then crestTooltipDirty = nil end
     local button = P.DataTextActions.hovered
-    if button and button.extra and button.extra.kind == "crests" and NS.Safety.IsTooltipOwned(button) then
-        P.DataTextActions.Tooltip(button, S.Text("Crests"))
-    end
+    if not (button and button.extra and button.extra.kind == kind and NS.Safety.IsTooltipOwned(button)) then return end
+    local shown = GameTooltip:IsShown()
+    if not S.Public(shown) or not shown then return end
+    P.DataTextActions.Tooltip(button, S.Text(NS.DataTextSources[button.sourceIndex] or ""), true)
 end
 
 local function Refresh(kind)
@@ -427,7 +428,7 @@ local function Refresh(kind)
             owner:UpdateSource(key, not (provider and provider.Sample))
         end
     end
-    if kind == "crests" then RefreshCrestTooltip() end
+    if kind == "crests" then RefreshTooltip(kind) end
 end
 
 Sources.Refresh = Refresh
@@ -474,16 +475,19 @@ local function Request(kind)
     if not owner or not owner.active then return end
     local flush = flushes[kind]
     if not flush then
-        flush = function() Refresh(kind) end
+        flush = function()
+            Refresh(kind)
+            if kind == "guild" and owner and owner.active then RefreshTooltip(kind) end
+        end
         flushes[kind] = flush
     end
     owner.context:Coalesce(provider.delay, flush):Request()
 end
 
 -- The detail lines a registered kind adds to its tooltip.
-function Sources.AddLines(kind, tooltip, button)
+function Sources.AddLines(kind, tooltip, button, redraw)
     local provider = providers[kind]
-    if provider then provider.Lines(tooltip, button) end
+    if provider then provider.Lines(tooltip, button, redraw) end
 end
 
 function Sources.Click(kind, button, mouse)
@@ -527,7 +531,7 @@ function Sources.Changed(_, event, ...)
         -- Reuse the owner's source/event reconciliation only on that transition.
         if previous ~= WantsCrestItems() and owner then
             owner:Rebind()
-            RefreshCrestTooltip()
+            RefreshTooltip("crests")
             return -- Rebind already sampled and painted the active places.
         end
     end

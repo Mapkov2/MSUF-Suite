@@ -82,7 +82,7 @@ end
 
 local function Picked(ui, id, button)
     local entry = button and button.entry
-    if ui.resetSize then ui.resetSize:SetShown(id == "displayStyle") end
+    if ui.resetSize then ui.resetSize:SetShown(id == "displayStyle" or id == "petXP") end
     local label = id == "displayStyle" and Tr("Bar") or entry and Tr(PartLabel(ui, entry.part)) or ""
     if ui.id == "skyriding" and entry and entry.font then label = label .. "  ·  " .. Tr("Shared text style") end
     P.SetTranslatedText(ui.selectionLabel, label)
@@ -137,6 +137,7 @@ local function BindTargets(ui, host)
         geo:Bind("rested", view.rested, 5)
         geo:Bind("restedMarker", view.restedMarker, 6)
         if view.questXPStrip then geo:Bind("questXPStrip", view.questXPStrip, 8) end
+        if view.petXP then geo:Bind("petXP", view.petXP.host, 8) end
         BindPieces(geo, "segments", view.segments, 7)
         BindPieces(geo, "edges", view.edges, 7)
         if ui.xpEditor then
@@ -334,7 +335,10 @@ local function SelectionRow(ui, parent)
         local reset = T.Button(row, "Reset size", 90, 22)
         K.FitToolbarButton(reset)
         reset:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-        reset:SetScript("OnClick", function() P.ResetRules(ui.id, nil, nil, { "width", "height" }) end)
+        reset:SetScript("OnClick", function()
+            local keys = ui.geo.selected == "petXP" and { "petWidth", "petHeight" } or { "width", "height" }
+            P.ResetRules(ui.id, nil, nil, keys)
+        end)
         reset:Hide()
         ui.resetSize = reset
     end

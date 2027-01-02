@@ -186,9 +186,9 @@ local function MemberRows(tooltip, total, online)
     return online > ROWS
 end
 
-function Guild.Lines(tooltip)
+function Guild.Lines(tooltip, _, redraw)
     if NS.InCombat() or not IsInGuild() then return end
-    RequestRoster()
+    if not redraw then RequestRoster() end
     local total, online = OnlineMembers()
     if not total then return end
     tooltip:AddDoubleLine(TEXT.members, tostring(online), 1, 1, 1, 1, 1, 1)

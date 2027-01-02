@@ -1066,6 +1066,52 @@ do
     Drain()
     assert(tracker.rows["line:quests:42:1"].text.text == "Collect 4 items")
 end
+-- Global criteria can fire on each kill. Only a known empty list can ignore them.
+do
+    local events, tracked, earned, progress = tracker.context.events, true, false, "One"
+    local oldIDs, oldCount, oldLine = C_ContentTracking.GetTrackedIDs, GetAchievementNumCriteria, GetAchievementCriteriaInfo
+    local reads = 0
+    C_ContentTracking.GetTrackedIDs = function()
+        reads = reads + 1
+        if tracked == nil then return secret end
+        return tracked and { 98 } or {}
+    end
+    GetAchievementInfo = function(id) return id, "Test", 10, false, nil, nil, nil, nil, nil, nil, nil, nil, earned end
+    GetAchievementNumCriteria = function() return 1 end
+    GetAchievementCriteriaInfo = function() return progress, 1, false end
+    assert(not events.CRITERIA_UPDATE, "unrelated criteria must not rebuild the objective tracker")
+    events.TRACKED_ACHIEVEMENT_LIST_CHANGED(tracker, "TRACKED_ACHIEVEMENT_LIST_CHANGED")
+    Drain()
+    local key = "line:achievements:98:1"
+    assert(tracker.rows[key].text.text == "One" and reads == 1)
+    assert(events.CRITERIA_UPDATE, "tracked criteria must keep their fallback")
+    progress = "Two"
+    events.TRACKED_ACHIEVEMENT_UPDATE(tracker, "TRACKED_ACHIEVEMENT_UPDATE", 98)
+    events.TRACKED_ACHIEVEMENT_UPDATE(tracker, "TRACKED_ACHIEVEMENT_UPDATE", 98)
+    Drain()
+    assert(tracker.rows[key].text.text == "Two" and reads == 2, "tracked progress must coalesce and repaint")
+    earned = true
+    events.ACHIEVEMENT_EARNED(tracker, "ACHIEVEMENT_EARNED", 98)
+    Drain()
+    assert(not tracker.rows[key] and events.CRITERIA_UPDATE, "earned but still tracked is not an empty list")
+    earned = false
+    events.CONTENT_TRACKING_UPDATE(tracker, "CONTENT_TRACKING_UPDATE", Enum.ContentTrackingType.Achievement, 98, true)
+    Drain()
+    assert(tracker.rows[key])
+    tracked = false
+    events.TRACKED_ACHIEVEMENT_LIST_CHANGED(tracker, "TRACKED_ACHIEVEMENT_LIST_CHANGED")
+    Drain()
+    assert(not tracker.rows[key] and reads == 5 and not events.CRITERIA_UPDATE, "removed achievement still active")
+    tracked = nil
+    events.TRACKED_ACHIEVEMENT_LIST_CHANGED(tracker, "TRACKED_ACHIEVEMENT_LIST_CHANGED")
+    Drain()
+    assert(events.CRITERIA_UPDATE, "unknown list must keep listening")
+    tracked = false
+    events.CRITERIA_UPDATE(tracker, "CRITERIA_UPDATE")
+    Drain()
+    assert(not events.CRITERIA_UPDATE and reads == 7, "failed to recover after restriction")
+    C_ContentTracking.GetTrackedIDs, GetAchievementNumCriteria, GetAchievementCriteriaInfo = oldIDs, oldCount, oldLine
+end
 GetAchievementInfo = function(id) return id, "Heroic", 10, false end
 C_ContentTracking.GetTrackedIDs = function() return { 99 } end
 SCENARIO_STAGE_STATUS = "Stage %d of %d"

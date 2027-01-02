@@ -751,7 +751,7 @@ local function CrestLines(config)
 end
 
 -- The whole tooltip of an additional source; title is its source name.
-function Actions.Tooltip(button, title)
+function Actions.Tooltip(button, title, redraw)
     local binding = button.extra
     local kind = binding.kind
     if kind == "microMenu" and popup and popup.owner == button and popup:IsShown() then return end
@@ -777,7 +777,7 @@ function Actions.Tooltip(button, title)
             CrestLines(S.Config("dataTexts"))
         elseif kind ~= "audio" then
             -- A provider's own detail lines (Social.lua, Stats.lua).
-            Sources.AddLines(kind, GameTooltip, button)
+            Sources.AddLines(kind, GameTooltip, button, redraw)
         end
     end
     P.DataTextClickHint(GameTooltip, button)

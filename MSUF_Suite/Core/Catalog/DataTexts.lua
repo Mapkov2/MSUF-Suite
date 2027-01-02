@@ -274,16 +274,9 @@ local function BindTemplate(suffix, rule, secKind, enableSuf, reqSuf, reqValues,
     if isLegacy then legacy[suffix] = true end
     local reqKey = reqSuf and (reqSuf .. (reqValues == MICRO_VALUES and ":m" or reqValues == STAT_VALUES and ":s" or ":o")) or nil
     templateMeta[suffix] = B.ContextMeta(rule, "_b", {
-        section = "sec" .. secKind, sectionTitle = "title" .. secKind,
-        enableFn = enableSuf and function(ctx) return ctx.prefix .. enableSuf end or nil,
-        reqFn = reqSuf and function(ctx)
-            local req = ctx.reqs[reqKey]
-            if not req then
-                req = { key = ctx.prefix .. reqSuf, values = reqValues }
-                ctx.reqs[reqKey] = req
-            end
-            return req
-        end or nil,
+        array = true, section = "sec" .. secKind, sectionTitle = "title" .. secKind,
+        enablePrefix = enableSuf and "prefix" or nil, enableSuffix = enableSuf,
+        reqPrefix = reqSuf and "prefix" or nil, reqSuffix = reqSuf, reqCacheKey = reqKey, reqValues = reqValues,
     })
 end
 local function RegisterSlotTemplates(prefix, slotProtos, first, last, fieldOrder, isLegacy)
@@ -365,9 +358,7 @@ end
 InitBarTemplates()
 
 local function MakeBarRule(ctx, suffix, default)
-    local rule = { key = ctx.prefix .. suffix, _b = ctx }
-    if default ~= nil and default ~= templates[suffix].default then rule.default = default end
-    return setmetatable(rule, templateMeta[suffix])
+    return B.ContextRule(templateMeta[suffix], ctx.prefix .. suffix, ctx, default)
 end
 local function RegisterPhysicalBars()
     local defaults = { { 3, 4, 5 }, { 5, 8, 9 }, { 3, 7, 10 } }

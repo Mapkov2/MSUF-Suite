@@ -229,4 +229,126 @@ assert(not suite.ParseSuiteWaypoint("45 60 3 5 mobs", 22), "a line with an open 
 for i = #points, 1, -1 do points[i] = nil end
 local imported, message = suite.Navigation.Import(table.concat(list, "\n"))
 assert(imported and #points == #numbered and points[1].name == "3 Rare nests", message)
+
+-- PTR 12.2 build 71601. SuperTrackedFrame delegates registration to its
+-- forbidden partition. CallbackRegistry.lua:150 cannot be called from addon Lua.
+do
+    local env = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, false)
+    local function Noop() end
+    local function No() return false end
+    UIParent, SuperTrackedFrame = env.Frame(), env.Frame()
+    C_AddOns, C_Navigation = { LoadAddOn = Noop }, {}
+    IsPlayerMoving, UnitOnTaxi, UnitInVehicle = No, No, No
+    IsInInstance = function() return true end
+    Enum = { SuperTrackingType = { UserWaypoint = 1, Quest = 2 } }
+    C_SuperTrack.GetHighestPrioritySuperTrackingType = function() return 1 end
+    local pin
+    C_Map.GetUserWaypoint = function() return pin end
+    local callbacks, advances = {}, 0
+    local function Subscribe(event)
+        return function(_, callback, owner)
+            assert(not callbacks[event], "duplicate " .. event)
+            callbacks[event] = function(value) callback(owner, value) end
+            return { Unregister = function() error(event .. " indexed a forbidden table while tainted") end }
+        end
+    end
+    SuperTrackedFrame.AddDestinationReachedCallback = Subscribe("OnDestinationReached")
+    SuperTrackedFrame.AddDistanceUpdatedCallback = Subscribe("OnDistanceUpdated")
+    SuperTrackedFrame.IsProtected = No
+    for _, key in ipairs({ "Icon", "Arrow", "DistanceText", "IconBorder" }) do
+        local art = env.Frame()
+        function art:GetAlpha() return self.alpha or 1 end
+        SuperTrackedFrame["Get" .. key] = function() return art end
+    end
+    env:Load("MSUF_Suite_QualityOfLife/Navigation/NavigationModel.lua")
+    local nav = env.P.Navigation
+    function nav.QueueNext() advances = advances + 1 end
+    function nav.Paint(view, model) view.distance = model.distance end
+    function nav.Hide(view) view.distance = nil end
+    env.S.ToolListWindow = { Close = Noop, Refresh = Noop }
+    for _, name in ipairs({ "RegisterCommand", "UnregisterCommand", "EnableLinks", "EnableMap", "EnableTaxi",
+        "RefreshMap", "RefreshMapInput", "RefreshGuides", "RefreshTaxi", "PauseMap", "PauseGuides", "ResumeMap", "DisableMap",
+        "DisableTaxi", "DisableGuides", "Style" }) do nav[name] = Noop end
+    env:Load("MSUF_Suite_QualityOfLife/Navigation/NavigationSources.lua")
+    local function LoadNavigation()
+        env:Load("MSUF_Suite_QualityOfLife/Navigation/Navigation.lua")
+        local m = env.modules.navigation
+        m.host, m.driver, m.view = env.Frame(), env.Frame(), { root = env.Frame() }
+        function m.host:GetParent() return self.parent end
+        function m.host:SetParent(parent) self.parent = parent end
+        m.driver.SetParent = m.host.SetParent
+        m.context = env:Context()
+        m.config = { autoNext = true, trackPins = true, display = 2, hideDistance = 0, soundDistance = 5 }
+        function m.context:UnprotectedProperty(region, _, setter, value) region[setter](region, value) end
+        function m.context:RestoreProperty(region, setter) region[setter](region, 1) end
+        return m
+    end
+    local m = LoadNavigation()
+    local icon = SuperTrackedFrame:GetIcon()
+    local function Distance(value)
+        callbacks.OnDistanceUpdated(value)
+        assert(m.repaint.pending and m.host:GetParent() == SuperTrackedFrame)
+        m.repaint:Cancel()
+        m.repaint.fn(m)
+        assert(m.view.distance == value and icon:GetAlpha() == 0)
+    end
+    local function Enable()
+        m.active = true
+        m:Enable()
+        assert(not m.context.events.NAVIGATION_DESTINATION_REACHED, "two arrival paths")
+    end
+    local function Disable()
+        m.active = false -- Suite.Stop, including an installer profile change
+        m:Disable()
+        assert(not nav.owner and m.host:GetParent() == UIParent and not m.publicDistance)
+        assert(not m.view.distance and icon:GetAlpha() == 1, "native marker not restored")
+    end
+    Enable()
+    assert(not m.supported and callbacks.OnDestinationReached and not callbacks.OnDistanceUpdated)
+    Disable()
+    callbacks.OnDestinationReached(false)
+    assert(advances == 0 and not m.refresh.pending, "arrival woke disabled navigation")
+
+    pin = { uiMapID = 11, position = { x = .3, y = .4 } }
+    Enable()
+    Distance(42)
+    env:Combat(true)
+    env:Emit(m, "PLAYER_REGEN_DISABLED")
+    callbacks.OnDistanceUpdated(31)
+    assert(m.paused and not m.publicDistance and not m.repaint.pending and m.host:GetParent() == UIParent)
+    assert(not m.view.distance and icon:GetAlpha() == 1)
+    env:Combat(false)
+    env:Emit(m, "PLAYER_REGEN_ENABLED")
+    assert(m.refresh.pending)
+    m.refresh:Cancel()
+    m.refresh.fn(m)
+    Distance(30)
+    m.config.trackPins = false
+    m:Refresh()
+    callbacks.OnDistanceUpdated(25)
+    assert(not m.publicDistance and not m.repaint.pending, "lost target still consumed distance")
+    m.config.trackPins = true
+    m:Refresh()
+    Distance(14)
+    Disable()
+    callbacks.OnDistanceUpdated(10)
+    assert(not m.publicDistance and not m.repaint.pending, "distance woke disabled navigation")
+    Enable()
+    assert(not m.view.distance and icon:GetAlpha() == 1, "stale distance after re-enable")
+    Distance(8)
+    callbacks.OnDestinationReached(true)
+    assert(advances == 0)
+    callbacks.OnDestinationReached(false)
+    assert(advances == 1 and m.refresh.pending)
+    Disable()
+
+    -- Older clients still deliver arrivals through the context's event.
+    C_Navigation.GetFrame, pin = Noop, nil
+    m = LoadNavigation()
+    m.active = true
+    m:Enable()
+    env:Emit(m, "NAVIGATION_DESTINATION_REACHED", false)
+    assert(advances == 2 and m.refresh.pending, "legacy arrival event lost")
+    Disable()
+end
 print("Suite waypoint command lifecycle passed")

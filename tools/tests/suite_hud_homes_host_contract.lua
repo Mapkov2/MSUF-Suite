@@ -185,6 +185,12 @@ do
     Check(P.Get("xpBar", "borderSize") == 0, "the Background switch did not turn the border off: " .. tostring(P.Get("xpBar", "borderSize")))
     mod.rows.SetPresence(part, scope, true)
     Check(P.Get("xpBar", "borderSize") == 2, "the Background switch did not bring the border back: " .. tostring(P.Get("xpBar", "borderSize")))
+    local pet = assert(mod.registry.Part("petXP"), "HUD experience bar has no pet XP switch")
+    Check(P.Get("xpBar", "showPetXP") == false, "pet XP must be opt-in")
+    local track = P.Get("xpBar", "track")
+    mod.rows.SetPresence(pet, scope, true)
+    Check(P.Get("xpBar", "showPetXP") == true and P.Get("xpBar", "track") == track, "pet XP replaced the player track")
+    mod.rows.SetPresence(pet, scope, false)
 end
 
 local function Descends(frame, ancestor)
@@ -311,7 +317,7 @@ local function CheckTab(id)
         sections = { "tracker shown heading", flavor == "Forever" and "tracks order items raid"
             or "tracks order items mythic raid", "titles objectives" }
     elseif id == "xpBar" then
-        sections = { "whole whenShown bar background", flavor == "Forever" and "level xp percent questXP"
+        sections = { "whole whenShown bar petXP background", flavor == "Forever" and "level xp percent questXP"
             or "level xp percent", "session rate eta levelTime" }
     end
     if sections then
@@ -700,7 +706,7 @@ if flavor == "Forever" then
     local toast = S.DrawLootToastFilterPreview(stage, loot, { id = 1, name = "Item", quality = 5, quantity = 1 }).toast
     assert(toast.bg.surfaceBits == 6 and toast.bg.surfaceEdges[2].gradientAxis == "HORIZONTAL")
     assert(toast.bg.flightTexture[1] == "Panel" and toast.bg.flightTint[4] == .31 and Color(toast.bg.flightTint, "325477"))
-    for _, name in ipairs({ "ExperienceTrack", "ExperienceBarText", "ExperienceBarShape", "ExperienceBar" }) do
+    for _, name in ipairs({ "ExperienceTrack", "ExperienceBarText", "ExperienceBarShape", "PetExperienceBar", "ExperienceBar" }) do
         File("MSUF_Suite_QualityOfLife/Experience/" .. name)
     end
     local xp = Defaults("xpBar")
@@ -724,6 +730,123 @@ if flavor == "Forever" then
     S.DrawExperienceBarPreview(stage, xp, sample)
     assert(not view.panel.surfaceEdges[8]:IsShown() and not view.panel.surfaceEdges[1]:IsShown())
     assert(view.panel.flightTint[4] == 0 and view.background.flightTint[4] == .27 and view.fill:IsShown())
+    do
+        -- Use the shipped HUD surface, mover and profile writer. Only supply the
+        -- client pet data and capture the events and external element they bind.
+        local oldExists, oldUI, oldXP = env.UnitExists, env.HasPetUI, env.GetPetExperience
+        local oldAPI, oldActive, oldEdit = env.MSUF_EditModeAPI, S.states.xpBar.active, S.editMode
+        local current, maximum, exists, reads = 0, 400, true, 0
+        env.UnitExists = function(unit) if unit == "pet" then return exists end return oldExists(unit) end
+        env.HasPetUI = function() return exists end
+        env.GetPetExperience = function() reads = reads + 1 return current, maximum end
+        methods.AddRoleset = methods.AddRoleset or Ignore
+        methods.IsTruncated = methods.IsTruncated or function() return false end
+        local events, element = {}, nil
+        env.MSUF_EditModeAPI = { RegisterElement = function(id, spec)
+            assert(id == "MSUFSuite.xpBar" and spec.id == "petXP")
+            element = spec
+            return true
+        end }
+        File("MSUF_Suite_Modules/EditMode")
+        local context = {}
+        function context:Event(event, callback, options, unit)
+            assert(options.inCombat and not events[event])
+            events[event] = { callback, unit }
+        end
+        function context:RemoveEvent(event) events[event] = nil end
+        local pet, cfg = private.PetExperienceBar, S.Config("xpBar")
+        local owner = { config = cfg, context = context, appliedTexture = view.appliedTexture, appliedBackground = view.appliedBackground }
+        pet.Refresh(owner)
+        assert(not owner.petXP and not next(events) and reads == 0)
+        xp.showPetXP, xp.petWidth, xp.petHeight = true, 320, 20
+        S.DrawExperienceBarPreview(stage, xp, sample)
+        local preview = view.petXP
+        assert(preview.host:GetWidth() == 320 and preview.fill:GetWidth() == 320 * .46 and reads == 0)
+        xp.showPetXP = false
+        S.DrawExperienceBarPreview(stage, xp, sample)
+        assert(not preview.host:IsShown())
+        local x, y = cfg.x, cfg.y
+        cfg.showPetXP, S.editMode = true, false
+        pet.Refresh(owner)
+        local bar = owner.petXP
+        assert(events.UNIT_PET[2] == "player" and events.UNIT_LEVEL[2] == "pet")
+        assert(bar.host:IsShown() and not bar.fill:IsShown() and bar.text:GetText():find("0 / 400"))
+        current = 120
+        events.UNIT_PET_EXPERIENCE[1](owner)
+        assert(bar.fill:IsShown() and bar.fill:GetWidth() == cfg.petWidth * .3 and bar.text:GetText():find("120 / 400"))
+        maximum = 0
+        events.UNIT_LEVEL[1](owner)
+        assert(not bar.host:IsShown(), "max level pet still visible")
+        maximum, exists = 400, false
+        events.UNIT_PET[1](owner)
+        assert(not bar.host:IsShown(), "dismissed pet kept stale XP")
+        S.editMode, S.states.xpBar.active = true, true
+        pet.Refresh(owner)
+        pet.RegisterMover(owner)
+        assert(element.isEnabled() and element.getFrame() == bar.host and bar.host:IsShown())
+        local state = element.captureState()
+        assert(element.movePosition({ state = state, phase = "commit", deltaX = 34, deltaY = -21 }))
+        assert(cfg.petX == state.values.petX + 34 and cfg.petY == state.values.petY - 21 and cfg.x == x and cfg.y == y)
+        assert(element.restoreState(state) and cfg.petX == state.values.petX and cfg.petY == state.values.petY)
+        S.editMode = false
+        pet.Refresh(owner)
+        assert(not bar.host:IsShown(), "Edit Mode sample escaped")
+        exists, current = true, 300
+        events.UNIT_PET[1](owner)
+        assert(bar.host:IsShown() and bar.fill:GetWidth() == cfg.petWidth * .75)
+        cfg.showPetXP = false
+        pet.Refresh(owner)
+        assert(not element.isEnabled() and not bar.host:IsShown() and not next(events))
+        env.UnitExists, env.HasPetUI, env.GetPetExperience = oldExists, oldUI, oldXP
+        env.MSUF_EditModeAPI, S.states.xpBar.active, S.editMode = oldAPI, oldActive, oldEdit
+    end
+    -- The same live FontStrings must switch between custom colors and the
+    -- semantic quest / quality colors as their respective settings change.
+    Record("SetFont", "lootFont")
+    Record("SetShadowColor", "lootShadow")
+    local function Loot(id)
+        local cfg = Defaults(id)
+        cfg.fontOutline, cfg.fontRendering, cfg.fontShadow = 3, 2, true
+        cfg.fontShadowOpacity, cfg.fontShadowDistance = 65, 2
+        cfg.nameQuality, cfg.nameColor, cfg.countColor = false, "ff2200", "88aa11"
+        return { config = cfg, previewParent = stage, previewViewport = { width = 650, height = 500, scale = 1 } }
+    end
+    local function Styled(label, color)
+        assert(Color(label.flightText, color))
+        assert(label.lootFont[3] == "THICKOUTLINE,MONOCHROME")
+        assert(label.xpShadow[1] == 2 and label.xpShadow[2] == -2 and label.lootShadow[4] == .65)
+    end
+    File("MSUF_Suite_QualityOfLife/Loot/LootWindowView")
+    local window = Loot("lootWindow")
+    window.entries = { { name = "Item", icon = 134400, subtitle = "Quest", quest = true, amount = "x 4" } }
+    window.config.subtitleColor = "66bbcc"
+    private.LootWindowView.Layout(window)
+    local slot = window.rows[1]
+    Styled(slot.name, "ff2200")
+    Styled(slot.subtitle, "66bbcc")
+    Styled(slot.count, "88aa11")
+    window.config.subtitleColor, window.config.fontRendering = "", 3
+    private.LootWindowView.Layout(window)
+    assert(slot.subtitle.flightText[2] == .82 and slot.subtitle.lootFont[3] == "OUTLINE,SLUG")
+    assert(slot.subtitle.xpShadow[1] == 0 and slot.subtitle.lootShadow[4] == 0)
+
+    File("MSUF_Suite_QualityOfLife/Loot/LootRollView")
+    local rolls = Loot("lootRolls")
+    rolls.config.detailsColor, rolls.config.resultColor = "a232e1", "fbd410"
+    rolls.config.remainingColor, rolls.config.participantColor = "fedcba", "e5f6a8"
+    private.LootRollView.Layout(rolls)
+    local roll = rolls.rows[1]
+    Styled(roll.name, "ff2200")
+    Styled(roll.details, "a232e1")
+    Styled(roll.status, "fbd410")
+    Styled(roll.remaining, "fedcba")
+    Styled(roll.participants.label, "e5f6a8")
+    Styled(roll.actions[1].count, "88aa11")
+    roll.qualityRed, roll.qualityGreen, roll.qualityBlue = .25, .5, .75
+    rolls.config.nameQuality = true
+    private.LootRollView.Layout(rolls)
+    assert(roll.name.flightText[1] == .25 and roll.name.flightText[2] == .5 and roll.name.flightText[3] == .75)
+    Styled(roll.status, "fbd410")
 end
 if #failures > 0 then
     for index = 1, math.min(#failures, 60) do print("FAIL " .. failures[index]) end

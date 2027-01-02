@@ -387,9 +387,16 @@ end
 local function FixedPoint(frame, point, relativePoint, x, y, nativeAnchor, relativeTo)
     relativeTo = relativeTo or UIParent
     local old, parent, relative, ox, oy = frame:GetPoint(1)
-    if not (S.Public(old) and S.Public(parent) and S.Public(relative) and S.Public(ox) and S.Public(oy)) then return end
+    local hasSecret = NS.HasSecretValues
+    if hasSecret then
+        if hasSecret(old, parent, relative, ox, oy) then return end
+    elseif not (S.Public(old) and S.Public(parent) and S.Public(relative) and S.Public(ox) and S.Public(oy)) then
+        return
+    end
     local reset = nativeAnchor ~= nil and nativeAnchor ~= "ANCHOR_NONE"
-    if not reset and old == point and parent == relativeTo and relative == relativePoint and S.Finite(ox) and S.Finite(oy)
+    -- Both offsets are public. The tolerance comparison also rejects NaN and infinity.
+    if not reset and old == point and parent == relativeTo and relative == relativePoint
+        and type(ox) == "number" and type(oy) == "number"
         and math.abs(ox - x) < .01 and math.abs(oy - y) < .01 then
         local count = frame:GetNumPoints()
         if S.Public(count) and count == 1 then return true end

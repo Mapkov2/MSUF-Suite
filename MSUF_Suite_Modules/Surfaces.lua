@@ -172,6 +172,14 @@ local function ShortKey(key)
     return modifiers .. (KEY_NAMES[base] or button and "M" .. button or numpad and "N" .. numpad or base)
 end
 
+-- FindSpellActionButtons includes old slots on bonus pages even for a
+-- character whose class has no form bar. Only the stable label needs this.
+function S.HasFormPages()
+    local _, class = UnitClass("player")
+    return S.Public(class) and (class == "DRUID" or class == "ROGUE" or class == "WARRIOR"
+        or class == "MONK" and not Suite.Client.isForever)
+end
+
 -- Binding keys are plain strings (never secret); "" for no key.
 function S.KeyText(key)
     if type(key) ~= "string" or key == "" then return "" end

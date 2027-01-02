@@ -268,9 +268,11 @@ local function Reach(tip)
     return top, Vitals.Depth(tip)
 end
 
-local function PlaceCorner(tip, corner, nativeAnchor)
+local function PlaceCorner(tip, corner, nativeAnchor, aligned)
     local top, bottom = Reach(tip)
-    corner.placedY = corner.y + (corner.top and -top or bottom)
+    local y = corner.y + (corner.top and -top or bottom)
+    if aligned and y == corner.placedY and Safety.Read(tip, "GetNumPoints") == 1 then return true end
+    corner.placedY = y
     return corner.place(tip, corner.point, corner.relativePoint, corner.x, corner.placedY, nativeAnchor, corner.relative)
 end
 
@@ -283,23 +285,20 @@ function Card.HoldCorner(tip, point, x, y, nativeAnchor, place, relative, relati
     return PlaceCorner(tip, corner, nativeAnchor)
 end
 
-local function Holds(tip, corner)
-    local point, relative, _, x, y = Safety.Call(tip, "GetPoint", 1)
-    return Safety.Public(point) and point == corner.point and Safety.Public(relative) and relative == corner.relative
-        and Safety.Public(x) and Safety.Public(y) and type(x) == "number" and type(y) == "number"
-        and math.abs(x - corner.x) < .01 and math.abs(y - corner.placedY) < .01
-end
-
--- The header and bars settle after the anchor. Follow them only while the corner still holds the tooltip.
+-- A held first point proves ownership. Reposition only when its relative
+-- anchor, the card's reach or the number of native points has changed.
 function Card.ReachChanged(tip)
     local corner = corners[tip]
     if not corner then return end
-    if not Holds(tip, corner) then
+    local point, parent, relative, x, y = Safety.Call(tip, "GetPoint", 1)
+    if not (Safety.Public(point) and point == corner.point and Safety.Public(parent) and parent == corner.relative
+        and Safety.Public(x) and Safety.Public(y) and type(x) == "number" and type(y) == "number"
+        and math.abs(x - corner.x) < .01 and math.abs(y - corner.placedY) < .01) then
         corners[tip] = nil
         return
     end
     if NS.IsCombatLocked() and Safety.Read(tip, "IsProtected") ~= false then return end
-    PlaceCorner(tip, corner)
+    PlaceCorner(tip, corner, nil, Safety.Public(relative) and relative == corner.relativePoint)
 end
 
 -- Without a tint only the "title" frame has a color: in the others a tint in the title's color is a change too.

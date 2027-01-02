@@ -49,7 +49,7 @@ local function RestoreArt(self)
         if region then self.context:RestoreProperty(region, "SetAlpha") end
     end
     self.ownsArt, self.restorePending = false, false
-    if not self.distanceHandle then self.publicArt = nil end
+    if not self.distanceBound then self.publicArt = nil end
 end
 -- Whether the native art can be taken over, without touching it.
 local function Ownable(self)
@@ -389,7 +389,7 @@ local function CameraStickMoving()
 end
 
 local function Pace(self)
-    if self.distanceHandle then return end
+    if self.distanceBound then return end
     local mode = self.model.mode
     self.paced = mode
     local active = self.running and self.visible
@@ -476,7 +476,7 @@ end
 
 local function Repaint(self)
     if not self.running or not self.visible or self.paused then return end
-    if self.distanceHandle then return PaintDistance(self) end
+    if self.distanceBound then return PaintDistance(self) end
     Paint(self)
     Pace(self)
 end
@@ -491,7 +491,7 @@ EndWake = function(self)
 end
 
 local function Pulse(self)
-    if self.distanceHandle then return end
+    if self.distanceBound then return end
     if not self.running or not self.visible or self.paused then return end
     self.waking = true
     self.context:After(PROJECTION_SETTLE, EndWake)
@@ -565,7 +565,7 @@ local function RefreshSource(self)
     local identity, projection = self.model.identity, self.projection
     local source = self.model.source
     self.supported = Navigation.ReadSource(self.model, self.config)
-    if self.distanceHandle and not self.freshDistance and (identity ~= self.model.identity or source ~= self.model.source) then
+    if self.distanceBound and not self.freshDistance and (identity ~= self.model.identity or source ~= self.model.source) then
         self.publicDistance = nil
     end
     self.awaitingSource, self.freshDistance = nil, nil
@@ -574,7 +574,7 @@ local function RefreshSource(self)
         return
     end
     self.running = true
-    if self.distanceHandle then return PaintDistance(self) end
+    if self.distanceBound then return PaintDistance(self) end
     Paint(self)
     Pace(self)
     -- The engine can retain a readable position from the previous target
@@ -609,12 +609,16 @@ local function Listen(self)
     for _, event in ipairs(STATE_EVENTS) do self.context:Event(event, StateChanged, true) end
     self.context:Event("UI_SCALE_CHANGED", ScreenChanged, true)
     self.context:Event("DISPLAY_SIZE_CHANGED", ScreenChanged, true)
-    if self.arrivalHandle then return end
+    -- SuperTrackedFrame exposes secure registration only. Its handle's
+    -- Unregister indexes the forbidden registry (CallbackRegistry.lua:150).
+    -- Subscribe once for the UI session. PublicArrival checks module activity.
+    if self.arrivalSubscribed then return end
     local frame = not C_Navigation.GetFrame and NativeFrame()
-    if frame and frame.AddDestinationReachedCallback then
-        self.arrivalHandle = frame:AddDestinationReachedCallback(PublicArrival, self)
+    if frame and frame.AddDestinationReachedCallback and frame:AddDestinationReachedCallback(PublicArrival, self) then
+        self.arrivalSubscribed = true
+    else
+        self.context:Event("NAVIGATION_DESTINATION_REACHED", Arrived, true)
     end
-    if not self.arrivalHandle then self.context:Event("NAVIGATION_DESTINATION_REACHED", Arrived, true) end
 end
 
 -- Combat inside an instance pauses navigation altogether (owner decision
@@ -639,7 +643,7 @@ local function Pause(self)
     self.context:RemoveEvent("UNIT_FLAGS")
     Navigation.PauseMap(self)
     Navigation.PauseGuides(self)
-    if self.distanceHandle then Stop(self) else Halt(self) end
+    if self.distanceBound then Stop(self) else Halt(self) end
 end
 
 -- The movement events were not heard: the next sample reads the speed, and
@@ -716,7 +720,7 @@ StateChanged = function(self, event, unit)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then Navigation.RefreshMapInput(self, nil, event) end
     if event == "ADDON_LOADED" then Navigation.RefreshGuides(self) end
     if event == "USER_WAYPOINT_UPDATED" then self.pendingPin = true end
-    if self.distanceHandle and (event == "SUPER_TRACKING_CHANGED" or event == "USER_WAYPOINT_UPDATED") then
+    if self.distanceBound and (event == "SUPER_TRACKING_CHANGED" or event == "USER_WAYPOINT_UPDATED") then
         self.awaitingSource, self.freshDistance = true, nil
     end
     self.refresh:Request()
@@ -772,7 +776,7 @@ function Module:Refresh()
     if not self.view then return end
     Suite.ToolListWindow.Refresh(self)
     self.model.rounded, self.anchor = nil, nil
-    if not self.distanceHandle then self.host:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent) end
+    if not self.distanceBound then self.host:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent) end
     self.screenAnchored, self.screen.valid, self.projectionX = false, false, nil
     self.driver:SetParent(self.config.showWithHiddenUI and WorldFrame or UIParent)
     self.visible = self.driver:IsVisible() == true
@@ -789,10 +793,6 @@ function Module:Disable()
     self.nextPoint, self.nextGeneration, self.nextTravelGeneration = nil, nil, nil
     Suite.ToolListWindow.Close(self)
     Navigation.SetQuests(nil)
-    if self.arrivalHandle then
-        self.arrivalHandle:Unregister()
-        self.arrivalHandle = nil
-    end
     self.paused = false
     for control in pairs(self.camera) do self.camera[control] = nil end
     if self.driver.EnableGamePadStick then self.driver:EnableGamePadStick(false) end

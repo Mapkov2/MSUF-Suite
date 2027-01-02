@@ -466,7 +466,9 @@ end
 -- another character completed.
 local function CollectAchievements(list)
     local ids = Read(C_ContentTracking.GetTrackedIDs, Enum.ContentTrackingType.Achievement)
-    if type(ids) ~= "table" then return end
+    -- A tracked achievement can be earned or temporarily unreadable and produce no rows.
+    if type(ids) ~= "table" then list.noTrackedIDs = nil; return end
+    list.noTrackedIDs = #ids == 0
     for i = 1, math.min(#ids, 15) do
         local id = ids[i]
         if Finite(id) then

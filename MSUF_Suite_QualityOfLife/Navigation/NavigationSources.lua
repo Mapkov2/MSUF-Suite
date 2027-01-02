@@ -202,8 +202,10 @@ end
 
 -- 12.2 exposes rounded distance changes, but keeps coordinates, rotation and
 -- occlusion private. The native marker remains visible until a usable update.
+-- Like arrival, registration lasts for the UI session. Only a bound marker
+-- consumes updates. Never call the handle into the private registry.
 local function DistanceChanged(owner, distance)
-    if not owner.active or owner.paused or not owner.distanceHandle then return end
+    if not owner.distanceBound or not owner.active or owner.paused then return end
     owner.publicDistance = Suite.Finite(distance) and distance or nil
     if owner.awaitingSource then
         owner.freshDistance = true
@@ -213,9 +215,8 @@ local function DistanceChanged(owner, distance)
 end
 
 function Navigation.ReleaseDistance(owner)
-    if not owner.distanceHandle then return end
-    owner.distanceHandle:Unregister()
-    owner.distanceHandle, owner.publicDistance = nil, nil
+    if not owner.distanceBound then return end
+    owner.distanceBound, owner.publicDistance = nil, nil
     owner.awaitingSource, owner.freshDistance = nil, nil
     if not owner.restorePending then owner.publicArt = nil end
     owner.host:ClearAllPoints()
@@ -228,11 +229,14 @@ function Navigation.BindDistance(owner, frame)
         or not frame.GetIcon or not frame.GetArrow or not frame.GetDistanceText or not frame.GetIconBorder then return false end
     local protected = frame:IsProtected()
     if not Suite.Public(protected) or protected then return false end
-    if not owner.distanceHandle then
-        owner.distanceHandle = frame:AddDistanceUpdatedCallback(DistanceChanged, owner)
-        if not owner.distanceHandle then return false end
+    if not owner.distanceBound then
+        if not owner.distanceSubscribed then
+            if not frame:AddDistanceUpdatedCallback(DistanceChanged, owner) then return false end
+            owner.distanceSubscribed = true
+        end
         owner.publicArt = { Icon = frame:GetIcon(), Arrow = frame:GetArrow(),
             DistanceText = frame:GetDistanceText(), IconBorder = frame:GetIconBorder() }
+        owner.distanceBound = true
     end
     owner.native, owner.projection = frame, frame
     -- Inherit the client's alpha without reading it or polling screen position.

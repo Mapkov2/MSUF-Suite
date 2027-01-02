@@ -87,6 +87,56 @@ for _, flavor in ipairs({ "Mainline", "Forever" }) do
     print("Suite DataTexts hidden places passed: " .. flavor)
 end
 
+-- The roster arrives after hover. Even when the online count stays the same,
+-- the open tooltip must show the new zones without asking for another roster.
+for _, flavor in ipairs({ "Mainline", "Forever" }) do
+    local zone, online, requests, reads = "Stormwind", 1, 0, 0
+    local W = World(flavor, function(world)
+        local G = world.G
+        G.IsInGuild = function() return true end
+        G.C_GuildInfo = { GuildRoster = function() requests = requests + 1 end }
+        G.GetNumGuildMembers = function() return 2, online end
+        G.GetGuildRosterInfo = function(index)
+            reads = reads + 1
+            return index == 1 and "First" or "Second", nil, nil, 70, nil, zone, nil, nil, index <= online
+        end
+    end)
+    local S, NS, tip = W.S, W.Suite, W.G.GameTooltip
+    W.LoadAddon("MSUF_Suite_DataTexts")
+    local M = assert(S.instances.dataTexts)
+    S.Start()
+    assert(S.SetMany("dataTexts", { enabled = true, bar1Enabled = true, bar1Visibility = MOUSEOVER,
+        bar1Slot1 = Choice(NS, "clock"), bar1Slot2 = Choice(NS, "guild"), bar1Slot3 = 1, bar1Slot4 = 1,
+        bar1Slot5 = 1, bar1Slot6 = 1 }))
+    local bar = assert(M.bars[1])
+    local guild = bar.slots[2]
+    Hover(W, bar, guild, true)
+    assert(requests == 1 and table.concat(tip.lines, "\n"):find(zone, 1, true), "missing initial guild tooltip")
+    local function RefreshRoster()
+        W.Event("GUILD_ROSTER_UPDATE")
+        W.Advance(.21)
+    end
+    zone, reads = "Ironforge", 0
+    W.Event("GUILD_ROSTER_UPDATE")
+    RefreshRoster()
+    local lines = table.concat(tip.lines, "\n")
+    assert(lines:find(zone, 1, true) and not lines:find("Stormwind", 1, true), "stale guild zone after roster update")
+    assert(reads == 1, "a roster burst should rebuild the guild tooltip just once")
+    W.Advance(16)
+    online = 2
+    RefreshRoster()
+    assert(table.concat(tip.lines, "\n"):find("Members online | 2", 1, true), "stale guild count")
+    assert(requests == 1, "repainting the tooltip requested another roster")
+    reads = 0
+    tip:Hide()
+    RefreshRoster()
+    assert(not tip:IsShown() and reads == 0, "roster update reopened a hidden tooltip")
+    tip:SetOwner(W.G.UIParent, "ANCHOR_TOP")
+    tip:Show()
+    RefreshRoster()
+    assert(tip:IsOwned(W.G.UIParent) and reads == 0, "roster update replaced another tooltip")
+end
+
 -- Retail: a Crests place in the default "Observed upgrade stages" mode on a
 -- Mouseover bar observes the season's stages while an item sits in
 -- Blizzard's upgrade frame (ITEM_UPGRADE_MASTER_SET_ITEM;

@@ -9,19 +9,17 @@ local Dispatch = S.Dispatch
 local ID = "objectives"
 local IN_COMBAT = { inCombat = true }
 
--- The objective tracker module: events, the refresh flow and the lifecycle
--- (see ObjectivesData.lua for how the files fit together).
-
-local SyncWorkEvents
+local SyncWorkEvents, SyncCriteria
 
 ------------------------------------------------------------------ refresh flow
 local function Flush(self)
     self.flushJob:Clear()
     if not self.active or self.pausedForRaidCombat or self.mplusActive or self.raidActive then return end
     local itemChanged = self.watchID and O.FlushWatch(self)
-    local quests = self.dirty.quests
+    local quests, achievements = self.dirty.quests, self.dirty.achievements
     local items = quests or self.dirty.world or self.dirty.bonus or self.dirty.questZones or itemChanged
     CollectDirty(self)
+    if achievements then SyncCriteria(self) end
     if quests then O.UpdateTravel(self) end
     if items then O.UpdateQuestItem(self) end
     Render(self)
@@ -129,6 +127,7 @@ local EVENT_SOURCES = {
     UPDATE_ALL_UI_WIDGETS = { "scenario" },
     ACTIVE_DELVE_DATA_UPDATE = { "scenario" },
     TRACKED_ACHIEVEMENT_UPDATE = { "achievements" },
+    TRACKED_ACHIEVEMENT_LIST_CHANGED = { "achievements" },
     CRITERIA_UPDATE = { "achievements" },
     ACHIEVEMENT_EARNED = { "achievements" },
     ZONE_CHANGED = { "world", "bonus" },
@@ -189,14 +188,10 @@ end
 
 local ACHIEVEMENT_SOURCES, COLLECTIBLE_SOURCES = { "achievements" }, { "collectibles" }
 
--- CONTENT_TRACKING_UPDATE names the trackable type: achievements and the
--- Adventure Guide's collectibles are separate sources, as in Blizzard's
--- Achievement and Adventure modules.
+-- CONTENT_TRACKING_UPDATE separates achievements from Adventure Guide collectibles.
 local function ContentTrackingSources(trackableType)
-    if Public(trackableType) and trackableType == Enum.ContentTrackingType.Achievement then
-        return ACHIEVEMENT_SOURCES
-    end
-    return COLLECTIBLE_SOURCES
+    return Public(trackableType) and trackableType == Enum.ContentTrackingType.Achievement
+        and ACHIEVEMENT_SOURCES or COLLECTIBLE_SOURCES
 end
 
 -- The scenario's widgets update on their own events; the zone widgets
@@ -448,7 +443,7 @@ end
 
 local PIN_EVENTS = { "QUEST_LOG_UPDATE", "QUEST_REMOVED", "QUEST_TURNED_IN" }
 local MPLUS_SCENARIO_EVENTS = { "SCENARIO_UPDATE", "SCENARIO_CRITERIA_UPDATE", "SCENARIO_POI_UPDATE" }
-local ACHIEVEMENT_EVENTS = { "TRACKED_ACHIEVEMENT_UPDATE", "CRITERIA_UPDATE", "ACHIEVEMENT_EARNED" }
+local ACHIEVEMENT_EVENTS = { "TRACKED_ACHIEVEMENT_UPDATE", "TRACKED_ACHIEVEMENT_LIST_CHANGED", "ACHIEVEMENT_EARNED" }
 local RECIPE_EVENTS = not NS.Client.isForever
     and { "TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "CURRENCY_DISPLAY_UPDATE", "ITEM_DATA_LOAD_RESULT",
         "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" } or nil
@@ -511,8 +506,13 @@ local function SetSingleEvent(self, key, event, enabled, handler)
     end
 end
 
--- The events of collected items (ObjectivesContent.lua) are heard only while
--- collectibles are shown and the tracker works.
+-- Keep Blizzard's tracking signals. Drop global progress only for a known empty list.
+SyncCriteria = function(self)
+    if not self.eventState then return end
+    local list = self.sources.achievements
+    SetSingleEvent(self, "criteria", "CRITERIA_UPDATE", self.eventState.achievements and not (list and list.noTrackedIDs))
+end
+
 function O.ItemEvents(self, enabled)
     SetSingleEvent(self, "itemCooldowns", "BAG_UPDATE_COOLDOWN", enabled, O.RefreshItems)
     SetSingleEvent(self, "itemPad", "GAME_PAD_ACTIVE_CHANGED", enabled, O.RefreshItems)
@@ -546,6 +546,7 @@ SyncWorkEvents = function(self)
     SetEventGroup(self, "mplusScenario", MPLUS_SCENARIO_EVENTS, listMode or (working and self.mplusActive == true))
     SetEventGroup(self, "list", LIST_EVENTS, listMode)
     SetEventGroup(self, "achievements", ACHIEVEMENT_EVENTS, listMode and c.showAchievements == true)
+    SyncCriteria(self)
     if RECIPE_EVENTS then SetEventGroup(self, "recipes", RECIPE_EVENTS, listMode and c.showRecipes == true) end
     SetEventGroup(self, "widgets", WIDGET_EVENTS, listMode and c.showScenario == true)
     if MythicPlus then SetEventGroup(self, "mplus", MYTHIC_PLUS_EVENTS, working) end

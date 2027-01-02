@@ -1468,6 +1468,12 @@ do
     HaveQuestRewardData = function() return loaded == true end
     C_QuestLog.RequestLoadQuestByID = function(id) pending = id end
     GetQuestLogRewardXP = function(id) return id == 41 and 150 or 0 end
+    GetQuestLogRewardHonor = function(id) return id == 41 and 12 or secret end
+    C_QuestLog.GetQuestRewardCurrencies = function(id)
+        assert(id == 41)
+        return { { name = "Valor", totalRewardAmount = 25 }, { name = "Renown", totalRewardAmount = 1, texture = 42 },
+            secret, { name = secret, totalRewardAmount = 8 } }
+    end
     BreakUpLargeNumbers = tostring
     GetQuestLogRewardMoney = function() return 300 end
     GetMoneyString = function(coins) return tostring(coins) .. " copper" end
@@ -1488,6 +1494,11 @@ do
     loaded = true
     Fire("QUEST_DATA_LOAD_RESULT", 41, true)
     assert(lines.Hat and lines["Stone × 2"] and lines["150 XP"] and lines["300 copper"])
+    assert(lines["Valor × 25"] and lines["|T42:14|t Renown"] and lines["Honor × 12"], "tracker dropped currency or honor")
+    C_QuestLog.GetQuestRewardCurrencies = function() return secret end
+    GetQuestLogRewardHonor = function() return secret end
+    hover.OnEnter(hover)
+    assert(lines.Hat and not lines["Valor × 25"] and not lines["Honor × 12"], "a hidden reward leaked into the next tooltip")
     hover.OnLeave(hover)
     BtWQuestsCharacters = { GetPlayer = function() return "player" end }
     BtWQuestsDatabase = { GetQuestItem = function(_, id, player)

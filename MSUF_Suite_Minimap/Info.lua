@@ -424,13 +424,13 @@ local function ZoneChanged()
 end
 local function RefreshLatency(onDemand)
     local entry = M.infoLatency and M.infoEntries and M.infoEntries.Latency
-    if not entry or not entry.button:IsShown() or not Visible() then return end
+    if not entry then return end
     local now = GetTime()
     if not onDemand and entry.telemetryAt and now - entry.telemetryAt < entry.interval then return end
+    if not entry.button:IsShown() or not Visible() then return end
     entry.telemetryAt = now
     Sample(entry, "Latency")
 end
-
 local function TelemetryChanged(_, event)
     RefreshLatency(event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA")
 end

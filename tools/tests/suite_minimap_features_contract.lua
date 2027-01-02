@@ -124,6 +124,34 @@ for _, client in ipairs({ "Mainline", "Forever" }) do
     print(client .. " minimap custom clicks and native ping passed")
 end
 
+-- Movement can arrive many times inside one latency interval. Nothing is
+-- due yet, so avoid all frame reads. A hidden sample must not use the interval.
+do
+    local W = H.New(root, "Mainline")
+    H.Enable(W, { captured = true, infoLatency = true, infoLatencyReveal = 2, infoLatencyInterval = 5 })
+    W.Step()
+    W.SetCombat(true)
+    local entry = assert(W.M.infoEntries.Latency)
+    local reads, shown = 0, entry.button.IsShown
+    entry.button.IsShown = function(self) reads = reads + 1 return shown(self) end
+    entry.telemetryAt = W.now
+    for i = 1, 24 do
+        W.now = i * .2
+        W.Event(i % 2 == 0 and "PLAYER_STARTED_MOVING" or "PLAYER_STOPPED_MOVING")
+    end
+    check(reads == 0, "movement read latency visibility before the next sample was due")
+    W.now = 5
+    entry.button:Hide()
+    W.Event("PLAYER_STARTED_MOVING")
+    check(reads > 0 and entry.telemetryAt == 0, "a hidden latency sample consumed the interval")
+    entry.button:Show()
+    W.Event("PLAYER_STOPPED_MOVING")
+    check(entry.telemetryAt == 5, "a due latency sample was lost")
+    W.now = 5.2
+    W.Event("ZONE_CHANGED_NEW_AREA")
+    check(entry.telemetryAt == 5.2, "zone change did not force a fresh sample")
+end
+
 -- Information texts on mouseover: hidden until the pointer is over the map,
 -- sampled again when they appear; the hover catcher runs for them.
 do
