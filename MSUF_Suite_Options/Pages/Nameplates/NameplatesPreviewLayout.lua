@@ -281,13 +281,27 @@ end
 function Layout.SizeAuraIcons(s)
     for _, row in ipairs({ s.auras, s.buffs, s.control }) do
         local scale, count = row.iconScale, 0
+        local grid = row.nativeGrid
+        local stride = grid and grid.stride or 12
+        local step = 24 + (grid and grid.gap or 0)
         for _, slot in ipairs(row.icons) do
             slot.edge:SetScale(scale)
             slot.icon:SetScale(scale)
             if slot.stack then slot.stack:SetScale(scale) end
+            -- Restore hidden slots too. Switching from a player to an NPC
+            -- can reveal a second control icon without rebuilding the row.
+            if grid or row.wasGrid then
+                local corner = grid and grid.corner or (row == s.buffs and "RIGHT" or "LEFT")
+                local dx = grid and grid.dx or (row == s.buffs and -1 or 1)
+                slot.edge:ClearAllPoints()
+                slot.edge:SetPoint(corner, row, corner, count % stride * step * dx, math.floor(count / stride) * step * (grid and grid.dy or 1))
+            end
             if slot.edge:IsShown() then count = count + 1 end
         end
-        if count > 0 then row:SetSize((count * 24 - 2) * scale, 22 * scale) end
+        row.wasGrid = not not grid
+        if count > 0 then
+            row:SetSize(((math.min(stride, count) - 1) * step + 22) * scale, (math.floor((count - 1) / stride) * step + 22) * scale)
+        end
     end
 end
 

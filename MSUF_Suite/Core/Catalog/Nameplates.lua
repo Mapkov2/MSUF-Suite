@@ -237,6 +237,13 @@ local function AddFriendlyRules(appearance)
     }) do appearance[#appearance + 1] = rule end
 end
 
+local SHOW_HIDE = { "Keep Blizzard setting", "Show", "Hide" }
+local glowStyles = { "Soft glow", unpack(B.GlowStyles) }
+local function GlowOptions(key)
+    return B.Choice(key .. "Style", "Glow style", 1, glowStyles),
+        B.Number(key .. "Lines", "Glow lines", 8, 1, 16), B.Number(key .. "Thickness", "Glow thickness", 2, 1, 6),
+        B.Number(key .. "Speed", "Glow speed (%)", 100, 25, 400, 5)
+end
 local function AddDecorRules(appearance, prefix)
     local extra = {
         B.Choice(prefix .. "BorderStyle", "Border style", 1, { "Single", "Double" }),
@@ -248,6 +255,7 @@ local function AddDecorRules(appearance, prefix)
         B.Bool(prefix .. "OuterFrame", "Frame around health and cast bars", false),
         B.Number(prefix .. "OuterFrameSize", "Outer frame thickness", 1, 1, 6),
         B.Color(prefix .. "OuterFrameColor", "Outer frame color", "000000"),
+        GlowOptions(prefix .. "Glow"),
     }
     for i = 1, #extra do appearance[#appearance + 1] = extra[i] end
     if NS.Client.isForever then
@@ -405,14 +413,10 @@ B.Section(id, "signals", "Blizzard indicators", {
     B.Color("threatFlashColor", "Flash color", "ffff00"),
     B.Bool("threatHighlightColorEnabled", "Custom aggro glow color", false),
     B.Color("threatHighlightColor", "Aggro glow color", "ffe93a"),
-    B.Choice("softTargetEnemy", "Enemy soft target icon", 1,
-        { "Keep Blizzard setting", "Show", "Hide" }),
-    B.Choice("softTargetFriend", "Friendly soft target icon", 1,
-        { "Keep Blizzard setting", "Show", "Hide" }),
-    B.Choice("softTargetInteract", "Interact soft target icon", 1,
-        { "Keep Blizzard setting", "Show", "Hide" }),
-    B.Choice("softTargetIconGate", "Soft target icon on nameplates", 1,
-        { "Keep Blizzard setting", "Show", "Hide" }),
+    B.Choice("softTargetEnemy", "Enemy soft target icon", 1, SHOW_HIDE),
+    B.Choice("softTargetFriend", "Friendly soft target icon", 1, SHOW_HIDE),
+    B.Choice("softTargetInteract", "Interact soft target icon", 1, SHOW_HIDE),
+    B.Choice("softTargetIconGate", "Soft target icon on nameplates", 1, SHOW_HIDE),
     B.Choice("selectionBorder", "Target and focus border", 1, { "Keep Blizzard setting", "Custom colors", "Hide", "On" }),
     B.Color("selectionTargetColor", "Target border color", "ffffff"),
     B.Color("selectionFocusColor", "Focus border color", "ff66ff"),
@@ -437,6 +441,7 @@ B.Section(id, "signals", "Blizzard indicators", {
     B.Number("mouseoverMarkerSize", "Mouseover marker size", 14, 6, 64),
     B.Color("mouseoverMarkerColor", "Mouseover marker color", "ffffff"),
     B.Bool("mouseoverExcludeTarget", "Hide mouseover marker on target", false),
+    GlowOptions("mouseoverGlow"),
 })
 
 B.Section(id, "frameOutline", "Frame outline", {
@@ -473,7 +478,7 @@ end
 
 -- Which units get a plate and how plates share space: Blizzard's own
 -- nameplate options (Settings > Nameplates). Not part of a look.
-local SHOW_HIDE, SIMPLE = { "Keep Blizzard setting", "Show", "Hide" }, { "Keep Blizzard setting", "Simplified", "Full size" }
+local SIMPLE = { "Keep Blizzard setting", "Simplified", "Full size" }
 local PET_DISPLAY = { "Keep Blizzard setting", "Health bars", "Hide", "Names only (world names)" }
 local function PetDisplay(key, label, plateCVar, nameCVar)
     local rule = Writes(plateCVar, B.Choice(key, label, 1, PET_DISPLAY))
@@ -628,11 +633,7 @@ for _, key in ipairs({ "enemyNameSize", "friendlyNameSize", "enemyHealthTextSize
     B.Add(id, B.Number(base.previewFontSizeOverride, "Font size", 0, base.min, base.max),
         base.section, base.sectionTitle, { hidden = true, previewOnly = true })
 end
--- Settings that act only while another one is on or set. The options page
--- greys them out with the reason (P.RuleEnabled) instead of leaving inert
--- controls live. Each pair mirrors the runtime: Text.Configure, Skin.lua
--- PaintHealth/PaintMarker, Roles.Base, CVars.lua Casts/Auras/Signals,
--- Threat.lua and Selection.lua.
+-- The editor explains inactive controls through P.RuleEnabled and NameplateDependencies.
 -- Existing plate outlines may already carry rendering flags. Preserve them until an explicit rendering is chosen.
 local function AddPlateTextStyle(rows, prefix)
     local shadow, rendering = prefix .. "TextShadow", prefix .. "TextRendering"

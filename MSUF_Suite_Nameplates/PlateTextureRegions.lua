@@ -1,6 +1,7 @@
 local _, private = ...
 local NS, Selection = private.NS, private.Selection
 local Public, IsForbidden = NS.Public, NS.Safety.IsForbidden
+local IsSecret = NS.IsSecret or function(value) return not Public(value) end
 local healthStates, spareHealth
 
 local CLASSIC_HEALTH = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
@@ -11,13 +12,19 @@ local CLASSIC_CAST_FILL = "Interface\\TargetingFrame\\UI-StatusBar"
 -- a write during play. Progress events and OnUpdate stay with Blizzard.
 local function Accessible(region)
     local check = region.CanBeAccessedInContext
-    if not Public(check) then return false end
-    local allowed = not check or check(region)
-    return Public(allowed) and allowed == true
+    if IsSecret(check) then return false end
+    if not check then return true end
+    local allowed = check(region)
+    return not IsSecret(allowed) and allowed == true
 end
 
 local function Writable(region)
-    return Public(region) and region and not IsForbidden(region) and Accessible(region)
+    if IsSecret(region) or not region or IsForbidden(region) then return false end
+    local check = region.CanBeAccessedInContext
+    if IsSecret(check) then return false end
+    if not check then return true end
+    local allowed = check(region)
+    return not IsSecret(allowed) and allowed == true
 end
 
 local function SetAsset(region, path, keepSlice)

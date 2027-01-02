@@ -87,7 +87,7 @@ Display.Tools = {
     custom = { "setup", "layout", "ordering", "filters", "whitelist", "style" },
 }
 Display.Tools.dots = Display.Tools.custom
-Display.NativeFields = { layout = { "Scale", "Layer" }, style = { "Alpha", "Clickthrough" } }
+Display.NativeFields = { layout = { "Scale", "Layer", "Anchor", "Growth", "PerRow", "Gap" }, style = { "Alpha", "Clickthrough" } }
 Display.ToolLabels = { setup = "Setup", layout = "Layout", ordering = "Ordering", filters = "Filters",
     whitelist = "Whitelist", style = "Style" }
 -- The settings of each tool, in control order. A container lacks the fields
@@ -135,6 +135,24 @@ local ATTACH = { TOPLEFT = { "BOTTOMLEFT", 0, 1 }, TOP = { "BOTTOM", 0, 1 }, TOP
 
 function Display.Prefix(scope, container)
     return "aura" .. scope.id .. container.id
+end
+
+-- Compile the native row once per settings view. The default has no button work.
+-- x/y are measured in icon widths from Blizzard's first slot (bottom corner).
+function Display.NativeLayout(config, key, row)
+    local anchor, gap, stride = config[key .. "Anchor"] or 1, config[key .. "Gap"] or 0, config[key .. "PerRow"] or 0
+    local buff = row.key == "buff"
+    local growth = config[key .. "Growth"] or (buff and 2 or 1)
+    if anchor == 1 and gap == 0 and stride == 0 and growth == (buff and 2 or 1) then return end
+    local left, down = growth == 2 or growth == 4, growth >= 3
+    local x, y = 0, 0
+    if anchor > 1 then
+        x = (buff and 1 or 0) - (left and 1 or 0)
+        y = (row.key == "debuff" and 0 or .5) - (anchor <= 4 and 0 or anchor <= 7 and .5 or 1)
+    end
+    return { anchor = NS.AnchorPoints[anchor - 1], x = x, y = y, dx = left and -1 or 1, dy = down and -1 or 1,
+        stride = stride > 0 and stride or nil, gap = gap, point = buff and "BOTTOMRIGHT" or "BOTTOMLEFT",
+        adjust = x ~= 0 or y ~= 0 or gap ~= 0 or stride > 0 or left ~= buff or down }
 end
 
 -- An empty user label leaves the caller's own localized title in place.

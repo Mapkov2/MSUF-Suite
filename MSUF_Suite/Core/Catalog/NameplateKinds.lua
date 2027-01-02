@@ -84,7 +84,8 @@ for _, kind in ipairs(Kinds.List) do
     CLONE_METAS[kind] = {
         __clone = true,
         __index = function(rule, field)
-            local base = rawget(rule, "_b")
+            if field == "key" then return rawget(rule, 1) end
+            local base = rawget(rule, 2)
             if field == "label" or field == "sectionTitle" then
                 return Named(base[field], kind, base.key)
             end
@@ -101,9 +102,10 @@ for _, kind in ipairs(Kinds.List) do
             return base[field]
         end,
         __copy = function(rule, copy)
-            local base = rawget(rule, "_b")
+            local base = rawget(rule, 2)
             local inherited = NS.CopyRule(base)
             for k, v in pairs(inherited) do copy[k] = v end
+            copy.key = rawget(rule, 1)
             local baseKey = base.key
             if copy.label then copy.label = Named(copy.label, kind, baseKey) end
             if copy.sectionTitle then copy.sectionTitle = Named(copy.sectionTitle, kind, baseKey) end
@@ -119,7 +121,7 @@ for _, kind in ipairs(Kinds.List) do
 end
 
 local function Clone(rule, kind, key)
-    return setmetatable({ key = key, _b = rule }, CLONE_METAS[kind])
+    return setmetatable({ key, rule }, CLONE_METAS[kind])
 end
 
 local function SplitControls()
@@ -160,7 +162,7 @@ end
 -- Rules that only name another plate type's rule follow the type they belong to.
 local function FollowKind()
     for _, rule in ipairs(spec.controls) do
-        if not rawget(rule, "_b") then
+        if not rawget(rule, 2) then
             local kind = Kinds.KindOf(rule.key)
             if kind and not bitsOf[rule.key] then Follow(rule, kind, false) end
         end

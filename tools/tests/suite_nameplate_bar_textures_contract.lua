@@ -1254,6 +1254,82 @@ do
     ConfigureTextures({})
 end
 do
+    -- Castbar add/remove preserves immediate outline & spark ownership, skips inactive
+    -- CastTextStyle/CastGlowStyle calls, avoids duplicate TargetState NativeAlpha calls,
+    -- and avoids reverse-fill reads on Restore when fill direction was never changed.
+    T.RestoreAll()
+    local borderWrites, targetReads, targetWrites, dirReads, textCalls, glowCalls = 0, 0, 0, 0, 0, 0
+    local savedBorder, savedTarget, savedDir = cast.Border, cast.CastTargetIndicator, cast.GetReverseFill
+    local savedTextStyle, savedGlowStyle = private.CastTextStyle, private.CastGlowStyle
+    local savedPixelUtil = PixelUtil
+    PixelUtil = PixelUtil or { GetNearestPixelSize = function(v) return v end, SetPoint = function() end }
+    local border = { alpha = 1 }
+    function border:GetAlpha() return self.alpha end
+    function border:SetAlpha(a) borderWrites = borderWrites + 1 self.alpha = a end
+    local targetInd = { alpha = 1 }
+    function targetInd:GetAlpha() targetReads = targetReads + 1 return self.alpha end
+    function targetInd:SetAlpha(a) targetWrites = targetWrites + 1 self.alpha = a end
+    cast.Border, cast.CastTargetIndicator = border, targetInd
+    function cast:GetIsHighlightedCastTarget() return false end
+    function cast:SetIsHighlightedCastTarget() end
+    function cast:GetEffectiveScale() return 1 end
+    function cast:GetReverseFill() dirReads = dirReads + 1 return self.reverseFill == true end
+    local savedCreateTexture = cast.CreateTexture
+    if not cast.CreateTexture then
+        function cast:CreateTexture()
+            local tex = Region()
+            function tex:SetColorTexture() end
+            function tex:SetDrawLayer() end
+            function tex:SetShown(v) self.shown = v and true or false end
+            function tex:Show() self.shown = true end
+            function tex:Hide() self.shown = false end
+            function tex:ClearAllPoints() end
+            function tex:SetPoint() end
+            function tex:SetSize() end
+            function tex:SetWidth() end
+            function tex:SetHeight() end
+            return tex
+        end
+    end
+    private.CastTextStyle = {
+        Apply = function() textCalls = textCalls + 1 return true end,
+        Restore = function() textCalls = textCalls + 1 return true end,
+    }
+    private.CastGlowStyle = {
+        Apply = function() glowCalls = glowCalls + 1 return true end,
+        Restore = function() glowCalls = glowCalls + 1 return true end,
+    }
+
+    local style = {
+        outlineSize = 2, outlineR = 0, outlineG = 0, outlineB = 0, outlineA = 1,
+        targetHighlight = true, showSpark = false, reverseFill = false,
+    }
+    ConfigureTextures({}, style)
+    cast.visible, cast.protected, cast.reverseFill = false, false, false
+
+    T.PaintAdded(uf, function() end)
+    assert(border.alpha == 0 and targetInd.alpha == 0 and cast.Spark.alpha == 0,
+        "Add must keep immediate CastOutline and Spark ownership")
+    local addDirReads = dirReads
+    T.Restore(uf)
+    assert(border.alpha == 1 and targetInd.alpha == 1 and cast.Spark.alpha == 1,
+        "Restore must fully restore CastOutline and Spark")
+    print(("Cast cycle: borderWrites=%d targetReads=%d targetWrites=%d dirReads=%d(%d on add) text=%d glow=%d"):format(
+        borderWrites, targetReads, targetWrites, dirReads, addDirReads, textCalls, glowCalls))
+    assert(textCalls == 0 and glowCalls == 0,
+        "inactive CastTextStyle or CastGlowStyle was called when disabled")
+    assert(dirReads == addDirReads,
+        "Restore reread GetReverseFill when fill direction was never changed")
+    assert(targetReads == 1 and targetWrites == 2,
+        "TargetState duplicated NativeAlpha probes on CastTargetIndicator")
+
+    cast.visible, cast.protected = true, false
+    cast.Border, cast.CastTargetIndicator, cast.GetReverseFill = savedBorder, savedTarget, savedDir
+    cast.CreateTexture, PixelUtil = savedCreateTexture, savedPixelUtil
+    private.CastTextStyle, private.CastGlowStyle = savedTextStyle, savedGlowStyle
+    ConfigureTextures({})
+end
+do
     assert(loadfile(root .. "/MSUF_Suite_Nameplates/SlantedHealth.lua"))("Nameplates", private)
     function cast:CreateMaskTexture()
         local mask = Region()

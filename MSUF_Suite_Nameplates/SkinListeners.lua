@@ -126,14 +126,14 @@ local RefreshAggro = Listeners.RefreshAggro
 -- when the player's own threat changed).
 function Listeners.OnHighlightThreat(owner, event, unit)
     if not Public(unit) or type(unit) ~= "string" then return end
-    local neutralEvent = event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS"
-    local handler = neutralEvent and owner.neutralHandler or owner.unitEvents
-    local uf, health = handler(owner, event, unit)
     if event == "UNIT_THREAT_SITUATION_UPDATE" and unit == "player" then
         RefreshAggro(owner, "target")
         RefreshAggro(owner, "focus")
         return
     end
+    local neutralEvent = event == "UNIT_THREAT_LIST_UPDATE" or event == "UNIT_FLAGS"
+    local handler = neutralEvent and owner.neutralHandler or owner.unitEvents
+    local uf, health = handler(owner, event, unit)
     if not uf and unit ~= "target" and unit ~= "focus" and not owner.activeUnits[unit] then return end
     RefreshAggro(owner, unit, uf, health)
 end

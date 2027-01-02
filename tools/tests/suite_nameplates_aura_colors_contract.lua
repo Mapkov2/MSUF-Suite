@@ -849,7 +849,10 @@ for _, host in ipairs(hosts) do
                 MenuSkin = { TrackText = function() end }, UI = { NormalizeFontSize = tonumber } })
     end
     local bindings = assert(loadfile(host .. "/MidnightSimpleUnitFrames_Options/Shell/Menu2/MSUF_Menu2_Bindings.lua"))
-    bindings("MSUF_Options", { MSUF2 = M, History = { ProfileSystemNeedsInit = function() return false end, EnsureDB = function() return {} end } })
+    bindings("MSUF_Options", { MSUF2 = M, Require = function(name)
+        assert(name == "MSUF_RunNextFrame", name)
+        return function() error("unexpected slider scheduling in aura color controls") end
+    end, History = { ProfileSystemNeedsInit = function() return false end, EnsureDB = function() return {} end } })
     function M.RegisterControlMetadata(control, meta) metas[meta.key], controls[meta.key] = meta, control end
     function M.AddTooltip() end
     function M.TrackRefresh(ctx, callback) M.AddRefresher(ctx, callback) end

@@ -536,12 +536,32 @@ local function PublicAnchors(anchors)
     return true
 end
 
+-- Above-bar styles tie the upper left corner to the name. Keep the native
+-- padding and room above the bar even if the label moves below or beside it.
+local function BarPoints(state, anchors)
+    local top, bottom, name = anchors[1], anchors[2], state.uf.name
+    if #anchors ~= 2 or not top or not bottom or not Safe(name)
+        or top.relativeTo ~= name or top.point ~= "TOPLEFT" or top.relativePoint ~= "TOPLEFT"
+        or bottom.relativeTo ~= state.health or bottom.point ~= "BOTTOMRIGHT" or bottom.relativePoint ~= "BOTTOMRIGHT" then return end
+    local setup = NamePlateSetupOptions
+    local height, spacing = setup.healthBarFontHeight, setup.healthBarToNameAboveSpacing
+    local points = state.barPoints
+    if not points then
+        points = { { point = "TOPLEFT", relativePoint = "TOPLEFT" } }
+        state.barPoints = points
+    end
+    points[1].relativeTo, points[1].offsetX = state.health, top.offsetX
+    points[1].offsetY = S.Finite(height) and S.Finite(spacing) and math.max(0, height + spacing) or 0
+    points[2] = bottom
+    return points
+end
+
 function L.HitTest(state, hidden, force)
     local plate, plan = state.plate, state.plan
     if not Safe(plate) or not plate.CanChangeHitTestPoints then return true end
     local scope = state.interaction
     local clear = hidden or scope and scope.clickThrough
-    local mode = clear and "clear" or scope and scope.clickbox and "custom" or "native"
+    local mode = clear and "clear" or scope and scope.clickbox and "custom" or scope and scope.movedName and "bar" or "native"
     if not force and state.hitMode == mode and state.hitPlan == plan then return true end
     if mode == "native" and not state.hitOriginal then return true end
     local allowed = plate:CanChangeHitTestPoints()
@@ -549,7 +569,8 @@ function L.HitTest(state, hidden, force)
         state.owner.pendingPlates[state.uf] = true
         return false
     end
-    if not state.hitOriginal then
+    local original = state.hitOriginal
+    if not original then
         local anchors = plate:GetHitTestPoints()
         if not PublicAnchors(anchors) then return false end
         state.hitOriginal = anchors
@@ -569,8 +590,13 @@ function L.HitTest(state, hidden, force)
         points[2].offsetX, points[2].offsetY = scope.clickWidth / 2, -scope.clickHeight / 2
         plate:SetHitTestPoints(points)
     else
-        plate:SetHitTestPoints(state.hitOriginal)
-        state.hitOriginal = nil
+        local points = mode == "bar" and BarPoints(state, state.hitOriginal)
+        if points then
+            plate:SetHitTestPoints(points)
+        else
+            if original then plate:SetHitTestPoints(original) end
+            state.hitOriginal = nil
+        end
     end
     state.hitMode, state.hitPlan = mode, plan
     return true

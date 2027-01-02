@@ -67,6 +67,20 @@ do
         assert(spec.rules[M.ListKey(scope, c, "Retail")].client == "retail" and spec.rules[M.ListKey(scope, c, "Forever")].hidden)
     end end
     assert(not spec.rules.auraEnemyDebuffUseLayout and not spec.rules.auraEnemyDebuffBlockRetail)
+    for _, scope in ipairs(M.Scopes) do
+        for _, row in ipairs(M.NativeRows) do
+            local key = M.Prefix(scope, row)
+            if #M.VisibilityKeys(scope, row) > 0 then
+                assert(spec.rules[key .. "Anchor"], "native row has no start point: " .. key)
+                assert(spec.rules[key .. "Anchor"].default == 1 and spec.rules[key .. "Gap"].default == 0)
+                assert(spec.rules[key .. "PerRow"].default == 0 and spec.rules[key .. "PerRow"].max == (row.key == "debuff" and 12 or 2))
+                assert(spec.rules[key .. "Growth"].default == (row.key == "buff" and 2 or 1))
+                assert(not M.NativeLayout({}, key, row), "native defaults must bypass icon positioning")
+            else
+                assert(not spec.rules[key .. "Anchor"], "unsupported native row")
+            end
+        end
+    end
     assert(not spec.rules.auraEnemyDebuffScale.enableKey and spec.rules.auraEnemyCustom1Size.enableKey == "auraEnemyCustom1Visible")
     assert(not spec.look.visualKeys.auraEnemyDotsVisible and spec.look.visualKeys.enemyAuraFont)
     local plan = Plan({})

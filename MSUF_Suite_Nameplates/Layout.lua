@@ -73,7 +73,7 @@ end
 -- Blizzard anchors the health container to the cast container. Widen from
 -- the left so the native level badge (anchored at the right) stays attached;
 -- the health bar, text, skin and hit-test anchors follow that container.
-local function HealthSize(state, uf, setup, width, height, force, baseHeight)
+local function HealthSize(state, uf, setup, width, height, force, baseHeight, prepared)
     local previous = state.healthSize
     if not previous and width == 0 and height == 0 then return end
     local container, cast = uf.HealthBarsContainer, uf.CastBarsContainer
@@ -84,8 +84,8 @@ local function HealthSize(state, uf, setup, width, height, force, baseHeight)
     end
     if not force and previous and previous[1] == width and previous[2] == height
         and previous[3] == spacing and previous[4] == nativeHeight then return end
-    Point(container, "BOTTOMLEFT", cast, "TOPLEFT", -width, spacing)
-    container:SetHeight(nativeHeight + height)
+    Point(container, "BOTTOMLEFT", cast, "TOPLEFT", prepared and prepared.healthX or -width, spacing)
+    container:SetHeight(prepared and prepared.healthHeight or nativeHeight + height)
     local size = (width ~= 0 or height ~= 0) and (previous or healthRecords[uf] or {}) or nil
     if size then size[1], size[2], size[3], size[4], healthRecords[uf] = width, height, spacing, nativeHeight, size end
     state.healthSize = size
@@ -227,7 +227,7 @@ end
 
 -- During lockdown a retired frame has no owner. The next binding can
 -- restore its surviving XML points, styles and offsets after preflight.
-local function Restore(uf, recycled)
+local function Restore(uf, recycled, rebinding)
     local state = states[uf]
     if not state then return end
     if NS.IsCombatLocked() or Safety.IsForbidden(uf) then
@@ -238,7 +238,7 @@ local function Restore(uf, recycled)
             state.retired, state.nameWidthGeneration, state.generation = true, nil, nil
             return
         end
-        if not state.retired or not Parts.CanRelease(state, uf) then return end
+        if not state.retired or not (rebinding and Parts.OnlyNative(state, uf) or Parts.CanRelease(state, uf)) then return end
     end
     if state.retired then recycled = true end
     if recycled then
@@ -334,18 +334,18 @@ local function OnAnchors(uf)
         return Layout.Restore(uf)
     end
     if active then
-        -- Resolve once so the side and the settings view use the same binding.
-        local scope = PlateScope(uf)
-        local prefix = Kinds.Side[scope]
-        if prefix then
-            -- Blizzard can rebuild a recycled frame several times during SetUnit.
-            -- OnAdded paints the settled frame once, after native setup.
-            local unit = uf.unit
-            if Public(unit) and type(unit) == "string" and module.activeUnits[unit] == uf then
-                Layout.Reapply(uf, prefix, scope)
+        -- SetUnit can run twice before OnAdded owns the binding. Resolving a
+        -- scope then would query the previous unit or incomplete native state.
+        local unit = uf.unit
+        local bound = Public(unit) and type(unit) == "string" and module.activeUnits[unit] == uf
+        if bound or not locked then
+            local scope = PlateScope(uf)
+            local prefix = Kinds.Side[scope]
+            if prefix then
+                if bound then Layout.Reapply(uf, prefix, scope) end
+            elseif not locked then
+                return
             end
-        elseif not locked then
-            return
         end
     end
     private.Extensions.OnAnchors(uf)
@@ -362,7 +362,9 @@ end
 
 function Layout.OnCVarUpdate(owner, event, key)
     if not Public(key) or type(key) ~= "string" then return end
-    if key:lower() ~= "nameplatedebuffpadding" then return private.CVars.OnUpdate(owner, event, key) end
+    local name = key:lower()
+    if name == "nameplatesize" or name == "nameplatestyle" then Parts.NativeSizeChanged(plans) end
+    if name ~= "nameplatedebuffpadding" then return private.CVars.OnUpdate(owner, event, key) end
     if not owner.active or not next(owner.activeUnits) then return end
     owner.context:Coalesce(0, ReapplyPadding):Request()
 end
@@ -512,12 +514,6 @@ local function ApplyAuraStyles(state, uf, styles)
     if state.auraPending then Defer(uf) end
 end
 
-local function BarDimensions(uf, setup, config, plan)
-    local delta = plan.castWidth
-    if plan.castWidthMode then delta = Geometry.CastWidthDelta(uf, setup, config, plan) end
-    return plan.width, plan.height, delta
-end
-
 -- Restore cast geometry after a cold acquisition or native rebuild in combat.
 local function ApplyCombatCast(state, uf, prefix, plan, config)
     if not plan.castLayout or state and (state.combatCastWriting or state.combatCastApplied or state.scope and not state.nativeReset)
@@ -526,18 +522,14 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
     if not Public(unit) or type(unit) ~= "string" or module.activeUnits[unit] ~= uf then return end
     if not Public(setup.useClassicCastBar) or not Public(setup.useClassicHealthBar)
         or not Public(setup.spellNameInsideCastBar) then return end
-    local cast = Geometry.CombatCast(uf)
-    if not cast then return end
-    local castTime = module.castTimes[cast]
-    local label = castTime and castTime.label
-    if label and not CombatWritable(label) then return end
+    local sizesOnly = plan.sizesOnly and not (state and next(state.offsets))
+    local checkAtWrite = sizesOnly and plan.barsOnly and hooked[uf]
+    if not checkAtWrite and not Parts.CombatCast(uf, sizesOnly, setup.useClassicCastBar) then return end
     local badge
     if NS.Client.isForever and config.barGeometry == Mode.SAME_GEOMETRY then
         badge = Geometry.LevelBadgeShown(uf, unit, true)
         if badge == nil or badge and (not Finite(setup.playerLevelDiffWidth) or not Geometry.CombatControlAuras(uf)) then return end
     end
-    local width, height, delta = BarDimensions(uf, setup, config, plan)
-    if delta == nil then return end
     if not state then state = AcquireState(uf) states[uf] = state end
     state.combatCastApplied = true
     state.combatCastWriting = true
@@ -547,11 +539,14 @@ local function ApplyCombatCast(state, uf, prefix, plan, config)
         local nativeOnly = private.HealthNameOnly(uf)
         nameOnly = Public(nativeOnly) and nativeOnly == true or plan.fitName and private.FriendlyNames.IsNameOnly(uf) or nil
     end
-    local baseHeight = Geometry.Apply(state, uf, setup, config, true, prefix, delta, nameOnly)
+    local baseHeight, delta, prepared = Parts.ApplyBars(state, uf, setup, config, plan, nameOnly, true, checkAtWrite)
     if baseHeight and state.combatCastApplied then
-        HealthSize(state, uf, setup, width, height, true, baseHeight)
+        if plan.resizeHealth or state.healthSize then
+            HealthSize(state, uf, setup, plan.width, plan.height, true, baseHeight, prepared)
+        end
         if badge and not plan.moveControl then Parts.Control(state, uf, plan, config) end
-        if CastOffsets(state, uf, plan, setup, true, delta, module.castTimes) then state.castWidth = delta end
+        if plan.zeroCast and delta == 0 and not next(state.offsets)
+            or CastOffsets(state, uf, plan, setup, true, delta, module.castTimes) then state.castWidth = delta end
     elseif not baseHeight then
         state.combatCastApplied = nil
     end
@@ -661,7 +656,7 @@ local function Lay(uf, prefix, force, scope)
     local locked, forbidden = NS.IsCombatLocked(), Safety.IsForbidden(uf)
     if forbidden then return Defer(uf) end
     if state and state.retired then
-        Restore(uf)
+        Restore(uf, nil, true)
         state = states[uf]
         if state then return Defer(uf) end
     end
@@ -669,9 +664,13 @@ local function Lay(uf, prefix, force, scope)
         if force and state then state.nameWidthGeneration = nil end
         return LimitNameOnly(state, uf, plan, config, limit, locked)
     end
+    if plan.staleBars and not locked then Parts.PrepareBars(plan, config) end
     if state and state.generation == generation and LayUnchanged(state, uf, scope, plan, force, locked) then return end
     if locked then
         Defer(uf)
+        if plan.barsOnly and not limit and not (state and state.nameAnchor) then
+            return ApplyCombatCast(state, uf, prefix, plan, config)
+        end
         return ApplyCombatLayout(state, uf, prefix, plan, config, limit)
     end
     local lean, nativeOnly = plainPlates[uf], private.HealthNameOnly(uf)
@@ -690,16 +689,17 @@ local function Lay(uf, prefix, force, scope)
     if (state.links.count > 0 or movedParts[uf]) and not RestoreLinks(state, uf) then return end
     local prevInset, prevHeight = state.geometry and state.geometry.inset,
         state.geometry and state.geometry.healthHeight or setup.healthBarHeight
-    local width, height, delta = BarDimensions(uf, setup, config, plan)
+    local baseHeight, delta, prepared = Parts.ApplyBars(state, uf, setup, config, plan, nameOnly, force)
     if delta == nil then return Defer(uf) end
     state.castWidth = delta
-    local baseHeight = Geometry.Apply(state, uf, setup, config, force, prefix, delta, nameOnly)
     if not baseHeight then return Defer(uf) or true end
-    HealthSize(state, uf, setup, width, height,
-        force or prevHeight ~= baseHeight or prevInset ~= (state.geometry and state.geometry.inset), baseHeight)
+    if plan.resizeHealth or state.healthSize then
+        HealthSize(state, uf, setup, plan.width, plan.height,
+            force or prevHeight ~= baseHeight or prevInset ~= (state.geometry and state.geometry.inset), baseHeight, prepared)
+    end
     local badgeShown = lean and Geometry.LevelBadgeShown(uf, uf.unit)
     if not lean then badgeShown = Parts.Level(state, uf, prefix, plan, setup, config, force) end
-    local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, plan.centerName, width)
+    local nameWidth = ConfiguredNameWidth(uf, limit, setup, config, plan.centerName, plan.width)
     local placed, namePending = PlaceNameAndOffsets(state, uf, prefix, plan, setup, config, baseHeight,
         badgeShown, nameWidth, force)
     if not placed then return true end
@@ -726,6 +726,13 @@ end
 function Layout.NameLimits()
     nameLimits = private.NameText.limits or {}
     generation = generation + 1
+end
+function Layout.MovesName(scope)
+    local plan, config = plans[scope], Kinds.Views[scope]
+    local style = NamePlateSetupOptions.unitNameAnchorStyle
+    return Public(style) and style ~= 1 and config.look ~= Mode.LOOK_BLIZZARD and config[Kinds.Side[scope]]
+        and (plan.moveName or plan.nameAnchor or plan.centerName and nameLimits[scope]
+            or plan.mirror and config.enemyTextMode == 2) and true or false
 end
 function Layout.InvalidateName(uf)
     local state = states[uf]
@@ -772,21 +779,8 @@ local function Plan(config, scope, side, baseline)
         end
         plan[element.key] = { x, y }
     end
-    plan.castWidth = config[Key[side].CastWidthDelta] or 0
-    local widthMode = config[side .. "CastWidthMode"] or 1
-    plan.castWidthMode = widthMode ~= 1 and widthMode or nil
-    plan.castManualWidth = config[side .. "CastManualWidth"] or 160
-    local zoom = config[side .. "CastIconZoom"] or 100
-    plan.iconZoom = zoom > 100 and zoom or nil
-    plan.iconBorder = config[side .. "CastIconBorder"] and (config[side .. "CastIconBorderSize"] or 1) or nil
-    plan.iconBorderColor = config[side .. "CastIconBorderColor"] or "000000"
-    plan.castIconStyle = plan.iconZoom or plan.iconBorder
-    plan.castLayout = plan.castLayout or config.barGeometry == Mode.SAME_GEOMETRY or sized
-        or plan.castWidthMode or plan.castWidth ~= 0 or (config[Key[side].CastHeight] or 0) > 0
-        or (config[Key[side].CastIconSize] or 0) > 0
-    plan.healthOnly = not plan.castLayout and (plan.width ~= 0 or plan.height ~= 0)
-    plan.active = plan.active or plan.castLayout or plan.healthOnly or plan.castIconStyle
-    Parts.Plan(plan, config, side)
+    Parts.Plan(plan, config, side, scope)
+    plan.barsOnly = plan.castLayout and not (plan.centerName or plan.fitName or plan.sized or plan.parts or plan.moveHealthText)
     return plan
 end
 

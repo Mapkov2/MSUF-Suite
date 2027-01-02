@@ -91,21 +91,17 @@ local Safety = NS.Safety
 local function CanAccessBase(frame)
     return frame and not Safety.IsForbidden(frame)
 end
--- The native name hook has already checked the frame before using it as
--- a key. Other callers go through CanAccessContext, including nil inputs.
-local function CanAccessPublic(frame)
-    if Safety.IsForbidden(frame) then return false end
+local function CanAccessContext(frame)
+    -- Platform rejects a secret frame before reading any member. Nil is
+    -- public but cannot own a region, so check it after that guard.
+    if Safety.IsForbidden(frame) or not frame then return false end
     local check = frame.CanBeAccessedInContext
     if IsSecret(check) then return false end
     if not check then return true end
     local allowed = check(frame)
     return not IsSecret(allowed) and allowed == true
 end
-local function CanAccessContext(frame)
-    if IsSecret(frame) or not frame then return false end
-    return CanAccessPublic(frame)
-end
-private.CanAccessPublic = CanAccessPublic
+private.CanAccessPublic = CanAccessContext
 private.CanAccessContext = CanAccessContext
 private.CanAccess = NS.Client.requiresQuantityTag and CanAccessContext or CanAccessBase
 

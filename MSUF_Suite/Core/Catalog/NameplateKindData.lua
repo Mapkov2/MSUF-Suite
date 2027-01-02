@@ -27,6 +27,7 @@ NS.NameplateKindData = {
         "mouseoverHighlightAlpha mouseoverTextureEnabled mouseoverTexture mouseoverTextureColor mouseoverTextureAlpha " ..
         "mouseoverBorderSize mouseoverBorderHideTarget " ..
         "mouseoverGlow mouseoverGlowColor mouseoverGlowSize mouseoverGlowAlpha " ..
+        "mouseoverGlowStyle mouseoverGlowLines mouseoverGlowThickness mouseoverGlowSpeed " ..
         "enemyTargetDirection enemyTargetColor targetClassResource targetClassResourceWidth targetClassResourceHeight " ..
         "targetClassResourceY highlightBorderSize selectionBorder highlightPriority highlightOrder selectionTargetColor " ..
         "highlightTarget hideTargetBorder selectionFocusColor highlightFocus mouseoverHighlight mouseoverHighlightColor highlightMouseoverColor " ..
@@ -134,6 +135,7 @@ NS.NameplateKindData = {
         "enemyStatusBossNumberColor enemyStatusBossNumberSize enemyStatusBossNumber enemyBackdropAlpha enemyBackdropColor " ..
         "enemyBackdropEnabled enemyBorderEnabled enemyBorderSize enemyBorderStyle enemyOutlineMode enemyNativeBorderEnabled " ..
         "enemyBorderColor threatFrameColor enemyOuterFrameSize enemyOuterFrameColor enemyOuterFrame enemyEffectSize " ..
+        "enemyGlowStyle enemyGlowLines enemyGlowThickness enemyGlowSpeed " ..
         "enemyShadowEnabled enemyGlowColor enemyGlowEnabled enemyGlowMode threatFlashColorEnabled threatFlashColor " ..
         "threatHighlightColorEnabled threatHighlightColor highlightAggro highlightAggroColor highlightAggroOverride" },
     { 12,
@@ -222,7 +224,8 @@ NS.NameplateKindData = {
         "friendlyStatusCombat friendlyBackdropAlpha friendlyBackdropColor friendlyBackdropEnabled friendlyBorderEnabled " ..
         "friendlyBorderSize friendlyBorderStyle friendlyOutlineMode friendlyNativeBorderEnabled friendlyBorderColor " ..
         "friendlyOuterFrameSize friendlyOuterFrameColor friendlyOuterFrame friendlyEffectSize friendlyShadowEnabled " ..
-        "friendlyGlowColor friendlyGlowEnabled friendlyGlowMode" },
+        "friendlyGlowColor friendlyGlowEnabled friendlyGlowMode " ..
+        "friendlyGlowStyle friendlyGlowLines friendlyGlowThickness friendlyGlowSpeed" },
     { 8,
         "friendlyClassificationOffsetX friendlyClassificationOffsetY friendlyEliteMarkerAnchor friendlyEliteMarkerSize " ..
         "friendlyEliteOffsetX friendlyEliteOffsetY friendlyEliteMarker friendlyQuestMarkerAnchor friendlyQuestMarkerSize " ..

@@ -64,7 +64,7 @@ local function Safe(region)
 end
 
 local function Writable(region)
-    if IsSecret(region) or not Safe(region) then return false end
+    if IsSecret(region) or not region or NS.Safety.IsForbidden(region) then return false end
     local allowed = region:CanBeAccessedInContext()
     return not IsSecret(allowed) and allowed == true
 end
@@ -242,7 +242,7 @@ function Selection.RepaintBackground(health)
     end
 end
 
-local function PaintOutline(health, state)
+local function PaintOutline(health, state, deferBorder)
     if not Safe(health) then return end
     local plan = state.look.plan
     local target, focus = health.isTarget, health.isFocus
@@ -258,11 +258,13 @@ local function PaintOutline(health, state)
     local override = publicTarget and (selected == true or plan.hideTarget and target == true) or nil
     if override ~= state.highlightSelection then
         state.highlightSelection = override
-        local painted = PaintBorder(health, state, false)
-        local badge = PaintBadge(state, state.levelBadge)
-        if not painted or not badge then
-            state.revision = nil
-            RetryPlate(state.uf)
+        if not deferBorder then
+            local painted = PaintBorder(health, state, false)
+            local badge = PaintBadge(state, state.levelBadge)
+            if not painted or not badge then
+                state.revision = nil
+                RetryPlate(state.uf)
+            end
         end
     end
 end
@@ -431,6 +433,7 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
     if (hideBackground == true) ~= (state.background ~= nil) then
         if not PaintBackground(health, state, hideBackground) then RetryPlate(uf) end
     end
+    local outlinePainted
     if state.revision ~= revision or state.styled ~= styled or state.scope ~= scope then
         state.styled, state.uf, state.scope = styled, uf, scope
         state.mode = off and HIDE or look.border
@@ -446,6 +449,8 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
         if state.highlight then
             state.mouseover = plan.mouseover and uf and private.Mouseover.IsHovered(uf)
             state.aggro = look.aggro and uf and ReadAggro(uf.unit)
+            PaintOutline(health, state, true)
+            outlinePainted = true
         else
             state.highlightSelection = nil
         end
@@ -454,7 +459,7 @@ function Selection.Apply(health, styled, uf, scope, outline, size, color)
         state.revision = painted and badge and revision or nil
         if not state.revision then RetryPlate(uf) end
     end
-    if state.highlight then PaintOutline(health, state) end
+    if state.highlight and not outlinePainted then PaintOutline(health, state) end
 end
 
 function Selection.Restore(health)

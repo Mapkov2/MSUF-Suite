@@ -14,10 +14,14 @@ local WHITE = { r = 1, g = 1, b = 1 }
 function Level.Bind(module) M = module end
 
 local Safe = private.CanAccess
+local IsSecret = NS.IsSecret or function(value) return not S.Public(value) end
 
-local function Protected(frame)
-    if not frame then return false end
-    if not Safe(frame) then return true end
+local function Protected(frame, accessible)
+    if not accessible then
+        if IsSecret(frame) then return true end
+        if not frame then return false end
+        if not Safe(frame) then return true end
+    end
     local protected = frame:IsProtected()
     if not S.Public(protected) then return true end
     return protected == true
@@ -34,20 +38,26 @@ end
 
 -- uf: the plate the frame belongs to; a write combat holds back applies
 -- that plate again at the end of combat (Skin.lua OnCombatEnded).
-local function NativeAlpha(uf, frame, hide, locked)
-    if not Safe(frame) then return end
+local function NativeAlpha(uf, frame, hide, locked, peer)
+    if not Safe(frame) then return locked end
     local previous = M.nativeLevelAlphas[frame]
     local alpha
     if hide then
         alpha = frame:GetAlpha()
-        if not S.Finite(alpha) then return end
-        if alpha == 0 then return end
+        if not S.Finite(alpha) then return locked end
+        if alpha == 0 then return locked end
     elseif previous == nil then
-        return
+        return locked
+    end
+    if locked == nil then
+        -- Safe already accepted this exact frame. The peer still needs its
+        -- own access check, including when its alpha will not change.
+        locked = NS.IsCombatLocked() and (Protected(uf) or Protected(uf.HealthBarsContainer)
+            or Protected(frame, true) or Protected(peer)) or false
     end
     if locked then
         M.pendingPlates[uf] = true
-        return
+        return true
     end
     if hide then
         M.nativeLevelAlphas[frame] = previous or alpha
@@ -56,24 +66,29 @@ local function NativeAlpha(uf, frame, hide, locked)
         frame:SetAlpha(previous)
         M.nativeLevelAlphas[frame] = nil
     end
+    return false
 end
 
 function Level.PaintNative(uf, prefix, maximum, config)
     config = config or (prefix and PlateConfig(uf))
     local styled = config and config.look ~= LOOK_BLIZZARD and config[prefix]
-    local badge, legacy = uf.PlayerLevelDiffFrame, uf.LevelFrame
     local forever = NS.Client.isForever
     local off = styled and (maximum or config[Key[prefix].LevelEnabled] == false)
-    local hide = off or forever and styled and config.levelAppearance ~= LEVEL_BADGE
     local hideLegacy = off or forever and styled
-    if not hide and not hideLegacy and not M.nativeLevelAlphas[badge] and not M.nativeLevelAlphas[legacy] then return end
+    -- Hiding the badge always hides the legacy frame too. If neither needs
+    -- hiding and there is no saved alpha, avoid touching either native frame.
+    if not hideLegacy and not next(M.nativeLevelAlphas) then return end
+    local hide = off or forever and styled and config.levelAppearance ~= LEVEL_BADGE
+    local badge, legacy = uf.PlayerLevelDiffFrame, uf.LevelFrame
+    local wantBadge = not IsSecret(badge) and badge ~= nil and (hide or M.nativeLevelAlphas[badge] ~= nil)
+    local wantLegacy = not IsSecret(legacy) and legacy ~= nil and (hideLegacy or M.nativeLevelAlphas[legacy] ~= nil)
+    if not wantBadge and not wantLegacy then return end
     -- Keep the native fallback if any part of the handoff is protected.
-    local locked = NS.IsCombatLocked() and (Protected(uf) or Protected(uf.HealthBarsContainer)
-        or Protected(badge) or Protected(legacy))
-    NativeAlpha(uf, badge, hide, locked)
+    local locked
+    if wantBadge then locked = NativeAlpha(uf, badge, hide, locked, legacy) end
     -- Camelot already draws its own badge in Classic style. Keep its legacy
     -- LevelFrame out of the Suite look so the level is never duplicated.
-    NativeAlpha(uf, legacy, hideLegacy, locked)
+    if wantLegacy then NativeAlpha(uf, legacy, hideLegacy, locked, badge) end
 end
 
 function Level.RestoreNative()

@@ -247,6 +247,25 @@ do
     end
     local castExtra = Probe(castPath, P.CastAppearance.Accessible)
     local geometryExtra = Probe(geometryPath, P.Geometry.CombatWritable)
+    local modesPath = root .. "/MSUF_Suite_Nameplates/Modes.lua"
+    local modes = { NS = Suite, Suite = Suite }
+    Suite.NameplateKinds = { OfUnit = {}, Views = {}, Side = {} }
+    Suite.NameplateExtensions = {}
+    assert(loadfile(modesPath))("Plates", modes)
+    assert(Probe(modesPath, modes.CanAccessContext) == 0, "context repeated the platform's region check")
+    -- Exercise the real 12.2 branch too. Missing optional children are allowed,
+    -- but a denied, protected or secret child must never count as missing.
+    Suite.Client.requiresQuantityTag = true
+    assert(loadfile(geometryPath))("Plates", modes)
+    Suite.Client.requiresQuantityTag = quantity
+    local writable = modes.Geometry.CombatWritable
+    assert(Probe(geometryPath, writable) == 0, "combat layout repeated the 12.2 region check")
+    assert(writable(nil, true) and not writable(nil) and not writable(SECRET, true))
+    region.access = false
+    assert(not writable(region, true))
+    region.access, region.forbidden = true, true
+    assert(not writable(region, true))
+    region.forbidden = false
     region.protected = true
     assert(not P.Geometry.CombatWritable(region) and P.Geometry.CombatWritable(nil, true))
     assert(castExtra == 0 and geometryExtra == 0, "region was rechecked outside Safety.IsForbidden")
@@ -383,6 +402,29 @@ do
         "shaped castbar did not reuse one rim for the inherited target warning")
     assert(P.CastOutline.Paint(cast, nil) and not edges[1].shown and cast.CastTargetIndicator.alpha == 1,
         "native cast target indicator failed to return")
+    do
+        local target, reads, writes = cast.CastTargetIndicator, 0, 0
+        local get, set = target.GetAlpha, target.SetAlpha
+        function target:GetAlpha() reads = reads + 1; return get(self) end
+        function target:SetAlpha(alpha) writes = writes + 1; return set(self, alpha) end
+        NS.Client.SecretCaps = { Toggle = 16 }
+        NS.Client.HasSecretCaps = function(value, cap)
+            assert(rawequal(value, SECRET_BOOL) and cap == 16)
+            return false
+        end
+        cast.aimed = SECRET_BOOL
+        assert(P.CastOutline.Paint(cast, inherited, true) and P.CastOutline.Paint(cast, inherited, true))
+        assert(target.alpha == 1 and reads == 0 and writes == 0, "opaque target briefly hid the native warning")
+        cast:SetIsHighlightedCastTarget(true)
+        assert(target.alpha == 0 and writes == 1, "readable target did not replace native warning")
+        cast:SetIsHighlightedCastTarget(SECRET_BOOL)
+        assert(target.alpha == 1 and writes == 2, "lost native warning on restriction")
+        assert(P.CastOutline.Paint(cast, off) and target.alpha == 0, "off must hide the native warning")
+        assert(P.CastOutline.Paint(cast, nil) and target.alpha == 1, "disable did not restore native warning")
+        target.GetAlpha, target.SetAlpha = get, set
+        NS.Client.SecretCaps, NS.Client.HasSecretCaps = nil, nil
+        cast.aimed = false
+    end
     local art = { artwork = true, artworkNamePanel = false }
     P.CastAppearance.Apply(cast, art)
     local frame = edges[#edges - 1]
@@ -898,6 +940,178 @@ do
     assert(P.CanAccess(forbidden) == false, "Modes.CanAccess accepted a forbidden frame")
     assert(P.CanAccess(secretCheck) == false, "Modes.CanAccess accepted a secret CanBeAccessedInContext method")
     assert(P.CanAccess(secretResult) == false, "Modes.CanAccess accepted a secret CanBeAccessedInContext return value")
+    -- Modes.CanAccess must not add an extra Lua frame hop via CanAccessPublic.
+    local modesFrames = 0
+    debug.sethook(function()
+        local info = debug.getinfo(2, "S")
+        if info and info.source and info.source:find("Modes.lua", 1, true) then modesFrames = modesFrames + 1 end
+    end, "c")
+    assert(P.CanAccess(live) == true)
+    debug.sethook()
+    assert(modesFrames == 1, "Modes.CanAccess entered " .. modesFrames .. " Lua frames in Modes.lua (expected 1)")
+end
+
+------------------------------------------------------------------
+-- 9. 12.2 hot-path duplicate-probe and write budgets
+------------------------------------------------------------------
+do
+    -- 9a. Geometry.Ready122 must not re-check Safety.IsForbidden via ReadyBase.
+    local forbidCalls, accessCalls = 0, 0
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret,
+        Safety = { IsForbidden = function(f) forbidCalls = forbidCalls + 1 return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { requiresQuantityTag = true, isForever = false },
+        NameplateStyle = {
+            PlateGeometry = function(_, s) return 10, s.healthBarHeight, s.castBarHeight, s.castIconWidth, s.castIconHeight end,
+            CastDimensions = function(_, _, ch, iw, ih) return ch, iw, ih end,
+        },
+    }
+    local P = {
+        NS = NS, Mode = { SAME_GEOMETRY = 2 },
+        Key = setmetatable({}, { __index = function(t, p)
+            t[p] = setmetatable({}, { __index = function(k, s) k[s] = p .. s return k[s] end })
+            return t[p]
+        end }),
+        CanAccess = function(f) accessCalls = accessCalls + 1 return CanAccess122(f) end,
+        CanAccessPublic = function(f) accessCalls = accessCalls + 1 return CanAccess122(f) end,
+        CanAccessContext = function(f) accessCalls = accessCalls + 1 return CanAccess122(f) end,
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Geometry.lua"))("Plates", P)
+    local uf = BaseRegion()
+    uf.CastBarsContainer = BaseRegion(uf)
+    uf.HealthBarsContainer = BaseRegion(uf)
+    uf.CastBarsContainer.castBar = BaseRegion(uf.CastBarsContainer)
+    uf.CastBarsContainer.castBar.Icon = BaseRegion(uf.CastBarsContainer.castBar)
+    local setup = { insetWidth = 12, castBarToHealthBarSpacing = 2, healthBarHeight = 12, castBarHeight = 10,
+        castIconWidth = 12, castIconHeight = 12, horizontalScale = 1, verticalScale = 1, useClassicHealthBar = false }
+    local state = {}
+    forbidCalls, accessCalls = 0, 0
+    assert(P.Geometry.Apply(state, uf, setup, { barGeometry = 2 }, true, "enemy", 0) == 12)
+    assert(accessCalls == 4 and forbidCalls == 0,
+        ("Geometry.Ready122 rechecked IsForbidden (%d access, %d forbid)"):format(accessCalls, forbidCalls))
+    local zero, cast = { 0, 0 }, uf.CastBarsContainer.castBar
+    local plan = { zeroCast = true, Cast = zero, CastText = zero, CastTime = zero, CastIcon = zero, CastShield = zero, CastTarget = zero }
+    local probes = 0
+    state.offsets = setmetatable({}, { __index = function() probes = probes + 1 end })
+    assert(P.Geometry.CastOffsets(state, uf, plan, setup, true, 0, {}))
+    assert(probes == 0, "a zero cast plan visited unchanged child offsets")
+    -- Same cast after reuse. A previous offset must be released even though the next plan is zero.
+    P.Geometry.Offset(state, cast, 7, -3, true)
+    assert(cast.offsetX == 7 and cast.offsetY == -3)
+    assert(P.Geometry.CastOffsets(state, uf, plan, setup, true, 0, {}))
+    assert(cast.offsetX == 0 and cast.offsetY == 0 and not next(state.offsets), "cast kept its previous unit's offset")
+end
+
+do
+    -- 9b. Text.Restore and Text.RestoreCast must skip access checks on untouched / non-casting regions.
+    local accessCalls = 0
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret, HasSecretValues = hasanysecretvalues,
+        Client = { requiresQuantityTag = true },
+        NameplateText = { FiniteColor = function(r, g, b, a) return Finite(r) and Finite(g) and Finite(b) and Finite(a) end },
+        NameplateStyle = {}, NameplateKinds = { List = {}, Views = {}, Side = {} },
+    }
+    local S = { Public = Public, Finite = Finite, SetFont = function(r, f, h, fl) return r:SetFont(f, h, fl) end, FontRevision = 1 }
+    local P = {
+        NS = NS, Suite = S,
+        CanAccess = function(f) accessCalls = accessCalls + 1 return CanAccess122(f) end,
+        CanAccessPublic = function(f) accessCalls = accessCalls + 1 return CanAccess122(f) end,
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Text.lua"))("Plates", P)
+    local untouched = BaseRegion()
+    P.Text.Restore(untouched)
+    assert(accessCalls == 0, "Text.Restore probed CanAccess on an untouched region (" .. accessCalls .. ")")
+    local cast = BaseRegion()
+    cast.shown = false
+    cast.Text, cast.CastTargetNameText = BaseRegion(cast), BaseRegion(cast)
+    P.Text.ApplyCast(cast, { enabled = true, size = 12, font = "custom.ttf", flags = "OUTLINE" })
+    accessCalls = 0
+    P.Text.RestoreCast(cast)
+    assert(accessCalls == 0, "Text.RestoreCast probed CanAccess on a castbar that never showed (" .. accessCalls .. ")")
+    cast.shown = true
+    P.Text.ApplyCast(cast, { enabled = true, size = 14, font = "custom.ttf", flags = "OUTLINE" })
+    assert(cast.Text.font[1] == "custom.ttf" and cast.CastTargetNameText.font[1] == "custom.ttf")
+    cast.Text.access = false
+    P.Text.RestoreCast(cast)
+    assert(cast.Text.font[1] == "custom.ttf" and cast.CastTargetNameText.font[1] == "Fonts\\FRIZQT__.TTF")
+    cast.Text.access = true
+    P.Text.RestoreCast(cast)
+    assert(cast.Text.font[1] == "Fonts\\FRIZQT__.TTF", "cast label not restored after temporary access denial")
+end
+
+do
+    -- 9c. Level.PaintNative must skip Protected/Safe probes for nil LevelFrame and already-settled alpha.
+    local accessCalls, protectCalls = 0, 0
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret,
+        IsCombatLocked = function() return true end,
+        Client = { isForever = false },
+        NameplateStyle = {},
+    }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        Mode = { LOOK_BLIZZARD = 2, LEVEL_BADGE = 2 },
+        Key = setmetatable({}, { __index = function(t, p)
+            t[p] = setmetatable({}, { __index = function(k, s) k[s] = p .. s return k[s] end })
+            return t[p]
+        end }),
+        PlateConfig = function() return { look = 1, enemy = true, enemyLevelEnabled = false } end,
+        Geometry = { LevelBadgeShown = function() return false end },
+        CanAccess = function(f) accessCalls = accessCalls + 1 return CanAccess122(f) end,
+    }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Level.lua"))("Plates", P)
+    local mod = { nativeLevelAlphas = {}, levelLabels = {}, pendingPlates = {} }
+    P.Level.Bind(mod)
+    local uf = BaseRegion()
+    uf.HealthBarsContainer = BaseRegion(uf)
+    uf.PlayerLevelDiffFrame = BaseRegion(uf)
+    uf.PlayerLevelDiffFrame.alpha = 0
+    uf.LevelFrame = nil
+    local function WrapProtected(r)
+        local orig = r.IsProtected
+        function r:IsProtected() protectCalls = protectCalls + 1 return orig(self) end
+    end
+    WrapProtected(uf); WrapProtected(uf.HealthBarsContainer); WrapProtected(uf.PlayerLevelDiffFrame)
+    P.Level.PaintNative(uf, "enemy", false, { look = 1, enemy = true, enemyLevelEnabled = false })
+    assert(protectCalls == 0 and accessCalls == 1,
+        ("Level.PaintNative probed Protected or nil LevelFrame unnecessarily (%d access, %d protect)"):format(accessCalls, protectCalls))
+end
+
+do
+    -- 9d. Selection.Apply must paint selectedBorder once (not twice) when a highlighted plate overrides it.
+    local NS = {
+        Public = Public, Finite = Finite, IsSecret = IsSecret, RGB = RGB,
+        IsCombatLocked = function() return false end,
+        Safety = { IsForbidden = function(f) return IsSecret(f) or (f and f:IsForbidden() == true) end },
+        Client = { isForever = false },
+        NameplateKinds = { List = { "enemy" }, Views = { enemy = {} }, Side = { enemy = "enemy" }, Skinned = { enemy = true } },
+    }
+    LoadCastStyles(NS)
+    NS.NameplateStyle.Decor = NS.NameplateStyle.Decor or { DimAlpha = function() return 1 end }
+    local P = {
+        NS = NS, Suite = { Public = Public, Finite = Finite },
+        Mode = { KEEP = 1, CUSTOMIZE = 2, HIDE = 3 },
+        Textures = { HasHealthBackground = function() return true end },
+        Mouseover = { IsHovered = function() return false end },
+        Roles = { grouped = true },
+    }
+    NamePlateHealthBarMixin = { UpdateSelectionBorder = function() end }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Selection.lua"))("Plates", P)
+    P.Selection.Configure({ enemy = {
+        enemy = true, selectionBorder = 1, selectionDim = 1,
+        highlightTarget = true, highlightTargetColor = "ffffff", highlightTargetWidth = 2,
+    } })
+    local uf = BaseRegion()
+    local health = BaseRegion(uf)
+    health.isTarget = true
+    local border = BaseRegion(health)
+    local borderAlphaWrites = 0
+    function border:SetAlpha(a) borderAlphaWrites = borderAlphaWrites + 1 self.alpha = a end
+    health.selectedBorder = border
+    local outline = NS.NameplateStyle.CreateBorder(health)
+    P.Selection.Apply(health, true, uf, "enemy", outline, 1, "000000")
+    assert(borderAlphaWrites == 1 and border.alpha == 0,
+        ("Selection.Apply wrote selectedBorder alpha %d times (expected 1)"):format(borderAlphaWrites))
 end
 
 print("Nameplates 12.2.0 PTR2 contract passed")

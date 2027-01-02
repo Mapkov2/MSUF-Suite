@@ -98,7 +98,11 @@ local function TargetState(state, targeted)
     local caps = NS.Client and NS.Client.SecretCaps
     if caps and state.targetRegion then
         local useNative = not known and not NS.Client.HasSecretCaps(targeted, caps.Toggle)
-        if not NativeAlpha(state, "targetAlpha", state.targetRegion, not useNative) then return false, true, true end
+        local wantHide = not useNative
+        if wantHide ~= (state.targetAlpha ~= nil)
+            and not NativeAlpha(state, "targetAlpha", state.targetRegion, wantHide) then
+            return false, true, true
+        end
         if useNative then return false, true end
     end
     return targeted, known
@@ -164,12 +168,16 @@ local function HookTarget(cast, state)
     state.targetHooked = true
 end
 
-local function PaintMarkers(cast, state, settings)
+local function PaintMarkers(cast, state, settings, knownProtected)
     local important = settings and settings.importantMarker
     local onYou = settings and settings.onYouMarker
     if important or onYou then
-        local protected = cast:IsProtected()
-        if not Public(protected) or protected ~= false then important, onYou = nil, nil end
+        local protected = knownProtected
+        if protected == nil then
+            local value = cast:IsProtected()
+            protected = not Public(value) or value ~= false
+        end
+        if protected then important, onYou = nil, nil end
     end
     local warning = NS.NameplateCastWarning
     if important then
@@ -203,22 +211,29 @@ local function PaintMarkers(cast, state, settings)
     end
 end
 
-local function PaintNativeTarget(cast, state, replace, reset)
+local function PaintNativeTarget(cast, state, replace, reset, knownProtected, resolveInTargetState)
     if not replace then
         if not state.targetRegion then return true end
         if not NativeAlpha(state, "targetAlpha", state.targetRegion, false) then return false end
         state.targetRegion = nil
         return true
     end
-    if state.targetRegion then return NativeAlpha(state, "targetAlpha", state.targetRegion, true, reset) end
+    if state.targetRegion then
+        if resolveInTargetState and state.targetAlpha == nil then return true end
+        return NativeAlpha(state, "targetAlpha", state.targetRegion, true, reset)
+    end
     local region = cast.CastTargetIndicator
     if not Public(region) or not region or not cast.GetIsHighlightedCastTarget or not cast.SetIsHighlightedCastTarget then
         return true
     end
     -- A castbar that can become unwritable in combat must keep its native warning.
-    local protected = cast:IsProtected()
-    if not Public(protected) or protected ~= false then return true end
-    if not NativeAlpha(state, "targetAlpha", region, true) then return false end
+    local protected = knownProtected
+    if protected == nil then
+        local value = cast:IsProtected()
+        protected = not Public(value) or value ~= false
+    end
+    if protected then return true end
+    if not resolveInTargetState and not NativeAlpha(state, "targetAlpha", region, true) then return false end
     state.targetRegion = region
     HookTarget(cast, state)
     return true
@@ -244,7 +259,7 @@ function Outline.RefreshShape(cast)
     return private.SlantedHealth.MaskCast(cast, state, true, Writable, Mutable, state.slantedDirection)
 end
 
-function Outline.Paint(cast, settings, reset)
+function Outline.Paint(cast, settings, reset, knownProtected)
     local width = settings and settings.outlineSize
     local replace = settings and settings.targetHighlight == true
     local slanted = settings and settings.slanted == true or false
@@ -256,8 +271,12 @@ function Outline.Paint(cast, settings, reset)
         states[cast] = state
     end
     local shapeDone = SetShape(cast, state, slanted, settings and settings.slantedDirection)
-    local targetDone = PaintNativeTarget(cast, state, replace, reset)
-    if markers or state.importantActive or state.onYouActive then PaintMarkers(cast, state, settings) end
+    -- On capability clients TargetState below already chooses the owner.
+    -- Leave an untouched indicator alone until the cast signal is known.
+    -- Explicit Off still hides it, and reset still resamples owned alpha.
+    local resolve = replace and not settings.outlineOff and NS.Client and NS.Client.SecretCaps
+    local targetDone = PaintNativeTarget(cast, state, replace, reset, knownProtected, resolve)
+    if markers or state.importantActive or state.onYouActive then PaintMarkers(cast, state, settings, knownProtected) end
     state.targetActive = replace and state.targetRegion ~= nil and not settings.outlineOff
     state.settings, state.width = settings, width or 0
     if state.width > 0 or state.targetActive then
@@ -266,9 +285,12 @@ function Outline.Paint(cast, settings, reset)
         if NS.Finite(scale) and scale > 0 then size = PixelUtil.GetNearestPixelSize(size, scale, 1) end
         if state.width > 0 then state.width = size else state.warningWidth = size end
     end
-    local targeted
-    if state.targetActive then targeted = cast:GetIsHighlightedCastTarget() end
-    local applied, known, pending = TargetState(state, targeted)
+    local applied, known, pending
+    if state.targetActive then
+        applied, known, pending = TargetState(state, cast:GetIsHighlightedCastTarget())
+    else
+        known = true
+    end
     if not pending then PaintEdges(cast, state, applied, known) end
     local borderDone = NativeAlpha(state, "borderAlpha", cast.Border, width ~= nil or state.slanted == true, reset)
     return borderDone and targetDone and shapeDone and not pending

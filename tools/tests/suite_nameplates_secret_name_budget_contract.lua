@@ -37,7 +37,7 @@ local function ReadSource()
 end
 
 -- One NameText instance with its own frames, counters and settings.
-local function Instance(text, name, config)
+local function Instance(text, name, config, context)
     local world = { combat = false, natives = 0, writes = 0, gen = 0 }
     local isSecret = function(v)
         world.secretChecks = (world.secretChecks or 0) + 1
@@ -128,6 +128,10 @@ local function Instance(text, name, config)
     local Names = private.NameText
     config = config or { enemy = true, friendly = true, format = true, color = true }
     local module = { active = true, config = config, pendingPlates = {}, activeUnits = { nameplate1 = uf } }
+    if context then
+        module.context = context
+        NS.Client = { SupportsEvent = function(event) return event == "ADDON_RESTRICTION_STATE_CHANGED" end }
+    end
     Names.Bind(module)
     function world.Configure(views)
         NS.NameplateKinds.Resolve(views)
@@ -340,8 +344,54 @@ for _, bulk in ipairs({ false, true }) do
     w.Native()
     Check(label.r == .1 and w.writes == writes + 1, "Blizzard's color refresh displaced the selected tint")
     Check(w.natives - reads == 6, "a known custom tint was queried again after repaint")
+    local textReads = w.textReads
     w.Names.Release(w.uf)
+    Check(w.textReads == textReads, "releasing a tint read the native name")
     Check(label.r == .6 and rawequal(label.value, SECRET), "release lost the last readable native color")
+    w.Apply(w.uf, "enemy", "nameplate1")
+    label.r = .8
+    w.Names.Release(w.uf)
+    Check(label.r == .8 and rawequal(label.value, SECRET), "release overwrote a newer native tint")
+end
+-- A color owner must still see native tint changes while the name is secret.
+-- A simultaneous text-only owner must keep its own identity invalidation.
+do
+    local saved, changed, queries = C_Secrets, nil, 0
+    C_Secrets = { ShouldUnitIdentityBeSecret = function() queries = queries + 1 return true end }
+    local options = { enemy = true, friendly = true, color = true }
+    local w = Instance(text, "NameText.lua", options, {
+        Event = function(_, event, fn)
+            Check(event == "ADDON_RESTRICTION_STATE_CHANGED" and not changed, "unexpected restriction subscription")
+            changed = fn
+        end,
+        RemoveEvent = function() changed = nil end,
+    })
+    Check(not changed, "color-only looks subscribed to identity changes")
+    w.combat, w.label.value = true, SECRET
+    w.Apply(w.uf, "enemy", "nameplate1")
+    w.label.r = .8
+    w.Native()
+    Check(w.label.r == .1 and queries == 0, "fixed color missed a native reset")
+    options.color, options.enemyColor, options.format = false, true, true
+    w.Configure(options)
+    Check(changed, "mixed looks lost identity invalidation")
+    w.Apply(w.uf, "enemy", "nameplate1")
+    w.label.r = .7
+    w.Native()
+    Check(w.label.r == .1 and queries == 0, "mixed looks skipped a native reset")
+    w.Names.Release(w.uf)
+    w.Apply(w.uf, "friendly", "nameplate1")
+    w.Native()
+    local reads = w.textReads
+    w.Native()
+    Check(queries == 1 and w.textReads == reads, "text-only look repeated a restricted read")
+    changed()
+    w.Native()
+    Check(queries == 2 and w.textReads == reads + 1, "restriction change did not invalidate the text-only look")
+    options.color = true
+    w.Configure(options)
+    Check(not changed, "last text-only look left a restriction listener behind")
+    C_Secrets = saved
 end
 -- A restricted native update in combat cannot seed the out-of-combat
 -- player cache. Keep resolving live colors even for identical native RGB.
@@ -410,6 +460,41 @@ do
     Check(l.r == .9 and not state.tinted and state.unit == nil, "the replay did not restore and unmap the released side")
 end
 
+-- A color override is independent of name secrecy and name changes. It
+-- must still track the last native color and release it on a style change.
+do
+    local w = Instance(text, "NameText.lua", { enemy = true, color = true })
+    local uf, l = w.uf, w.label
+    local reads = w.textReads or 0
+    w.Apply(uf, "enemy", "nameplate1")
+    local writes = w.writes
+    for i = 1, 100 do
+        if i % 2 == 0 then l.value = SECRET else l.value = "Another Name" end
+        w.Native()
+    end
+    Check((w.textReads or 0) == reads and w.writes == writes, "fixed tint reread or rewrote a changing name")
+    l.value, l.r = "A Fresh Name", .65
+    w.Native()
+    Check(l.r == .1 and l.value == "A Fresh Name" and w.writes == writes + 1, "fixed tint missed a native reset")
+    w.config.color = false
+    w.Configure(w.config)
+    Check(l.r == .65 and l.value == "A Fresh Name", "fixed tint restored an old name or color")
+end
+
+-- Dynamic threat coloring still needs the name and the native baseline.
+do
+    local w = Instance(text, "NameText.lua", { enemy = true, color = true, enemyThreatNameColor = true })
+    local uf, l = w.uf, w.label
+    w.Apply(uf, "enemy", "nameplate1")
+    Check((w.textReads or 0) > 0, "threat coloring was compiled as a fixed tint")
+    w.Names.Invalidate(uf)
+    l.r, l.value = .45, "Another Enemy"
+    w.Native()
+    Check(l.r == .1, "threat-colored name was not repainted")
+    w.config.color = false
+    w.Configure(w.config)
+    Check(l.r == .45 and l.value == "Another Enemy", "threat coloring lost the native baseline")
+end
 ------------------------------------------------------------------ premise and equivalence
 -- The reference is this file with ForgetPlain's early return taken out.
 local head = "local function ForgetPlain(state)\n"
@@ -539,6 +624,119 @@ for _, sample in ipairs({ { "enemy", "enemy" }, { "neutral", "enemy" },
     local combat = Measure(w, COMBAT_BUDGET, 6)
     Check(idle == idleSpent and combat == combatSpent, "unexpected type-dependent work for " .. scope)
     print(("Nameplate %s secret hook: %d VM idle, %d in combat"):format(scope, idle, combat))
+end
+-- 12.2 (requiresQuantityTag = true): OnNativeName checks plate state before
+-- context access, never probes IsForbidden twice per region, and handles a
+-- settled unchanged secret-name tint in one Lua frame without IsShown/OwnsColor.
+do
+    local calls = { forbidden = 0, access = 0, shown = 0, ownsColor = 0, canAccessHelper = 0 }
+    local isSecret = function(v) return rawequal(v, SECRET) end
+    local function Public(v) return not isSecret(v) end
+    local S = { Public = Public, Finite = function(v) return not isSecret(v) and type(v) == "number" and v == v end }
+    local colors = { Finite = S.Finite, HasSecretValues = function(...)
+        for i = 1, select("#", ...) do if isSecret(select(i, ...)) then return true end end
+        return false
+    end }
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("Suite", colors)
+    local Text = colors.NameplateText
+    function Text.Compile(cfg, prefix)
+        return { id = prefix, enabled = false, customColor = cfg.color == true }
+    end
+    function Text.CustomNameColor(look) return look and look.customColor and { r = .1, g = .2, b = .3 } or nil end
+    function Text.FontStyle() return { size = 12 } end
+    function Text.ResolveSize() return 12 end
+    function Text.PaintColor(lbl) lbl:SetTextColor(.1, .2, .3, 1) return true end
+    local combat = true
+    local NS = {
+        Suite = S, NameplateText = Text, Finite = S.Finite, HasSecretValues = colors.HasSecretValues,
+        IsSecret = isSecret, Client = { requiresQuantityTag = true },
+        Safety = { IsForbidden = function(f) calls.forbidden = calls.forbidden + 1 return f:IsForbidden() == true end },
+        IsCombatLocked = function() return combat end,
+    }
+    NS.AnchorPoints, NS.AnchorLabels = {}, {}
+    for _, source in ipairs({ "NameplateExtensions", "Catalog/NameplateKindData", "NameplateKinds" }) do
+        assert(loadfile(root .. "/MSUF_Suite/Core/" .. source .. ".lua"))("Suite", NS)
+    end
+    local label = { value = SECRET, r = .9, g = .7, b = .5, a = 1, shown = true, access = true }
+    function label:GetText() return self.value end
+    function label:SetText(v) self.value = v end
+    function label:GetTextColor() return self.r, self.g, self.b, self.a end
+    function label:SetTextColor(r, g, b, a) self.r, self.g, self.b, self.a = r, g, b, a or 1 end
+    function label:IsShown() calls.shown = calls.shown + 1 return self.shown end
+    function label:IsForbidden() calls.forbidden = calls.forbidden + 1 return self.forbidden or false end
+    function label:IsProtected() return self.protected or false end
+    function label:CanBeAccessedInContext() calls.access = calls.access + 1 return self.access end
+    local uf = { name = label, scope = "enemy", access = true }
+    uf.IsForbidden, uf.IsProtected, uf.CanBeAccessedInContext = label.IsForbidden, label.IsProtected, label.CanBeAccessedInContext
+    local hookFn
+    hooksecurefunc = function(_, fn) hookFn = fn end
+    local private = {
+        NS = NS, Suite = S, Layout = { NameLimits = function() end },
+        FriendlyNames = { OwnsColor = function() calls.ownsColor = calls.ownsColor + 1 return false end },
+        Mode = { LOOK_BLIZZARD = 2 },
+        PlateScope = function(f) return f.scope end,
+        CanAccessPublic = function(f)
+            calls.canAccessHelper = calls.canAccessHelper + 1
+            return not NS.Safety.IsForbidden(f) and f:CanBeAccessedInContext() == true
+        end,
+    }
+    local chunk = assert(loadstring(text, "@NameText122.lua"))
+    chunk("MSUF_Suite_Nameplates", private)
+    local Names = private.NameText
+    local cfg = { enemy = true, color = true }
+    local mod = { active = true, config = cfg, pendingPlates = {}, activeUnits = { nameplate1 = uf } }
+    Names.Bind(mod)
+    NS.NameplateKinds.Resolve(cfg)
+    Names.Configure()
+    Names.Apply(uf, "enemy", "nameplate1", "enemyNpc", "enemy")
+    Check(label.r == .1, "12.2 secret-name initial tint failed")
+
+    -- Inactive / unmapped unit must not probe IsForbidden or CanBeAccessedInContext.
+    mod.activeUnits.nameplate1 = {}
+    calls.forbidden, calls.access, calls.canAccessHelper = 0, 0, 0
+    hookFn(uf)
+    Check(calls.forbidden == 0 and calls.access == 0 and calls.canAccessHelper == 0,
+        ("12.2 unmapped hook probed access (%d forbidden, %d access)"):format(calls.forbidden, calls.access))
+    mod.activeUnits.nameplate1 = uf
+
+    -- Settled secret-name unchanged tint: 1 Lua frame in NameText.lua, central CanAccessPublic once per region (no duplicate IsForbidden), 0 IsShown, 0 OwnsColor.
+    calls.forbidden, calls.access, calls.shown, calls.ownsColor, calls.canAccessHelper = 0, 0, 0, 0, 0
+    local frames, vm = 0, 0
+    debug.sethook(function(ev)
+        local info = debug.getinfo(2, "S")
+        if info and info.source == "@NameText122.lua" then
+            if ev == "call" then frames = frames + 1 else vm = vm + 1 end
+        end
+    end, "c", 1)
+    hookFn(uf)
+    debug.sethook()
+    print(("Nameplate 12.2 settled secret color hook: %d frames, %d CanAccessPublic, %d forbidden, %d access, %d shown, %d ownsColor, %d VM"):format(
+        frames, calls.canAccessHelper, calls.forbidden, calls.access, calls.shown, calls.ownsColor, vm))
+    Check(frames == 1, "12.2 settled secret color hook entered " .. frames .. " Lua frames (expected 1)")
+    Check(calls.canAccessHelper == 2 and calls.forbidden == 4 and calls.access == 2,
+        ("12.2 settled hook did not route once per region through CanAccessPublic (%d helper, %d forbidden, %d access)"):format(
+            calls.canAccessHelper, calls.forbidden, calls.access))
+    Check(calls.shown == 0 and calls.ownsColor == 0,
+        ("12.2 settled unchanged color probed IsShown (%d) or OwnsColor (%d)"):format(calls.shown, calls.ownsColor))
+
+    -- Blizzard color change on hidden label must not repaint; on shown label must repaint immediately.
+    label.r, label.shown = .6, false
+    hookFn(uf)
+    Check(label.r == .6, "12.2 hidden label was repainted on color change")
+    label.shown = true
+    hookFn(uf)
+    Check(label.r == .1, "12.2 shown label missed color repaint")
+
+    -- Access denial on uf or label must stop cleanly without reading text.
+    label.r, uf.access = .6, false
+    hookFn(uf)
+    Check(label.r == .6, "12.2 denied uf was repainted")
+    uf.access, label.access = true, false
+    hookFn(uf)
+    Check(label.r == .6, "12.2 denied label was repainted")
+    label.access = true
+    hookFn(uf)
+    Check(label.r == .1, "12.2 restored access did not repaint")
 end
 print("Nameplates secret names: " .. checks .. " checks passed (secret update " .. idleSpent .. "/" .. IDLE_BUDGET
     .. " VM instructions idle, " .. combatSpent .. "/" .. COMBAT_BUDGET .. " in combat)")

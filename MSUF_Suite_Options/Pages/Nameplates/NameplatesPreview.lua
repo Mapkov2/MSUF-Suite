@@ -9,7 +9,7 @@ local AURA_SAMPLES = {
         "Interface\\Icons\\Spell_Shadow_ShadowWordPain" },
     buffs = { "Interface\\Icons\\Spell_Holy_WordFortitude",
         "Interface\\Icons\\Spell_Holy_Renew" },
-    control = { "Interface\\Icons\\Spell_Frost_FrostNova" },
+    control = { "Interface\\Icons\\Spell_Frost_FrostNova", "Interface\\Icons\\Spell_Shadow_Fear" },
 }
 local Markers = P.NameplatesEditorMarkers
 local State = P.NameplatesPreviewState
@@ -585,13 +585,7 @@ end
 local function RenderCastAndAuras(editor, s, m)
     if s.cast then RenderCast(editor, s, m) end
     local prefix = s.prefix
-    -- DebuffListFrame starts at HealthBarsContainer.LEFT, with its bottom above the bar or name.
-    -- Suite compensates for the name offset independently at runtime.
-    Place(s, s.auras, "BOTTOMLEFT", s.bar, "TOPLEFT", m.classic and -3.5 * m.horizontal or 0,
-        DebuffPadding(m) + (m.nameAnchor == 1 and 0 or m.nameSpacing + s.name:GetHeight()), "Auras")
-    Place(s, s.buffs, "RIGHT", s.classificationBase, "LEFT", -5, 0, "Buffs")
-    local badge = m.nativeLevel and m.levelMode == "badge" and s.level:IsShown()
-    Place(s, s.control, "LEFT", badge and s.level or s.bar, "RIGHT", badge and 5 or 5 + m.controlGap, 0, "ControlAura")
+    if not m.namesOnly then Extras().PlaceNativeRows(s, m, Place, DebuffPadding(m)) end
     -- Blizzard anchors this to the nameplate root, independently of a
     -- dragged health container.
     Place(s, s.softTarget, "BOTTOM", s.cell, "CENTER", 0, 34, "SoftTarget")

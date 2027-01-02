@@ -845,6 +845,21 @@ do
     mw:RunTimers(1000)
     assert(toggle.on and sample.highlightColor and not view.hideTargetBorder, "undo failed to restore target selection")
 end
+-- The old soft glow and the six shared CDM styles belong to each plate type independently.
+do
+    local style = "enemyGlowStyle"
+    assert(P.Get(ID, style) == 1, "missing original soft glow default")
+    assert(P.SetMany(ID, { enemyGlowEnabled = true, enemyGlowMode = 1, enemyGlowStyle = 5 }))
+    assert(Nav.Reveal(style, { kind = "enemy", quiet = true }))
+    mw:RunTimers(1000)
+    local sample = ui.samplesByPrefix.enemy
+    local fx = assert(sample.decor.single.effect, "the preview has no shared glow")
+    assert(fx.host:IsShown() and fx.border.borderShown and not fx.anim, "static edge started an animation")
+    assert(P.Get(ID, "friendlyGlowStyle") == 1 and P.Get(ID, "neutralGlowStyle") == 1)
+    assert(P.SetMany(ID, { enemyGlowEnabled = false, enemyGlowStyle = 1 }))
+    mw:RunTimers(1000)
+    assert(not fx.host:IsShown(), "disabled preview glow stayed on")
+end
 -- The separate Mouseover page draws texture and glow even if the border and additive wash are off.
 do
     local sample = ui.samplesByPrefix.enemy
@@ -859,6 +874,12 @@ do
     assert(texture and texture:IsShown() and texture:GetAlpha() == .65 * .35 and texture._npPath == Suite.ResolveTexture(path),
         "the texture picker did not paint the whole-bar mouseover texture")
     assert(glow and glow.glow.host:IsShown() and glow.glow.size == 7 and glow.glow.color == "12abcd", "wrong preview glow")
+    assert(P.Set(ID, "enemyMouseoverGlowStyle", 5))
+    mw:RunTimers(1000)
+    assert(glow.effect.host:IsShown() and not glow.glow.host:IsShown() and glow.effect.host:GetAlpha() == .25)
+    assert(P.Set(ID, "enemyMouseoverGlowStyle", 1))
+    mw:RunTimers(1000)
+    assert(not glow.effect.host:IsShown() and glow.glow.host:IsShown())
     local function Toggle(section)
         local toggle = assert(Current().groups[section].header.homeSwitch, "missing switch for " .. section)
         assert(toggle:IsShown(), "hidden switch for " .. section)

@@ -41,13 +41,11 @@ local M = {
     pendingPlates = setmetatable({}, { __mode = "k" }),
 }
 
-local Safe, RestorePlateFonts, Visual, ShowVisual,
-    HideVisual, Facts, SetRole = private.BindPlateVisualState(M)
+local Safe, RestorePlateFonts, Visual, ShowVisual, HideVisual, Facts, SetRole = private.BindPlateVisualState(M)
 
 local Prefix, PlateScope = private.PlatePrefix, private.PlateScope
 local UnitKinds, UnitKind = private.UnitKinds, NS.NameplateExtensions.UnitKind
-local scopes = private.SkinScopes
-local suppressed = scopes.suppressed
+local scopes, suppressed = private.SkinScopes, private.SkinScopes.suppressed
 local scopedSkins, ApplyAuras = false, Auras.Apply
 local PaintHealth, PaintTarget, PaintFonts = private.HealthAppearance.Bind(M, ShowVisual, outlineSizes, Safe)
 
@@ -91,6 +89,7 @@ local function Paint(uf)
     if Status.Paint then Status.Paint(uf, prefix, unit) end
     if onlyName then Level.Hide(uf) else Level.Paint(uf, prefix, unit, config) end
     Layout.Apply(uf, prefix, scope)
+    if Auras.gridsInUse then Auras.SyncGrid(uf, scope) end
     if Power.enemyEnabled then Power.ApplyEnemy(uf, health, prefix, unit, nil, scope) end
     local styled = prefix and config.look ~= LOOK_BLIZZARD and config[prefix] == true
     local outline, borderSize, borderColor
@@ -135,8 +134,8 @@ local function PaintFocusAdded(uf)
     if not (UnitKinds[uf] == "friendlyPlayer" and PaintPlain(uf)) then Textures.PaintAdded(uf, PaintPlate) end
 end
 local PaintAdded = PaintPlate
-
 local function RestorePlate(uf, keepUnit, recycled)
+    if Auras.gridsInUse then Auras.ReleaseGrid(uf, recycled) end
     if plain[uf] then return RestorePlain(uf, keepUnit, recycled) end
     if Names.npcHealthBars[uf] then Names.SyncNPCHealth(uf) end
     if not keepUnit then UnitKinds[uf] = nil end

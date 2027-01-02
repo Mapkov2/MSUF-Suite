@@ -474,6 +474,39 @@ local function DurationBar(editor, s, container, record, prefix, edit)
     handle:Show()
 end
 
+-- Keep the handle around the visible grid. Its starting corner follows the
+-- first icon, even when the last line contains fewer icons than the first.
+local function PlaceNative(s, m, place, row, def, point, owner, relative, x, y)
+    local model = P.Suite.NameplateAuraDisplay
+    local key = model.Prefix(model.Scope(m.scope), def)
+    local grid = m.styled and model.NativeLayout(m.view, key, def)
+    row.nativeGrid = grid
+    if grid then
+        local left, down = grid.dx < 0, grid.dy < 0
+        if grid.anchor then owner, relative, x, y = s.bar, grid.anchor, 0, 0 end
+        point = (down and "TOP" or "BOTTOM") .. (left and "RIGHT" or "LEFT")
+        local edge = 22 * row.iconScale
+        x = x + (grid.x + (left and 1 or 0) - (def.key == "buff" and 1 or 0)) * edge
+        y = y + (grid.y + (down and 1 or 0) - (def.key == "debuff" and 0 or .5)) * edge
+        grid.corner = point
+    end
+    place(s, row, point, owner, relative, x, y, def.element)
+end
+
+function Extras.PlaceNativeRows(s, m, place, padding)
+    local rows = P.Suite.NameplateAuraDisplay.NativeRows
+    local second = s.control.icons[2]
+    if second then
+        second.edge:SetShown(not m.player)
+        second.icon:SetShown(not m.player)
+    end
+    PlaceNative(s, m, place, s.auras, rows[2], "BOTTOMLEFT", s.bar, "TOPLEFT", m.classic and -3.5 * m.horizontal or 0,
+        padding + (m.nameAnchor == 1 and 0 or m.nameSpacing + s.name:GetHeight()))
+    PlaceNative(s, m, place, s.buffs, rows[1], "RIGHT", s.classificationBase, "LEFT", -5, 0)
+    local badge = m.nativeLevel and m.levelMode == "badge" and s.level:IsShown()
+    PlaceNative(s, m, place, s.control, rows[3], "LEFT", badge and s.level or s.bar, "RIGHT", badge and 5 or 5 + m.controlGap, 0)
+end
+
 local AURA_SAMPLE_IDS = { debuff = { 1714, 172, 589 }, buff = { 21562, 139 } }
 local function FilterAuraRow(group, spells, excluded, reverse)
     if not excluded and not group.exclusions then return end

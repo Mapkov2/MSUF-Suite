@@ -303,6 +303,16 @@ function Extensions.Apply(uf, health, cast, prefix, unit, styled, kind)
         Extensions.Restore(uf)
         return
     end
+    if plan.onlyMoved then
+        local entry = plan.interaction[X.OpacityScope(kind or P.UnitKinds[uf]) or prefix]
+        if not (entry and entry.movedName) then
+            if states[uf] then Extensions.Restore(uf) end
+            return
+        end
+        local current = states[uf]
+        if current and current.unit == unit and current.hitPlan == plan and current.interaction == entry
+            and not restores[current] and Safe(health) and current.health == health then return end
+    end
     if not Safe(uf) or not Safe(health) then return end
     if plan.identityOnly then
         local player = kind or P.UnitKinds[uf]
@@ -777,9 +787,13 @@ end
 function Extensions.Configure(module)
     M = module
     local hadInterrupt = plan and plan.enabled and plan.interrupt
-    plan = X.Plan(module.config)
+    plan = X.Plan(module.config, P.Layout.MovesName)
     if Markers then Markers.Extend(plan, module.config) end
     if plan.markers then plan.identityOnly = false end
+    if plan.movedNames then
+        plan.onlyMoved = not plan.enabled
+        plan.enabled, plan.identityOnly, plan.questTextOnly = true, false, false
+    end
     plan.enabled = plan.enabled and Skinned.any
     if plan.enabled and plan.range then
         for _, scope in pairs(plan.interaction) do

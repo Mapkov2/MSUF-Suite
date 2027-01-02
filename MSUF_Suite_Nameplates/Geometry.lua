@@ -399,28 +399,14 @@ local function CombatWritableBase(region, optional, point)
     return not IsSecret(protected) and protected == false and (not point or Finite(region:GetEffectiveScale()))
 end
 local function CombatWritable122(region, optional, point)
-    if IsSecret(region) then return false end
-    if not region then return optional == true end
-    if not private.CanAccessPublic(region) then return false end
+    -- CanAccessPublic rejects secret, missing and forbidden regions before any access.
+    if not private.CanAccessPublic(region) then return optional == true and not IsSecret(region) and not region end
     local protected = region:IsProtected()
     return not IsSecret(protected) and protected == false and (not point or Finite(region:GetEffectiveScale()))
 end
 local CombatWritable = is1202 and CombatWritable122 or CombatWritableBase
 G.CombatWritable = CombatWritable
 function G.CombatPointWritable(region) return CombatWritable(region, false, true) end
-
--- Cast sizing and placement share a container with the health bar.
--- Preflight every region before applying either half of the layout.
-function G.CombatCast(uf)
-    if not CombatWritable(uf) then return end
-    local container = uf.CastBarsContainer
-    if not CombatWritable(container, false, true) or not CombatWritable(uf.HealthBarsContainer, false, true) then return end
-    local cast = container.castBar
-    if not CombatWritable(cast, false, true) or not CombatWritable(cast.Icon, false, true)
-        or not CombatWritable(cast.Text, true) or not CombatWritable(cast.Border, true)
-        or not CombatWritable(cast.BorderShield, true) or not CombatWritable(cast.CastTargetNameText, true, true) then return end
-    return cast
-end
 
 function G.CombatControlAuras(uf)
     local auras = uf.AurasFrame
@@ -505,6 +491,7 @@ local function NativeWidth(classic)
     return constants.NAMEPLATE_WIDTH or constants.NAME_PLATE_WIDTH
 end
 
+G.NativeWidth = NativeWidth
 local function UniformWidth(config, scale)
     if config.barGeometry == SAME_GEOMETRY then
         local style = NS.NameplateStyle
@@ -659,15 +646,29 @@ local function CastWidth(state, cast, container, setup, plan, delta)
     end
 end
 
+-- The child may follow the icon or the bar as Blizzard changes styles.
+-- Keep both translations on the settings plan. Zero plans share the same offsets.
+function G.PrepareCastOffsets(plan)
+    if plan.zeroCast then return end
+    local bar, text, time, icon = plan.Cast, plan.CastText, plan.CastTime, plan.CastIcon
+    local shield, target = plan.CastShield, plan.CastTarget
+    icon.barX, icon.barY = icon[1] - bar[1], icon[2] - bar[2]
+    text.barX, text.barY = text[1] - bar[1], text[2] - bar[2]
+    text.iconX, text.iconY = text[1] - icon[1], text[2] - icon[2]
+    time.barX, time.barY = time[1] - bar[1], time[2] - bar[2]
+    shield.barX, shield.barY = shield[1] - bar[1], shield[2] - bar[2]
+    shield.iconX, shield.iconY = shield[1] - icon[1], shield[2] - icon[2]
+    target.barX, target.barY = target[1] - bar[1], target[2] - bar[2]
+end
+
 function G.CastOffsets(state, uf, plan, setup, force, delta, castTimes)
+    if plan.zeroCast and delta == 0 and not next(state.offsets) then return true end
     local container = uf.CastBarsContainer
     local cast = container and container.castBar
     local customWidth = delta ~= 0
     local classic, inside = setup.useClassicCastBar == true, setup.spellNameInsideCastBar == true
     if customWidth and (not Accessible(container) or not Accessible(cast)
-        or not classic and not inside and not Accessible(cast.Icon)) then
-        return false
-    end
+        or not classic and not inside and not Accessible(cast.Icon)) then return false end
     if not cast then return true end
     local bar, text, time, icon = plan.Cast, plan.CastText, plan.CastTime, plan.CastIcon
     local shield, target = plan.CastShield, plan.CastTarget
@@ -675,7 +676,7 @@ function G.CastOffsets(state, uf, plan, setup, force, delta, castTimes)
     Offset(state, cast.Border, classic and bar[1] or 0, classic and bar[2] or 0, force)
     if classic or inside then
         -- Classic's icon follows Border; Modern-inside follows the bar.
-        Offset(state, cast.Icon, icon[1] - bar[1], icon[2] - bar[2], force)
+        Offset(state, cast.Icon, icon.barX or 0, icon.barY or 0, force)
     elseif customWidth then
         Offset(state, cast.Icon, 0, 0, force)
     else
@@ -683,42 +684,35 @@ function G.CastOffsets(state, uf, plan, setup, force, delta, castTimes)
         Link(state, cast, "BOTTOM", cast.Icon, "TOP", 0, 0, icon[1], icon[2])
     end
     if customWidth then CastWidth(state, cast, container, setup, plan, delta) end
-    local parent = classic and bar or icon
-    Offset(state, cast.Text, text[1] - parent[1], text[2] - parent[2], force)
+    Offset(state, cast.Text, classic and text.barX or text.iconX or 0, classic and text.barY or text.iconY or 0, force)
     local castTime = castTimes[cast]
-    Offset(state, castTime and castTime.label, time[1] - bar[1], time[2] - bar[2], force)
-    Offset(state, cast.BorderShield, shield[1] - parent[1], shield[2] - parent[2], force)
-    Offset(state, cast.CastTargetNameText, target[1] - bar[1], target[2] - bar[2], force)
+    Offset(state, castTime and castTime.label, time.barX or 0, time.barY or 0, force)
+    Offset(state, cast.BorderShield, classic and shield.barX or shield.iconX or 0,
+        classic and shield.barY or shield.iconY or 0, force)
+    Offset(state, cast.CastTargetNameText, target.barX or 0, target.barY or 0, force)
     if not classic then
-        Link(state, cast.CastTargetNameText, "LEFT", cast.Text, "RIGHT", 2, 0,
-            text[1] - bar[1], text[2] - bar[2])
+        Link(state, cast.CastTargetNameText, "LEFT", cast.Text, "RIGHT", 2, 0, text.barX or 0, text.barY or 0)
     end
     return true
 end
-local function ReadyBase(uf, setup)
-    local container, health = uf.CastBarsContainer, uf.HealthBarsContainer
-    if not container or not health or Safety.IsForbidden(container) or Safety.IsForbidden(health) then return end
-    local cast = container.castBar
-    if not cast or Safety.IsForbidden(cast) or not cast.Icon or Safety.IsForbidden(cast.Icon) then return end
-    if not (Finite(setup.insetWidth) and Finite(setup.castBarToHealthBarSpacing) and Finite(setup.healthBarHeight)
+function G.SetupFinite(setup)
+    return Finite(setup.insetWidth) and Finite(setup.castBarToHealthBarSpacing) and Finite(setup.healthBarHeight)
         and Finite(setup.castBarHeight) and Finite(setup.castIconWidth) and Finite(setup.castIconHeight)
-        and Finite(setup.horizontalScale) and Finite(setup.verticalScale)) then return end
-    return container, health, cast
+        and Finite(setup.horizontalScale) and Finite(setup.verticalScale)
 end
-local function Ready122(uf, setup)
+local function Ready(uf, setup)
     local container, health = uf.CastBarsContainer, uf.HealthBarsContainer
     if not Accessible(container) or not Accessible(health) then return end
     local cast = container.castBar
-    if not Accessible(cast) or not Accessible(cast.Icon) then return end
-    return ReadyBase(uf, setup)
+    if not Accessible(cast) or not Accessible(cast.Icon) or not G.SetupFinite(setup) then return end
+    return container, health, cast
 end
-local Ready = is1202 and Ready122 or ReadyBase
-local function CastSize(container, cast, setup, height, iconWidth, iconHeight, old, force)
+local function CastSize(container, cast, setup, height, iconWidth, iconHeight, old, force, totalHeight)
     local inside = setup.spellNameInsideCastBar
     local previousHeight = old and old.castHeight or setup.castBarHeight
     local previousIconHeight = old and old.iconHeight or setup.castIconHeight
     if force or height + (inside and 0 or iconHeight) ~= previousHeight + (inside and 0 or previousIconHeight) then
-        container:SetHeight(height + (inside and 0 or iconHeight))
+        container:SetHeight(totalHeight or height + (inside and 0 or iconHeight))
     end
     if force or height ~= previousHeight then cast:SetHeight(height) end
     if force or iconWidth ~= (old and old.iconWidth or setup.castIconWidth) or iconHeight ~= previousIconHeight then
@@ -726,12 +720,13 @@ local function CastSize(container, cast, setup, height, iconWidth, iconHeight, o
     end
 end
 
-local function CastBorderSize(cast, setup, width, height)
+local function CastBorderSize(cast, setup, width, height, prepared)
     if not Public(setup.useClassicCastBar) or not setup.useClassicCastBar then return true end
     local border = cast.Border
     if not border or NS.Safety.IsForbidden(border) or not NS.Finite(setup.castBarBorderWidth)
         or not NS.Finite(setup.castBarBorderHeight) then return false end
-    border:SetSize(setup.castBarBorderWidth + width, setup.castBarBorderHeight + height)
+    if prepared and prepared.borderW then border:SetSize(prepared.borderW, prepared.borderH)
+    else border:SetSize(setup.castBarBorderWidth + width, setup.castBarBorderHeight + height) end
     return true
 end
 function G.Restore(state, uf, setup)
@@ -754,52 +749,57 @@ function G.NameOnlyExtra(config, setup)
     if not config or not NS.NameplateStyle.HasPlateSize(config) or not Public(setup.useClassicHealthBar) then return 0 end
     return NS.NameplateStyle.NameOnlyExtraWidth(config, setup, NativeWidth(setup.useClassicHealthBar == true))
 end
+function G.BarTarget(setup, config, customSize, width, height, icon)
+    local style = NS.NameplateStyle
+    local left, hp, ch, iw, ih, _, dw, dh = nil, setup.healthBarHeight, setup.castBarHeight, setup.castIconWidth, setup.castIconHeight
+    if config.barGeometry == SAME_GEOMETRY or customSize then
+        local nativeWidth = NativeWidth(setup.useClassicHealthBar == true)
+        if not Finite(nativeWidth) then return end
+        left, hp, ch, iw, ih, _, dw, dh = style.PlateGeometry(config, setup, nativeWidth, not customSize)
+    end
+    ch, iw, ih = style.CastDimensions(height, icon, ch, iw, ih)
+    local border = setup.useClassicCastBar and (width ~= 0 or height ~= 0) or dw or dh
+    return hp, left, ch, iw, ih, border and (width + (dw or 0)) or nil, dh
+end
 function G.Apply(state, uf, setup, config, force, prefix, width, nameOnly)
-    local keys, old, style = Key[prefix], state.geometry, NS.NameplateStyle
+    local keys, old = Key[prefix], state.geometry
     local height, icon = config[keys.CastHeight] or 0, config[keys.CastIconSize] or 0
     width = width or config[keys.CastWidthDelta] or 0
-    local plateSize = config.plateSize
-    local customSize = not nameOnly and plateSize and plateSize > 1 and config.look ~= 2
-    local sized = config.barGeometry == SAME_GEOMETRY or customSize
-    local classicBorder = setup.useClassicCastBar and (width ~= 0 or height ~= 0)
-    local customCast = height ~= 0 or icon ~= 0 or classicBorder
-    if not sized and (not customCast or old and old.inset ~= nil) then
+    local customSize = not nameOnly and config.plateSize and config.plateSize > 1 and config.look ~= 2
+    local customCast = height ~= 0 or icon ~= 0 or setup.useClassicCastBar and width ~= 0
+    if config.barGeometry ~= SAME_GEOMETRY and not customSize and (not customCast or old and old.inset ~= nil) then
         if not G.Restore(state, uf, setup) then return end
         if not customCast then return setup.healthBarHeight end
         old = nil
     end
     local container, health, cast = Ready(uf, setup)
     if not container then return end
-    local inset, healthHeight, castHeight, iconWidth, iconHeight, _, borderDelta, borderHDelta =
-        nil, setup.healthBarHeight, setup.castBarHeight, setup.castIconWidth, setup.castIconHeight, false, nil, nil
-    if sized then
-        local nativeWidth = NativeWidth(setup.useClassicHealthBar == true)
-        if not NS.Finite(nativeWidth) then return end
-        inset, healthHeight, castHeight, iconWidth, iconHeight, _, borderDelta, borderHDelta =
-            style.PlateGeometry(config, setup, nativeWidth, not customSize)
-        if not inset and (not customCast or old and old.inset ~= nil) then
-            if not G.Restore(state, uf, setup) then return end
-            if not customCast then return setup.healthBarHeight end
-            old = nil
-        end
+    local hp, left, ch, iw, ih, border, dh = G.BarTarget(setup, config, customSize, width, height, icon)
+    if not hp then return end
+    if not left and (not customCast or old and old.inset ~= nil) then
+        if not G.Restore(state, uf, setup) then return end
+        if not customCast then return setup.healthBarHeight end
     end
-    castHeight, iconWidth, iconHeight = style.CastDimensions(height, icon, castHeight, iconWidth, iconHeight)
-    local borderWidth = (classicBorder or borderDelta or borderHDelta) and (width + (borderDelta or 0)) or nil
+    return G.WriteBars(state, uf, setup, container, health, cast, force, left, hp, ch, iw, ih, border, height, dh)
+end
+function G.WriteBars(state, uf, setup, container, health, cast, force, inset, healthHeight, castHeight,
+    iconWidth, iconHeight, borderWidth, height, borderHDelta, prepared)
+    local old = state.geometry
     if force or not old or old.inset ~= inset or old.healthHeight ~= healthHeight
         or old.castHeight ~= castHeight or old.iconWidth ~= iconWidth or old.iconHeight ~= iconHeight
         or old.borderWidth ~= borderWidth then
         if (borderWidth or old and old.borderWidth)
             and (force or not old or old.borderWidth ~= borderWidth or old.castHeight ~= castHeight) then
-            local borderHeight = borderWidth and (height == 0 and borderHDelta or castHeight - setup.castBarHeight) or 0
-            if not CastBorderSize(cast, setup, borderWidth or 0, borderHeight) then return end
+            local borderHeight = not prepared and borderWidth and (height == 0 and borderHDelta or castHeight - setup.castBarHeight) or 0
+            if not CastBorderSize(cast, setup, borderWidth or 0, borderHeight, prepared) then return end
         end
         if inset then
             G.Point(container, "BOTTOMLEFT", uf, "BOTTOMLEFT", inset, 0)
-            G.Point(container, "BOTTOMRIGHT", uf, "BOTTOMRIGHT", -inset, 0)
+            G.Point(container, "BOTTOMRIGHT", uf, "BOTTOMRIGHT", prepared and prepared.right or -inset, 0)
             G.Point(health, "BOTTOMRIGHT", container, "TOPRIGHT", 0, setup.castBarToHealthBarSpacing)
             if force or not old or old.inset == nil or old.healthHeight ~= healthHeight then health:SetHeight(healthHeight) end
         end
-        CastSize(container, cast, setup, castHeight, iconWidth, iconHeight, old, force)
+        CastSize(container, cast, setup, castHeight, iconWidth, iconHeight, old, force, prepared and prepared.total)
         old = old or geometryRecords[uf] or {}
         geometryRecords[uf] = old
         old.inset, old.healthHeight, old.castHeight = inset, healthHeight, castHeight

@@ -12,7 +12,7 @@ private.NameText = Names
 local M, looks, hooked, threatHooked
 local customNameColors = {}
 local secretEpochs = setmetatable({}, { __mode = "k" })
-local restrictionEpochCounter, restrictionEpoch = 0, 0
+local restrictionEpochCounter, restrictionEpoch = 0, false
 local IN_COMBAT = { inCombat = true }
 
 local function IdentitySecretQuery()
@@ -24,7 +24,7 @@ local function RefreshRestrictionEpoch()
         restrictionEpochCounter = restrictionEpochCounter + 1
         restrictionEpoch = restrictionEpochCounter
     else
-        restrictionEpoch = 0
+        restrictionEpoch = false
     end
 end
 
@@ -32,13 +32,13 @@ function Names.OnRestrictionChanged()
     RefreshRestrictionEpoch()
 end
 
-local function SyncRestriction()
+local function SyncRestriction(trackIdentity)
     local context = M and M.context
     if not context then
-        restrictionEpoch = 0
+        restrictionEpoch = false
         return
     end
-    local want = M.active == true and Names.inUse == true
+    local want = M.active == true and trackIdentity
         and IdentitySecretQuery() ~= nil
         and NS.Client.SupportsEvent("ADDON_RESTRICTION_STATE_CHANGED") and true or false
     if want ~= M.nameRestrictListening then
@@ -172,6 +172,7 @@ end
 
 local function Restore(state, label)
     if not state.formatted and not state.tinted then return end
+    if state.colorOnly then return RestoreColor(state, label) end
     local current = label:GetText()
     if not S.Public(current) then
         RestoreColor(state, label)
@@ -242,19 +243,21 @@ end
 
 -- A withheld name can still have an ordinary, independently writable color.
 -- Never pass its text to the formatter or retain it in the plate record.
-local function ColorOnly(uf, state, label, look, locked)
+local function ColorOnly(uf, state, label, look, locked, r, g, b, a)
     if state.captured and not state.colorOnly then
         RestoreColor(state, label)
         ForgetPlain(state)
     end
     if private.FriendlyNames.OwnsColor(uf) then return end
-    local r, g, b, a = label:GetTextColor()
-    -- Captured and painted colors are already finite. Compare only after checking all channels.
     local checked = state.tinted and HasSecret
-    if checked then
-        if HasSecret(r, g, b, a) then return end
-    elseif not FiniteColor(r, g, b, a) then
-        return
+    if r == nil then
+        r, g, b, a = label:GetTextColor()
+        -- Captured and painted colors are already finite. Compare only after checking all channels.
+        if checked then
+            if HasSecret(r, g, b, a) then return end
+        elseif not FiniteColor(r, g, b, a) then
+            return
+        end
     end
     if state.tinted and r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then
         if state.look == look and not state.nativeDirty then return end
@@ -352,60 +355,17 @@ local client = rawget(NS, "Client")
 local is1202 = client and client.requiresQuantityTag == true
 local CanAccess = private.CanAccessPublic
 
-local function OnNativeName(uf)
-    if IsSecret(uf) then return end
-    local state = states[uf]
-    if not state then return end
-    local module = M
-    if not module.active or module.activeUnits[state.unit] ~= uf then return end
-    -- looks holds owning plate types only; this test stands in for Names.inUse.
-    local look = looks[state.scope]
-    if not look or not module.config[look.visualSide] then return end
-    local locked, epoch = IsCombatLocked(), restrictionEpoch
-    if epoch > 0 then
-        epoch = epoch * 2 + (locked and 1 or 0)
-        if secretEpochs[uf] == epoch then return end
-    end
-    local label = uf.name
-    if IsSecret(label) or not label then
-        state.look = nil
-        return
-    end
-    local forbidden = uf:IsForbidden()
-    if IsSecret(forbidden) or forbidden then
-        state.look = nil
-        return
-    end
-    local labelForbidden = label:IsForbidden()
-    if IsSecret(labelForbidden) or labelForbidden then
-        state.look = nil
-        return
-    end
-    if locked then
-        local protected = uf:IsProtected()
-        if IsSecret(protected) or protected then return Defer(uf, state, label) end
-        local labelProtected = label:IsProtected()
-        if IsSecret(labelProtected) or labelProtected then return Defer(uf, state, label) end
-    end
-    if uf.UpdateNameOverride then return end
-    -- A settled text-only look skips visibility probes until the name is readable again.
-    if state.look == look and not state.captured and not state.nativeDirty then
-        local raw = label:GetText()
-        if IsSecret(raw) then
-            if epoch > 0 then
-                local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
-                if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
-            end
-            return
-        end
-        local shown = label:IsShown()
-        if IsSecret(shown) or not shown then return end
-        Capture(state, label, raw, look)
-        Paint(uf, state, label, look, true)
-        return
-    end
+local function CaptureVisible(uf, state, label, raw, look)
     local shown = label:IsShown()
     if IsSecret(shown) or not shown then return end
+    Capture(state, label, raw, look)
+    Paint(uf, state, label, look, true)
+end
+
+local function RefreshNativeName(uf, state, label, look, locked, epoch)
+    local shown = label:IsShown()
+    if IsSecret(shown) or not shown then return end
+    if look.fixedTint and not state.formatted then return ColorOnly(uf, state, label, look, locked) end
     local raw = label:GetText()
     if IsSecret(raw) then
         if look.colors then return ColorOnly(uf, state, label, look, locked) end
@@ -414,7 +374,7 @@ local function OnNativeName(uf)
             ForgetPlain(state)
         end
         state.look, state.nativeDirty = look, nil
-        if epoch > 0 then
+        if epoch then
             local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
             if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
         end
@@ -424,15 +384,76 @@ local function OnNativeName(uf)
     Paint(uf, state, label, look, true)
 end
 
-local function OnNativeName122(uf)
-    -- The shared hook also sees frames outside our own nameplate map.
-    if IsSecret(uf) or not states[uf] then return end
-    if not CanAccess(uf) then return end
-    local label = uf.name
-    if IsSecret(label) or label and not CanAccess(label) then return end
-    local override = uf.UpdateNameOverride
-    if IsSecret(override) or override then return end
-    return OnNativeName(uf)
+local function OnNativeName(uf)
+    if IsSecret(uf) then return end
+    local state = states[uf]
+    local module = M
+    if not state or not module.active or module.activeUnits[state.unit] ~= uf then return end
+    local look = state.look
+    if not look then
+        look = looks[state.scope]
+        if not look then return end
+    end
+    if not module.config[look.visualSide] then return end
+    local epoch, locked, label = restrictionEpoch, IsCombatLocked()
+    if epoch and not look.colors then
+        epoch = epoch * 2 + (locked and 1 or 0)
+        if secretEpochs[uf] == epoch then return end
+    end
+    if is1202 then
+        if not CanAccess(uf) then state.look = nil return end
+        label = uf.name
+        if not CanAccess(label) then state.look = nil return end
+        local override = uf.UpdateNameOverride
+        if IsSecret(override) or override then return end
+        if locked then
+            local protected = uf:IsProtected()
+            if IsSecret(protected) or protected then return Defer(uf, state, label) end
+            local labelProtected = label:IsProtected()
+            if IsSecret(labelProtected) or labelProtected then return Defer(uf, state, label) end
+        end
+    else
+        label = uf.name
+        if IsSecret(label) or not label then state.look = nil return end
+        local forbidden = uf:IsForbidden()
+        if IsSecret(forbidden) or forbidden then state.look = nil return end
+        local labelForbidden = label:IsForbidden()
+        if IsSecret(labelForbidden) or labelForbidden then state.look = nil return end
+        if locked then
+            local protected = uf:IsProtected()
+            if IsSecret(protected) or protected then return Defer(uf, state, label) end
+            local labelProtected = label:IsProtected()
+            if IsSecret(labelProtected) or labelProtected then return Defer(uf, state, label) end
+        end
+        if uf.UpdateNameOverride then return end
+    end
+    if state.look and not state.nativeDirty then
+        if not state.captured then
+            local raw = label:GetText()
+            if not IsSecret(raw) then return CaptureVisible(uf, state, label, raw, look) end
+            if epoch and not look.colors then
+                local restricted = C_Secrets.ShouldUnitIdentityBeSecret(state.unit)
+                if not IsSecret(restricted) and restricted == true then secretEpochs[uf] = epoch end
+            end
+            return
+        elseif state.colorOnly and state.tinted then
+            if not look.fixedTint then
+                local raw = label:GetText()
+                if not IsSecret(raw) then return CaptureVisible(uf, state, label, raw, look) end
+            end
+            local r, g, b, a = label:GetTextColor()
+            if HasSecret then
+                if HasSecret(r, g, b, a) then return end
+            elseif not FiniteColor(r, g, b, a) then
+                return
+            end
+            if r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then return end
+            local shown = label:IsShown()
+            if IsSecret(shown) or not shown then return end
+            return ColorOnly(uf, state, label, look, locked, r, g, b, a)
+        end
+    end
+    return RefreshNativeName(uf, state, label, look, locked, epoch)
 end
 
 local function RestoreInactive()
@@ -453,8 +474,11 @@ function Names.FlushRestores()
     if Names.pendingRestore then RestoreInactive() end
 end
 
-local function Owning(look, side)
+local function Owning(look, side, threatColor)
     if not (look.displayName or look.hideRealm or look.customColor or look.shared ~= nil or look.npcNames) then return end
+    -- A fixed tint with no name transformation never needs the unit name.
+    -- Blizzard may still replace the color, so the hook checks the live tint.
+    look.fixedTint = look.customColor and not threatColor and not look.displayName and not look.hideRealm
     look.colors = look.customColor or look.shared or look.npcNames
     look.realmOnly = look.hideRealm and not look.colors and not look.displayName
     look.visualSide = side
@@ -485,14 +509,15 @@ end
 -- Every plate type compiles its own look from its settings view (the color of neutral names has keys of its own).
 function Names.Configure(compiled)
     local sharedBy, styles = compiled and compiled.sharedBy, compiled and compiled.styles
-    local limits, threatNames, dormant = {}, false, false
+    local limits, threatNames, dormant, trackIdentity = {}, false, false, false
     looks = {}
     for _, scope in ipairs(Kinds.List) do
         local view, side = Kinds.Views[scope], Kinds.Side[scope]
         local look = Text.Compile(view, side, scope, sharedBy)
         limits[scope] = NameLimit(view, look, side, styles and styles[scope])
         customNameColors[scope] = Text.CustomNameColor(look)
-        looks[scope] = Owning(look, side)
+        looks[scope] = Owning(look, side, view.threatNameColor)
+        if looks[scope] and not look.colors then trackIdentity = true end
         dormant = dormant or not looks[scope]
         threatNames = threatNames or Kinds.Skinned[scope] and view.threatNameColor == true
     end
@@ -500,6 +525,7 @@ function Names.Configure(compiled)
     Names.threatNames = private.EasyFeatures and threatNames
     private.Layout.NameLimits()
     Names.inUse = next(looks) ~= nil
+    for _, state in pairs(states) do state.look = nil end
     if not Names.inUse then
         RestoreInactive()
     elseif dormant then
@@ -507,13 +533,13 @@ function Names.Configure(compiled)
     end
     if Names.inUse and not hooked then
         hooked = true
-        hooksecurefunc("CompactUnitFrame_UpdateName", is1202 and OnNativeName122 or OnNativeName)
+        hooksecurefunc("CompactUnitFrame_UpdateName", OnNativeName)
     end
     if Names.threatNames and not threatHooked then
         threatHooked = true
         hooksecurefunc("CompactUnitFrame_UpdateName", private.EasyFeatures.NativeName)
     end
-    SyncRestriction()
+    SyncRestriction(trackIdentity)
 end
 
 function Names.Apply(uf, prefix, unit, kind, scope)
@@ -541,12 +567,13 @@ function Names.Apply(uf, prefix, unit, kind, scope)
     -- Blizzard can reveal this label or resolve its name after acquisition.
     -- Remember the binding so its first ordinary native update can paint it.
     if not state then state = {} states[uf] = state end
-    if state.unit ~= unit then Clear(state) end
+    if state.unit ~= unit then Clear(state) elseif state.scope ~= scope then state.look = nil end
     state.unit, state.scope = unit, scope
     local override = uf.UpdateNameOverride
     if IsSecret(override) or override then return end
     local shown = label:IsShown()
     if IsSecret(shown) or not shown then return end
+    if look.fixedTint and not state.formatted then return ColorOnly(uf, state, label, look) end
     local current = label:GetText()
     if IsSecret(current) then
         if look.colors then return ColorOnly(uf, state, label, look) end
@@ -599,7 +626,13 @@ function Names.Release(uf)
     secretEpochs[uf] = nil
     local state = states[uf]
     if not state then return end
-    if (state.formatted or state.tinted) and Safe(uf) then Restore(state, uf.name) end
+    if state.formatted or state.tinted then
+        local label = Safe(uf)
+        if label then
+            -- A color-only lease never owned the text. Release drops the whole binding below.
+            if state.formatted then Restore(state, label) else RestoreColor(state, label) end
+        end
+    end
     -- Removal retires identity even when combat/forbidden state blocks restore.
     -- Reusing the same unit token must capture the next native occupant.
     Clear(state)

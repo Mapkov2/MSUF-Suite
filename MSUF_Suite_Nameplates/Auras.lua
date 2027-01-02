@@ -48,6 +48,8 @@ local clickOwners = setmetatable({}, { __mode = "k" })
 local clickFrames = setmetatable({}, { __mode = "k" })
 -- The click-through policy of each plate type (true, false or one choice per lane) and whether any type has one.
 local policies, anyPolicy = {}, false
+local grids, activeGrids = private.PlateAnchors and private.PlateAnchors.grids, setmetatable({}, { __mode = "k" })
+local anyGrid, gridRestore = false, {}
 
 local function SkinAllowed(auras)
     return not private.IsSkinSuppressed or not private.IsSkinSuppressed(M.auraHooks[auras])
@@ -68,6 +70,8 @@ end
 
 function Auras.Configure(config)
     anyPolicy = false
+    anyGrid = grids and next(grids) ~= nil
+    Auras.gridsInUse = anyGrid or next(activeGrids) ~= nil or next(gridRestore) ~= nil
     for _, scope in ipairs(NS.NameplateAuraDisplay.Scopes) do
         local policy = CompilePolicy(config, scope)
         policies[scope.key] = policy
@@ -108,6 +112,85 @@ end
 local CanAccess = private.CanAccessContext
 local function Writable(button, unprotectedOnly)
     return CanAccess(button) and CanChange(button, unprotectedOnly)
+end
+
+-- GridLayoutFrame anchors each icon directly to its list's bottom corner.
+-- Replace only that same point, never Blizzard's layout fields, cache or aura data.
+-- Pool release clears it. For a live reset use the current (scale-dependent) stride.
+local floor = math.floor
+local function PlaceIcon(button, lane, layout, original, size, fresh)
+    if not CanAccess(lane) or not canaccesstable(lane) or not canaccesstable(button) then return false end
+    local index = button.layoutIndex
+    if not S.Finite(index) or index < 1 then return false end
+    if fresh and index == 1 and layout.x == 0 and layout.y == 0 then return true end
+    local stride = layout and layout.stride or lane.stride
+    if not S.Finite(stride) or stride < 1 then return false end
+    local slot = index - 1
+    local column, line = slot % stride, floor(slot / stride)
+    local point = original.point
+    local x, y
+    if layout then
+        local step = size + layout.gap
+        x, y = layout.x * size + column * step * layout.dx, layout.y * size + line * step * layout.dy
+    else
+        x, y = column * (point == "BOTTOMRIGHT" and -size or size), line * size
+    end
+    if not CanChange(button, true) then return false end
+    -- This uses the same point and direct parent as Blizzard. It stays
+    -- within the restricted nameplate anchor family (see Power.CanAttach).
+    button:SetPoint(point, lane, point, x, y)
+    return true
+end
+
+-- Only opted-in plates visit the pool, once after the last list. GetNextActive
+-- limits the pass to Blizzard's own buttons, even if an addon added children.
+local ApplyButtonPolicy
+local function PositionGrid(auras, grid, previous, mixed)
+    if not CanAccess(auras) then return false end
+    local pool, size = auras.auraItemFramePool, NamePlateConstants.AURA_ITEM_HEIGHT
+    if IsSecret(pool) or not pool or not S.Finite(size) then return false end
+    local buff, debuff, control = auras.BuffListFrame, auras.DebuffListFrame, auras.CrowdControlListFrame
+    if IsSecret(buff) or IsSecret(debuff) or IsSecret(control) then return false end
+    if mixed then peaks[pool] = nil end
+    local complete, button = true, pool:GetNextActive()
+    while not IsSecret(button) and button do
+        if CanAccess(button) then
+            local lane = button:GetParent()
+            if IsSecret(lane) then
+                complete = false
+            elseif lane then
+                local key = lane == debuff and "debuff" or lane == buff and "buff" or lane == control and "control"
+                if mixed and key then ApplyButtonPolicy(button, auras, mixed[key]) end
+                local layout = grid and grid[key]
+                local original = layout or previous and previous[key]
+                if original and not PlaceIcon(button, lane, layout, original, size, not previous) then complete = false end
+            end
+        else
+            complete = false
+        end
+        button = pool:GetNextActive(button)
+    end
+    return complete and not IsSecret(button)
+end
+
+local function SetGrid(uf, auras, grid, recycled)
+    local previous = gridRestore[auras] or activeGrids[auras]
+    activeGrids[auras], gridRestore[auras] = grid, nil
+    if not recycled and (previous or grid) and not PositionGrid(auras, grid, previous) then
+        if previous and grid and previous ~= grid then
+            -- A refused switch can leave icons from either plan until the next pool reset.
+            gridRestore[auras] = { buff = grid.buff or previous.buff, debuff = grid.debuff or previous.debuff,
+                control = grid.control or previous.control }
+        else
+            gridRestore[auras] = previous or grid
+        end
+        M.pendingPlates[uf] = true
+    end
+end
+
+function Auras.ReleaseGrid(uf, recycled)
+    local auras = uf.AurasFrame
+    if not IsSecret(auras) and (activeGrids[auras] or gridRestore[auras]) then SetGrid(uf, auras, nil, recycled) end
 end
 
 local function ButtonPolicy(button, policy, buff, debuff, control)
@@ -289,7 +372,11 @@ local function ObserveRestrictions()
     watchingSecrecy = true
 end
 
+local alreadyOff = setmetatable({}, { __mode = "k" })
+local clickEpochs, clickEpochSeq = setmetatable({}, { __mode = "k" }), 0
+
 local function RestoreButton(button, enabled)
+    alreadyOff[button] = nil
     if hidden[button] then return true end
     if Safe(button) then
         if not CanChange(button) then return false end
@@ -302,6 +389,8 @@ end
 local function RestorePlateClicks(uf, auras)
     local pool = auras.auraItemFramePool
     if S.Public(pool) and pool then peaks[pool] = nil end
+    clickEpochSeq = clickEpochSeq + 1
+    clickEpochs[auras] = clickEpochSeq
     if not clickFrames[auras] then return end
     local waiting
     for button, owner in pairs(clickOwners) do
@@ -320,7 +409,11 @@ end
 
 function Auras.RestoreClicks()
     for pool in pairs(peaks) do peaks[pool] = nil end
+    for button in pairs(alreadyOff) do alreadyOff[button] = nil end
     local waiting = false
+    for auras, previous in pairs(gridRestore) do
+        if PositionGrid(auras, activeGrids[auras], previous) then gridRestore[auras] = nil else waiting = true end
+    end
     for button, enabled in pairs(M.auraButtons) do
         if not RestoreButton(button, enabled) then waiting = true end
     end
@@ -349,10 +442,19 @@ end
 -- plate's aura frame (auras) to its unit frame, a pair Blizzard keeps for
 -- the session.
 local function SetClickthrough(button, auras)
-    if M.auraButtons[button] ~= nil or not Safe(button) then return true end
+    local epoch = clickEpochs[auras]
+    if not epoch then
+        clickEpochSeq = clickEpochSeq + 1
+        epoch = clickEpochSeq
+        clickEpochs[auras] = epoch
+    end
+    if M.auraButtons[button] ~= nil or alreadyOff[button] == epoch or not Safe(button) then return true end
     local current = button:IsMouseClickEnabled()
     if not S.Public(current) then return false end
-    if current ~= true then return true end
+    if current ~= true then
+        alreadyOff[button] = epoch
+        return true
+    end
     if not CanChange(button) then
         M.pendingPlates[M.auraHooks[auras]] = true
         return false
@@ -362,8 +464,9 @@ local function SetClickthrough(button, auras)
     return true
 end
 
-local function ApplyButtonPolicy(button, auras, enabled)
+function ApplyButtonPolicy(button, auras, enabled)
     if enabled then return SetClickthrough(button, auras) end
+    alreadyOff[button] = nil
     local original = M.auraButtons[button]
     if original and not RestoreButton(button, original) then
         M.pendingPlates[M.auraHooks[auras]] = true
@@ -432,11 +535,24 @@ local function AfterList(auras, lane)
             RestoreIcons(auras)
         end
     end
-    if anyPolicy or clickFrames[auras] then
+    local grid = anyGrid and M.active and activeGrids[auras]
+    if grid or anyPolicy or clickFrames[auras] then
         local uf = M.auraHooks[auras]
         local suppressed = private.IsSkinSuppressed
         if not suppressed or not suppressed(uf) then
-            ApplyPool(auras.auraItemFramePool, auras, policies[PlateScope(uf)])
+            local policy = anyPolicy and policies[PlateScope(uf)]
+            if grid then
+                -- A per-row mouse policy needs the same parent lookup. Share this pass.
+                local mixed = policy ~= true and policy
+                gridRestore[auras] = nil
+                if not PositionGrid(auras, grid, nil, mixed) then
+                    gridRestore[auras] = grid
+                    M.pendingPlates[uf] = true
+                    return
+                end
+                if mixed or not policy and not clickFrames[auras] then return end
+            end
+            ApplyPool(auras.auraItemFramePool, auras, policy)
         end
     end
 end
@@ -453,9 +569,10 @@ local function OnRefreshLossOfControl(auras)
 end
 
 local function Observe(uf, auras)
+    if not CanAccess(auras) then M.pendingPlates[uf] = true return false end
     if M.auraHooks[auras] then return true end
     local refresh, lane = auras.RefreshList, auras.CrowdControlListFrame
-    if not NS.PublicFunction(refresh) or not Safe(lane) then return false end
+    if not NS.PublicFunction(refresh) or not CanAccess(lane) then return false end
     lastLanes[auras] = lane
     hooksecurefunc(auras, "RefreshList", AfterList)
     local control = auras.RefreshLossOfControl
@@ -483,6 +600,16 @@ function Auras.SetDuplicateState(uf, state, exclusions)
     end
 end
 
+-- Paint also runs when a plate changes faction without leaving the screen.
+function Auras.SyncGrid(uf, scope)
+    local frame = uf.AurasFrame
+    if IsSecret(frame) or not frame then return end
+    local grid = anyGrid and grids[scope] or nil
+    if activeGrids[frame] == grid and not gridRestore[frame] then return end
+    if grid and not Observe(uf, frame) then M.pendingPlates[uf] = true return end
+    SetGrid(uf, frame, grid)
+end
+
 function Auras.Apply(uf)
     if not anyPolicy then
         if next(M.auraButtons) then Auras.RestoreClicks() end
@@ -492,7 +619,10 @@ function Auras.Apply(uf)
     if not Safe(auras) then return end
     local policy = Policy(auras, uf)
     if not policy then
-        if clickFrames[auras] then RestorePlateClicks(uf, auras) end
+        if clickFrames[auras] then
+            if not CanAccess(auras) then M.pendingPlates[uf] = true return end
+            RestorePlateClicks(uf, auras)
+        end
         return
     end
     if not Observe(uf, auras) then return end

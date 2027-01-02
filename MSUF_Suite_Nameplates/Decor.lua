@@ -12,11 +12,11 @@ local states = setmetatable({}, { __mode = "k" })
 local byCast = setmetatable({}, { __mode = "k" })
 
 local function Safe(frame)
-    return frame and not NS.Safety.IsForbidden(frame)
+    return not IsSecret(frame) and frame and not NS.Safety.IsForbidden(frame)
 end
 
 local function Blocked(uf, health)
-    if not NS.IsCombatLocked() then return false end
+    if not NS.InCombat() then return false end
     local protected = uf:IsProtected()
     if IsSecret(protected) or protected then return true end
     protected = health:IsProtected()
@@ -30,7 +30,8 @@ local function CastShown(cast)
 end
 
 local function Identity(unit, other)
-    local same = unit and UnitIsUnit(unit, other)
+    if IsSecret(unit) or not unit then return false end
+    local same = UnitIsUnit(unit, other)
     return NS.Public(same) and same == true
 end
 
@@ -73,8 +74,8 @@ end
 function Decor.Paint(uf, health, cast, scope, unit)
     local p = plans[scope]
     if not p or not p.active then return Decor.Restore(health) end
-    local state = states[health]
     if not Safe(uf) or not Safe(health) then return end
+    local state = states[health]
     if Blocked(uf, health) then
         module.pendingPlates[uf] = true
         return
@@ -108,6 +109,7 @@ function Decor.TargetChanged(uf)
 end
 
 function Decor.Restore(health)
+    if IsSecret(health) then return end
     local state = states[health]
     Draw.Hide(state)
     if state then state.plan = nil end

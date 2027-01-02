@@ -393,9 +393,7 @@ local function NativePart(scope, container, tool)
         if tool == "layout" then
             y = y - (width >= 560 and 32 or 60)
             local keys = Model.ToolKeys(scope, container, tool, true)
-            y = Grid(ctx, panel, keys, y, width, width >= 620 and 4 or 2)
-            local note = P.Text(panel, "The game keeps the anchor, growth, spacing and icon limit for this row.", 16, y - 4, width)
-            return y - 14 - math.ceil(note:GetStringHeight() or 14)
+            return Grid(ctx, panel, keys, y, width, width >= 620 and 4 or 2)
         end
         y = Grid(ctx, panel, Model.ToolKeys(scope, container, tool, true), y, width, 2)
         local message = container.key == "control"

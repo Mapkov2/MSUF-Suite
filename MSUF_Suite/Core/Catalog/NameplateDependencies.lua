@@ -50,6 +50,14 @@ if NS.Client.isForever then Requires({ "enemyLevelColor" }, "levelAppearance", {
 EnabledBy({ "mouseoverHighlightColor", "mouseoverHighlightAlpha" }, "mouseoverHighlight")
 EnabledBy({ "mouseoverTexture", "mouseoverTextureColor", "mouseoverTextureAlpha" }, "mouseoverTextureEnabled")
 EnabledBy({ "mouseoverGlowColor", "mouseoverGlowSize", "mouseoverGlowAlpha" }, "mouseoverGlow")
+-- Soft glow precedes the CDM styles. Only Pixel and Autocast draw moving lines.
+for _, key in ipairs({ "enemyGlow", "friendlyGlow", "mouseoverGlow" }) do
+    local toggle = key == "mouseoverGlow" and key or key .. "Enabled"
+    rules[key .. "Style"].enableKey = toggle
+    local lines = { key .. "Lines", key .. "Thickness", key .. "Speed" }
+    EnabledBy(lines, toggle)
+    Requires(lines, key .. "Style", { [6] = true, [7] = true })
+end
 EnabledBy({ "mouseoverMarkerStyle", "mouseoverMarkerPosition", "mouseoverMarkerSize", "mouseoverMarkerColor",
     "mouseoverExcludeTarget" }, "mouseoverMarkerEnabled")
 EnabledBy({ "mouseoverBorderSize", "mouseoverBorderHideTarget" }, "highlightMouseover")

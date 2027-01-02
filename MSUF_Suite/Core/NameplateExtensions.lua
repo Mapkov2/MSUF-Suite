@@ -517,11 +517,12 @@ local function TextIndicators(c, plan, scope, entry)
     end
 end
 
-local function Interaction(c, plan)
+local function Interaction(c, plan, movesName)
     for _, scope in ipairs(X.OpacityScopes) do
         local friendly = scope == "friendly" or scope == "friendlyNpc"
         local entry = {
             friendly = friendly, slots = {}, sources = {},
+            movedName = movesName and movesName(scope),
             clickbox = c[scope .. "ClickboxEnabled"] == true, clickThrough = c[scope .. "PlateClickThrough"] == true,
             clickWidth = Number(c[scope .. "ClickboxWidth"], 140, 20, 500),
             clickHeight = Number(c[scope .. "ClickboxHeight"], 40, 5, 200),
@@ -539,7 +540,8 @@ local function Interaction(c, plan)
         TextIndicators(c, plan, scope, entry)
         plan.interaction[scope] = entry
         plan.range = plan.range or entry.range
-        plan.clickbox = plan.clickbox or entry.clickbox or entry.clickThrough
+        plan.movedNames = plan.movedNames or entry.movedName
+        plan.clickbox = plan.clickbox or entry.clickbox or entry.clickThrough or entry.movedName
         local active = entry.range or entry.clickbox or entry.clickThrough or #entry.slots > 0
         plan.scoped = plan.scoped or active
         plan.hostileScoped = plan.hostileScoped or not friendly and active
@@ -589,7 +591,7 @@ local function AddNames(c, plan)
     end
 end
 
-function X.Plan(c)
+function X.Plan(c, movesName)
     local plan = {
         interaction = {}, sources = {}, kinds = {}, enemyLoad = EnemyLoad(c),
         hideIncomingHeals = false, interrupt = false, execute = false, focusScaled = false, castScaled = false,
@@ -609,7 +611,7 @@ function X.Plan(c)
         end
         plan.kinds[kind.key] = entry
     end
-    Interaction(c, plan)
+    Interaction(c, plan, movesName)
     AddOpacity(plan, c)
     AddNames(c, plan)
     plan.neutralContext = X.ContextKind(c, "neutralNpc") == "neutralNpc"

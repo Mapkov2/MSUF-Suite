@@ -191,6 +191,51 @@ do
         assert(#area == (names and 0 or 1), "a removed plate kept the friendly click area")
         Add()
     end
+    -- Above-bar styles use the name's top left and the bar's bottom right (UpdateHitTestArea).
+    local function MovedNameClicks()
+        names = false
+        Setup({})
+        local setup = NamePlateSetupOptions
+        local style, spacing, height = setup.unitNameAnchorStyle, setup.healthBarToNameAboveSpacing, setup.healthBarFontHeight
+        setup.unitNameAnchorStyle, setup.healthBarToNameAboveSpacing, setup.healthBarFontHeight = 2, 2, 12
+        local native = {
+            { point = "TOPLEFT", relativeTo = name, relativePoint = "TOPLEFT", offsetX = -14, offsetY = 0 },
+            { point = "BOTTOMRIGHT", relativeTo = bar, relativePoint = "BOTTOMRIGHT", offsetX = 10, offsetY = -7 },
+        }
+        area = native
+        local getPoint, getJustify = name.GetPoint, name.GetJustifyH
+        name.GetPoint = function(self, index) return unpack(self.points[index]) end
+        name.GetJustifyH = function(self) return self.justify or "LEFT" end
+        module.config.friendlyNameRelativeAnchor = 7 -- Right
+        module:Refresh()
+        assert(name.points[1][1] == "RIGHT" and name.points[1][2] == bar, "the repro did not move the name")
+        assert(area[1].relativeTo == bar and area[1].relativePoint == "TOPLEFT" and area[1].offsetX <= 0
+            and area[1].offsetY >= 0 and area[2].relativeTo == bar, "moving the name took clicks away from the bar")
+        assert(native[1].relativeTo == name, "the saved native area was modified")
+        module.config.friendlyClickboxEnabled = true
+        module:Refresh()
+        assert(area[1].relativePoint == "CENTER", "a moved name overrode the custom click area")
+        module.config.friendlyClickboxEnabled = false
+        module.config.friendlyNameRelativeAnchor = 1
+        module:Refresh()
+        name.GetPoint, name.GetJustifyH = getPoint, getJustify
+        assert(area == native, "resetting the name did not restore Blizzard's click area")
+        module.config.friendlyNameOffsetY = -40
+        module:Refresh()
+        Remove()
+        Combat(true)
+        Add()
+        assert(area == native and module.pendingPlates[uf], "the locked click area was not deferred")
+        Combat(false)
+        assert(area[1].relativeTo == bar, "the bar remained unclickable after combat")
+        Remove()
+        local modern = { { point = "TOPLEFT", relativeTo = bar, relativePoint = "TOPLEFT", offsetX = -10, offsetY = 7 }, native[2] }
+        setup.unitNameAnchorStyle, area = 1, modern
+        Add()
+        assert(area == modern, "the native bar-only click area was replaced")
+        setup.unitNameAnchorStyle, setup.healthBarToNameAboveSpacing, setup.healthBarFontHeight = style, spacing, height
+        Setup({})
+    end
     -- The bar comes and goes (UpdateShowOnlyName) and the rules stay. A pooled frame hands nothing to its next unit.
     local function Switches()
         Setup({ friendlyContextEnabled = true, friendlyPlayerOpacity = 40, friendlyPlayerScale = 150, friendlyRaidRelativeAnchor = 2 })
@@ -447,6 +492,7 @@ do
         NS.Client.isForever = forever
         Friendly(true)
         GroupNames()
+        MovedNameClicks()
         for _, only in ipairs({ false, true }) do
             names = only
             Realm()

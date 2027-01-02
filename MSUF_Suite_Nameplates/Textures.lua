@@ -367,12 +367,6 @@ local function UpdateCastBackground(cast, state, path, dark, style, reset)
     return true
 end
 
-local function ApplyCastDetails(component, cast, style, reset, deferSpark)
-    if not component then return true end
-    if style then return component.Apply(cast, style, reset, deferSpark) end
-    return component.Restore(cast)
-end
-
 -- look: the plate type's look, or nil to give the castbar back to Blizzard.
 local function ApplyCast(uf, cast, reset, look, deferSpark)
     if not NS.Public(cast) then return false end
@@ -417,9 +411,32 @@ local function ApplyCast(uf, cast, reset, look, deferSpark)
     local backgroundStyle = style and style.backgroundR ~= nil and style or nil
     if not UpdateCastBackground(cast, state, castBack, dark, backgroundStyle, reset) then complete = false end
     if style or state.style then
-        if not ApplyCastDetails(private.CastAppearance, cast, style, reset, deferSpark and not state.style) then complete = false end
-        if not ApplyCastDetails(private.CastTextStyle, cast, style, reset) then complete = false end
-        if not ApplyCastDetails(private.CastGlowStyle, cast, style, reset) then complete = false end
+        local appearance = private.CastAppearance
+        if appearance then
+            if style then
+                if not appearance.Apply(cast, style, reset, deferSpark and not state.style) then complete = false end
+            elseif not appearance.Restore(cast) then
+                complete = false
+            end
+        end
+        local textStyle = private.CastTextStyle
+        if textStyle then
+            if style and (style.shortenName or style.showPushback) then
+                state.textStyle = true
+                if not textStyle.Apply(cast, style, reset) then complete = false end
+            elseif state.textStyle then
+                if textStyle.Restore(cast) then state.textStyle = nil else complete = false end
+            end
+        end
+        local glowStyle = private.CastGlowStyle
+        if glowStyle then
+            if style and style.glow == true then
+                state.glowStyle = true
+                if not glowStyle.Apply(cast, style, reset) then complete = false end
+            elseif state.glowStyle then
+                if glowStyle.Restore(cast) then state.glowStyle = nil else complete = false end
+            end
+        end
         state.style = style or not complete and state.style or nil
     end
     if not (useFill or state.fill or state.colorOnly or state.back or state.backStyle or state.backApplied or state.style) then

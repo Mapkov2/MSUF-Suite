@@ -1828,6 +1828,25 @@ module:Refresh()
 assert(name.font == "updated-native-font" and name.fontSize == 14 and name.flags == ""
     and name.shadow[4] == 0.6, "disabling typography did not restore Blizzard's latest font/shadow")
 
+-- A return to the native pool releases all fields. The next unit can have
+-- a different font, baseline, shadow, offset and tint on the very same region.
+do
+    local text, r = private.Text, Region()
+    local style = { enabled = true, font = "custom-name", flags = "OUTLINE", shadow = true,
+        shadowX = 2, shadowY = -3, color = { r = .1, g = .3, b = .5, a = .7 } }
+    for i = 1, 3 do
+        local native = "pool-" .. i
+        r:SetFont(native, 10 + i, "MONOCHROME")
+        r:SetTextColor(.25, .75, .5, 1)
+        assert(text.Apply(r, style, 16, true, 12 + i))
+        assert(r.font == style.font and r.fontSize == 16 and r.shadowOffset[2] == -3 and r.textColor[1] == .1)
+        assert(text.Restore(r) and text.Restore(r))
+        assert(r.font == native and r.fontSize == 10 + i and r.flags == "MONOCHROME" and r.textHeight == 12 + i
+            and r.shadow[4] == .6 and r.shadowOffset[1] == 1 and r.shadowOffset[2] == -1
+            and r.textColor[1] == .25 and r.textColor[2] == .75, "a recycled label retained another unit's styling")
+    end
+end
+
 -- A health-only override must work even when the name retains its native
 -- font. Use the real Suite renderer while keeping the fixture's font writer.
 do
@@ -2160,6 +2179,78 @@ assert(Placed(aura.DebuffListFrame, 1, 4) == 2 and Placed(aura.DebuffListFrame, 
     and Placed(aura.DebuffListFrame, 2, 5) == 17)
 assert(aura.DebuffListFrame.offsetX == nil and aura.DebuffListFrame.offsetY == nil,
     "debuff positioning must preserve both native anchor bases")
+do
+    local c, lane, icon = module.config, aura.DebuffListFrame, auraButton
+    local access, oldHeight, oldParent = canaccesstable, NamePlateConstants.AURA_ITEM_HEIGHT, icon.GetParent
+    local oldBuff, oldDebuff = c.auraEnemyBuffClickthrough, c.auraEnemyDebuffClickthrough
+    canaccesstable = function(f) return not f.denied end
+    NamePlateConstants.AURA_ITEM_HEIGHT = 25
+    lane.stride, icon.layoutIndex = 8, 2
+    function icon:GetParent() return lane end
+    icon:ClearAllPoints()
+    icon:SetPoint("BOTTOMLEFT", lane, "BOTTOMLEFT", 25, 0)
+    c.auraEnemyDebuffAnchor, c.auraEnemyDebuffGrowth = 4, 2
+    c.auraEnemyDebuffPerRow, c.auraEnemyDebuffGap = 2, 3
+    c.auraEnemyBuffClickthrough, c.auraEnemyDebuffClickthrough = 3, 2
+    module:Refresh()
+    local first, bottom = lane.points[1], lane.points[2]
+    assert(first[2] == bar and first[3] == "TOPRIGHT" and first[4] == 2 and bottom[2] == bar and bottom[5] == 8,
+        "debuff anchor should use the health bar independently of the name")
+    assert(icon.points[1][4] == -53 and #icon.points == 1 and lane.stride == 8 and lane.layoutFramesGoingRight == nil,
+        "second icon did not grow left or wrote the Blizzard grid")
+    local refresh = assert(auraHooks.RefreshList)
+    local pool, reads = aura.auraItemFramePool, 0
+    local nextActive = pool.GetNextActive
+    function pool:GetNextActive(button)
+        reads = reads + 1
+        return nextActive(self, button)
+    end
+    icon.layoutIndex = 3
+    refresh(aura, lane)
+    assert(icon.points[1][4] == -53, "grid ran before the final list")
+    refresh(aura, aura.CrowdControlListFrame)
+    assert(icon.points[1][4] == -25 and icon.points[1][5] == 28, "third icon did not wrap upward")
+    assert(reads == 2 and not icon:IsMouseClickEnabled(), "mixed mouse settings and grid must share one pass")
+    local oldContext = aura.CanBeAccessedInContext
+    aura.CanBeAccessedInContext = function() return false end
+    private.Auras.Apply(uf)
+    assert(reads == 2 and DeferredPlate(uf), "a previously observed frame exposed its pool after access was denied")
+    aura.CanBeAccessedInContext = oldContext
+    ClearDeferred()
+    pool.GetNextActive = nextActive
+    local before = icon.points[1]
+    combat, icon.protected, icon.layoutIndex = true, true, 1
+    refresh(aura, aura.CrowdControlListFrame)
+    assert(before == icon.points[1] and DeferredPlate(uf), "protected combat icon moved")
+    icon.protected, icon.layoutIndex = false, "secret"
+    refresh(aura, aura.CrowdControlListFrame)
+    assert(before == icon.points[1], "used a secret slot")
+    icon.layoutIndex, icon.denied = 1, true
+    refresh(aura, aura.CrowdControlListFrame)
+    assert(before == icon.points[1], "touched an inaccessible icon")
+    combat, icon.denied = false, nil
+    events.PLAYER_REGEN_ENABLED(module)
+    assert(icon.points[1][4] == -25 and icon.points[1][5] == 0, "missing post-combat retry")
+    private.Auras.SyncGrid(uf, "neutral")
+    assert(icon.points[1][4] == 0, "faction change retained the enemy grid")
+    private.Auras.SyncGrid(uf, "enemy")
+    assert(icon.points[1][4] == -25, "enemy grid did not rebind")
+    icon.layoutIndex, lane.stride = 7, 6
+    c.auraEnemyBuffGap, icon.denied = 4, true
+    c.auraEnemyDebuffAnchor, c.auraEnemyDebuffGrowth, c.auraEnemyDebuffPerRow, c.auraEnemyDebuffGap = nil, nil, nil, nil
+    module:Refresh()
+    assert(icon.points[1][4] == -25, "denied reset changed a protected slot")
+    icon.denied = nil
+    events.PLAYER_REGEN_ENABLED(module)
+    assert(icon.points[1][4] == 0 and icon.points[1][5] == 25 and lane.points[2][2] == name, "native grid did not restore")
+    c.auraEnemyBuffGap, c.auraEnemyBuffClickthrough, c.auraEnemyDebuffClickthrough = nil, oldBuff, oldDebuff
+    module:Refresh()
+    before = icon.points[1]
+    refresh(aura, aura.CrowdControlListFrame)
+    assert(icon.points[1] == before, "default layout wrote an icon")
+    canaccesstable, NamePlateConstants.AURA_ITEM_HEIGHT, icon.GetParent = access, oldHeight, oldParent
+    icon.layoutIndex, lane.stride = nil, nil
+end
 do
     -- The CVar registry can call the function it copied before the plate's first hook.
     local before = #queuedTimers
@@ -2642,6 +2733,18 @@ do
         and aura.LossOfControlFrame.points[1][4] == 5
         and aura.LossOfControlFrame.points[1][5] == 0 and uf.SoftTargetFrame.offsetX == 0,
         "native aura spacing did not restore")
+    local c = module.config
+    c.auraEnemyBuffAnchor, c.auraEnemyControlAnchor = 2, 4
+    c.auraEnemyControlGrowth = 2
+    ConfigureLayout(c)
+    private.Layout.Reapply(uf, "enemy", "enemy")
+    assert(aura.BuffListFrame.points[1][3] == "TOPLEFT" and aura.CrowdControlListFrame.points[1][3] == "TOPRIGHT")
+    assert(aura.LossOfControlFrame.points[1][4] == -30 and aura.LossOfControlFrame.points[1][5] == 15)
+    private.Layout.Restore(uf, true)
+    assert(aura.CrowdControlListFrame.points[1][2] == uf.HealthBarsContainer and aura.LossOfControlFrame.points[1][4] == 5,
+        "Retail XML control anchors survived a recycled plate")
+    c.auraEnemyBuffAnchor, c.auraEnemyControlAnchor, c.auraEnemyControlGrowth = nil, nil, nil
+    module:Refresh()
 end
 
 do

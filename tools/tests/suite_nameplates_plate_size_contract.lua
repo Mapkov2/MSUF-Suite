@@ -39,7 +39,10 @@ do
     local combat, styleVal, sizeCvar, cvarWrites = false, 0, "3", {}
     local sharedFontSpec = nil
     local NS = {
-        Client = { isMainline = not isForever, isForever = isForever },
+        Client = { isMainline = not isForever, isForever = isForever, requiresQuantityTag = not isForever },
+        HasSecretValues = not isForever and function(a, b, c, d)
+            return a == "secret" or b == "secret" or c == "secret" or d == "secret"
+        end or nil,
         Public = function(v) return v ~= "secret" end,
         IsSecret = function(v) return v == "secret" end,
         Finite = function(v) return type(v) == "number" and v == v end,
@@ -329,6 +332,174 @@ do
         friendlyNpcTextEnabled = true, friendlyNpcNameSize = 12,
         friendlyNamesOnly = 2, friendlyNPCs = 5,
     }
+
+    if not isForever then
+        local style = NS.NameplateStyle
+        local measure, castSize, castWidth = style.PlateGeometry, style.CastDimensions, private.Geometry.CastWidthDelta
+        local calculations, binding = 0, false
+        local function Count(fn)
+            return function(...)
+                if binding then calculations = calculations + 1 end
+                return fn(...)
+            end
+        end
+        style.PlateGeometry, style.CastDimensions, private.Geometry.CastWidthDelta = Count(measure), Count(castSize), Count(castWidth)
+        local function Bind(onlyName, unlocked, prepare)
+            local frame = Plate("nameplate5", "enemyNpc", onlyName or false, 15)
+            module.activeUnits[frame.unit] = frame
+            ResetNative(frame, setupLarge)
+            if prepare then prepare(frame.CastBarsContainer.castBar) end
+            combat, binding = not unlocked, true
+            private.Layout.Apply(frame, "enemy", "enemy")
+            combat, binding = false, false
+            module.activeUnits[frame.unit], module.pendingPlates[frame] = nil, nil
+            return frame.CastBarsContainer.castBar, frame.HealthBarsContainer, frame
+        end
+        cfg.enemyCastHeight, cfg.enemyCastIconSize = 16, 16
+        ConfigureAll(cfg)
+        local bar, health = Bind()
+        assert(bar.height == 16 and bar.Icon.width == 16 and health.height == 25)
+        assert(calculations == 0, "fresh combat binding rebuilt prepared bar dimensions")
+        do
+            local reads = 0
+            local function DenyText(cast)
+                function cast.Text:IsProtected() reads = reads + 1 return true end
+            end
+            bar, health = Bind(false, false, DenyText)
+            assert(reads == 0 and bar.height == 16 and bar.Icon.width == 16 and health.height == 25,
+                "size-only binding inspected untouched cast text")
+            cfg.enemyCastTextOffsetX = 3
+            ConfigureAll(cfg)
+            bar = Bind(false, false, DenyText)
+            assert(reads == 1 and bar.height == setupLarge.castBarHeight, "text offset bypassed combat preflight")
+            cfg.enemyCastTextOffsetX = nil
+            ConfigureAll(cfg)
+            bar = Bind(false, false, function(cast) function cast.Icon:IsProtected() return true end end)
+            assert(bar.height == setupLarge.castBarHeight, "protected icon allowed a partial resize")
+            local function DenyBorder(cast)
+                function cast.Border:IsProtected() return true end
+            end
+            bar = Bind(false, false, DenyBorder)
+            assert(bar.height == 16, "modern size pass inspected the unused border")
+            setupLarge.useClassicCastBar = true
+            ConfigureAll(cfg)
+            bar = Bind(false, false, DenyBorder)
+            assert(bar.height == setupLarge.castBarHeight, "protected classic border allowed a partial resize")
+            setupLarge.useClassicCastBar = false
+            ConfigureAll(cfg)
+            local _, _, pool = Bind()
+            local cast = pool.CastBarsContainer.castBar
+            combat = true
+            module.activeUnits[pool.unit] = pool
+            local function Rebind()
+                private.Layout.Restore(pool, true)
+                ResetNative(pool, setupLarge)
+                private.Layout.Apply(pool, "enemy", "enemy")
+            end
+            local read = cast.Icon.CanBeAccessedInContext
+            function cast.Icon:CanBeAccessedInContext() return false end
+            Rebind()
+            assert(cast.height == setupLarge.castBarHeight, "recycled icon kept earlier access")
+            setupLarge.verticalScale = 1
+            Rebind()
+            assert(cast.height == setupLarge.castBarHeight, "stale geometry bypassed protected icon preflight")
+            setupLarge.verticalScale = 1.25
+            cast.Icon.CanBeAccessedInContext = read
+            function cast.Icon:GetEffectiveScale() return "secret" end
+            Rebind()
+            assert(cast.height == 16 and cast.Icon.width == 16, "unshifted icon required a readable scale")
+            cfg.enemyCastTextOffsetX = 1
+            ConfigureAll(cfg)
+            Rebind()
+            assert(cast.height == setupLarge.castBarHeight, "offset pass ignored an unreadable icon scale")
+            combat = false
+            private.Layout.Restore(pool, true)
+            module.activeUnits[pool.unit], module.pendingPlates[pool] = nil, nil
+            cfg.enemyCastTextOffsetX = nil
+            ConfigureAll(cfg)
+        end
+        bar, health = Bind(false, true)
+        assert(bar.height == 16 and bar.Icon.width == 16 and health.height == 25 and calculations == 0,
+            "unlocked binding rebuilt prepared bar dimensions")
+        cfg.enemyCastHeight, cfg.enemyCastIconSize = nil, nil
+        for mode = 1, 3 do
+            cfg.enemyCastWidthMode = mode
+            ConfigureAll(cfg)
+            bar, health = Bind()
+            assert(bar.height == 12.5 and health.height == 25 and calculations == 0, "combat width mode " .. mode)
+        end
+        cfg.enemyCastWidthMode = nil
+        ConfigureAll(cfg)
+        -- Same setup table and size, different modern styles, even before CVAR_UPDATE arrives.
+        styleVal = 2
+        bar, health = Bind()
+        assert(bar.height == 20 and health.height == 25, "modern cast height stayed stale")
+        styleVal = 4
+        bar, health = Bind()
+        assert(bar.height == 20 and health.height == 12.5, "modern health height stayed stale")
+        styleVal, setupLarge.verticalScale = 0, 1
+        bar, health = Bind()
+        assert(bar.height == 10 and health.height == 20, "in-place scale change stayed stale")
+        assert(calculations > 0, "test missed the invalidated native setup")
+        -- A stale plan must recover on the next unlocked pass even if the client
+        -- changed the same table in place without another CVAR_UPDATE.
+        local _, _, stale = Bind()
+        private.Layout.Apply(stale, "enemy", "enemy")
+        calculations = 0
+        bar, health = Bind()
+        assert(bar.height == 10 and health.height == 20 and calculations == 0, "stale geometry was not rebuilt")
+        setupLarge.verticalScale = 1.25
+        private.Layout.OnCVarUpdate(module, "CVAR_UPDATE", "nameplateSize")
+        bar, health = Bind()
+        assert(bar.height == 12.5 and health.height == 25 and calculations == 0, "size event missed the plan")
+        cfg.enemyPlateSize = 6
+        ConfigureAll(cfg)
+        bar, health = Bind(true)
+        assert(bar.height == 12.5 and health.height == 25 and calculations == 0, "name-only used the enlarged plate")
+        bar, health = Bind()
+        assert(bar.height == 16 and health.height == 32 and calculations == 0, "custom scale not prepared")
+        local enlarged, enlargedHealth, sameFrame = Bind(false, true)
+        cfg.enemyPlateSize = 1
+        ConfigureAll(cfg)
+        private.Layout.Apply(sameFrame, "enemy", "enemy")
+        assert(enlarged.height == 12.5 and enlargedHealth.height == 25
+            and sameFrame.CastBarsContainer.points.BOTTOMLEFT[3] == setupLarge.insetWidth,
+            "a reused unlocked plate kept the enlarged dimensions")
+        cfg.enemyBarGeometry, cfg.enemyCastHeight = 1, 16
+        ConfigureAll(cfg)
+        private.Layout.Apply(sameFrame, "enemy", "enemy")
+        assert(enlarged.height == 16 and enlargedHealth.height == setupLarge.healthBarHeight
+            and sameFrame.CastBarsContainer.points.BOTTOMLEFT[3] == setupLarge.insetWidth,
+            "cast-only transition kept the previous inset")
+        cfg.enemyBarGeometry, cfg.enemyCastHeight = 2, nil
+        cfg.enemyCastOffsetX, cfg.enemyCastIconOffsetX, cfg.enemyCastTextOffsetX = 7, 3, 5
+        cfg.enemyHealthHeightDelta = 2
+        ConfigureAll(cfg)
+        bar, health = Bind()
+        assert(bar.ox == 7 and bar.Icon.ox == 10 and bar.Text.ox == 2 and health.height == 27,
+            "outside icon offsets or health delta changed")
+        setupLarge.spellNameInsideCastBar = true
+        ConfigureAll(cfg)
+        bar = Bind()
+        assert(bar.ox == 7 and bar.Icon.ox == 3 and bar.Text.ox == 2, "inside icon offsets changed")
+        setupLarge.spellNameInsideCastBar = false
+        cfg.enemyPlateSize = 2
+        setupLarge.useClassicCastBar, setupLarge.useClassicHealthBar, styleVal = true, true, 6
+        ConfigureAll(cfg)
+        bar, health = Bind()
+        assert(Near(bar.Border.width, 128 * .8) and Near(bar.Border.height, 31 * .8) and calculations == 0,
+            "classic border not prepared")
+        assert(bar.ox == 7 and bar.Icon.ox == 3 and bar.Text.ox == 5, "classic icon offsets changed")
+        cfg.enemyCastOffsetX, cfg.enemyCastIconOffsetX, cfg.enemyCastTextOffsetX = nil, nil, nil
+        cfg.enemyHealthHeightDelta = nil
+        setupLarge.verticalScale = "secret"
+        bar, health = Bind()
+        assert(bar.height == setupLarge.castBarHeight and health.height == setupLarge.healthBarHeight,
+            "secret geometry was written")
+        setupLarge.useClassicCastBar, setupLarge.useClassicHealthBar, styleVal = false, false, 0
+        cfg.enemyPlateSize, setupLarge.verticalScale = 1, 1.25
+        style.PlateGeometry, style.CastDimensions, private.Geometry.CastWidthDelta = measure, castSize, castWidth
+    end
 
     -- Baseline Friendly Player Name-only position at friendlyPlateSize = 1 (Large)
     ConfigureAll(cfg)

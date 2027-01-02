@@ -369,18 +369,20 @@ rules.powerText = {
     ["Only on mouseover"] = "*PowerTextMouseover *PowerTextFadeIn *PowerTextFadeOut",
 }
 rules.auras = {
-    ["Rows and place"] = "auraScaleMode auraScalePercent auraDebuffPadding",
+    ["Rows and place"] = "aura*DebuffAnchor aura*DebuffGrowth aura*DebuffPerRow aura*DebuffGap auraScaleMode auraScalePercent auraDebuffPadding",
     ["Icon look"] = "aura*DebuffAlpha",
     ["Personal auras"] = "personalAuras",
     ["Which ones"] = "*AuraMode enemyNpcDebuffs enemyPlayerDebuffs friendlyPlayerDebuffs friendlyNpcDebuffs",
     ["Mouse"] = "*AuraClickthrough aura*DebuffClickthrough",
 }
 rules.buffs = {
+    ["Rows and place"] = "aura*BuffAnchor aura*BuffGrowth aura*BuffPerRow aura*BuffGap",
     ["Icon look"] = "aura*BuffAlpha",
     ["Which buffs"] = "enemyNpcBuffs enemyPlayerBuffs friendlyPlayerBuffs",
     ["Mouse"] = "aura*BuffClickthrough",
 }
 rules.controlAura = {
+    ["Rows and place"] = "aura*ControlAnchor aura*ControlGrowth aura*ControlPerRow aura*ControlGap",
     ["Icon look"] = "aura*ControlAlpha",
     ["Which ones"] = "enemyNpcControl enemyPlayerControl friendlyPlayerControl",
     ["Mouse"] = "aura*ControlClickthrough",
@@ -592,7 +594,7 @@ rules.shadow = {
     ["Shadow"] = "*EffectSize *ShadowEnabled",
 }
 rules.glow = {
-    ["Glow"] = "*GlowColor *GlowEnabled *GlowMode",
+    ["Glow"] = "*GlowColor *GlowEnabled *GlowMode *GlowStyle *GlowLines *GlowThickness *GlowSpeed",
 }
 rules.highlightBorders = {
     ["Border thickness and order"] = "*HighlightBorderSize *SelectionBorder *HighlightPriority *HighlightOrder",
@@ -610,7 +612,8 @@ rules.mouseoverTexture = {
     ["Mouseover texture"] = "*MouseoverTextureEnabled *MouseoverTexture *MouseoverTextureColor *MouseoverTextureAlpha",
 }
 rules.mouseoverGlow = {
-    ["Mouseover glow"] = "*MouseoverGlow *MouseoverGlowColor *MouseoverGlowSize *MouseoverGlowAlpha",
+    ["Mouseover glow"] = "*MouseoverGlow *MouseoverGlowStyle *MouseoverGlowColor *MouseoverGlowSize *MouseoverGlowAlpha"
+        .. " *MouseoverGlowLines *MouseoverGlowThickness *MouseoverGlowSpeed",
 }
 rules.mouseoverMarker = {
     ["Mouseover marker"] = "*MouseoverMarkerEnabled *MouseoverMarkerStyle *MouseoverMarkerPosition *MouseoverMarkerSize *MouseoverMarkerColor *MouseoverExcludeTarget",

@@ -82,7 +82,7 @@ local highlight = { page = "opt_bars", section = "suite_nameplate_highlights", t
 local absorb = { page = "opt_bars", section = "suite_nameplate_absorbs", title = "Absorb Display",
     searchBySetting = true, legacy = { "nameplateAbsorbMode", "nameplateHealAbsorbMode" } }
 local OutlineSuffixes = { "BorderSize", "BorderColor", "BorderStyle", "OuterFrame", "OuterFrameSize", "OuterFrameColor",
-    "ShadowEnabled", "GlowEnabled", "GlowMode", "GlowColor", "EffectSize" }
+    "ShadowEnabled", "GlowEnabled", "GlowMode", "GlowStyle", "GlowLines", "GlowThickness", "GlowSpeed", "GlowColor", "EffectSize" }
 for _, side in ipairs({ "enemy", "friendly" }) do
     for _, suffix in ipairs(OutlineSuffixes) do
         outline.legacy[#outline.legacy + 1] = side .. suffix

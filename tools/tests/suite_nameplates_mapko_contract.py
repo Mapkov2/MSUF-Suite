@@ -179,12 +179,21 @@ for _, forever in ipairs({ false, true }) do
     -- Older profiles keep their shared border width, original wash and no extra texture or glow.
     for suffix, default in pairs({ BorderSize = 0, BorderHideTarget = false, HighlightAlpha = 25,
         MarkerEnabled = false, TextureEnabled = false, Texture = "", TextureColor = "ffffff", TextureAlpha = 35,
-        Glow = false, GlowColor = "ffffff", GlowAlpha = 25, GlowSize = 4 }) do
+        Glow = false, GlowColor = "ffffff", GlowAlpha = 25, GlowSize = 4, GlowStyle = 1,
+        GlowLines = 8, GlowThickness = 2, GlowSpeed = 100 }) do
         newer["mouseover" .. suffix] = default
         for _, scope in ipairs({ "enemy", "neutral", "friendly", "friendlyNpc" }) do
             local key = scope .. "Mouseover" .. suffix
             assert(migrated[key] == default and full.SuiteCatalog.nameplates.rules[key].default == default,
                 flavor .. " changed mouseover default: " .. key)
+        end
+    end
+    for suffix, default in pairs({ GlowStyle = 1, GlowLines = 8, GlowThickness = 2, GlowSpeed = 100 }) do
+        for _, side in ipairs({ "enemy", "friendly" }) do newer[side .. suffix] = default end
+        for _, scope in ipairs(full.NameplateKinds.List) do
+            local key = scope .. suffix
+            assert(migrated[key] == default and full.SuiteCatalog.nameplates.rules[key].default == default,
+                flavor .. " changed frame glow default: " .. key)
         end
     end
     local prior = { enemyMouseoverTexture = "Smooth", neutralMouseoverTexture = "", friendlyMouseoverTexture = "Solid",
@@ -217,6 +226,26 @@ for _, forever in ipairs({ false, true }) do
         for key, value in pairs({ BorderStyle = 1, ShadowEnabled = false, GlowMode = 1,
             GlowColor = "ffffff", GlowEnabled = false, TextureEnabled = false, EffectSize = 4, OuterFrame = false, OuterFrameSize = 1,
             OuterFrameColor = "000000", FillTexture = 1 }) do newer[side .. key] = value end
+    end
+    -- Text and castbar options introduced after the archived export.
+    newer.castOutlineSize, newer.castOutlineColor = 1, ""
+    for _, side in ipairs({ "enemy", "friendly" }) do
+        for _, suffix in ipairs({ "NameStyleOverride", "NameShorteningOverride", "HealthTextStyleOverride", "CastStyleOverride" }) do
+            newer[side .. suffix] = false
+        end
+        newer[side .. "HealthTextFont"] = ""
+        for _, suffix in ipairs({ "Text", "CastText" }) do
+            local key = side .. suffix
+            newer[key .. "Rendering"], newer[key .. "ShadowOpacity"], newer[key .. "ShadowDistance"] = 4, 100, 1
+        end
+        for _, suffix in ipairs({ "HealthText", "LevelText", "CastText", "CastTime", "CastTarget" }) do
+            local key = side .. suffix .. "Color"
+            newer[key], newer[key .. "Enabled"] = "ffffff", false
+        end
+    end
+    for _, key in ipairs({ "enemyHealthText", "friendlyHealthText", "enemyPowerText" }) do
+        newer[key .. "Rendering"], newer[key .. "Outline"], newer[key .. "Shadow"] = 1, 2, false
+        newer[key .. "ShadowOpacity"], newer[key .. "ShadowDistance"] = 100, 1
     end
     newer.enemyThresholdEnabled, newer.enemyThresholdPercent, newer.enemyThresholdColor = false, 20, "ffffff"
     newer.enemyFocusMarker, newer.enemyFocusMarkerSize, newer.enemyFocusMarkerColor = false, 12, "ff66ff"

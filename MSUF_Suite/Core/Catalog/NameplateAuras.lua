@@ -71,6 +71,11 @@ local P = {
     nativeScale = Proto(B.Number("", "", 100, 50, 200, 5), "Icon size (%)"),
     nativeLayer = Proto(B.Number("", "", 0, 0, 30), "Layer"),
     nativeAlpha = Proto(B.Number("", "", 100, 10, 100, 5), "Opacity (%)"),
+    nativeAnchor = Proto(B.Choice("", "", 1, PointLabels("Blizzard")), "Anchor"),
+    nativeGrowth = Proto(B.Choice("", "", 1, Model.Growth), "Growth"),
+    nativePerRow = Proto(B.Tooltip(B.Number("", "", 0, 0, 12), "0 = automatic."), "Icons per row"),
+    nativePair = Proto(B.Tooltip(B.Number("", "", 0, 0, 2), "0 = automatic."), "Icons per row"),
+    nativeGap = Proto(B.Number("", "", 0, 0, 20), "Icon spacing"),
     visible = Proto(B.Bool("", "", false), "Enabled"),
     name = Proto(B.String("", "", "", 24), "Container name"),
     auraType = Proto(B.Choice("", "", 1, Model.Types), "Aura type"),
@@ -133,29 +138,30 @@ local PROTO_METAS = {}
 
 local function BindProto(proto, labelFmt, enableRole, reqRole, clientLabel)
     local translated = labelFmt and NS.Text(labelFmt) or nil
-    local function LabelOf(ctx)
-        if translated then return translated:format(ctx.name) end
-        if clientLabel then return LIST_FMT:format(ctx.name, clientLabel) end
-        return CLICKTHROUGH_FMT:format(ctx.name, CLICKTHROUGH_LABEL)
-    end
     local mt = B.ContextMeta(proto, "_c", {
-        section = "prefix", sectionTitle = "name",
-        label = LabelOf, enableKey = enableRole, requiresChoice = reqRole,
+        array = true, section = "prefix", sectionTitle = "name",
+        labelFmt = translated,
+        labelPairFmt = not translated and (clientLabel and LIST_FMT or CLICKTHROUGH_FMT) or nil,
+        labelArg = not translated and (clientLabel or CLICKTHROUGH_LABEL) or nil,
+        enableKey = enableRole, requiresChoice = reqRole,
     })
     PROTO_METAS[proto] = mt
     return mt
 end
 
 local function Make(proto, key, ctx, default)
-    local rule = { key = key, _c = ctx }
-    if default ~= nil and default ~= proto.default then rule.default = default end
-    return setmetatable(rule, PROTO_METAS[proto])
+    return B.ContextRule(PROTO_METAS[proto], key, ctx, default)
 end
 
 BindProto(P.clickthrough, nil, "visible")
 BindProto(P.nativeScale, "%s icon size (%%)")
 BindProto(P.nativeLayer, "%s layer")
 BindProto(P.nativeAlpha, "%s opacity (%%)")
+BindProto(P.nativeAnchor, "%s anchor")
+BindProto(P.nativeGrowth, "%s growth direction")
+BindProto(P.nativePerRow, "%s icons per row")
+BindProto(P.nativePair, "%s icons per row")
+BindProto(P.nativeGap, "%s icon spacing")
 BindProto(P.visible, "%s enabled")
 BindProto(P.name, "%s container name", "visible")
 BindProto(P.auraType, "%s aura type", "visible")
@@ -308,6 +314,10 @@ for _, scope in ipairs(Model.Scopes) do
             local ctx = { prefix = prefix, name = name }
             local clickthrough = Make(P.clickthrough, prefix .. "Clickthrough", ctx)
             B.Section(id, prefix, name, {
+                Make(P.nativeAnchor, prefix .. "Anchor", ctx),
+                Make(P.nativeGrowth, prefix .. "Growth", ctx, row.key == "buff" and 2 or 1),
+                Make(row.key == "debuff" and P.nativePerRow or P.nativePair, prefix .. "PerRow", ctx),
+                Make(P.nativeGap, prefix .. "Gap", ctx),
                 Make(P.nativeScale, prefix .. "Scale", ctx),
                 Make(P.nativeLayer, prefix .. "Layer", ctx),
                 Make(P.nativeAlpha, prefix .. "Alpha", ctx),

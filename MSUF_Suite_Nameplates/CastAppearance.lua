@@ -129,6 +129,8 @@ local function SetDirection(cast, state, desired)
     if not NS.Public(current) then return false end
     if desired == nil then
         desired, state.originalReverse = original, nil
+    elseif desired == current then
+        return true
     elseif original == nil then
         state.originalReverse = current
     end
@@ -453,8 +455,8 @@ end
 -- Settles state.seen: the client's public answer, else the event delivered
 -- (Blizzard's SetShown can carry a secret, and a denied cast is not asked).
 -- Without an event an unanswered cast counts as hidden until its OnShow.
-local function Settle(cast, state, event)
-    if Writable(cast) then
+local function Settle(cast, state, event, knownWritable)
+    if knownWritable or Writable(cast) then
         local visible = cast:IsVisible()
         if Public(visible) then event = visible == true end
     end
@@ -534,13 +536,13 @@ local function OnCastHidden(cast)
     if state.observing or state.observeOwed then Observe(cast, state) end
 end
 
-local function HookVisibility(cast, state)
+local function HookVisibility(cast, state, knownWritable)
     if not state.visibilityHooked then
         state.visibilityHooked = true
         cast:HookScript("OnShow", OnCastShown)
         NS.Safety.HookScript(cast, "OnHide", OnCastHidden)
     end
-    if state.seen == nil then Settle(cast, state, false) end
+    if state.seen == nil then Settle(cast, state, false, knownWritable) end
 end
 
 -- The repeats of a spark paint: the native changes of Blizzard's spark and
@@ -702,17 +704,21 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
         return false
     end
     if not state then
-        state = {}
+        state = {
+            settings = false, prepaint = false, motion = false, sizing = false,
+            interrupt = false, interruptPending = false, feedbackActive = false,
+            sparkPending = false, prepaintSpark = false, heightOwed = false, stale = false,
+        }
         states[cast] = state
     end
-    state.settings, state.prepaint = settings, nil
+    state.settings, state.prepaint = settings, false
     local show = settings.showSpark
     state.motion = show ~= nil or settings.reverseFill ~= nil
     state.sizing = show ~= false and (show == true or settings.reverseFill == true)
     local panel = HasNamePanel(settings)
     state.interrupt = settings.interruptDuration ~= nil
-    state.interruptPending = state.interrupt or nil
-    if panel or state.sizing or state.interrupt then HookVisibility(cast, state) else state.seen = nil end
+    state.interruptPending = state.interrupt
+    if panel or state.sizing or state.interrupt then HookVisibility(cast, state, true) else state.seen = nil end
     -- A protected cast can first show during combat. Prepare while writable.
     local preparePanel = panel and not state.observer
     local protected
@@ -725,23 +731,23 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
         end
         if protected and preparePanel then state.prepaint = Prepare(cast, state) end
     end
-    state.prepaintSpark = protected and state.sizing or nil
+    state.prepaintSpark = protected and state.sizing or false
     -- Before the paints, which then use the width a first callback would bring.
-    Observe(cast, state)
+    if panel or state.observing or state.observeOwed or state.scripted then Observe(cast, state) end
     if state.motion then HookSpark(cast, state) end
     if panel and not state.artHooked then
         state.artHooked = true
         hooksecurefunc(cast, "SetNameTextShown", SyncArtwork)
     end
-    local outline = private.CastOutline.Paint(cast, settings, reset)
-    PaintArtwork(cast, state, settings)
+    local outline = private.CastOutline.Paint(cast, settings, reset, protected)
+    if settings.artwork == true or state.art then PaintArtwork(cast, state, settings) else state.artFit = nil end
     local paintInterrupt = state.originalHold or state.shaking or state.interrupt and (state.seen or protected)
         or not state.interrupt and settings.interruptShake == true
     local interrupt = not paintInterrupt or PaintInterrupt(cast, state)
     -- Direction is needed immediately by the cast's other decorations. A
     -- new plate can leave sizing until Textures.Paint finishes its layout.
     state.sparkPending = (deferSpark or state.sparkPending) and state.sizing
-        and not state.castHeight and not state.nativeSparkHeight or nil
+        and not state.castHeight and not state.nativeSparkHeight or false
     if state.sizing and not (state.seen or state.prepaintSpark) then
         state.stale = true
     elseif not state.sparkPending then
@@ -762,7 +768,7 @@ function CastAppearance.OnLayout(cast, finishSpark)
     local state = not IsSecret(cast) and states[cast]
     if not state or not state.sizing then return end
     if (state.sparkPending == true) ~= (finishSpark == true) then return end
-    state.sparkPending = nil
+    state.sparkPending = false
     if not (state.seen or state.prepaintSpark) then
         state.stale = true
         return
@@ -787,16 +793,16 @@ function CastAppearance.Restore(cast)
     if not Public(cast) then return false end
     local state = states[cast]
     if not state then return true end
-    state.settings, state.motion, state.sizing, state.seen = nil, nil, nil, nil
-    state.feedbackActive = nil
-    state.interrupt, state.interruptPending = nil, nil
-    state.sparkPending, state.prepaintSpark = nil, nil
-    state.castHeight, state.sparkSize, state.heightOwed, state.stale = nil, nil, nil, nil
+    state.settings, state.motion, state.sizing, state.seen = false, false, false, nil
+    state.feedbackActive = false
+    state.interrupt, state.interruptPending = false, false
+    state.sparkPending, state.prepaintSpark = false, false
+    state.castHeight, state.sparkSize, state.heightOwed, state.stale = nil, nil, false, false
     -- Also when the restore itself is blocked: a released cast has no observer.
-    Unobserve(state)
+    if state.observing or state.observeOwed or state.scripted then Unobserve(state) end
     if not Mutable(cast) then return false end
     local outline = private.CastOutline.Paint(cast)
-    PaintArtwork(cast, state)
+    if state.art then PaintArtwork(cast, state) else state.artFit = nil end
     local direction = SetDirection(cast, state, nil)
     local interrupt = not (state.originalHold or state.shaking) or PaintInterrupt(cast, state)
     return PaintSpark(cast, state, nil, true) and direction and outline and interrupt

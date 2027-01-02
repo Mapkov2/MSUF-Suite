@@ -304,10 +304,12 @@ do
     local fonts = Upvalue(render, "RenderFonts")
     preview.StylePreviewFont = function(region, path, size) region.fontSize, region.nativeFont = size, true end
     local originalText = NS.NameplateText
-    NS.NameplateText = { PaintFont = function(region, _, _, size)
+    assert(loadfile(root .. "/MSUF_Suite/Core/NameplateText.lua"))("MSUF_Suite", NS)
+    NS.NameplateText.PaintFont = function(region, _, _, size)
         region.fontSize, region.nativeFont = size + 6, false
         return region.fontSize
-    end, Shared = function() end }
+    end
+    NS.NameplateText.Shared = function() end
     local function FontRegion()
         return { GetStringHeight = function(self) return self.fontSize or 14 end, SetShadowColor = function(self, ...) self.shadow = { ... } end,
             SetShadowOffset = function(self, ...) self.shadowOffset = { ... } end,

@@ -151,7 +151,29 @@ local function CheckAuraRows(page)
             end
         end
         ui.enemyPlayer = false
-        ui, s = page.Show("enemy", { enemyAurasOffsetX = 0, enemyAurasOffsetY = 0 })
+        ui, s = page.Show("enemy", { enemyAurasOffsetX = 0, enemyAurasOffsetY = 0, auraEnemyDebuffAnchor = 4,
+            auraEnemyDebuffGrowth = 2, auraEnemyDebuffPerRow = 2, auraEnemyDebuffGap = 3,
+            auraEnemyControlAnchor = 8, auraEnemyControlGrowth = 3, auraEnemyControlPerRow = 1, auraEnemyControlGap = 5,
+            auraEnemyBuffAnchor = 2, auraEnemyBuffGrowth = 1, enemyBuffsOffsetX = 0, enemyBuffsOffsetY = 0,
+            enemyControlAuraOffsetX = 0, enemyControlAuraOffsetY = 0 })
+        local slots, scale = s.auras.icons, s.cell:GetEffectiveScale()
+        local right = select(2, Edges(s.bar, 1))
+        Near(select(2, Edges(slots[1].edge, 1)), right, title .. "the first debuff missed the right edge")
+        Near((Edges(slots[1].edge, 1) - Edges(slots[2].edge, 1)) / scale, 27 * size, title .. "growth and spacing")
+        Near((Edges(slots[3].edge, 2) - Edges(slots[1].edge, 2)) / scale, 27 * size, title .. "second line")
+        Near(Edges(s.buffs.icons[1].edge, 1), Edges(s.bar, 1), title .. "the first buff missed the left edge")
+        Near((Edges(s.control.icons[1].edge, 2) - Edges(s.control.icons[2].edge, 2)) / scale, 29 * size, title .. "control wrap")
+        assert(s.control.icons[2].edge:IsShown(), "missing second NPC control icon")
+        ui.enemyPlayer = true
+        ui:Paint()
+        assert(not s.control.icons[2].edge:IsShown(), "player sample displayed two control icons")
+        assert(P.SetMany(ID, { auraEnemyControlAnchor = 1, auraEnemyControlGrowth = 1, auraEnemyControlPerRow = 0, auraEnemyControlGap = 0 }))
+        ui:Paint()
+        ui.enemyPlayer = false
+        ui:Paint()
+        Near((Edges(s.control.icons[2].edge, 1) - Edges(s.control.icons[1].edge, 1)) / scale, 24 * size, title .. "hidden control reset")
+        ui, s = page.Show("enemy", { auraEnemyDebuffAnchor = 1, auraEnemyDebuffGrowth = 1, auraEnemyDebuffPerRow = 0, auraEnemyDebuffGap = 0,
+            auraEnemyBuffAnchor = 1, auraEnemyBuffGrowth = 2 })
         assert(s.auras:IsVisible(), title .. "the debuff row is hidden")
         local cell = s.cell:GetEffectiveScale()
         local function Run(script)
