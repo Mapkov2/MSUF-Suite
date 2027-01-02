@@ -127,7 +127,9 @@ local function RemainingFields()
           help = "Plays when the spell becomes ready (a buff: when you gain it)." },
         { key = "lossSound", label = "Sound when lost", kind = "sound", aura = true, help = "Plays when the buff ends." },
         { key = "tts", label = "Say the name when ready", kind = "bool", cd = true, switch = true,
-          help = "Your computer says the spell's name when it becomes ready." },
+          help = "Uses your WoW voice to say the spell name or your own text." },
+        { key = "ttsText", label = "Spoken text (Enter)", kind = "text", cd = true,
+          help = "Up to 40 characters. Leave blank for the spell name. Imported phrases start off." },
         -- A buff shows the game's icon while active; its own icon only while missing.
         { key = "icon", label = "Icon file ID (Enter)", auraLabel = "Icon when missing (Enter)", kind = "icon", cd = true,
           aura = true, help = "A texture file ID; empty follows the game." },
@@ -252,7 +254,10 @@ local KEY_UNIT = { a = "player", d = "target", g = "group" }
 local TIMER_DIM = "Needs \"Track on\" set to \"Me\"."
 function Page.GateSpellRow(row, fields, barValue, barSetting, item)
     local key, enabled = row.field.key
-    if key == "castUnit" or key == "castAny" then
+    if key == "ttsText" then
+        enabled = fields and fields.tts == true or false
+        row.play:SetEnabled(enabled)
+    elseif key == "castUnit" or key == "castAny" then
         enabled = fields and fields.castSound and fields.castSound ~= "" or false
     elseif key == "formOutside" or key == "glowWithout" or key == "glowAbove" then
         local parent = key == "formOutside" and "formRule" or key == "glowWithout" and "actionGlowRequireSpell" or "glowHealth"
@@ -358,7 +363,10 @@ function Page.ResourceMode(key, fields)
     return auto and auto(key) or false
 end
 
-function Page.SpellRowLabel(field, resources, aura)
+function Page.SpellRowLabel(field, resources, aura, fields)
+    if field.key == "tts" and fields and fields.ttsText and fields.ttsText ~= "" then
+        return resources and "Speak with enough resources" or "Speak when ready"
+    end
     return aura and field.auraLabel or resources and RESOURCE_LABELS[field.key] or field.label
 end
 
@@ -417,7 +425,7 @@ function Page.PreparePopoverFields()
         { tab = "glow", label = "Glow",
           keys = "glowStyle glowColor procGlow coolingGlow activeSeconds missingGlow readyResources fullChargeGlow stackGlow stackGlowOp" },
         { tab = "glow", label = "Sound", onPlace = true,
-          keys = "sound lossSound usedSound chargeSound castSound castUnit castAny procSound overrideSound overrideSoundSpell tts" },
+          keys = "sound lossSound usedSound chargeSound castSound castUnit castAny procSound overrideSound overrideSoundSpell tts ttsText" },
         { tab = "glow", label = "Action bars", onPlace = true,
           keys = "actionUsableGlow actionGlowSpell actionGlowUnit actionGlowMode actionGlowRequireSpell "
               .. "glowWithout glowHealth glowAbove glowHero actionAuraDisplay "

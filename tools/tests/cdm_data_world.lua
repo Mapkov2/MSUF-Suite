@@ -41,6 +41,7 @@ return function(root)
         end
         return original(mid, spec)
     end
+    assert(loadfile(root .. "/MSUF_Suite/Core/GlowEngine.lua"))("MSUF_Suite", NS)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CooldownManager.lua"))("MSUF_Suite", NS)
     assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CooldownManagerData.lua"))("MSUF_Suite", NS)
     W.NS, W.CDM = NS, NS.CDM

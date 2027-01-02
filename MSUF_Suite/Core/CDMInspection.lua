@@ -10,6 +10,10 @@ local HIDES = {
     { "hideWorld", "Hidden outside instances.", "Hidden outside instances. You are outside an instance now." },
     { "hideFlying", "Hidden while flying.", "Hidden while flying. You are flying now." },
     { "hideDead", "Hidden while dead.", "Hidden while dead. You are dead now." },
+    { "hideRaid", "Hidden in a raid group.", "Hidden in a raid group. You are in a raid group now." },
+    { "hideParty", "Hidden in a party.", "Hidden in a party. You are in a party now." },
+    { "hideNoTarget", "Hidden without a target.", "Hidden without a target. You have no target now." },
+    { "hideNoEnemy", "Hidden without an enemy target.", "Hidden without an enemy target. You have no enemy target now." },
 }
 local function HidesNow(catalog, suffix)
     if suffix == "hideWorld" then
@@ -51,7 +55,8 @@ local function BuildRow(slot, config)
         if not config[keys.on] then reasons[#reasons + 1] = NS.Text("This bar is switched off.") end
         if config[keys.vis] == catalog.VIS.HIDDEN then reasons[#reasons + 1] = NS.Text("Visibility is set to Hidden.")
         elseif config[keys.vis] == catalog.VIS.COMBAT then reasons[#reasons + 1] = NS.Text("This bar appears only in combat.")
-        elseif config[keys.vis] == catalog.VIS.COMBAT_OR_TARGET then reasons[#reasons + 1] = NS.Text("This bar needs combat or a target.") end
+        elseif config[keys.vis] == catalog.VIS.COMBAT_OR_TARGET then reasons[#reasons + 1] = NS.Text("This bar needs combat or a target.")
+        elseif config[keys.vis] == catalog.VIS.OUT_OF_COMBAT then reasons[#reasons + 1] = NS.Text("This bar appears only out of combat.") end
         if config[keys.alpha] == 0 then reasons[#reasons + 1] = NS.Text("Bar opacity is zero.") end
         if config[keys.oocAlpha] == 0 then reasons[#reasons + 1] = NS.Text("Out-of-combat opacity is zero.") end
         if config[keys.hideMounted] then reasons[#reasons + 1] = NS.Text("Hidden while mounted.") end

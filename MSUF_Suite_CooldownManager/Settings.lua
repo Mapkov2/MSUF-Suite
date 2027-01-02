@@ -92,7 +92,7 @@ Work({ "showMissing", "keepSlots", "auraGlow", "pandemic" }, { behavior = true, 
 Work({ "pandemic" }, { overlay = true })
 Work({ "pandemicStyle", "pandemicColor", "pandemicSize" }, { restyle = true })
 Work({ "vis", "hideMounted", "hideVehicle", "alpha", "oocAlpha", "hideResting", "hideSolo", "hideWorld", "hideFlying",
-    "hideDead", "hiddenAlpha", "hoverShow", "fadeTime" }, { visible = true })
+    "hideDead", "hideRaid", "hideParty", "hideNoTarget", "hideNoEnemy", "hiddenAlpha", "hoverShow", "fadeTime" }, { visible = true })
 Work({ "tooltips" }, { restyle = true })
 Work({ "iconSkin" }, { style = true })
 Work({ "showIconBorder", "borderTexture" }, { style = true, overlay = true })

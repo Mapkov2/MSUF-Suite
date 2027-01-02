@@ -304,13 +304,17 @@ local function ListOf(i, specLists, presets, defaultsOnly)
     if slot == "ess" or def.preset == "defensives" then return presets[slot], false end
     if presets.ess then return (slot == "uti" or slot == "buf") and presets[slot] or Catalog.defaultByBar[slot], false end
 end
--- Shared rows own native aliases. Ordinary lists suppress only unclaimed automatic additions.
+-- Shared rows own native aliases. Ordinary lists suppress only unclaimed automatic additions. A duplicate (leading zero)
+-- keeps its own place beside a shared original.
 local sharedClaims, hasSharedClaims = {}, false
 local function ClaimKey(key, shared)
     local src, id = Parse(key)
     local native = src == "s" and (spellKey[id] or spellKey[BaseSpell(id)]) or nil
-    if shared and native then sharedClaims[native], hasSharedClaims = true, true end
-    return native and sharedClaims[native] and native or key, native
+    if native and (shared or sharedClaims[native]) and key:byte(2) ~= 48 then
+        if shared then sharedClaims[native], hasSharedClaims = true, true end
+        return native, native
+    end
+    return key, native
 end
 local function ClaimList(list, slot, family, shared, map)
     for j = 1, #list do
@@ -455,15 +459,6 @@ local function FillEssential(slot, family, hidden, out, n)
             local before = n
             n = Offer(rec, slot, hidden, out, n)
             if n > before then knownCount = knownCount + 1 end
-        end
-    end
-    -- An equipped on-use trinket still belongs at the end of Essential.
-    -- User lists and imported layouts remain exact, including removals.
-    local order, records = Catalog.order, Catalog.records
-    for j = 1, #order do
-        local rec = records[order[j]]
-        if rec and rec.equipSlot and rec.bar == slot and rec.family == family then
-            n = Offer(rec, slot, hidden, out, n)
         end
     end
     return n
@@ -755,7 +750,7 @@ local function Publish(shown, stage)
 end
 Resolve.parts = { Prepare = Prepare, Collect = Collect, KindOf = KindOf, Materialize = Materialize, PlanOf = PlanOf,
     Publish = Publish, SpecData = SpecData, PresetLists = PresetLists, Claim = Claim, PresetKnown = PresetKnown,
-    presetSpell = presetSpell, consumable = consumable, Canon = Canon }
+    presetSpell = presetSpell, consumable = consumable, Canon = Canon, spellKey = spellKey }
 
 -- Returns C.plans and whether any bar's entry list changed. Each plan's gen
 -- increments when its list changes; Resolve.touched lists entries that kept

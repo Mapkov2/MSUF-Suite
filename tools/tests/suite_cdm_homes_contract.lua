@@ -62,7 +62,7 @@ local registry = mod.registry
 local expected = {
     spells = "listsData spellsData shareContents",
     rows = "cooldownDuration perRow laterPerRow maxIcons spacing height laterSize vertical grow align centerFirst overflow anchor anchorFrame side gap followCursor mouseX mouseY emptyX emptyY name kind on size x y",
-    visibility = "vis alpha hideReady cooldownFixed oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hideOutOfStock hideNoCharges hiddenAlpha fadeTime",
+    visibility = "vis alpha hideReady cooldownFixed oocAlpha hoverShow tooltips hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hideRaid hideParty hideNoTarget hideNoEnemy hideOutOfStock hideNoCharges hiddenAlpha fadeTime",
     icons = "digitsOnly iconShape zoom showIconBorder border borderTexture borderColor borderClass masque strata layer itemQuality itemCountRest",
     cooldown = "usableColor blackCooldown blackNoCharges desat swipeAlpha swipeColor swipeClass edge cdAlpha readyAlpha bling readyPulse"
         .. " readyTrigger flashStyle flashTime flashColor",
@@ -83,9 +83,9 @@ local expected = {
     time = "barTime",
     icon = "barIcon barIconSide",
     general = "enabled raidEssentials specPositions showGCD pressFeedback potionStockIcon keybindStable soundChannel muteSounds",
-    multiDot = "multiDotEnabled multiDotSpells multiDotThreshold multiDotLimit multiDotStyle multiDotSize multiDotLabels multiDotCounter",
+    multiDot = "multiDotEnabled multiDotSpells multiDotThreshold multiDotLimit multiDotStyle multiDotRefreshOnly multiDotSize multiDotLabels multiDotCounter",
     dotAppearance = "multiDotGap multiDotBarWidth multiDotLabelSize multiDotTimeSize multiDotBarColor multiDotBackground multiDotMissing",
-    dotAlerts = "multiDotPlates multiDotSide multiDotWarning multiDotWarnColor multiDotPandemic multiDotRingColor",
+    dotAlerts = "multiDotPlates multiDotLabelGlow multiDotSide multiDotWarning multiDotWarnColor multiDotPandemic multiDotRingColor",
     dotLoad = "multiDotWorld multiDotPractice multiDotDungeon multiDotRaid multiDotLow",
     dotPosition = "multiDotX multiDotY",
     -- Own home: General locks while the module is off, and hiding Blizzard's bars matters exactly then.
@@ -594,7 +594,8 @@ do
     assert(ui.multiDotTab and ui.multiDotTab:IsVisible(), "Multi-DoT needs a visible tab beside the bars")
     local before, cursor = {}, Page.Cursor
     for _, key in ipairs({"multiDotSpells","multiDotEnabled","multiDotStyle","multiDotX","multiDotY","multiDotLabels",
-        "multiDotLimit","multiDotThreshold","multiDotSize","multiDotLow","multiDotGap","enabled","spellsData"}) do
+        "multiDotLimit","multiDotThreshold","multiDotSize","multiDotLow","multiDotGap","multiDotLabelGlow","multiDotPlates",
+        "multiDotPandemic","multiDotRefreshOnly","enabled","spellsData"}) do
         before[key] = P.Get(ID, key)
     end
     local oldEncode, oldDecode, store = F.env.MSUF_EncodeCompactTable, F.env.MSUF_TryDecodeCompactString, {}
@@ -613,10 +614,51 @@ do
         "Multi-DoT opens its own settings from All bars")
     assert(ui.dotPreview and ui.dotPreview:IsShown(), "the tracker needs its own interactive preview")
     local view = ui.dotPreview
+    local dots = assert(ui.dotGrid, "Multi-DoT needs the CDM spell list before its ID field")
+    local function RefreshDoTs()
+        mod.allSettings.Refresh(ui)
+        ui.PaintPreview()
+    end
+    assert(dots.list and dots:Tile("m1943") and dots.count==2 and dots.plus:IsVisible(), "DoT list hidden on opening tab")
+    assert(view.add:IsVisible() and dots:Tile("m1943"):IsVisible())
+    local normalLists, normalGrid = P.Get(ID, "listsData"), ui.grid
+    assert(dots:Tile("m1943").title and dots:Tile("m1943").icon and dots:Tile("m1943").remove)
+    Click(dots:Tile("m1943"))
+    assert(Page.popover:IsShown() and Page.popover.dot and Page.popover.key=="m1943")
+    assert(Page.popover.rows.auraGlow:IsShown() and Page.popover.rows.sound:IsShown())
+    Click(Page.popover.rows.auraGlow.on)
+    assert(Page.SpellField("m1943","auraGlow") and Page.popover:IsShown())
+    assert(Page.ResetSpell("m1943"))
+    Page.popover:Hide()
     assert(ui.dotEnable:IsVisible() and not ui.copy:IsShown() and not ui.resetBar:IsShown())
     Click(ui.dotEnable)
     assert(P.Get(ID, "multiDotEnabled") ~= before.multiDotEnabled, "toggle the tracker directly from its tab")
     assert(view.columns[2].title:GetText()=="B" and view.columns[2].cells[2].time:GetText()=="1.8")
+    do
+        assert(not view.labelGlow, "default profiles do not allocate a glowing label")
+        assert(P.SetMany(ID, {multiDotLabelGlow=true,multiDotPandemic=false,multiDotPlates=2}))
+        ui.PaintPreview()
+        local glow = assert(view.labelGlow, "the expiring sample needs a label glow")
+        assert(glow:IsVisible() and view.marker:GetText()=="B" and not view.timer.frame:IsShown())
+        Click(view.plate)
+        assert(not glow:IsShown(), "an enemy with no DoTs must not glow")
+        Click(view.plate)
+        assert(glow:IsShown() and view.labelGlow==glow, "reuse the label for a new expiring DoT")
+        Click(view.plate)
+        assert(not glow:IsShown(), "a fresh DoT does not glow")
+        Click(view.plate)
+        assert(P.Set(ID,"multiDotLabels",1))
+        ui.PaintPreview()
+        assert(glow:IsShown() and view.marker:GetText()=="2")
+        for _, changes in ipairs({ {multiDotLow=true}, {multiDotLow=false,multiDotPlates=3},
+            {multiDotPlates=1,multiDotLabels=3}, {multiDotLabels=2,multiDotLabelGlow=false} }) do
+            assert(P.SetMany(ID,changes))
+            ui.PaintPreview()
+            assert(not glow:IsShown(), "disabled or hidden label kept its glow")
+        end
+        assert(P.Set(ID,"multiDotPandemic",true))
+        ui.PaintPreview()
+    end
     local icon = view.columns[1].cells[1].frame
     assert(icon:GetScript("OnClick"), "a DoT icon should open the regular CDM spell popover")
     Click(icon)
@@ -657,7 +699,7 @@ do
     assert(Page.ResetSpell("m703"))
     assert(not Page.SetSpellField("m703","readyGlow",true) and not CDM.ValidEntryKey("m703"))
     pop:Hide()
-    local add = Page.DotControls(view, 0, 300)
+    local add, twoHeight = dots.plus, dots.height
     local oldBook, oldAlias = Page.PickerStock.EachBookSpell, P.Suite.HostBridge.ForeverAuraAliases
     local oldSpell = F.env.C_Spell
     Page.PickerStock.EachBookSpell = function(visit) visit(703) visit(8631) visit(589) visit(594) end
@@ -679,28 +721,71 @@ do
     F.env.C_Spell = oldSpell
     assert(not Page.picker.choose.Pick(589))
     Page.picker:Hide()
-    ui.PaintPreview()
+    RefreshDoTs()
     assert(view.columns[1].cells[3].frame.spell==589, "the picker adds a third editable DoT")
+    assert(dots.count==3 and dots.height>twoHeight and dots:Tile("m589"):IsVisible(), "list did not follow picker")
     Click(view.columns[1].cells[3].frame)
     assert(pop.dotIndex==3 and pop.key=="m589" and pop.dotActions[1]:IsShown())
     Click(pop.dotActions[1])
-    ui.PaintPreview()
+    RefreshDoTs()
     assert(P.Get(ID,"multiDotSpells")=="71=703,589,1943" and not pop:IsShown())
     Click(view.columns[2].cells[2].frame)
     Click(pop.dotActions[3])
-    ui.PaintPreview()
+    RefreshDoTs()
     assert(not view.columns[1].cells[3].frame:IsShown())
-    add:Hide()
+    assert(dots.count==2 and dots.height==twoHeight)
+    local function DropDot(from, target, after)
+        dots.dragTile, dots.dropTile, dots.dropAfter = dots.tiles[from], target, after
+        dots:Drop()
+        RefreshDoTs()
+    end
+    DropDot(2, dots.tiles[1], false)
+    assert(P.Get(ID,"multiDotSpells")=="71=1943,703" and view.columns[1].cells[1].frame.key=="m1943")
+    assert(dots.tiles[1].key=="m1943", "list and preview order differ")
+    DropDot(1, dots.plus, false)
+    assert(P.Get(ID,"multiDotSpells")=="71=703,1943")
+    Click(dots:Tile("m703").remove)
+    RefreshDoTs()
+    assert(P.Get(ID,"multiDotSpells")=="71=1943" and dots.count==1)
+    dots:Tile("m1943"):GetScript("OnClick")(dots:Tile("m1943"),"MiddleButton")
+    RefreshDoTs()
+    assert(P.Get(ID,"multiDotSpells")=="71=-" and dots.count==0 and dots.plus:IsVisible())
+    Click(view.add)
+    assert(Page.picker:IsShown() and not Page.picker.choose.Pick(703))
+    Page.picker:Hide()
+    RefreshDoTs()
+    assert(dots:Tile("m703") and P.Get(ID,"multiDotSpells")=="71=703")
+    assert(P.Set(ID,"multiDotSpells","71=703,1943,589,34914,335467,1079"))
+    DropDot(1, dots.plus, false)
+    assert(dots.count==6 and not dots.plus:IsShown() and not view.add:IsEnabled())
+    assert(P.Set(ID,"multiDotSpells","71=703,1943"))
+    RefreshDoTs()
+    assert(ui.grid==normalGrid and P.Get(ID,"listsData")==normalLists, "separate from ordinary bars")
     F.env.MSUF_EncodeCompactTable, F.env.MSUF_TryDecodeCompactString = oldEncode, oldDecode
     pop:Hide()
     Click(view.columns[2])
     assert(view.columns[2].cells[2].time:GetText()=="–" and P.Get(ID,"multiDotSpells")=="71=703,1943")
     Click(view.minus) Click(view.minus)
     assert(view.notice:IsShown() and not view.group:IsShown(), "demo respects enemy threshold")
+    Click(dots:Tile("m1943"))
+    ui.PaintPreview()
+    assert(pop:IsShown() and pop.key=="m1943", "list editing remains available below the enemy threshold")
+    local config = S.Config
+    local copy = P.Suite.CopyValue(S.Config(ID))
+    S.Config = function(key, ...) if key == ID then return copy end return config(key, ...) end
+    Click(dots:Tile("m1943").remove)
+    ui.PaintPreview()
+    S.Config = config
+    assert(not pop:IsShown() and P.Get(ID,"multiDotSpells")=="71=703,1943", "do not edit a new profile through a stale row")
+    RefreshDoTs()
     Click(view.plus) Click(view.plus)
     for style = 1,3 do
         if style > 1 then assert(P.Set(ID,"multiDotStyle",style)) end
         ui.PaintPreview()
+        Click(dots:Tile("m1943"))
+        local barColor = pop.rows.barColor
+        assert(pop:IsShown() and ((barColor and barColor:IsShown()) or false)==(style~=1), "per-spell style follows the display")
+        pop:Hide()
         local p = CDM.MultiDot.Layout({}, S.Config(ID), true)
         local w,h = CDM.MultiDot.Bounds(p,3)
         assert(view.group:GetWidth()==w and view.group:GetHeight()==h, "sample disagrees with live display")
@@ -723,6 +808,68 @@ do
     assert(P.Get(ID,"multiDotX")>350 and P.Get(ID,"multiDotY")==-280,
         "a clamped miniature must not snap a distant HUD back to the center")
     Page.Cursor=cursor
+    do
+        local D = CDM.MultiDot
+        assert(P.catalog[ID].rules.multiDotLimit.max==20, "Maximum tracked enemies must offer 20")
+        assert(P.SetMany(ID, {multiDotLimit=20, multiDotLabels=2, multiDotSpells="71=703,1943,589,34914,335467,1079"}))
+        for style=1,3 do
+            assert(P.Set(ID,"multiDotStyle",style))
+            ui.PaintPreview()
+            local p=D.Layout({}, S.Config(ID), 6)
+            assert(view.count==20 and not view.plus:IsEnabled() and view.countText:GetText()=="20")
+            assert(view.columns[20].title:GetText()=="T" and view.columns[20].cells[6].frame:IsVisible())
+            for n=1,20 do
+                local x,y=D.Place(p,n)
+                local w,h=D.Bounds(p,n)
+                local _,_,_,left,top=view.columns[n]:GetPoint(1)
+                assert(left==x and top==-y and x+p.width<=w and y+p.height<=h, "enemy outside the tracker")
+                if n>1 then
+                    local lastW,lastH=D.Bounds(p,n-1)
+                    assert(w>=lastW and h>=lastH, "a partial row cannot lose an earlier enemy")
+                end
+                for j=1,n-1 do
+                    local a,b=D.Place(p,j)
+                    assert(math.abs(x-a)>=p.width or math.abs(y-b)>=p.height, "overlapping enemies")
+                end
+            end
+            local w,h=D.Bounds(p,20)
+            assert(w==view.group:GetWidth() and h==view.group:GetHeight() and w<20*p.width and h<20*p.height,
+                "wrap large pulls in both the editor and live layout")
+        end
+        Click(view.minus)
+        assert(not view.columns[20]:IsShown() and view.columns[19]:IsShown() and view.plus:IsEnabled())
+        Click(view.plus)
+        assert(P.Set(ID,"multiDotLabels",1))
+        ui.PaintPreview()
+        assert(view.columns[20].title:GetText()=="20")
+        assert(P.Get(ID,"multiDotRefreshOnly")==false, "existing profiles keep the complete tracker")
+        assert(P.Set(ID,"multiDotRefreshOnly",true))
+        for style=1,3 do
+            P.Set(ID,"multiDotStyle",style)
+            ui.PaintPreview()
+            local safe, due, mixed = unpack(view.columns,1,3)
+            assert(not view.countText:IsVisible() and not due.bg:IsVisible(), "no permanent counter or empty rail")
+            assert(not safe.title:IsVisible() and not safe.cells[1].frame:IsVisible())
+            assert(due.title:IsVisible() and due.title:GetText()=="2" and due.cells[1].bg:IsVisible())
+            assert(not due.cells[2].frame:IsVisible() and mixed.cells[2].frame:IsVisible() and not mixed.cells[1].frame:IsVisible(),
+                "one refreshing spell must not expose another spell on that enemy")
+            for j=1,6 do assert(view.columns[j+1].cells[j].frame:IsVisible(), "missing spell in refresh preview") end
+            assert(view.columns[20].title:IsVisible() and view.columns[20].title:GetText()=="20")
+        end
+        Click(view.columns[2])
+        assert(not view.columns[2].title:IsVisible() and not view.columns[2].cells[1].frame:IsVisible())
+        assert(P.Set(ID,"multiDotLimit",3))
+        ui.PaintPreview()
+        for j=1,6 do assert(view.columns[2+(j-1)%2].cells[j].frame:IsVisible(), "all six spells fit a three-enemy sample") end
+        assert(P.Set(ID,"multiDotLimit",20))
+        assert(P.Set(ID,"multiDotRefreshOnly",false))
+        ui.PaintPreview()
+        assert(view.countText:IsVisible() and view.columns[2].bg:IsVisible() and view.columns[2].cells[2].frame:IsVisible())
+        assert(not view.columns[2].cells[1].bg:IsVisible(), "no second background in full mode")
+        assert(P.Set(ID,"multiDotLow",true))
+        ui.PaintPreview()
+        assert(view.countText:GetText()=="3 / 20  +17" and not view.columns[4]:IsShown())
+    end
     assert(P.SetMany(ID,before))
     Click(ui.allTab)
     assert(ui.looks.active and not ui.dotPreview:IsShown(), "leave tracker preview on All bars")

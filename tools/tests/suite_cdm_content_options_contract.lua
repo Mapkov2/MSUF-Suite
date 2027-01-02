@@ -348,11 +348,158 @@ Page.RebuildPicker()
 Check(Rows(pick)[1].item.text == "Blizzard cooldowns", "without the runtime's groups the picker is as before")
 pick:Hide()
 
+-- A click in the pooled popover splits the icon out as one reversible edit.
+do (function()
+    local cfg, old = Config(), {}
+    for key in pairs(Suite.SuiteCatalog[ID].rules) do old[key] = cfg[key] end
+    for i = 1, 6 do cfg["c" .. i .. "_on"], cfg["c" .. i .. "_name"] = false, "" end
+    cfg.c1_on, cfg.c1_x, cfg.c1_y = true, 0, 0
+    cfg.c2_shareContents = true -- stale flag on an otherwise unused destination
+    cfg.ess_size, cfg.ess_followCursor, cfg.ess_overflow = 51, true, CDM.OVERFLOW.OFF + CDM.SLOT_INDEX.uti
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { ess = { "b1", "b2", "b3" } }, [63] = { ess = { "b2" } } } }))
+    cfg.spellsData = assert(CDM.Codec.EncodeSpells({ e = { b2 = { readyGlow = true } }, s = { [62] = { b2 = { showGCD = false } } } }))
+    Page.Select("ess")
+    M.RequestRefresh()
+    local function Open()
+        local tile = assert(grid.byKey.b2)
+        assert(Page.TogglePopover(tile))
+        local pop = Page.popover
+        assert(pop.detach and pop.detach:IsShown(), "the spell popover has no direct Detach action")
+        return pop
+    end
+    local pop = Open()
+    local original, choices, previous = cfg.listsData, cfg.spellsData, historyWrites
+    combat = true
+    Fire(pop.detach, "OnClick")
+    combat = false
+    Check(historyWrites == previous and pop.shown and not cfg.c2_on, "detach changed a bar in combat")
+    local recording, flush, flushed = Suite.ProfileVariants.IsRecording, Page.FlushPopoverInputs, false
+    Suite.ProfileVariants.IsRecording = function() return true end
+    Page.FlushPopoverInputs = function() flushed = true return true end
+    Fire(pop.detach, "OnClick")
+    Suite.ProfileVariants.IsRecording, Page.FlushPopoverInputs = recording, flush
+    Check(not flushed and historyWrites == previous and pop.shown and not cfg.c2_on and cfg.listsData == original,
+        "recording a variant must refuse detach before any list, layout or input write")
+    local encode = MSUF_EncodeCompactTable
+    MSUF_EncodeCompactTable = function() return nil end
+    Fire(pop.detach, "OnClick")
+    MSUF_EncodeCompactTable = encode
+    Check(historyWrites == previous and pop.shown and not cfg.c2_on and cfg.listsData == original, "a failed encode left a new bar")
+    Fire(pop.detach, "OnClick")
+    Check(historyWrites == previous + 1 and not pop.shown and Page.selected == "c2" and Page.undo, "one click must select the new bar with Undo")
+    Check(cfg.c2_shareContents == false, "an unused slot's stale sharing flag masked the new specialization list")
+    Check(cfg.c2_on and cfg.c2_kind == 1 and cfg.c2_size == 51 and cfg.c2_anchor == CDM.ANCHOR.FREE and cfg.c2_y ~= cfg.c1_y
+        and not cfg.c2_followCursor and cfg.c2_overflow == CDM.OVERFLOW.OFF, "the detached icon needs its own free position and the source look")
+    Check(Keys("ess") == "b1,b3" and Keys("c2") == "b2" and cfg.spellsData == choices and Lists().specs[63].ess[1] == "b2",
+        "detach lost overrides, changed another spec, duplicated the entry or changed its neighbors")
+    Page.RunUndo()
+    Check(cfg.c2_shareContents == true, "Undo lost the destination's original sharing flag")
+    Check(historyWrites == previous + 2 and cfg.listsData == original and cfg.spellsData == choices and Page.selected == "ess"
+        and not cfg.c2_on and cfg.c2_name == "" and cfg.c2_size == old.c2_size, "Undo did not put the icon and the bar slot back")
+    cfg.c2_name = "Parked"
+    for i = 3, 6 do cfg["c" .. i .. "_on"] = true end
+    pop = Open()
+    Fire(pop.detach, "OnClick")
+    Check(historyWrites == previous + 2 and pop.shown and cfg.c2_name == "Parked" and not cfg.c2_on and cfg.listsData == original,
+        "detach silently overwrote a disabled named bar")
+    cfg.c2_on = true
+    Fire(pop.detach, "OnClick")
+    Check(historyWrites == previous + 2 and cfg.listsData == original and pop.shown, "the custom bar limit must be atomic")
+    pop:Hide()
+    for key, value in pairs(old) do cfg[key] = value end
+    Page.ClearNote()
+    M.RequestRefresh()
+end)() end
+
+-- A replacement list can claim an icon after it leaves the source. Neither
+-- that conflict nor a full specialization map may change any stored data.
+do (function()
+    local cfg, old = Config(), {}
+    for key in pairs(Suite.SuiteCatalog[ID].rules) do old[key] = cfg[key] end
+    for i = 1, 6 do cfg["c" .. i .. "_on"], cfg["c" .. i .. "_name"] = false, "" end
+    local function Refused(key, expected)
+        local text, variant, previous = cfg.listsData, cfg.variantLists, historyWrites
+        local moved, why = Page.DetachEntry("ess", key, key)
+        Check(not moved and why == expected and historyWrites == previous and not cfg.c1_on and cfg.listsData == text
+            and cfg.variantLists == variant, "detach must refuse without writing: " .. expected)
+    end
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { ess = { "s133", "s122" } } } }))
+    for _, slot in ipairs({ "ess", "uti" }) do
+        cfg.variantLists = assert(CDM.Codec.EncodeLists({ specs = { [62] = { [slot] = { "s133" } } } }))
+        Refused("s133", "This bar's contents are controlled by a profile variant.")
+    end
+    cfg.variantLists = ""
+    local maps = {}
+    for i = 1, CDM.LIMITS.specs do maps[1000 + i] = { ess = { "s133" } } end
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ specs = maps }))
+    Refused("b1", "Too many entries")
+    maps[1001], maps[62] = nil, { ess = { "b1", "b2" } }
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ specs = maps }))
+    local full = cfg.listsData
+    assert(Page.DetachEntry("ess", "b1", "b1"))
+    Check(Lists().specs[62].c1[1] == "b1" and Lists().specs[1002].ess[1] == "s133", "an existing spec still fits at capacity")
+    Page.RunUndo()
+    Check(cfg.listsData == full and not cfg.c1_on, "Undo lost an original map at the spec limit")
+
+    local oldSpec, oldTarget, oldSpells = Page.Spec, Page.targetSpec, cfg.spellsData
+    local secondary = CDM.GroupSpec(62, 2)
+    Page.targetSpec, Page.Spec = secondary, function() return secondary end
+    local choices = { [62] = { s133 = { tts = true } } }
+    for i = 2, CDM.LIMITS.specs do choices[1000 + i] = { s122 = { tts = true } } end
+    cfg.spellsData = assert(CDM.Codec.EncodeSpells({ s = choices }))
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { ess = { "s133" } } } }))
+    local packed = cfg.spellsData
+    Refused("s133", "Too many entries")
+    Check(cfg.spellsData == packed, "the first detach in a second talent group truncated another specialization")
+    local routes = { [62] = "bar" }
+    for i = 2, CDM.LIMITS.specs do routes[1000 + i] = "bar" end
+    cfg.spellsData = ""
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ specs = { [62] = { ess = { "s133" } } }, autoBars = routes }))
+    Refused("s133", "Too many entries")
+    Page.Spec, Page.targetSpec, cfg.spellsData = oldSpec, oldTarget, oldSpells
+
+    -- Shared first, ordinary second. The ordinary list and its hidden
+    -- choice must still be there if the player later turns sharing off.
+    cfg.c1_on, cfg.c1_shareContents, cfg.c2_on, cfg.c2_shareContents = true, true, true, false
+    cfg.c1_kind, cfg.c2_kind = 1, 1
+    cfg.c2_shareContents = true
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ shared = { c1 = { "s133", "s122" }, c2 = { "s133" } } }))
+    local duplicate, writes = cfg.listsData, historyWrites
+    local moved, why = Page.DetachEntry("c1", "s133", "Fireball")
+    Check(not moved and why == "Remove the duplicate from the other shared bar first." and writes == historyWrites
+        and cfg.listsData == duplicate and not cfg.c3_on, "a competing shared list must not leave the detached bar empty")
+    cfg.c2_shareContents = false
+    cfg.c1_kind = 2
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ shared = { c1 = { "s133" } }, specs = { [62] = { ess = { "s133", "s122" } } } }))
+    local mixed = cfg.listsData
+    assert(Page.DetachEntry("ess", "s133", "Fireball"))
+    Check(Lists().shared.c1[1] == "s133" and Lists().specs[62].c3[1] == "s133", "detach changed an unrelated aura bar")
+    Page.RunUndo()
+    Check(cfg.listsData == mixed and not cfg.c3_on, "Undo lost an unrelated aura list")
+    cfg.c1_kind = 1
+    cfg.variantLists = assert(CDM.Codec.EncodeLists({ specs = { [62] = { c1 = { "s122" } } } }))
+    local variant = cfg.variantLists
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ shared = { c1 = { "s133", "s122" } },
+        specs = { [62] = { c2 = { "s133" } } }, hidden = { [62] = { s133 = true } } }))
+    local original = cfg.listsData
+    assert(Page.DetachEntry("c1", "s133", "Fireball"))
+    local lists = Lists()
+    Check(cfg.c3_shareContents and table.concat(lists.shared.c1) == "s122" and table.concat(lists.shared.c3) == "s133",
+        "detach failed to transfer only the selected shared icon")
+    Check(lists.specs[62] and lists.specs[62].c2[1] == "s133" and lists.hidden[62] and lists.hidden[62].s133,
+        "moving a shared entry erased its underlying list or hidden choice")
+    Page.RunUndo()
+    Check(cfg.listsData == original and cfg.variantLists == variant and not cfg.c3_on, "Undo lost the ordinary, shared or variant list")
+    for key, value in pairs(old) do cfg[key] = value end
+    Page.Select("ess")
+end)() end
+
 ------------------------------------------------------------------ a healthstone's two names
 -- The item and Blizzard's learned record are one entry; every edit reaches it under the name the bar shows (real resolver).
 do (function()
     local record = { id = 80, key = "b80", family = 1, spell = 6262, spellCategory = 1711, known = true, bar = "ext", category = 5 }
-    local fill = { Known = function() return false end, KeySpell = function(id) return id end, BaseSpell = function(id) return id end,
+    local fill = { Known = function() return false end, KeySpell = function(id) return id end,
+        BaseSpell = function(id) return (id == 296718 or id == 396718) and 196718 or id end,
         AutoBar = function() end, FamilyOf = function() return 1 end, Parse = function(key) return CDM.EntryKind(key), CDM.EntryID(key) end }
     local coldReads = 0
     local C = { EMPTY = {}, M = {}, state = { specID = 62, raidEssentials = false }, entries = {}, views = {},
@@ -403,6 +550,15 @@ do (function()
                 .. Stored("c1", shared) .. " shows " .. Shown("c1"))
             Check(Page.MoveEntry(shown, "c1", "s133", 1) and Stored("c1", shared) == "i5512,s133,s122", title .. "reorder: " .. Stored("c1", shared))
             Check(Page.MoveEntry("s122", "c1", shown, 1) and Stored("c1", shared) == "s122,i5512,s133", title .. "drop before it: " .. Stored("c1", shared))
+            local config = Config()
+            local wasOn, oldName, text = config.c2_on, config.c2_name, config.listsData
+            config.c2_on, config.c2_name = false, ""
+            assert(Page.DetachEntry("c1", shown, shown))
+            Check(Page.selected == "c2" and config.c2_shareContents == shared and Stored("c2", shared) == "i5512"
+                and Shown("c2") == shown and Shown("c1") == "s122,s133", title .. "detach changed the item's identity or sharing scope")
+            Page.RunUndo()
+            Check(config.listsData == text and not config.c2_on, title .. "detach undo did not restore the item's exact original list")
+            config.c2_on, config.c2_name = wasOn, oldName
             local before = historyWrites
             local gone, why = Page.RemoveEntry("c1", shown)
             Check(gone and historyWrites == before + 1 and Stored("c1", shared) == "s122,s133" and Shown("c1") == "s122,s133",
@@ -411,6 +567,22 @@ do (function()
         Start(false)
         Check(Page.MoveEntry(shown, "c2", nil, 1) and Stored("c1") == "s133,s122" and Stored("c2") == "i5512", title .. "move: " .. Stored("c2"))
     end
+    local cfg, oldAliases = Config(), S.CooldownManagerSharedAliases
+    local oldText, oldName, oldOn, wasShared = cfg.listsData, cfg.c2_name, cfg.c2_on, cfg.c1_shareContents
+    S.CooldownManagerSharedAliases = api.CooldownManagerSharedAliases
+    C.Catalog.records[81] = { id = 81, key = "b81", spell = 196718, known = true, family = 1, category = 5, bar = "uti" }
+    C.Catalog.order[2], C.Catalog.content = 81, C.Catalog.content + 1
+    cfg.c2_name, cfg.c2_on, cfg.c1_shareContents = "", false, true
+    cfg.listsData = assert(CDM.Codec.EncodeLists({ shared = { c1 = { "s396718", "s133", "s296718", "s196718" } } }))
+    local original = cfg.listsData
+    Check(Shown("c1") == "s396718,s133", "native aliases should appear as one icon")
+    assert(Page.DetachEntry("c1", "s396718", "Linked spell"))
+    Check(Shown("c1") == "s133" and Shown("c2") == "s396718" and Stored("c2", true) == "s396718,s296718,s196718",
+        "the old shared bar still owns the detached icon through a base or override alias")
+    Page.RunUndo()
+    Check(cfg.listsData == original, "alias detach Undo changed the original order")
+    cfg.listsData, cfg.c2_name, cfg.c2_on, cfg.c1_shareContents = oldText, oldName, oldOn, wasShared
+    S.CooldownManagerSharedAliases = oldAliases
     local target = { alias = { i5512 = "b80" }, records = { b80 = { key = "b80", spellCategory = 1711 } } }
     local scans = 0
     target.records.b81 = { key = "b81" }

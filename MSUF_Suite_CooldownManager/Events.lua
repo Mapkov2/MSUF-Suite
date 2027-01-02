@@ -17,6 +17,7 @@ local QUIET = 2   -- seconds without sounds after loading screens and activation
 local Flush, Settings = C.Flush, C.Settings
 local dirty, sync, style = Flush.dirty, Flush.sync, Flush.style
 local Mark, Schedule = Flush.Mark, Flush.Schedule
+local Trailing = Flush.Trailing
 local CaptureWhenReady, CaptureAfterCombat = Settings.CaptureWhenReady, Settings.CaptureAfterCombat
 local Events = {}
 C.Events = Events
@@ -229,8 +230,7 @@ local function BagWindowDone()
     bagArmed = false
     if not M.active then return end
     bagNext = GetTime() + ITEM_INTERVAL
-    dirty.bags = true
-    Schedule()
+    Trailing("bags")
 end
 local BAG_WAKE = C.NewWake(BagWindowDone)
 local function OnBag()
@@ -253,7 +253,7 @@ local function OnBagContents()
 end
 -- One prebuilt trailing wake per window. If both groups are due in the
 -- same frame, true selects one full pass with shared spell/item answers.
-local function Due(window, now)
+local function Due(window, now, fromWake)
     window.armed, waiting = false, false
     if not M.active or window == tint and not Index.mixedUsable then return end
     local batch, interval = true, Index.usableInterval
@@ -265,11 +265,15 @@ local function Due(window, now)
         interval = USABLE_COMBAT_INTERVAL
     end
     window.deadline = now + interval
+    if fromWake and batch == true then
+        Trailing("usable")
+        return
+    end
     dirty.usable = dirty.usable and true or batch
     Schedule()
 end
-primary.wake = C.NewWake(function() Due(primary, GetTime()) end)
-tint.wake = C.NewWake(function() Due(tint, GetTime()) end)
+primary.wake = C.NewWake(function() Due(primary, GetTime(), true) end)
+tint.wake = C.NewWake(function() Due(tint, GetTime(), true) end)
 
 local function QueueWindow(window, list, gated)
     if window.armed or dirty.usable == true or dirty.usable == list then return end

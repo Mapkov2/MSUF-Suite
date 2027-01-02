@@ -9,7 +9,7 @@ C.MultiDotDisplay = V
 -- Slots own all aura decisions. The backing art and the public enemy label
 -- are siblings of the container, never observers of its private children.
 local FILTER, NONE = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", { maxDuration = 0 }
-local pool, root, counter, plan, span = {}, nil, nil, nil, 0
+local pool, root, board, counter, plan, span = {}, nil, nil, nil, nil, 0
 local function Layer(parent)
     local f = S.CreateFrame("Frame", nil, parent)
     f:EnableMouse(false)
@@ -45,10 +45,10 @@ local function Box(parent, w, h, x, y)
     parent:SetPoint("TOPLEFT", parent:GetParent(), "TOPLEFT", x, -y)
     parent:SetSize(w, h)
 end
-local function Border(button, cell)
+local function Border(button, cell, anchor)
     local ring = CreateFrame("Frame", nil, button)
     cell.edges = {}
-    ring:SetAllPoints(button)
+    ring:SetAllPoints(anchor or button)
     ring:SetFrameLevel(button:GetFrameLevel() + 4)
     for _, edge in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
         local strip = ring:CreateTexture(nil, "OVERLAY")
@@ -154,14 +154,43 @@ local function Edges(part, hex)
     local r, g, b = K.HexRGB(hex)
     for _, edge in ipairs(part.edges) do edge:SetColorTexture(r, g, b, 1) end
 end
+-- The native earliest-expiring slot owns the window and the animation.
+-- Only the inner border belongs to us. Its anchor is our own public label.
+local function LabelGlow(cell, button, enabled)
+    local glow = cell.labelGlow
+    if enabled and not glow then
+        glow = {}
+        glow.frame = Border(cell.ring, glow, cell.owner.tag)
+        if button.AddPandemicActiveAnimation then
+            glow.pulse = K.Pulse(glow.frame, K.GLOW[3].pulse)
+        end
+        cell.labelGlow = glow
+    end
+    if not glow then return end
+    if enabled then Edges(glow, plan.ringColor) end
+    if glow.enabled == enabled then return end
+    glow.enabled = enabled
+    glow.frame:SetShown(enabled)
+    if not glow.pulse then return end
+    if enabled then
+        button:AddPandemicActiveAnimation(glow.pulse)
+    else
+        button:RemovePandemicActiveAnimation(glow.pulse)
+        glow.pulse:Stop()
+    end
+end
 local function Pandemic(cell, button, look)
-    if look.pandemic and not cell.ring then
-        cell.ring = Border(button, cell)
-        cell.ring:Hide()
-        button:AddPandemicRegion(cell.ring)
+    local ring = look.pandemic and (not cell.small or plan.timer)
+    if (ring or cell.small and plan.labelGlow) and not cell.ring then
+        cell.ring = Border(cell.window or button, cell)
+        if not cell.window then
+            cell.ring:Hide()
+            button:AddPandemicRegion(cell.ring)
+        end
     end
     if not cell.ring then return end
-    local custom = look.pandemic and look.pStyle and look.pStyle ~= 4
+    if cell.small then LabelGlow(cell, button, plan.labelGlow) end
+    local custom = ring and look.pStyle and look.pStyle ~= 4
     if custom then
         local level = button:GetFrameLevel() + 4
         cell.pan = cell.pan or G.NewGlow(button, cell.ring, level, nil, true)
@@ -170,27 +199,30 @@ local function Pandemic(cell, button, look)
     if cell.pan then G.ApplyPandemic(look, cell, custom and look.ov or { pandemic = false }) end
     -- The outer region's visibility belongs exclusively to the client.
     Edges(cell, look.ringColor)
-    for _, edge in ipairs(cell.edges) do edge:SetShown(look.pandemic and not custom) end
+    for _, edge in ipairs(cell.edges) do edge:SetShown(ring and not custom) end
 end
 local function Effects(cell, button, look)
     local ov, level = look.ov, button:GetFrameLevel() + 2
+    local parent = cell.window or button
     if look.alerts and not cell.sensor then Listen(cell, button) end
     if ov.activeBorder and ov.activeBorder ~= "" then
         if not cell.active then
             cell.active = {}
-            cell.active.frame = Border(button, cell.active)
+            cell.active.frame = Border(parent, cell.active)
             cell.active.frame:SetFrameLevel(level)
         end
         Edges(cell.active, ov.activeBorder)
         cell.active.frame:Show()
     elseif cell.active then cell.active.frame:Hide() end
-    if ov.auraGlow and not cell.glow then cell.glow = G.NewGlow(button, button, level) end
+    -- In the filtered view, start the animation when its parent becomes
+    -- visible, not at aura gain while the entire window is still hidden.
+    if ov.auraGlow and not cell.glow then cell.glow = G.NewGlow(button, parent, level, nil, cell.window ~= nil) end
     if cell.glow then
         if ov.auraGlow and look.lines then Lines(cell.glow, level) end
         G.ApplyGlow(look, cell, ov)
     end
     if ov.stackGlow and ov.stackGlow > 0 and not cell.stack then
-        cell.stack = G.NewStack(button, button, level)
+        cell.stack = G.NewStack(button, parent, level, nil, nil, cell.window ~= nil)
     end
     if cell.stack then
         if look.lines then Lines(cell.stack.glow, level) end
@@ -241,32 +273,69 @@ local function Disable(rec, cell)
     else rec.frame:SetAuraSlotCandidateFilters(cell.key, NONE) end
     cell.off = true
 end
-local function Style(cell, button)
-    local small, bars = cell.small, plan.bars and not cell.small
-    local look = cell.look
-    local h = small and 20 or plan.h
-    local icon = cell.icon
-    if not icon then
+local function PrepareArt(cell, button)
+    if not cell.button then
         button:SetMouseClickEnabled(false)
         button:SetMouseMotionEnabled(false)
         button:SetAllPoints(cell.anchor)
-        cell.bg = Back(button)
-        icon = button:CreateTexture(nil, "ARTWORK")
+        cell.button = button
+        if cell.owner.refreshOnly then
+            -- One native window per spell. Only Blizzard changes its visibility.
+            -- The sound sensor stays on the button and follows actual gain/loss.
+            local window = CreateFrame("Frame", nil, button)
+            window:SetAllPoints(button)
+            window:Hide()
+            button:AddPandemicRegion(window)
+            cell.window = window
+            cell.title = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        end
+    end
+    if cell.window then
+        Text(cell.title, plan.labelSize)
+        D.Title(plan, cell.title, cell.owner.frame)
+        cell.title:SetText(D.Caption(plan, cell.owner.index))
+    end
+    -- Label only needs the slot's native window, no icon or countdown updates.
+    if cell.small and not plan.timer then
+        if cell.bound then
+            button:ClearIcon()
+            button:ClearDurationText()
+            cell.icon:Hide()
+            cell.bg:Hide()
+            cell.text:Hide()
+            cell.bound, cell.timeBound = nil, nil
+        end
+        return false
+    end
+    if not cell.icon then
+        local parent = cell.window or button
+        cell.bg = Back(parent)
+        local icon = parent:CreateTexture(nil, "ARTWORK")
         icon:SetTexCoord(.08, .92, .08, .92)
         icon:SetPoint("LEFT", button, "LEFT", 0, 0)
-        cell.icon, cell.button = icon, button
-        local textLayer = CreateFrame("Frame", nil, button)
+        cell.icon = icon
+        local textLayer = CreateFrame("Frame", nil, parent)
         cell.textLayer = textLayer
         textLayer:SetAllPoints(button)
         textLayer:SetFrameLevel(button:GetFrameLevel() + 5)
         cell.text = textLayer:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    elseif not cell.bound then
+        cell.bg:Show()
+        cell.icon:Show()
     end
-    cell.bg:SetAlpha(small and plan.background or 1)
+    return true
+end
+local function Style(cell, button)
+    local look = cell.look
+    if not PrepareArt(cell, button) then return Pandemic(cell, button, look) end
+    local small, bars = cell.small, plan.bars and not cell.small
+    local h, icon = small and 20 or plan.h, cell.icon
+    cell.bg:SetAlpha((small or cell.window) and plan.background or 1)
     icon:SetSize(h, h)
     if bars then
         local bar = cell.bar
         if not bar then
-            bar = CreateFrame("StatusBar", nil, button)
+            bar = CreateFrame("StatusBar", nil, cell.window or button)
             cell.bar = bar
             bar:SetStatusBarTexture(K.WHITE)
             bar:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, 0)
@@ -315,6 +384,7 @@ local function Cell(rec, i, candidate, look)
     if not cell then
         local anchor = Layer(rec.frame:GetParent())
         local key = look.alerts and "alert" .. i or "dot" .. i
+        if rec.refreshOnly then key = look.alerts and "refreshAlert" .. i or "refresh" .. i end
         cell = { anchor = anchor, small = rec.small, owner = rec, key = key }
         rec[i] = cell
         if not rec.small then
@@ -344,7 +414,7 @@ local function Cell(rec, i, candidate, look)
         cell.shadow:SetAlpha(look.showMissing and plan.missing or 0)
         cell.dash:SetText(look.showMissing and "–" or "")
         cell.shadow:SetTexture(look.art)
-        Missing(cell, look)
+        if not rec.refreshOnly then Missing(cell, look) end
     end
     cell.anchor:Show()
     if not cell.button then
@@ -401,15 +471,18 @@ function V.Begin(p)
         p.looks[i] = look
     end
     p.union = { includeSpellIDs = all }
-    p.time = Timer(p)
+    if p.timer then p.time = Timer(p) end
     if not root then
         root = Layer(UIParent)
         root:SetScript("OnHide", function() Visibility(true) end)
         root:SetScript("OnShow", function() Visibility(false) end)
         root:SetClampedToScreen(true)
         root:SetFrameStrata("MEDIUM")
-        counter = Label(root, 12)
-        counter:SetPoint("TOP", root, "TOP", 0, 0)
+        -- Scale only the contents. The edit-mode anchor stays in UIParent units.
+        board = Layer(root)
+        board:SetAllPoints(root)
+        counter = Label(board, 12)
+        counter:SetPoint("TOP", board, "TOP", 0, 0)
     else
         Text(counter, 12)
     end
@@ -418,6 +491,26 @@ function V.Begin(p)
     plan, span = p, 0
     V.Place()
     return true
+end
+-- The client's Shown restriction stays with a region. Never reparent or
+-- drive it from Lua. Keep the inactive layout disabled for reuse on toggles.
+local function SelectLayout(rec, index)
+    if rec.refreshOnly == plan.refreshOnly then return end
+    if rec.refreshOnly ~= nil then
+        local other = rec.other or {}
+        for j = 1, math.max(#rec, #other) do
+            if rec[j] and not rec[j].off then Disable(rec, rec[j]) end
+            rec[j], other[j] = other[j], rec[j]
+        end
+        rec.other = other
+    end
+    rec.refreshOnly, rec.index = plan.refreshOnly, index
+end
+local function ForgetSensors(rec)
+    if not rec then return end
+    for _, cell in ipairs(rec) do
+        if cell.sensor then heard[cell.sensor], queued[cell] = nil, nil end
+    end
 end
 local function Accessible(rec)
     if not rec then return true end
@@ -433,17 +526,16 @@ end
 function V.Prepare(i, retry, restricted)
     local col = pool[i]
     if col and restricted then return false end
-    if col and (not Accessible(col.dots) or (plan.timer and not Accessible(col.timer))) then
+    if col and (not Accessible(col.dots) or not Accessible(col.dots.other) or (plan.plateAura and not Accessible(col.timer))) then
         -- Only after a quiet, unrestricted retry. Never touch sealed children.
         if not retry then return false end
         V.Unbind(i)
-        for _, cell in ipairs(col.dots) do
-            if cell.sensor then heard[cell.sensor], queued[cell] = nil, nil end
-        end
+        ForgetSensors(col.dots)
+        ForgetSensors(col.dots.other)
         col = nil
     end
     if not col then
-        local holder = Layer(root)
+        local holder = Layer(board)
         holder:Hide()
         col = { holder = holder, bg = Back(holder), title = Label(holder, plan.labelSize), dots = Container(holder) }
         pool[i] = col
@@ -451,8 +543,10 @@ function V.Prepare(i, retry, restricted)
         Text(col.title, plan.labelSize)
     end
     Box(col.holder, plan.width, plan.height, D.Place(plan, i))
-    col.bg:SetAlpha(plan.background)
+    col.bg:SetAlpha(plan.refreshOnly and 0 or plan.background)
+    col.title:SetShown(not plan.refreshOnly)
     D.Title(plan, col.title, col.holder)
+    SelectLayout(col.dots, i)
     col.dots.loops = nil
     for j, look in ipairs(plan.looks) do Cell(col.dots, j, look.candidate, look) end
     for j = #plan.looks + 1, #col.dots do Cell(col.dots, j) end
@@ -469,7 +563,7 @@ function V.Prepare(i, retry, restricted)
         col.tagBG:SetAlpha(plan.background)
         Text(col.number, plan.labelSize)
     end
-    if plan.timer then
+    if plan.plateAura then
         if not col.timer then
             local warn = Layer(UIParent)
             warn:Hide()
@@ -478,6 +572,7 @@ function V.Prepare(i, retry, restricted)
             col.timer = Container(warn)
             col.timer.small, col.warn = true, warn
         end
+        col.timer.tag = col.tag
         Cell(col.timer, 1, plan.union, plan)
     end
     return true
@@ -502,8 +597,10 @@ local function Anchor(frame, bar, label)
 end
 function V.Bind(i, unit, id, bar)
     local col = pool[i]
-    local title = D.Caption(plan, id)
-    col.title:SetText(title)
+    -- A refresh caption is built before combat inside a restricted button.
+    -- Its nameplate always uses the same slot, including on replacement.
+    local title = D.Caption(plan, plan.refreshOnly and i or id)
+    if not plan.refreshOnly then col.title:SetText(title) end
     local rec = col.dots
     rec.unit, rec.serial = unit, (rec.serial or 0) + 1
     if plan.hasAlerts then C.Alerts.Hush(rec) end
@@ -543,13 +640,34 @@ function V.Unbind(i)
     if col.tag then col.tag:Hide() col.tag:ClearAllPoints() end
     col.bound, col.warning = nil, nil
 end
+local function SizeBoard()
+    local w, h = D.Bounds(plan, span)
+    local scale = 1
+    if span > 5 then
+        local sw, sh = UIParent:GetSize()
+        if Public(sw) and Public(sh) and sw and sh and sw > 0 and sh > 0 then
+            scale = math.min(1, sw / w, sh / h)
+        end
+    end
+    if plan.scale ~= scale then
+        board:SetScale(scale)
+        plan.scale = scale
+    end
+    root:SetSize(w * scale, h * scale)
+end
 function V.Count(n, shown, last)
     if shown == 0 then root:Hide() return end
+    -- Reserve the whole burst once. The limited bind queue can then fill it
+    -- without shifting the first enemies on each subsequent frame.
+    last = math.max(last, math.min(n, plan.limit))
     if last > span then
         span = last
-        root:SetSize(D.Bounds(plan, span))
+        SizeBoard()
     end
-    if plan.header > 0 then counter:SetText(D.Count(n, shown)) end
+    if plan.header > 0 and (plan.total ~= n or plan.displayed ~= shown) then
+        counter:SetText(D.Count(n, shown))
+        plan.total, plan.displayed = n, shown
+    end
     root:Show()
 end
 -- Edit Mode only paints the public backing art. It never simulates or
@@ -558,6 +676,11 @@ local editing
 local function Sample(cell, seconds)
     if not cell or cell.off then return end
     local look = cell.look
+    if seconds and plan.refreshOnly and plan.bars then
+        cell.sampleBG = cell.sampleBG or Back(cell.anchor)
+        cell.sampleBG:SetAlpha(plan.background)
+        cell.sampleBG:Show()
+    elseif cell.sampleBG then cell.sampleBG:Hide() end
     cell.shadow:SetDesaturated(not seconds)
     cell.shadow:SetAlpha(seconds and 1 or look.showMissing and plan.missing or 0)
     Text(cell.dash, seconds and plan.timeSize or 13)
@@ -580,9 +703,10 @@ function V.Hide()
     if not root then return end
     root:Hide()
     if editing then
-        for i = 1, 3 do
+        for i = 1, editing do
             local col = pool[i]
             col.holder:Hide()
+            if plan.refreshOnly then col.title:Hide() end
             for _, cell in ipairs(col.dots) do Sample(cell) end
         end
         editing = nil
@@ -590,14 +714,24 @@ function V.Hide()
     span = 0
 end
 function V.Edit()
-    editing = true
-    for i = 1, 3 do
+    editing = plan.limit > 5 and plan.limit or 3
+    local groups = plan.refreshOnly and math.min(#plan.ids, editing - 1)
+    for i = 1, editing do
         local col = pool[i]
         col.title:SetText(D.Caption(plan, i))
+        local visible = false
         for j, cell in ipairs(col.dots) do
-            Sample(cell, i == 1 and (j == 1 and 13 or 10 - j) or i == 2 and j == math.min(2, #plan.ids) and 1.8 or nil)
+            local seconds
+            if groups then
+                if not cell.off then seconds = D.RefreshSample(i, j, groups) end
+            else
+                seconds = i == 1 and (j == 1 and 13 or 10 - j) or i == 2 and j == math.min(2, #plan.ids) and 1.8 or nil
+            end
+            if seconds then visible = true end
+            Sample(cell, seconds)
         end
+        if groups then col.title:SetShown(visible) end
         col.holder:Show()
     end
-    V.Count(3, 3, 3)
+    V.Count(editing, editing, editing)
 end

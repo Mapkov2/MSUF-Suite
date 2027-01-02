@@ -68,7 +68,7 @@ end
 -- recharge swipe and count, SPELL_UPDATE_CHARGES) over "count" (the count
 -- alone, SPELL_UPDATE_USES) over "item" (bag contents: potion and
 -- healthstone entries keep their cooldown).
-local RANK = { item = 1, count = 2, recharge = 3, charges = 4, full = 5 }
+local RANK = { sweep = 0, item = 1, count = 2, recharge = 3, charges = 4, full = 5 }
 local function Mark(entry, reason)
     local pending = marked[entry]
     if pending == nil or RANK[reason] > RANK[pending] then marked[entry] = reason end
@@ -215,7 +215,36 @@ end
 local usableSpells = { seen = {}, usable = {}, noPower = {} }
 local usableItems = { seen = {}, usable = {}, noPower = {} }
 local usableQueries = { spells = usableSpells, items = usableItems }
+local GetItemCooldown, IsSecret = C_Item.GetItemCooldown, NS.IsSecret
+-- Only an unmarked, hidden healthstone in a generic bag sweep can be idle.
+-- Always check timing once after a stock change and keep every alert edge.
+local function IdleStone(entry)
+    if not entry.hideEmpty or entry.hidden ~= true or entry.cooling ~= false
+        or C.state.preview or entry.equipSlot then return false end
+    local icon, view, ov = entry.icon, C.views[entry.slot], entry.ov
+    if not icon or not view or not ov or icon.sim ~= nil or icon.waking or icon.itemLock or icon.hideReady or icon.durationBar
+        or icon.curveEntry ~= entry or icon.curveOv ~= ov or icon.curveGen ~= view.behaviorGen
+        or view.readyVisual or icon.mainRule then return false end
+    local item = entry.itemID or entry.id
+    if C.Presets.STOCK[item] then return false end
+    local revision = C.Time.EmptyStockRevision(item)
+    if not revision then return false end
+    if entry.emptyBagRevision ~= revision then
+        entry.emptyBagRevision = revision
+        return false
+    end
+    -- A use can start a cooldown before a count invalidation arrives.
+    local start, length, enable = GetItemCooldown(item)
+    return not IsSecret(start) and not IsSecret(length) and not IsSecret(enable)
+        and length == 0 and enable ~= false and enable ~= 0
+end
+
 local function EntryUnit(entry, reason)
+    if reason == "sweep" then
+        -- Query timing inside the isolated entry job, just like a full read.
+        if IdleStone(entry) then return end
+        reason = "item"
+    end
     if reason ~= "full" then
         if C.Time.Refresh(entry, reason, usableQueries) then C.Layout.Request(entry.slot) end
         return
@@ -232,6 +261,8 @@ local function UsableUnit(batch)
     if list.directCount ~= #list or usableQueries.used or dirty.virtual then
         spells = usableSpells
         usableQueries.used = true
+    else
+        return C.Effects.DirectUsable(list)
     end
     local usable, preview = C.Effects.Usable, C.state.preview
     for i = 1, #list do
@@ -364,7 +395,9 @@ local function FlushEntries()
         dirty.bags = false
         for i = 1, #bagEntries do
             local entry = bagEntries[i]
-            if marked[entry] == nil then marked[entry] = "item" end
+            if marked[entry] == nil then
+                marked[entry] = entry.empty and entry.src == "i" and "sweep" or "item"
+            end
         end
     end
     if next(marked) then
@@ -484,5 +517,15 @@ FlushNow = function()
     -- Without placement there was no callback after the empty check.
     -- Settle only re-marks work on its true branch, which returned above.
     if Pending(not placement) or (placement and next(layoutRequests)) then Schedule() end
+end
+-- An isolated trailing tick is already asynchronous. Share the normal
+-- flush (including placement, retries and cleanup). Mixed usability
+-- windows keep their shared next-frame query when both can be due.
+function Flush.Trailing(field)
+    if not M.active then return end
+    dirty[field] = true
+    if scheduled then return end
+    scheduled = true
+    FlushNow()
 end
 Flush.Now = FlushNow

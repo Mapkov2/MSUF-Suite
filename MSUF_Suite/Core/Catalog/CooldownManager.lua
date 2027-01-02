@@ -139,11 +139,14 @@ native.rules.enabled.label = native.title
 CDM.KIND = { COOLDOWN = 1, AURA_ICON = 2, AURA_BAR = 3 }
 local KIND = CDM.KIND
 -- The "Show" choice of a bar.
-CDM.VIS = { ALWAYS = 1, COMBAT = 2, COMBAT_OR_TARGET = 3, HIDDEN = 4 }
+CDM.VIS = { ALWAYS = 1, COMBAT = 2, COMBAT_OR_TARGET = 3, HIDDEN = 4, OUT_OF_COMBAT = 5 }
 -- Hide conditions with a macro conditional, in driver order (runtime
--- Visibility.lua; CDMInspection.lua asks the same conditions).
+-- Visibility.lua; CDMInspection.lua asks the same conditions). A raid can
+-- also count as group:party, hence the second condition of "hideParty".
 CDM.HIDE_MACROS = { { suffix = "hideResting", macro = "[resting]" }, { suffix = "hideSolo", macro = "[nogroup]" },
-    { suffix = "hideFlying", macro = "[flying]" }, { suffix = "hideDead", macro = "[@player,dead]" } }
+    { suffix = "hideFlying", macro = "[flying]" }, { suffix = "hideDead", macro = "[@player,dead]" },
+    { suffix = "hideRaid", macro = "[group:raid]" }, { suffix = "hideParty", macro = "[group:party,nogroup:raid]" },
+    { suffix = "hideNoTarget", macro = "[@target,noexists]" }, { suffix = "hideNoEnemy", macro = "[@target,noharm]" } }
 -- "Hide outside instances": the IsInInstance types that count as inside.
 CDM.INSTANCES = { party = true, raid = true, scenario = true, pvp = true, arena = true }
 -- The bar's "Text on top" choice.
@@ -406,7 +409,7 @@ CDM.SUFFIXES = {}
 -- The glow styles (K.GLOW): of the glows and of the pandemic window.
 -- Append-only: Pixel and Autocast (lines or sparks travelling around the
 -- border, CDM.LINE_STYLES) came last.
-local GLOW_STYLES = { "Blizzard alert", "Marching ants", "Pulse", "Border", "Pixel", "Autocast" }
+local GLOW_STYLES = B.GlowStyles
 CDM.LINE_STYLES = { [5] = true, [6] = true }
 -- The active buff swipe's color as it always was (the runtime keeps its
 -- exact gold for this value).
@@ -419,31 +422,20 @@ local FRAME_NAME_TIP = "A frame's global name, for example ChatFrame1; the bar f
 local BAR_WIDTH_TIP = "0 = width of the bar or frame this bar is attached to."
 -- The bar's and the assisted icon's positions are set in Edit Mode; the page
 -- hides these rows and keeps them for search, reset and copy.
-local POSITION_HELP = "Set in Edit Mode: drag the bar or type X and Y in its popup."
 local ICON_POSITION_HELP = "Set in Edit Mode: drag the icon or type X and Y in its popup."
-local MASQUE_TIP = "Skins this bar's cooldown icons with Masque; buff icons and timer bars keep their look."
-local KIND_LABELS = { "Cooldowns", "Buff icons", "Buff bars" }
-local SIDE_LABELS = { "Below", "Above", "Left", "Right" }
-local VIS_LABELS = { "Always", "In combat", "In combat or with a target", "Hidden" }
-local STRATA_LABELS = { "Background", "Low", "Medium", "High" }
-local ALIGN_LABELS = { "Center", "Start", "End" }
-local GROW_LABELS = { "Down", "Up" }
-local TEXT_TOP_LABELS = { "Stacks", "Countdown" }
-local ICON_SIDE_LABELS = { "Left / top", "Right / bottom" }
-local FILL_LABELS = { "Drain", "Fill" }
-local BAR_COLOR_DEFAULT = NS.Client.isForever and "d8b66a" or "e8b855"
 local PROTOS = {}
 local function Reg(suffix, rule)
     rule.suffix = suffix
     PROTOS[suffix] = rule
 end
 local function InitCommonProtos()
+    local posHelp = "Set in Edit Mode: drag the bar or type X and Y in its popup."
     Reg("on", Bool("", "Show this bar", false))
     Reg("name", String("", "Bar name", "", 24))
-    Reg("kind", Choice("", "Bar type", KIND.COOLDOWN, KIND_LABELS))
+    Reg("kind", Choice("", "Bar type", KIND.COOLDOWN, { "Cooldowns", "Buff icons", "Buff bars" }))
     Reg("x", Number("", "Horizontal position", 0, -4000, 4000))
     Reg("y", Number("", "Vertical position", 0, -3000, 3000))
-    PROTOS.x.help, PROTOS.y.help = POSITION_HELP, POSITION_HELP
+    PROTOS.x.help, PROTOS.y.help = posHelp, posHelp
     PROTOS.name.editWhileOff = true
     Reg("anchor", Choice("", "Attach to", FREE, ANCHOR_LABELS))
     Reg("followCursor", Bool("", "Follow the cursor", false))
@@ -452,11 +444,12 @@ local function InitCommonProtos()
     Reg("emptyX", Number("", "Extra X when no slots remain", 0, -500, 500))
     Reg("emptyY", Number("", "Extra Y when no slots remain", 0, -500, 500))
     Reg("anchorFrame", B.Tooltip(String("", "Frame name", "", 64), FRAME_NAME_TIP))
-    Reg("side", Choice("", "Attach side", BELOW, SIDE_LABELS))
+    Reg("side", Choice("", "Attach side", BELOW, { "Below", "Above", "Left", "Right" }))
     Reg("gap", Number("", "Attach gap", 4, 0, 100))
     Reg("alpha", Number("", "Opacity in combat (%)", 100, 0, 100, 5))
     Reg("oocAlpha", Number("", "Opacity out of combat (%)", 100, 0, 100, 5))
-    Reg("vis", B.Tooltip(Choice("", "Show", CDM.VIS.ALWAYS, VIS_LABELS),
+    Reg("vis", B.Tooltip(Choice("", "Show", CDM.VIS.ALWAYS,
+        { "Always", "In combat", "In combat or with a target", "Hidden", "Out of combat" }),
         "This page and MSUF Edit Mode always show every bar."))
     Reg("hideMounted", Bool("", "Hide while mounted", false))
     Reg("hideVehicle", Bool("", "Hide in vehicles", true))
@@ -465,11 +458,15 @@ local function InitCommonProtos()
     Reg("hideWorld", B.Tooltip(Bool("", "Hide outside instances", false), INSTANCE_TIP))
     Reg("hideFlying", Bool("", "Hide while flying", false))
     Reg("hideDead", Bool("", "Hide while dead", false))
+    Reg("hideRaid", Bool("", "Hide in a raid group", false))
+    Reg("hideParty", Bool("", "Hide in a party", false))
+    Reg("hideNoTarget", Bool("", "Hide without a target", false))
+    Reg("hideNoEnemy", Bool("", "Hide without an enemy target", false))
     Reg("hiddenAlpha", B.Tooltip(Number("", "Fade to opacity (%)", 0, 0, 100, 5), HIDDEN_ALPHA_TIP))
     Reg("hoverShow", B.Tooltip(Bool("", "Show on mouseover", false), HOVER_TIP))
     Reg("fadeTime", B.Tooltip(Number("", "Bar fade duration (seconds)", 0, 0, 2, 0.1), FADE_TIP))
     Reg("tooltips", Bool("", "Show tooltips", false))
-    Reg("strata", Choice("", "Frame layer", 3, STRATA_LABELS))
+    Reg("strata", Choice("", "Frame layer", 3, { "Background", "Low", "Medium", "High" }))
     Reg("layer", B.Tooltip(Number("", "MSUF layer", -1, -1, 30), "Auto or 1-30."))
     Reg("iconSkin", String("", "Icon skin", "DEFAULT", 64))
     Reg("digitsOnly", B.Tooltip(Bool("", "Numbers only", false),
@@ -486,10 +483,10 @@ local function InitIconProtos()
     Reg("perRow", Number("", "Icons per row", 10, 1, 40))
     Reg("maxIcons", B.Tooltip(Number("", "Maximum icons", 0, 0, 40), "0 = all; limits the whole bar, not each row."))
     Reg("vertical", Bool("", "Vertical", false))
-    Reg("align", Choice("", "Alignment", CDM.ALIGN.CENTER, ALIGN_LABELS))
+    Reg("align", Choice("", "Alignment", CDM.ALIGN.CENTER, { "Center", "Start", "End" }))
     Reg("centerFirst", B.Tooltip(Bool("", "Keep first icon centered", false),
         "Needs Center alignment; icons alternate around the first one."))
-    Reg("grow", Choice("", "New rows", DOWN, GROW_LABELS))
+    Reg("grow", Choice("", "New rows", DOWN, { "Down", "Up" }))
     Reg("zoom", ZoomOverride("", "Icon zoom (%)"))
     Reg("border", Number("", "Border", 1, 0, 4))
     Reg("borderTexture", BorderTexture("", "Border texture", ""))
@@ -497,7 +494,7 @@ local function InitIconProtos()
     Reg("borderClass", Bool("", "Class-colored border", false))
     Reg("cdText", Bool("", "Show countdown", true))
     Reg("stackText", Bool("", "Show charges and stacks", true))
-    Reg("textTop", Choice("", "Text on top", CDM.TEXT_TOP.STACKS, TEXT_TOP_LABELS))
+    Reg("textTop", Choice("", "Text on top", CDM.TEXT_TOP.STACKS, { "Stacks", "Countdown" }))
     Reg("cdSize", B.Tooltip(Number("", "Countdown size", 0, 0, 40), AUTO_TIP))
     Reg("cdX", Number("", "Countdown X", 0, -40, 40))
     Reg("cdY", Number("", "Countdown Y", 0, -40, 40))
@@ -512,10 +509,10 @@ local function InitIconProtos()
     Reg("swipeClass", Bool("", "Class-colored swipe", false))
     Reg("edge", Bool("", "Show the swipe edge", false))
 end
-local FIRST_ROW_TIP = "0 = same as the first row"
--- The pulse follows the bar's cooldowns, not its visibility.
-local PULSE_TIP = "Works even while this bar is hidden; size, place and time are under All bars > Animation."
 local function InitCooldownProtos()
+    local firstRowTip = "0 = same as the first row"
+    local pulseTip = "Works even while this bar is hidden; size, place and time are under All bars > Animation."
+    local masqueTip = "Skins this bar's cooldown icons with Masque; buff icons and timer bars keep their look."
     Reg("cooldownDuration", Bool("", "Display cooldowns as timer bars", false))
     Reg("desat", Bool("", "Desaturate on cooldown", true))
     Reg("cdAlpha", Number("", "Opacity on cooldown (%)", 100, 0, 100, 5))
@@ -531,8 +528,8 @@ local function InitCooldownProtos()
     Reg("hideReady", Bool("", "Hide icons that are ready", false))
     Reg("cooldownFixed", Bool("", "Keep hidden cooldown icons in fixed places", false))
     Reg("overflow", Choice("", "Send excess cooldowns to", CDM.OVERFLOW.OFF, OVERFLOW_LABELS))
-    Reg("laterPerRow", B.Tooltip(Number("", "Icons in later rows", 0, 0, 40), FIRST_ROW_TIP))
-    Reg("laterSize", B.Tooltip(Number("", "Later row icon size", 0, 0, 96), FIRST_ROW_TIP))
+    Reg("laterPerRow", B.Tooltip(Number("", "Icons in later rows", 0, 0, 40), firstRowTip))
+    Reg("laterSize", B.Tooltip(Number("", "Later row icon size", 0, 0, 96), firstRowTip))
     Reg("procGlow", Bool("", "Spell alert glow", true))
     Reg("readyGlow", Bool("", "Glow when ready", false))
     Reg("readyResources", Bool("", "Ready glow requires enough resources", false))
@@ -560,21 +557,21 @@ local function InitCooldownProtos()
     Reg("kickMark", B.Tooltip(Bool("", "Glow the interrupt while the target's cast can be interrupted", false),
         "Needs per-interrupt readiness from MSUF."))
     Reg("bling", Bool("", "Flash when ready", false))
-    Reg("readyPulse", B.Tooltip(Bool("", "Pulse ready cooldowns in the screen center", false), PULSE_TIP))
+    Reg("readyPulse", B.Tooltip(Bool("", "Pulse ready cooldowns in the screen center", false), pulseTip))
     Reg("readyTrigger", Choice("", "Charge trigger", 1, { "Each charge", "First available", "Fully charged" }))
     Reg("flashStyle", Choice("", "Flash style", 1, { "Blizzard", "Soft flash", "Border", "Starburst", "Light sweep" }))
     Reg("flashTime", Number("", "Flash duration", 0.35, 0.15, 0.8, 0.05))
     Reg("flashColor", Color("", "Flash color", "f6e1ff"))
-    Reg("masque", B.Tooltip(Bool("", "Skin icons with Masque", false), MASQUE_TIP))
+    Reg("masque", B.Tooltip(Bool("", "Skin icons with Masque", false), masqueTip))
 end
 -- Every bar marks the pandemic window: aura bars on their auras, cooldown
 -- bars on the aura their icons show, as Blizzard's Cooldown Manager does.
-local PANDEMIC_TIP = "The time in which refreshing a buff or debuff keeps its remaining duration."
 local function InitAuraBarProtos()
+    local pandemicTip = "The time in which refreshing a buff or debuff keeps its remaining duration."
     Reg("showMissing", Bool("", "Show missing buffs dimmed", false))
     Reg("keepSlots", Bool("", "Keep buffs in fixed places", false))
     Reg("auraGlow", Bool("", "Glow while active", false))
-    Reg("pandemic", B.Tooltip(Bool("", "Highlight the pandemic window", true), PANDEMIC_TIP))
+    Reg("pandemic", B.Tooltip(Bool("", "Highlight the pandemic window", true), pandemicTip))
     Reg("pandemicStyle", Choice("", "Pandemic window style", 4, GLOW_STYLES))
     Reg("pandemicColor", Color("", "Pandemic window color", "ff4d26"))
     Reg("pandemicSize", Number("", "Pandemic window thickness", 2, 1, 8))
@@ -584,14 +581,14 @@ local function InitAuraBarProtos()
     Reg("barWidth", B.Tooltip(Number("", "Bar width", 200, 0, 480), BAR_WIDTH_TIP))
     Reg("barHeight", Number("", "Bar height", 18, 8, 48))
     Reg("barTexture", Texture("", "Bar texture"))
-    Reg("barColor", Color("", "Bar color", BAR_COLOR_DEFAULT))
+    Reg("barColor", Color("", "Bar color", NS.Client.isForever and "d8b66a" or "e8b855"))
     Reg("barClass", Bool("", "Class-colored bars", true))
     Reg("barBgAlpha", Number("", "Bar background opacity (%)", 55, 0, 100, 5))
     Reg("barIcon", Bool("", "Show icon", true))
-    Reg("barIconSide", Choice("", "Icon side", CDM.BAR_ICON_SIDE.LEFT, ICON_SIDE_LABELS))
+    Reg("barIconSide", Choice("", "Icon side", CDM.BAR_ICON_SIDE.LEFT, { "Left / top", "Right / bottom" }))
     Reg("barName", Bool("", "Show name", true))
     Reg("barTime", Bool("", "Show time", true))
-    Reg("barFill", Choice("", "Timer progress", CDM.BAR_FILL.DRAIN, FILL_LABELS))
+    Reg("barFill", Choice("", "Timer progress", CDM.BAR_FILL.DRAIN, { "Drain", "Fill" }))
     Reg("barSmooth", Bool("", "Smooth filling", false))
     Reg("fillAxis", Choice("", "Fill direction", 1, { "Left to right", "Right to left", "Bottom to top", "Top to bottom" }))
     Reg("barSpark", Bool("", "Show a spark", false))
@@ -613,35 +610,38 @@ InitIconProtos()
 InitCooldownProtos()
 InitAuraBarProtos()
 
-local COMMON_ORDER = {
-    "on", "name", "kind", "x", "y", "anchor", "anchorFrame", "followCursor", "mouseX", "mouseY", "emptyX", "emptyY", "side", "gap", "alpha", "oocAlpha", "vis",
-    "hideMounted", "hideVehicle", "hideResting", "hideSolo", "hideWorld", "hideFlying", "hideDead",
-    "hiddenAlpha", "hoverShow", "fadeTime", "tooltips", "strata", "layer", "iconSkin", "showIconBorder", "iconShape", "digitsOnly",
-}
-local ICON_ORDER = {
-    "size", "height", "spacing", "perRow", "maxIcons", "vertical", "align", "centerFirst", "grow", "zoom",
-    "border", "borderTexture", "borderColor", "borderClass", "cdText", "stackText", "textTop", "cdSize", "cdX", "cdY", "cdLayer",
-    "stackSize", "stackPos", "stackX", "stackY", "stackLayer",
-    "swipeAlpha", "swipeColor", "swipeClass", "edge",
-}
-local COOLDOWN_ORDER = {
-    "blackCooldown", "blackNoCharges", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady",
-    "hideOutOfStock", "hideNoCharges", "cooldownFixed", "overflow",
-    "laterPerRow", "laterSize", "procGlow", "readyGlow", "readyResources", "fullChargeGlow", "glowStyle",
-    "glowTint", "glowColor", "usable", "usableColor", "range", "rangeColor", "showAura", "auraSwipeColor", "charges",
-    "chargeSwipe", "chargeEdge", "keybind", "keybindSize", "keybindPos", "keybindBadge", "keybindBackground",
-    "keybindBorder", "keybindPadding", "assist", "kickMark", "readyTrigger", "masque",
-}
-local READY_ORDER = { "bling", "readyPulse", "flashStyle", "flashTime", "flashColor" }
-local AURA_ONLY_ORDER = { "showMissing", "keepSlots", "auraGlow" }
-local AURA_SHARED_ORDER = { "pandemic", "pandemicStyle", "pandemicColor", "pandemicSize", "glowLines", "glowThickness", "glowSpeed" }
-local BAR_TEXT_ORDER = { "grow", "zoom", "border", "borderTexture", "borderColor", "borderClass",
-    "cdText", "cdLayer", "stackText", "stackLayer", "textTop" }
-local BAR_ORDER = {
-    "barWidth", "barHeight", "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide",
-    "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark", "barStacks", "barChargeSegments", "barChargeDim",
-    "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
-    "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3",
+local ORDERS = {
+    common = {
+        "on", "name", "kind", "x", "y", "anchor", "anchorFrame", "followCursor", "mouseX", "mouseY", "emptyX", "emptyY", "side", "gap",
+        "alpha", "oocAlpha", "vis", "hideMounted", "hideVehicle", "hideResting", "hideSolo", "hideWorld", "hideFlying", "hideDead",
+        "hideRaid", "hideParty", "hideNoTarget", "hideNoEnemy",
+        "hiddenAlpha", "hoverShow", "fadeTime", "tooltips", "strata", "layer", "iconSkin", "showIconBorder", "iconShape", "digitsOnly",
+    },
+    icon = {
+        "size", "height", "spacing", "perRow", "maxIcons", "vertical", "align", "centerFirst", "grow", "zoom",
+        "border", "borderTexture", "borderColor", "borderClass", "cdText", "stackText", "textTop", "cdSize", "cdX", "cdY", "cdLayer",
+        "stackSize", "stackPos", "stackX", "stackY", "stackLayer",
+        "swipeAlpha", "swipeColor", "swipeClass", "edge",
+    },
+    cooldown = {
+        "blackCooldown", "blackNoCharges", "itemQuality", "itemCountRest", "cooldownDuration", "desat", "cdAlpha", "readyAlpha", "hideReady",
+        "hideOutOfStock", "hideNoCharges", "cooldownFixed", "overflow",
+        "laterPerRow", "laterSize", "procGlow", "readyGlow", "readyResources", "fullChargeGlow", "glowStyle",
+        "glowTint", "glowColor", "usable", "usableColor", "range", "rangeColor", "showAura", "auraSwipeColor", "charges",
+        "chargeSwipe", "chargeEdge", "keybind", "keybindSize", "keybindPos", "keybindBadge", "keybindBackground",
+        "keybindBorder", "keybindPadding", "assist", "kickMark", "readyTrigger", "masque",
+    },
+    ready = { "bling", "readyPulse", "flashStyle", "flashTime", "flashColor" },
+    auraOnly = { "showMissing", "keepSlots", "auraGlow" },
+    auraShared = { "pandemic", "pandemicStyle", "pandemicColor", "pandemicSize", "glowLines", "glowThickness", "glowSpeed" },
+    barText = { "grow", "zoom", "border", "borderTexture", "borderColor", "borderClass",
+        "cdText", "cdLayer", "stackText", "stackLayer", "textTop" },
+    bar = {
+        "barWidth", "barHeight", "barTexture", "barColor", "barClass", "barBgAlpha", "barIcon", "barIconSide",
+        "barName", "barTime", "barFill", "barSmooth", "fillAxis", "barSpark", "barStacks", "barChargeSegments", "barChargeDim",
+        "barStackMax", "barStackEach", "barStackMarks", "barStackColorAt", "barStackColor",
+        "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3",
+    },
 }
 
 local function SlotDefault(suffix, d, slot)
@@ -660,55 +660,59 @@ local function SlotDefault(suffix, d, slot)
     end
 end
 
-local CENTER_VALUES = { [CDM.ALIGN.CENTER] = true }
-local BORDER_STYLES = { [3] = true, [4] = true }
-local TINTED_FLASH_STYLES = { [2] = true, [3] = true, [4] = true, [5] = true }
-local OTHER_ANCHOR_VALUES = { [OTHER_ANCHOR] = true }
-local ATTACHED_ANCHOR_VALUES = {}
-for i = 2, #ANCHOR_LABELS do ATTACHED_ANCHOR_VALUES[i] = true end
+local REQ_VALUES = {
+    center = { [CDM.ALIGN.CENTER] = true },
+    border = { [3] = true, [4] = true },
+    flash = { [2] = true, [3] = true, [4] = true, [5] = true },
+    other = { [OTHER_ANCHOR] = true },
+    attached = {},
+}
+for i = 2, #ANCHOR_LABELS do REQ_VALUES.attached[i] = true end
 
-local BUILTIN_HIDDEN = { name = true, kind = true }
-local ENABLE_SUFFIX = {
-    blackNoCharges = "blackCooldown",
-    mouseX = "followCursor", mouseY = "followCursor",
-    cdSize = "cdText", cdX = "cdText", cdY = "cdText", cdLayer = "cdText", barTime = "cdText", stackSize = "stackText",
-    stackPos = "stackText", stackX = "stackText", stackY = "stackText", stackLayer = "stackText", textTop = "stackText",
-    keybindSize = "keybind", keybindPos = "keybind", keybindBadge = "keybind",
-    keybindBackground = "keybindBadge", keybindBorder = "keybindBadge", keybindPadding = "keybindBadge",
-    rangeColor = "range", auraSwipeColor = "showAura", flashColor = "bling",
-    pandemicStyle = "pandemic", pandemicColor = "pandemic", pandemicSize = "pandemic",
-    barIconSide = "barIcon", barChargeDim = "barChargeSegments",
-    barStackMax = "barStacks", barStackEach = "barStacks", barStackMarks = "barStacks",
-    barStackColorAt = "barStacks", barStackColor = "barStacks",
-    barStackColorAt2 = "barStacks", barStackColor2 = "barStacks", barStackColorAt3 = "barStacks", barStackColor3 = "barStacks",
-    glowColor = "glowTint", border = "showIconBorder", borderTexture = "showIconBorder", borderColor = "showIconBorder",
-    borderClass = "showIconBorder", masque = "showIconBorder",
-}
-local DISABLED_SUFFIX = {
-    readyAlpha = "hideReady",
-    borderColor = "borderClass", barColor = "barClass", swipeColor = "swipeClass", barStackMarks = "barStackEach",
-}
-local REQ_ROLE = {
-    centerFirst = "reqCenter", pandemicSize = "reqPandemic", flashColor = "reqFlash",
-    glowLines = "reqLines", glowThickness = "reqLines", glowSpeed = "reqLines",
-    side = "reqAttached", gap = "reqAttached", anchorFrame = "reqOther",
-}
-PROTOS.iconSkin.hidden = true
-PROTOS.x.category, PROTOS.y.category = "advanced", "advanced"
-
-local BUILTIN_HIDDEN_FN = function(ctx) return ctx.builtin or nil end
-local SLOT_METAS = {}
-for suffix, proto in pairs(PROTOS) do
-    local enableSuf = ENABLE_SUFFIX[suffix]
-    local disabledSuf = DISABLED_SUFFIX[suffix]
-    SLOT_METAS[suffix] = B.ContextMeta(proto, "_s", {
-        section = "key", sectionTitle = "title", extraField = "slot", extraCtxKey = "key",
-        hidden = BUILTIN_HIDDEN[suffix] and BUILTIN_HIDDEN_FN or nil,
-        enableFn = enableSuf and function(ctx) return ctx.keys[enableSuf] end or nil,
-        disabledFn = disabledSuf and function(ctx) return ctx.keys[disabledSuf] end or nil,
-        requiresChoice = REQ_ROLE[suffix],
-    })
+local function BuildSlotMetas()
+    local builtinHidden = { name = true, kind = true }
+    local enableSuffix = {
+        blackNoCharges = "blackCooldown",
+        mouseX = "followCursor", mouseY = "followCursor",
+        cdSize = "cdText", cdX = "cdText", cdY = "cdText", cdLayer = "cdText", barTime = "cdText", stackSize = "stackText",
+        stackPos = "stackText", stackX = "stackText", stackY = "stackText", stackLayer = "stackText", textTop = "stackText",
+        keybindSize = "keybind", keybindPos = "keybind", keybindBadge = "keybind",
+        keybindBackground = "keybindBadge", keybindBorder = "keybindBadge", keybindPadding = "keybindBadge",
+        rangeColor = "range", auraSwipeColor = "showAura", flashColor = "bling",
+        pandemicStyle = "pandemic", pandemicColor = "pandemic", pandemicSize = "pandemic",
+        barIconSide = "barIcon", barChargeDim = "barChargeSegments",
+        barStackMax = "barStacks", barStackEach = "barStacks", barStackMarks = "barStacks",
+        barStackColorAt = "barStacks", barStackColor = "barStacks",
+        barStackColorAt2 = "barStacks", barStackColor2 = "barStacks", barStackColorAt3 = "barStacks", barStackColor3 = "barStacks",
+        glowColor = "glowTint", border = "showIconBorder", borderTexture = "showIconBorder", borderColor = "showIconBorder",
+        borderClass = "showIconBorder", masque = "showIconBorder",
+    }
+    local disabledSuffix = {
+        readyAlpha = "hideReady",
+        borderColor = "borderClass", barColor = "barClass", swipeColor = "swipeClass", barStackMarks = "barStackEach",
+    }
+    local reqRole = {
+        centerFirst = "reqCenter", pandemicSize = "reqPandemic", flashColor = "reqFlash",
+        glowLines = "reqLines", glowThickness = "reqLines", glowSpeed = "reqLines",
+        side = "reqAttached", gap = "reqAttached", anchorFrame = "reqOther",
+    }
+    PROTOS.iconSkin.hidden = true
+    PROTOS.x.category, PROTOS.y.category = "advanced", "advanced"
+    local builtinFn = function(ctx) return ctx.builtin or nil end
+    local metas = {}
+    for suffix, proto in pairs(PROTOS) do
+        local enableSuf, disabledSuf = enableSuffix[suffix], disabledSuffix[suffix]
+        metas[suffix] = B.ContextMeta(proto, "_s", {
+            array = true, section = "key", sectionTitle = "title", extraField = "slot", extraCtxKey = "key",
+            hidden = builtinHidden[suffix] and builtinFn or nil,
+            enableTable = enableSuf and "keys" or nil, enableKey = enableSuf,
+            disabledTable = disabledSuf and "keys" or nil, disabledKey = disabledSuf,
+            requiresChoice = reqRole[suffix],
+        })
+    end
+    return metas
 end
+local SLOT_METAS = BuildSlotMetas()
 
 local function AppendGroup(list, p, orderList, d, slot, ctx, keys)
     for i = 1, #orderList do
@@ -716,40 +720,36 @@ local function AppendGroup(list, p, orderList, d, slot, ctx, keys)
         local key = p .. suffix
         keys[suffix] = key
         CDM.SUFFIXES[suffix] = true
-        local proto = PROTOS[suffix]
-        local default = SlotDefault(suffix, d, slot)
-        local rule = { key = key, _s = ctx }
-        if default ~= nil and default ~= proto.default then rule.default = default end
-        list[#list + 1] = setmetatable(rule, SLOT_METAS[suffix])
+        list[#list + 1] = B.ContextRule(SLOT_METAS[suffix], key, ctx, SlotDefault(suffix, d, slot))
     end
 end
 
 local function BuildSlot(slot)
     local d, p, list, keys = D[slot.key] or CUSTOM, slot.key .. "_", {}, {}
     local ctx = { key = slot.key, title = slot.title, builtin = slot.builtin == true, keys = keys }
-    AppendGroup(list, p, COMMON_ORDER, d, slot, ctx, keys)
+    AppendGroup(list, p, ORDERS.common, d, slot, ctx, keys)
     if slot.custom then
         local key = p .. "shareContents"
         keys.shareContents = key
         CDM.SUFFIXES.shareContents = true
-        list[#list + 1] = setmetatable({ key = key, _s = ctx }, SLOT_METAS.shareContents)
+        list[#list + 1] = B.ContextRule(SLOT_METAS.shareContents, key, ctx)
     end
-    if Has(slot, "icon") then AppendGroup(list, p, ICON_ORDER, d, slot, ctx, keys) end
-    if Has(slot, "cooldown") then AppendGroup(list, p, COOLDOWN_ORDER, d, slot, ctx, keys) end
-    AppendGroup(list, p, READY_ORDER, d, slot, ctx, keys)
-    if Has(slot, "aura") then AppendGroup(list, p, AURA_ONLY_ORDER, d, slot, ctx, keys) end
-    AppendGroup(list, p, AURA_SHARED_ORDER, d, slot, ctx, keys)
+    if Has(slot, "icon") then AppendGroup(list, p, ORDERS.icon, d, slot, ctx, keys) end
+    if Has(slot, "cooldown") then AppendGroup(list, p, ORDERS.cooldown, d, slot, ctx, keys) end
+    AppendGroup(list, p, ORDERS.ready, d, slot, ctx, keys)
+    if Has(slot, "aura") then AppendGroup(list, p, ORDERS.auraOnly, d, slot, ctx, keys) end
+    AppendGroup(list, p, ORDERS.auraShared, d, slot, ctx, keys)
     if Has(slot, "bar") or Has(slot, "cooldown") then
-        if not Has(slot, "icon") then AppendGroup(list, p, BAR_TEXT_ORDER, d, slot, ctx, keys) end
-        AppendGroup(list, p, BAR_ORDER, d, slot, ctx, keys)
+        if not Has(slot, "icon") then AppendGroup(list, p, ORDERS.barText, d, slot, ctx, keys) end
+        AppendGroup(list, p, ORDERS.bar, d, slot, ctx, keys)
     end
-    if keys.centerFirst then ctx.reqCenter = { key = keys.align, values = CENTER_VALUES } end
-    ctx.reqPandemic = { key = keys.pandemicStyle, values = BORDER_STYLES }
-    ctx.reqFlash = { key = keys.flashStyle, values = TINTED_FLASH_STYLES }
+    if keys.centerFirst then ctx.reqCenter = { key = keys.align, values = REQ_VALUES.center } end
+    ctx.reqPandemic = { key = keys.pandemicStyle, values = REQ_VALUES.border }
+    ctx.reqFlash = { key = keys.flashStyle, values = REQ_VALUES.flash }
     ctx.reqLines = { key = keys.glowStyle or keys.pandemicStyle, orKey = keys.glowStyle and keys.pandemicStyle, values = CDM.LINE_STYLES }
     if keys.side then
-        ctx.reqAttached = { key = keys.anchor, values = ATTACHED_ANCHOR_VALUES }
-        ctx.reqOther = { key = keys.anchor, values = OTHER_ANCHOR_VALUES }
+        ctx.reqAttached = { key = keys.anchor, values = REQ_VALUES.attached }
+        ctx.reqOther = { key = keys.anchor, values = REQ_VALUES.other }
     end
     CDM.KEYS[slot.key] = keys
     B.Section(id, slot.key, slot.title, list, { slot = slot.key })

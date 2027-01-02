@@ -68,24 +68,25 @@ end
 -- Rotation decisions, including alternate talents and the actual group
 -- recipient rather than an identically named personal buff.
 local required = {
-    [62] = { 198929, 122628 }, [63] = { 154602 }, [64] = { 115888 }, [65] = { 198756 }, [66] = { 198051, 90184, 50107 },
+    [62] = { 198929, 122628 }, [63] = { 161645, 35689, 154602 }, [64] = { 115888 }, [65] = { 198756 }, [66] = { 198051, 90184, 50107 },
     [70] = { 111053 }, [71] = { 162171 }, [72] = { 48610, 198798 }, [73] = { 198948 },
     [102] = { 323, 525, 526 }, [103] = { 1419, 1520 }, [104] = { 90196, 90206 }, [105] = { 9185, 9038, 198275, 198276 },
     [250] = { 198928 }, [251] = { 103756, 86027, 86391 }, [252] = { 73542, 141686, 86710, 70766 },
-    [253] = { 96356 }, [254] = { 96405 }, [255] = { 83630, 96444 }, [256] = { 145613, 198771 },
+    [253] = { 96353, 96356 }, [254] = { 96405 }, [255] = { 83630, 96444 }, [256] = { 145613, 198771 },
     [257] = { 198779 }, [258] = { 108367, 108366 }, [259] = { 31334, 91852 }, [260] = { 11872 }, [261] = { 193713 },
     [262] = { 79884 }, [263] = { 175622 }, [264] = { 94737, 198750, 198752 }, [265] = { 128510 },
-    [266] = { 172289, 172288 }, [267] = { 171412, 171413 }, [268] = { 140502 }, [269] = { 49805, 120762 },
+    [266] = { 172289, 172288, 760 }, [267] = { 171412, 171413 }, [268] = { 140502 }, [269] = { 49805, 120762 },
     [270] = { 198709, 198710 }, [577] = { 195248 }, [581] = { 20811 }, [1467] = { 36471 },
-    [1468] = { 89388, 70130 }, [1473] = { 94196, 198819 }, [1480] = { 101902, 91116 },
-    arcane = { 199342, 199270 }, fire = { 199184, 199270 }, frost = { 199271, 199270 },
+    [1468] = { 89388, 70130, 147775, 64313 }, [1473] = { 94196, 198819 }, [1480] = { 101902, 91116 },
+    arcane = { 199342, 199270 }, fire = { 199184, 199270 }, frost = { 199271, 199270, 199260 },
     balance = { 199506 }, feral = { 199480, 199499 }, guardian = { 199554 }, restoDruid = { 200442, 200443, 200444 },
     beasts = { 200356 }, marks = { 200398 }, survival = { 200415 }, holyPaladin = { 200476 },
     protPaladin = { 200296 }, ret = { 200341 }, discipline = { 200454 }, holyPriest = { 200456 }, shadow = { 200000 },
     assassination = { 200227 }, combat = { 200252 }, subtlety = { 200252 }, elemental = { 200331 },
     enhancement = { 200560 }, restoShaman = { 200508 }, affliction = { 199820 }, demonology = { 200561 },
-    destruction = { 199805 }, arms = { 199688 }, fury = { 199688 }, protWarrior = { 199614 },
+    destruction = { 199805 }, arms = { 199688, 200557 }, fury = { 199688, 200557 }, protWarrior = { 199614 },
 }
+local totals = { retail = 0, builds = 0, fallback = 0 }
 local function CompactGuide(C, spec, build)
     local records, seen = {}, {}
     local guide = C.GuideProfiles[spec]
@@ -96,13 +97,28 @@ local function CompactGuide(C, spec, build)
         end
     end
     local icons = C.PresetBuffs(spec, build, {}, records, {})
+    local bucket = build and "builds" or C.FOREVER_PRESETS and "fallback" or "retail"
+    totals[bucket] = totals[bucket] + #icons
     Check(#icons >= 4 and #icons < #guide.order, "missing or unfiltered combat buffs for " .. (build or spec))
-    for _, key in ipairs(icons) do
+    for position, key in ipairs(icons) do
         Check(not seen[key], "duplicate combat buff " .. key)
-        seen[key] = true
+        seen[key] = position
     end
     for _, id in ipairs(required[build or spec] or {}) do
         Check(seen["b" .. id], (build or spec) .. " missing priority buff " .. id)
+    end
+    if build == "fire" then
+        Check(icons[1] == "b199184" and seen.b200201 and seen.b200201 > 6, "Heating Up leads and Eureka stays in overflow")
+    elseif spec == 261 then
+        Check(icons[1] == "b92865" and icons[2] == "b92866" and seen.b42633, "Dance and Blades lead without losing Silent Storm")
+    elseif spec == 251 then
+        Check(icons[1] == "b50939" and icons[2] == "b86099" and seen.b27648 and seen.b27648 <= 6,
+            "Killing Machine and Rime lead, followed by Pillar in the first row")
+    elseif build == "demonology" or build == "elemental" then
+        local proc = build == "demonology" and "a440873" or "a16166"
+        local withProc = C.PresetBuffs(spec, build, { proc }, records, {})
+        Check(withProc[1] == icons[1] and withProc[2] == proc and #withProc == #icons + 1,
+            "priority proc must follow the opener without replacing a native buff: " .. build)
     end
     local utility = C.Presets.UTILITY[spec]
     Check(utility and #utility >= 4 and #utility <= (build and 6 or 7), "unexpected utility count for " .. spec)
@@ -137,6 +153,7 @@ do
         count = count + 1
     end
     Check(count == 40, "missing Retail specialization")
+    Check(totals.retail >= 474, "Retail buff ordering lost candidates: " .. totals.retail)
     Check(C.FOREVER_PRESETS == nil and Has(Presets.Defensives(4), 31224) and Has(Presets.Category("interrupts", 4), 1766)
         and #select(2, Presets.Category("offensive", 4, 260)) > 0 and Has(Presets.RACIALS, 58984),
         "Retail keeps its own preset lists")
@@ -323,6 +340,8 @@ do
             end
         end
     end
+    Check(totals.builds >= 218 and totals.fallback >= 73,
+        "Forever buff ordering lost candidates: " .. totals.builds .. " builds, " .. totals.fallback .. " fallback")
     -- These 21-point talents are reachable with 30 points in a different tree.
     for build, extra in pairs({arms={12328}, fury={12292}, protWarrior={12292,12328}}) do
         for _, spell in ipairs(extra) do

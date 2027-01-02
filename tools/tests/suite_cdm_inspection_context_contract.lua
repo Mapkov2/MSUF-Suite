@@ -5,7 +5,7 @@ UnitAura, C_Timer, GetTime = NoGameRead, nil, NoGameRead
 local config = { enabled = true, c1_on = true, c2_on = false, c1_vis = 1, c2_vis = 4,
     c1_alpha = 100, c2_alpha = 0, c1_oocAlpha = 100, c2_oocAlpha = 100 }
 local CDM = { SLOTS = { { key = "c1", title = "First" }, { key = "c2", title = "Second" } },
-    KEYS = {}, VIS = { HIDDEN = 4, COMBAT = 2, COMBAT_OR_TARGET = 3 } }
+    KEYS = {}, VIS = { HIDDEN = 4, COMBAT = 2, COMBAT_OR_TARGET = 3, OUT_OF_COMBAT = 5 } }
 for _, slot in ipairs(CDM.SLOTS) do
     local keys = {}
     for _, suffix in ipairs({ "on", "vis", "alpha", "oocAlpha", "hideMounted", "hideVehicle", "hideReady" }) do
@@ -36,6 +36,8 @@ local _, corrected = P.ResolveCDMInspectionTarget(Page.PAGE, legacy)
 assert(corrected.settingKey == saved.settingKey and legacy.settingKey == rows[1].target.settingKey, "legacy target reset the bar")
 config.c2_vis = 2
 assert(S.CDMInspectionRow("c2").reason:find("only in combat", 1, true), "visibility edit kept stale causes")
+config.c2_vis = 5
+assert(S.CDMInspectionRow("c2").reason:find("only out of combat", 1, true), "the out-of-combat rule is not named")
 combat = true
 assert(P.ResolveCDMInspectionTarget(Page.PAGE, rows[1].target) == false and Page.selected == "c2", "combat changed target")
 combat = false

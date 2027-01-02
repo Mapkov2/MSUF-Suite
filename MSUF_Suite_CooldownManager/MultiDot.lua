@@ -11,7 +11,7 @@ C.MultiDot = T
 local units, dirty, slots, delayed = {}, {}, {}, {}
 local count, serial, showing = 0, 0, false
 local plan, watching, encounter, below, empty, retry
-local first, last
+local first, last, spare, draining
 local Queue, Resume, Recheck, belowKey, emptyKey
 local armed, pendingFill
 local selected, practice, refreshTarget, focusSerial
@@ -38,7 +38,7 @@ local function Drop(r)
     count = count - 1
 end
 local function Clear()
-    for i = 1, 5 do
+    for i = 1, plan.limit do
         local r = slots[i]
         if r then
             V.Unbind(i)
@@ -59,14 +59,19 @@ local function Reset()
     C.wipe(units)
     C.wipe(dirty)
     C.wipe(delayed)
-    first, last, count, serial = nil, nil, 0, 0
+    first, last, count, serial, spare = nil, nil, 0, 0, nil
     below, empty, retry, pendingFill = nil, nil, nil, nil
     selected, practice, refreshTarget, focusSerial = nil, nil, nil, nil
 end
 local function Mark(unit)
     local r = units[unit]
     if not r then
-        r = { unit = unit }
+        if spare then
+            r, spare = spare, nil
+            r.unit = unit
+        else
+            r = { unit = unit }
+        end
         units[unit] = r
     elseif r.dirty then return end
     r.dirty = true
@@ -92,6 +97,12 @@ function T.Event(_, event, unit)
             Drop(r)
             if count == 0 then Clear() end
             Queue(true)
+        end
+        -- Keep at most one detached record. A queued check, delayed retry or
+        -- practice target still owns the old identity even after removal.
+        if not spare and not draining and not r.dirty and r ~= practice and delayed[unit] ~= r then
+            C.wipe(r)
+            spare = r
         end
     end
     if event ~= "NAME_PLATE_UNIT_REMOVED" then
@@ -288,7 +299,7 @@ local function Fill()
             if MissingAnchor(slots[i]) then RetryAnchor(slots[i]) end
         end
     end
-    if plan.timer then
+    if plan.plateAura then
         for i = 1, plan.limit do
             local slot = slots[i]
             if slot and not slot.warning and slot.bar then
@@ -323,6 +334,7 @@ local function Evaluate()
 end
 local workKey = C.NewWake(function()
     if not watching then armed = nil return end
+    draining = true
     if refreshTarget then ReadTarget() end
     armed = nil
     local changed, real = pendingFill
@@ -335,6 +347,7 @@ local workKey = C.NewWake(function()
     end
     if (practice or plan.practice) and Practice(real) then changed = true end
     if changed then Evaluate() end
+    draining = nil
 end)
 Queue = function(fill)
     if fill then pendingFill = true end
@@ -393,8 +406,8 @@ local function Allowed(config)
     return false
 end
 
-local keys = { "multiDotLimit", "multiDotLabels", "multiDotPlates", "multiDotLow",
-    "multiDotSpells", "multiDotStyle", "multiDotPandemic", "multiDotWarning", "multiDotSize",
+local keys = { "multiDotLimit", "multiDotLabels", "multiDotPlates", "multiDotLabelGlow", "multiDotLow",
+    "multiDotSpells", "multiDotStyle", "multiDotRefreshOnly", "multiDotPandemic", "multiDotWarning", "multiDotSize",
     "multiDotGap", "multiDotLabelSize", "multiDotTimeSize", "multiDotBarWidth", "multiDotCounter",
     "multiDotBackground", "multiDotMissing", "multiDotSide", "multiDotBarColor", "multiDotWarnColor", "multiDotRingColor",
     "font", "fontOutline", "fontRendering", "fontShadow", "fontShadowOpacity", "fontShadowDistance" }

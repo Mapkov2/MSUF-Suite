@@ -138,7 +138,7 @@ end
 -- Options that follow a bar setting are found by that bar setting already.
 local SPELL_OPTION_KINDS = { bool = "toggle", choice = "dropdown", number = "slider", color = "color",
     sound = "dropdown", spell = "textinput", icon = "textinput", text = "textinput" }
-local SPELL_ACTIONS = { "Remove from bar", "Move to bar", "Reset this spell", "Copy to all specs" }
+local SPELL_ACTIONS = { "Remove from bar", "Move to bar", "Reset this spell", "Copy to all specs", "Detach" }
 local function AddSpellOptionRows(rows, pagesByKey, checkpoint)
     local spec, page = P.catalog.cooldownManager, P.CDMPage
     if not (spec and page and page.FIELDS and pagesByKey[spec.page] and P.Suite.Client.HasAddOn(spec.addon)) then return end

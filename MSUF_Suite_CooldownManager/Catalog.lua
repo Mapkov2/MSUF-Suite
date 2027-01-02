@@ -519,25 +519,22 @@ end
 -- Current client records are authoritative: guide IDs that no longer exist
 -- disappear, while newly added client IDs append in stock order. The
 -- player's saved Blizzard layout is still an explicit import.
-local function AddDefault(records, moves, id)
-    if defaultSeen[id] then return end
-    defaultSeen[id] = true
-    local rec = records[id]
-    if not rec then return end
-    local category = moves and moves[id] or rec.defaultCategory
-    local slot = BAR_OF[category]
-    local list = defaultBars[slot]
-    if list then list[#list + 1] = rec.key end
-end
 local function FillDefaults(records, guide)
-    local guideOrder = guide and guide.order
     local guideMoves = guide and guide.moves
     wipe(defaultSeen)
-    for i = 1, #(guideOrder or EMPTY) do
-        local id = guideOrder[i]
-        if records[id] then AddDefault(records, guideMoves, id) end
+    for pass = 1, 2 do
+        local ids = pass == 1 and (guide and guide.order or EMPTY) or defaultOrder
+        for i = 1, #ids do
+            local id = ids[i]
+            local rec = records[id]
+            if rec and not defaultSeen[id] then
+                defaultSeen[id] = true
+                local category = guideMoves and guideMoves[id] or rec.defaultCategory
+                local list = defaultBars[BAR_OF[category]]
+                if list then list[#list + 1] = rec.key end
+            end
+        end
     end
-    for i = 1, #defaultOrder do AddDefault(records, guideMoves, defaultOrder[i]) end
     if guide and guide.auras then C.AddPresetAuras(guide, defaultBars.buf, records) end
 end
 

@@ -218,11 +218,33 @@ function S.CooldownManagerCatalogEntries(family)
     return rows
 end
 
+-- Shared rows claim a single native cooldown for linked, base and override
+-- spells. Inspect only the saved shared entries, and only on a detach click.
+function S.CooldownManagerSharedAliases(key, target, shared, aliases)
+    if not target then
+        Cold()
+        C.Resolve.parts.PresetLists()
+    end
+    local map = target and target.spellKey or C.Resolve.parts.spellKey
+    local function Native(entry)
+        if CDM.EntryKind(entry) ~= "s" then return end
+        local id = CDM.EntryID(entry)
+        return map[id] or not target and map[C.EntryFill.BaseSpell(id)]
+    end
+    local claim = Native(key)
+    if not claim then return end
+    for _, list in pairs(shared) do
+        for _, entry in ipairs(list) do
+            if Native(entry) == claim then aliases[entry] = true end
+        end
+    end
+end
+
 local function ItemOwner(key, target)
     if target then return target.alias[key] or key end
     return C.Resolve.parts.Canon(key)
 end
--- Only an item stand-in can own several unlearned native records.
+-- Only an item stand-in can own several unlearned native records. Second result: the key is such an item or record at all.
 function S.CooldownManagerItemNames(key, target)
     local consumable = C.Resolve.parts.consumable
     local native = CDM.EntryKind(key) == "b"
@@ -250,7 +272,7 @@ function S.CooldownManagerItemNames(key, target)
             end
         end
     end
-    return names
+    return names, true
 end
 
 -- Picker group rows (Presets.Category): per group, the entry keys of the
@@ -461,6 +483,9 @@ end
 
 function S.CooldownManagerPlaySound(value)
     return C.Alerts.Play(value, true)
+end
+function S.CooldownManagerPreviewSpeech(text)
+    return C.Alerts.Speak(text)
 end
 
 ------------------------------------------------------------------ position conversions

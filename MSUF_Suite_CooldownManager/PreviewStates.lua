@@ -327,11 +327,12 @@ end
 local function Percent(value) return type(value) == "number" and max(0, min(1, value / 100)) or 1 end
 local function BarOpacity(view, state)
     local full, hidden = Percent(view.alpha), min(Percent(view.alpha), Percent(view.hiddenAlpha or 0))
-    if state == "incombat" then return full end
+    local vis = view.vis or K.VIS.ALWAYS
+    if state == "incombat" then return vis == K.VIS.OUT_OF_COMBAT and hidden or full end
     if state == "hidden" then return hidden end
     if state == "hover" then return view.hoverShow and full or hidden end
     if state ~= "ooc" then return 1 end
-    return (view.vis or K.VIS.ALWAYS) == K.VIS.ALWAYS and Percent(view.oocAlpha) or min(Percent(view.oocAlpha), hidden)
+    return (vis == K.VIS.ALWAYS or vis == K.VIS.OUT_OF_COMBAT) and Percent(view.oocAlpha) or min(Percent(view.oocAlpha), hidden)
 end
 local function BarFade(holder, from, seconds)
     local group = holder.pvFade

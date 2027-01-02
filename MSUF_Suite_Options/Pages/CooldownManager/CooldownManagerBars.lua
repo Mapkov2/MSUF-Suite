@@ -68,7 +68,7 @@ local function Snapshot(keys)
     for i = 1, #keys do out[keys[i]] = P.Get(ID, keys[i]) end
     return out
 end
-local function Restore(before, after, config, marks, settles)
+local function Restore(before, after, config, marks, settles, onRestore)
     if P.Combat() or S.Config(ID) ~= config then return false end
     local values = {}
     for key, value in pairs(after) do
@@ -96,10 +96,11 @@ local function Restore(before, after, config, marks, settles)
         end
         return restored
     end)
+    if restored and onRestore then onRestore() end
     return restored
 end
 -- text: the note, or a function of run's extra results that returns it. settles: RESET_SETTLES below.
-function Page.WithUndo(text, keys, run, settles)
+function Page.WithUndo(text, keys, run, settles, onRestore)
     local spells, edited = P.Get(ID, "spellsData"), P.Edited(ID, "spellsData")
     local before, marks = Snapshot(keys), {}
     for _, key in ipairs(keys) do marks[key] = P.Edited(ID, key) end
@@ -112,7 +113,7 @@ function Page.WithUndo(text, keys, run, settles)
     for key, value in pairs(after) do
         if before[key] ~= value then
             if type(text) == "function" then text = text(reason, extra, skipped) end
-            Page.Note(text, function() return Restore(before, after, config, marks, settles) end)
+            Page.Note(text, function() return Restore(before, after, config, marks, settles, onRestore) end)
             break
         end
     end
@@ -199,11 +200,11 @@ function Page.Select(slot)
 end
 -- New bars prefer a custom slot that was never named; a used slot that is off
 -- is reused only when no fresh one is left (second result true).
-function Page.FreeCustom()
+function Page.FreeCustom(reserved)
     local reuse
     for i = 1, #SLOTS do
         local info = SLOTS[i]
-        if info.custom and not Page.IsOn(info.key) then
+        if info.custom and not (reserved and reserved[info.key]) and not Page.IsOn(info.key) then
             if P.Get(ID, KEYS[info.key].name) == "" then return info.key, false end
             reuse = reuse or info.key
         end
@@ -322,7 +323,11 @@ local function ResetSlot(slot, values)
             Prune(lists, spec)
         end
     end
-    if changed then values.listsData = CDM.Codec.EncodeLists(lists) end
+    if changed then
+        values.listsData = CDM.Codec.EncodeLists(lists)
+        local spells = Page.DropCopies(lists)
+        if spells then values.spellsData = CDM.Codec.EncodeSpells(spells) end
+    end
     DropPositions(slot, values)
 end
 local function DefaultName(slot, kind)
@@ -336,9 +341,9 @@ function Page.SetText(key, value)
     if value == "" and RULES[key].suffix == "name" and (P.Get(ID, key) ~= "" or Page.IsOn(slot)) then value = DefaultName(slot, Page.Kind(slot)) end
     return P.Set(ID, key, value)
 end
-local function NewBarValues(slot, kind, reused)
+function Page.NewBarValues(slot, kind, reused, values)
     local keys = KEYS[slot]
-    local values = {}
+    values = values or {}
     if reused then ResetSlot(slot, values) else DropPositions(slot, values) end
     values[keys.on], values[keys.kind] = true, kind
     values[keys.name] = DefaultName(slot, kind)
@@ -361,7 +366,7 @@ function Page.AddBar(kind)
     kind = (kind == KIND.AURA_ICON or kind == KIND.AURA_BAR) and kind or KIND.COOLDOWN
     Page.CommitFocus()
     local ok
-    local values = NewBarValues(slot, kind, reused)
+    local values = Page.NewBarValues(slot, kind, reused)
     -- Layouts an older build left on a fresh slot are dropped with an Undo too.
     if reused or values.positionsData then
         ok = Page.WithUndo(format(Tr("%s was reset for the new bar."), Page.BarName(slot)), SlotAndLinkKeys(slot),

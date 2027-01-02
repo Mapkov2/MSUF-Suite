@@ -60,7 +60,7 @@ local function Runtime()
     local runtime = {}
     local chunk = assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Const.lua"))
     setfenv(chunk, setmetatable({ Constants = { SpellCooldownConsts = { GLOBAL_RECOVERY_CATEGORY = 133 } } }, { __index = _G }))
-    chunk("CDM", { CDM = runtime, NS = { CDM = CDM }, Suite = world.P.Suite })
+    chunk("CDM", { CDM = runtime, NS = { CDM = CDM, GlowEngine = world.P.Suite.GlowEngine }, Suite = world.P.Suite })
     return runtime.Const
 end
 local function Pick(row, value)
@@ -116,7 +116,7 @@ function tests.F01_bool()
     assert(sample.sampleState == "cooldown", "preview switches when black is enabled")
     assert(black.on:IsEnabled())
     Fire(black.on, "OnClick")
-    assert(Page.SpellLook(key).blackNoCharges, "copy the charge condition with the black icon")
+    assert(Page.SpellField(key, "blackNoCharges"), "the charge condition is stored with the black icon")
     Page.MatchSample(sample)
     assert(sample.sampleState == "recharge" and sample.sampleSetting == "blackNoCharges", "compare at one charge left")
     Fire(black.reset, "OnClick")
@@ -145,6 +145,36 @@ function tests.F01_bool()
     assert(Page.SpellField(key, "tts") == false, "an explicit spec choice must remain explicit")
     Fire(row.reset, "OnClick")
     assert(Page.SpellField(key, "tts") == true, "Reset must inherit shared On")
+end
+function tests.SPEECH()
+    local pop = Fresh()
+    local phrase = assert(pop.rows.ttsText, "speech text control")
+    assert(not phrase.edit:IsEnabled() and not phrase.play:IsEnabled(), "speech starts disabled")
+    Fire(pop.rows.tts.on, "OnClick")
+    assert(phrase.edit:IsEnabled() and phrase.play:IsEnabled())
+    local old, spoken = world.P.S.CooldownManagerPreviewSpeech
+    world.P.S.CooldownManagerPreviewSpeech = function(value) spoken = value; return true end
+    Type(phrase.edit, "  Jetzt kicken!  ")
+    Fire(phrase.edit, "OnEnterPressed")
+    assert(Page.SpellField(key, "ttsText") == "Jetzt kicken!")
+    Fire(phrase.play, "OnClick")
+    assert(spoken == "Jetzt kicken!", "preview says the saved phrase")
+    Fire(pop.spec, "OnClick")
+    Type(phrase.edit, "")
+    Fire(phrase.edit, "OnEnterPressed")
+    assert(Page.SpellField(key, "ttsText") == "", "explicit name shadows the shared phrase")
+    Fire(phrase.play, "OnClick")
+    assert(spoken == "Fireball", "preview falls back to the spell name")
+    pop.entryName = "|A:quality:16:16|a Healing Potion"
+    Fire(phrase.play, "OnClick")
+    assert(spoken == "Healing Potion", "the quality atlas is not spoken")
+    pop.entryName = "Fireball"
+    Fire(phrase.reset, "OnClick")
+    assert(Page.SpellField(key, "ttsText") == "Jetzt kicken!", "reset inherits shared phrase")
+    assert(not Page.SetSpellField(key, "ttsText", "|Hspell:123|h") and not Page.SetSpellField(key, "ttsText", string.rep("a",41)))
+    assert(Page.SetSpellField(key, "ttsText", string.rep("界",40)), "count characters, not bytes")
+    world.P.S.CooldownManagerPreviewSpeech = old
+    Fresh()
 end
 -- What the runtime reads for each choice's first entry (the menu's 0).
 local FIRST = { reserve = 1, formRule = 0, glowHero = 0, castUnit = 1, readyMode = 1, swipe = CDM.SWIPE.NORMAL, desat = CDM.CHOICE.BAR, timeText = CDM.CHOICE.BAR,
@@ -894,7 +924,7 @@ function tests.SKIN()
     T.colors, M.CreateMenuPopupPanel, T.MenuCheck, T.PaintMenuCheck = oldColors, makePanel, check, paint
 end
 local order = { "SKIN", "RESET", "SPLIT", "TABS", "RESOURCES", "SECTIONS", "F01_bool", "F01_choice", "POTION", "RACIAL", "RENAME", "TIMER", "F01_step", "F01_sound", "F01_color", "F03", "U04", "U04_entries",
-    "U10", "U11", "U17" }
+    "U10", "U11", "U17", "SPEECH" }
 for _, name in ipairs(order) do
     if not mode or mode == name then tests[name](); print("PASS popover " .. name) end
 end

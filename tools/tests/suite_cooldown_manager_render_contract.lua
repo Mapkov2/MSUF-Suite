@@ -50,7 +50,7 @@ local function Record(name,apply)
 end
 -- The message is built only on failure so the stubs stay allocation-free.
 local function Plain(value,what) if IsSecret(value) then error("secret value reached "..what,2) end end
-for _,name in ipairs({"SetAllPoints","ClearAllPoints","SetPoint","SetColorTexture","SetHeight","SetWidth","SetClipsChildren",
+for _,name in ipairs({"SetOffset","SetBlendMode","SetAllPoints","ClearAllPoints","SetPoint","SetColorTexture","SetHeight","SetWidth","SetClipsChildren",
     "SetJustifyH","SetWordWrap","SetSwipeColor","SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames",
     "SetFlipBookFrameWidth","SetFlipBookFrameHeight","SetDuration","SetFromAlpha","SetToAlpha","SetLooping","SetOwner",
     "SetItemByID","SetInventoryItem","SetSpellByID","SetDesaturation","SetAlpha","SetStatusBarTexture","SetStatusBarColor","SetMinMaxValues","SetValue",
@@ -68,7 +68,13 @@ Record("SetFrameLevel",function(self,level) self.level=level end)
 Record("SetAttribute",function(self,key,value) self.attributes=self.attributes or {};self.attributes[key]=value end)
 Record("Show",function(self) self.shown=true end)
 Record("Hide",function(self) self.shown=false end)
-Record("SetShown",function(self,shown) Plain(shown,"SetShown");self.shown=shown and true or false end)
+Record("SetShown",function(self,shown)
+    Plain(shown,"SetShown")
+    local before=self.shown
+    self.shown=shown and true or false
+    local script=self.scripts[self.shown and "OnShow" or "OnHide"]
+    if script and self.shown~=before then script(self) end
+end)
 Record("SetScript",function(self,key,fn) self.scripts[key]=fn end)
 Record("SetFont",function(self,path,size,flags) Plain(size,"SetFont");self.font=path;self.size=size;self.flags=flags end)
 Record("SetShadowColor",function(self,r,g,b,a) self.shadowColor={r,g,b,a} end)
@@ -262,6 +268,7 @@ do
         return spec
     end
 end
+assert(loadfile(root .. "/MSUF_Suite/Core/GlowEngine.lua"))("MSUF_Suite", NS)
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManager.lua"))("MSUF_Suite",NS)
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManagerData.lua"))("MSUF_Suite",NS)
 local S={}
@@ -296,7 +303,177 @@ for _,file in ipairs(FILES) do
     end
     assert(loadfile(path))("MSUF_Suite_CooldownManager",P)
 end
+-- Time delegates inventory and cooldown visibility to the display rules after the render files load.
+assert(loadfile(root .. "/MSUF_Suite_CooldownManager/DisplayRules.lua"))("MSUF_Suite_CooldownManager", P)
 local K,I,T,E,Presets=C.Const,C.Icons,C.Time,C.Effects,C.Presets
+-- Shared renderer on rectangular nameplates. The CDM widget harness records native calls and rejects secret arithmetic.
+do
+    local plate = { Client = NS.Client, Public = NS.Public, IsSecret = NS.IsSecret, Finite = NS.Finite, RGB = NS.RGB,
+        AnchorPoints = {}, AnchorLabels = {}, Text = NS.Text, Safety = NS.Safety, GlowEngine = NS.GlowEngine }
+    for _, file in ipairs({ "NameplateStyle", "NameplateDecor" }) do
+        assert(loadfile(root .. "/MSUF_Suite/Core/" .. file .. ".lua"))("MSUF_Suite", plate)
+    end
+    local draw = plate.NameplateStyle.Decor
+    local pixels, getScale = PixelUtil, Widget.GetEffectiveScale
+    PixelUtil = { GetPixelToUIUnitFactor = function() return .75 end }
+    function Widget:GetEffectiveScale() return self.scale or 1.5 end
+    local bar = CreateFrame("Frame")
+    local state = { health = bar, separate = true }
+    local function Plan(style)
+        return draw.Plan({ enemyGlowEnabled = true, enemyGlowStyle = style, enemyGlowMode = 2,
+            enemyGlowColor = "ff8000", enemyGlowLines = 12, enemyGlowThickness = 2, enemyGlowSpeed = 150 }, "enemy")
+    end
+    local p = Plan(6)
+    local cold = #all
+    draw.PaintCast(state, p, false, false, false)
+    assert(#all == cold, "non-target allocated animated regions")
+    draw.PaintCast(state, p, true, false, false)
+    local fx = assert(state.single.effect, "Pixel did not use the glow engine")
+    local resize = assert(fx.host.scripts.OnSizeChanged)
+    resize(fx.host, 218, 16)
+    local lines = fx.lines
+    assert(fx.host.shown and lines.spec == K.GLOW[5] and lines.count == 12 and lines.speed == 150)
+    assert(lines.px == .5 and not fx.flip and not fx.pulse and not fx.host.scripts.OnUpdate)
+    for i = 1, 4 do assert(lines[i].group.playing) end
+    local objects, paints = #all, writes
+    for _ = 1, 100 do draw.PaintCast(state, p, true, false, false) end
+    assert(writes == paints and #all == objects, "steady target repainted or reallocated the glow")
+    draw.PaintCast(state, p, false, false, false)
+    for i = 1, 4 do assert(not lines[i].group.playing) end
+    assert(not fx.host.shown)
+    fx.host.w, fx.host.h = 218, 16
+    draw.PaintCast(state, p, true, false, false)
+    assert(fx.lines == lines and #all == objects and lines[1].group.playing, "target reacquisition rebuilt its bands")
+    resize(fx.host, Secret("number"), 13)
+    resize(fx.host, 170, 0)
+    fx.host.scale = Secret("number")
+    resize(fx.host, 170, 13)
+    assert(not lines[1].group.playing and not lines.frame.shown)
+    fx.host.scale = nil
+    resize(fx.host, 170, 13)
+    assert(lines.w == 170 and lines.h == 13)
+    draw.PaintCast(state, Plan(7), true, false, false)
+    assert(fx.lines == lines and lines.spec == K.GLOW[6] and lines[1].group.playing)
+    draw.PaintCast(state, Plan(2), true, false, false)
+    assert(not lines.frame.shown and not lines[1].group.playing and fx.anim.playing and fx.flip.shown)
+    local anim = fx.anim
+    draw.PaintCast(state, Plan(3), true, false, false)
+    assert(fx.anim == anim and fx.flip.last.SetAtlas == K.GLOW[2].atlas)
+    draw.PaintCast(state, Plan(4), true, false, false)
+    assert(fx.pulse.playing and not anim.playing and not fx.flip.shown)
+    draw.PaintCast(state, Plan(5), true, false, false)
+    assert(not fx.pulse.playing and not fx.anim and fx.border.borderShown)
+    draw.PaintCast(state, Plan(1), true, false, false)
+    assert(not fx.host.shown and state.single.glow.host.shown and state.single.glowSoft.host.shown)
+    draw.PaintCast(state, p, true, false, false)
+    draw.Hide(state)
+    assert(not fx.host.shown and not lines[1].group.playing, "recycled plate retained animation")
+    local setup = NamePlateSetupOptions
+    NamePlateSetupOptions = { useClassicHealthBar = false }
+    state.separate, state.cast = false, CreateFrame("Frame")
+    local focus = Plan(4)
+    focus.glow, focus.outer, focus.joined = 4, true, true
+    draw.PaintCast(state, focus, false, true, false)
+    assert(fx.pulse.playing)
+    draw.PaintCast(state, focus, false, true, true)
+    local combined = state.combined.effect
+    assert(not fx.pulse.playing and combined.pulse.playing, "cast did not take over the joined glow")
+    draw.PaintCast(state, focus, false, true, false)
+    assert(fx.pulse.playing and not combined.pulse.playing, "finished cast kept the joined glow")
+    state.separate = true
+    draw.PaintCast(state, focus, false, true, true)
+    local cast = state.castOnly.effect
+    assert(fx.pulse.playing and cast.pulse.playing and not combined.pulse.playing)
+    local hover = draw.MouseGlow(nil, bar, { mouseoverGlowStyle = 4, mouseoverGlowAlpha = 40 })
+    assert(hover.effect ~= fx and hover.effect.pulse.playing and hover.effect.pulse.fade.last.SetFromAlpha == .4)
+    draw.MouseGlow(hover, bar)
+    assert(not hover.effect.pulse.playing and fx.pulse.playing, "leaving hover cleared the focus")
+    draw.PaintCast(state, focus, true, false, true)
+    assert(not fx.pulse.playing and not cast.pulse.playing, "focus glow leaked onto a target")
+    draw.Hide(state)
+    NamePlateSetupOptions = setup
+
+    local plates = {}
+    for i = 1, 40 do plates[i] = { health = CreateFrame("Frame"), separate = true } end
+    objects = #all
+    for i = 1, 40 do draw.PaintCast(plates[i], p, false, false, false) end
+    assert(#all == objects, "inactive plates allocated glow regions")
+    for i = 1, 40 do
+        draw.PaintCast(plates[i], p, true, false, false)
+        local host = plates[i].single.effect.host
+        host.w, host.h = 180, 15
+        resize(host, host.w, host.h)
+        draw.PaintCast(plates[i], p, false, false, false)
+        assert(not plates[i].single.effect.lines[1].group.playing)
+    end
+    objects = #all
+    local always = Plan(6)
+    always.glow = 2
+    for i = 1, 40 do draw.PaintCast(plates[i], always, false, false, false) end
+    paints = writes
+    for _ = 1, 100 do
+        for i = 1, 40 do draw.PaintCast(plates[i], always, false, false, false) end
+    end
+    assert(#all == objects and writes == paints, "steady pack rebuilt or repainted glow regions")
+    for i = 1, 40 do
+        draw.Hide(plates[i])
+        assert(not plates[i].single.effect.lines[1].group.playing)
+    end
+    objects = #all
+    draw.MouseGlow(nil, bar, { mouseoverGlowStyle = 4, mouseoverGlowAlpha = 0 })
+    assert(#all == objects, "invisible mouseover created a running glow")
+    -- Drive the real target callbacks in both orders, including protected frames during combat.
+    local previousUnit, target, locked = UnitIsUnit, "nameplate1", false
+    UnitIsUnit = function(unit, other)
+        Plain(unit, "UnitIsUnit")
+        if unit == "nameplate3" then return Secret("boolean") end
+        return other == "target" and unit == target
+    end
+    plate.InCombat = function() return locked end
+    plate.IsCombatLocked = function() return false end
+    plate.NameplateKinds = { List = { "enemy" }, Side = { enemy = "enemy" } }
+    local private = { NS = plate }
+    assert(loadfile(root .. "/MSUF_Suite_Nameplates/Decor.lua"))("MSUF_Suite_Nameplates", private)
+    local owner = { active = true, pendingPlates = {}, barSettings = {
+        enemy = { enemyGlowEnabled = true, enemyGlowMode = 2, enemyGlowStyle = 4 },
+    } }
+    local live = private.Decor
+    local first, second = CreateFrame("Frame"), CreateFrame("Frame")
+    local one, two = CreateFrame("Frame", nil, first), CreateFrame("Frame", nil, second)
+    function first:IsProtected() return true end
+    local rendered, paint = {}, draw.Paint
+    draw.Paint = function(current, ...)
+        rendered[current.health] = current
+        return paint(current, ...)
+    end
+    live.Configure(owner)
+    live.Paint(first, one, nil, "enemy", "nameplate1")
+    local a = rendered[one].single.effect
+    assert(a.pulse.playing)
+    target = "nameplate2"
+    live.Paint(second, two, nil, "enemy", target)
+    local b = rendered[two].single.effect
+    live.TargetChanged(second)
+    assert(not a.pulse.playing and b.pulse.playing, "late target event left the old plate lit")
+    live.TargetChanged(first)
+    assert(not b.pulse.playing, "early target event kept the old glow")
+    target, locked = "nameplate1", true
+    paints = writes
+    live.Paint(first, one, nil, "enemy", target)
+    assert(writes == paints and owner.pendingPlates[first], "protected plate painted at combat entry")
+    locked, owner.pendingPlates[first] = false, nil
+    live.Paint(first, one, nil, "enemy", target)
+    assert(a.pulse.playing)
+    live.Paint(first, one, nil, "enemy", Secret("string"))
+    assert(not a.pulse.playing, "unreadable identity retained a recycled target")
+    live.Paint(first, one, nil, "enemy", "nameplate3")
+    assert(not a.pulse.playing, "unreadable comparison selected a target")
+    live.Paint(first, one, nil, "enemy", target)
+    live.Disable()
+    assert(not a.pulse.playing and not b.pulse.playing)
+    UnitIsUnit, draw.Paint = previousUnit, paint
+    PixelUtil, Widget.GetEffectiveScale = pixels, getScale
+end
 assert(K and I and T and E and Presets,"render tables missing")
 local requests,ready={},{}
 -- Stand-ins for the layout, aura and alert layers (Layout.lua, Auras.lua, Alerts.lua).
@@ -2075,6 +2252,8 @@ do
         Apply=function(pieces) shown[pieces.owner]=pieces.texture end,Hide=function(pieces) shown[pieces.owner]=nil end}
     NS.HostBridge=setmetatable({BorderStyles=function() return styles end},{__index=bridge})
     C.Preview={Duration=function() return {SetTimeFromStart=function() end} end}
+    local oldSettings = C.Settings
+    C.Settings={PreviewFonts=function() return C.state end}
     C.state.assistIcon,C.state.assistIconKeybind,C.state.assistIconBorder=true,false,1
     C.state.assistIconArt=NS.ShapeArt.BorderLook("FRAME",1,"RECTANGLE")
     E.Assist(100)
@@ -2091,6 +2270,7 @@ do
     C.state.assistIconArt,C.state.assistIconBorder,C.state.assistIcon=nil,nil,false
     E.Assist(nil)
     NS.HostBridge,C.Preview,C.state.assistIconKeybind=bridge,preview,assistant
+    C.Settings=oldSettings
 end
 -- Countdown, charges/stacks and Text on top per entry: the spell's choice
 -- (timeText, stackText, textTop: 2 yes, 3 no), else the bar's switches

@@ -320,9 +320,12 @@ local function SpellState(entry, icon, spell, reason, reads, bagCount)
 end
 ------------------------------------------------------------------ bag counts
 -- Bag changes invalidate rank totals. Healthstones also refresh uses with their timing.
-local totals, counts, uncertain, countsStale = {}, {}, {}, true
+local totals, counts, uncertain, countsStale, stockRevision = {}, {}, {}, true, 0
 local selectedItems, heldItems = {}, {}
-function Time.BagsChanged() countsStale = true end
+function Time.BagsChanged() countsStale, stockRevision = true, stockRevision + 1 end
+function Time.EmptyStockRevision(item)
+    if not countsStale and counts[item] == 0 then return stockRevision end
+end
 local function RefreshCounts()
     countsStale = false
     wipe(totals)

@@ -162,7 +162,7 @@ CDM.SPELL_FIELDS = {
     chargeSwipe = Bool01, chargeEdge = Bool01, auraGlow = Bool01, pandemic = Bool01, glowStyle = Range(0, 6), glowColor = OwnHex,
     desat = Range(1, 3), hideReady = Bool01, hideAvailableCharges = Bool01, readyAlpha = Range(0, 100), cdAlpha = Range(0, 100),
     showAura = Bool01, auraCountdown = Range(1, 2), replaceAura = Range(0, 2147483647),
-    swipe = Range(1, 3), sound = Sound, lossSound = Sound, tts = Bool01,
+    swipe = Range(1, 3), sound = Sound, lossSound = Sound, tts = Bool01, ttsText = BarName,
     threshold = CountdownSeconds, thresholdColor = OwnHex, tenthsSeconds = CountdownSeconds,
     icon = Range(1, 2147483647), showMissing = Bool01, totemCoverage = Bool01,
     totemPulse = Bool01,
@@ -703,6 +703,35 @@ end
 function Codec.EncodeSpells(data)
     local clean = CDM.CleanSpells(data)
     return Encode(clean, next(clean.e) == nil and next(clean.s) == nil)
+end
+-- A shared switch can reach every specialization. An individual switch can
+-- only reach its own phrase or the shared one, even after a field reset.
+local function HasPhrase(fields)
+    return fields and fields.ttsText and fields.ttsText ~= ""
+end
+function Codec.QuietImportedSpeech(config)
+    if not config or not config.spellsData or config.spellsData == "" then return true end
+    local data, changed = Codec.DecodeSpells(config.spellsData), false
+    for _, base in pairs(data.e) do
+        if HasPhrase(base) and base.tts then base.tts, changed = false, true end
+    end
+    for _, map in pairs(data.s) do
+        for key, fields in pairs(map) do
+            local base = data.e[key]
+            if HasPhrase(fields) then
+                -- A later All Specs opt-in must not enable an unseen local phrase.
+                if fields.tts ~= false then fields.tts, changed = false, true end
+                if base and base.tts then base.tts, changed = false, true end
+            elseif fields.tts and HasPhrase(base) then
+                fields.tts, changed = false, true
+            end
+        end
+    end
+    if not changed then return true end
+    local encoded, why = Codec.EncodeSpells(data)
+    if not encoded then return false, why end
+    config.spellsData = encoded
+    return true
 end
 -- Runtime activation and in-place imports open the same pair of list and spell records.
 -- The third result distinguishes a group with no data to inherit from one already opened.

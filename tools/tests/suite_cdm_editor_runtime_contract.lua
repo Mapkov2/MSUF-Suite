@@ -442,4 +442,56 @@ do
     end
     S.CooldownManagerReleasePreview(stage)
 end
+do
+    -- Extended ShareCatalog deduplicates linked arrays, defaults, knownSpells, presetBases
+    -- and identical spec row tables across profiles on load, detaching cleanly on editor read.
+    local function SampleSpec()
+        return {
+            foreverBuild = "12.2",
+            { key = "b11", name = "Bolt", slot = "ess", family = 1, spell = 101, texture = 1, known = true, hasAura = false, tail = false, linked = { 201, 202 } },
+            { key = "b12", name = "Shield", slot = "def", family = 1, spell = 102, texture = 2, known = true, hasAura = true, tail = false, linked = { 201, 202 } },
+            defaults = { ess = { "b11" }, def = { "b12" } },
+            knownSpells = { [101] = true, [102] = false },
+            presetBases = { [501] = 101 },
+        }
+    end
+    local prevCatalog = NS.RootDB.cdmEditorCatalog
+    local activeProfile = NS.Database.GetActiveProfileName()
+    NS.RootDB.cdmEditorCatalog = {
+        [activeProfile] = { [266] = SampleSpec() },
+        OtherProfile = { [266] = SampleSpec() },
+    }
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Editor.lua"))("MSUF_Suite_CooldownManager", runtime)
+    local cat = NS.RootDB.cdmEditorCatalog
+    local specA, specB = cat[activeProfile][266], cat.OtherProfile[266]
+    assert(specA == specB, "identical cdmEditorCatalog spec tables were not shared on load")
+    assert(specA[1].linked == specA[2].linked, "identical linked spell arrays were not shared across rows")
+    local ctx = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
+    assert(ctx and ctx.observed and cat[activeProfile][266] ~= cat.OtherProfile[266],
+        "reading a shared spec catalog in the editor did not detach the active profile table")
+    cat[activeProfile][266][1].linked[1] = 999
+    assert(cat.OtherProfile[266][1].linked[1] == 201, "mutating a detached catalog row mutated another profile")
+    -- Distinct foreverBuild strings and secret spec/linked fields stay isolated and safe.
+    local specC, specD = SampleSpec(), SampleSpec()
+    specC.foreverBuild, specD.foreverBuild = "a,b", "a"
+    local secretSpec, secretLinked = {}, { 999 }
+    local realPublic = runtime.Suite.Public
+    runtime.Suite.Public = function(v) return v ~= secretSpec and v ~= secretLinked and realPublic(v) end
+    NS.RootDB.cdmEditorCatalog = {
+        [activeProfile] = { [266] = secretSpec, [265] = specC },
+        OtherProfile = { [266] = specD },
+    }
+    specC[1].linked = secretLinked
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Editor.lua"))("MSUF_Suite_CooldownManager", runtime)
+    assert(NS.RootDB.cdmEditorCatalog[activeProfile][265] ~= NS.RootDB.cdmEditorCatalog.OtherProfile[266],
+        "distinct foreverBuild specs were falsely shared")
+    local secCtx = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
+    assert(secCtx ~= nil, "SavedCatalog failed on secret spec entry")
+    NS.RootDB.cdmEditorCatalog[activeProfile][266] = specC
+    local secLinkedCtx = S.CooldownManagerEditorContext(266, 9, "WARLOCK")
+    assert(secLinkedCtx ~= nil, "SavedCatalog failed on secret row.linked")
+    runtime.Suite.Public = realPublic
+    NS.RootDB.cdmEditorCatalog = prevCatalog
+    assert(loadfile(root .. "/MSUF_Suite_CooldownManager/Editor.lua"))("MSUF_Suite_CooldownManager", runtime)
+end
 print("CDM foreign runtime preview: saved order, aura family, selected overrides, isolation and warm cache passed")

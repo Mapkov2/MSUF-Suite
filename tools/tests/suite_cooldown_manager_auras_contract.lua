@@ -157,7 +157,7 @@ for _,name in ipairs({"SetSize","SetWidth","SetHeight","SetAlpha","SetFrameStrat
     "SetJustifyV","SetWordWrap","SetClampedToScreen","EnableMouse","EnableMouseMotion","SetMouseMotionEnabled",
     "SetMouseClickEnabled","SetDrawBling","SetHideCountdownNumbers","SetReverse","SetSwipeColor","SetDrawEdge",
     "SetOrientation","SetReverseFill","SetDrawSwipe","SetMinMaxValues","SetValue","SetStatusBarTexture","SetStatusBarColor","SetShadowOffset",
-    "SetShadowColor","SetAtlas","SetClipsChildren","SetLooping","SetFromAlpha","SetToAlpha","SetDuration",
+    "SetShadowColor","SetAtlas","SetClipsChildren","SetLooping","SetFromAlpha","SetToAlpha","SetDuration","SetScale",
     "SetFlipBookRows","SetFlipBookColumns","SetFlipBookFrames","SetFlipBookFrameWidth","SetFlipBookFrameHeight"}) do
     Methods[name]=Record(name)
 end
@@ -400,6 +400,7 @@ local function Descendant(region,button,kind)
     error("bound region is not a descendant of its aura button",3)
 end
 function ButtonMethods:SetIcon(t) Descendant(t,self,"Texture");R[self].bind.icon=t end
+function ButtonMethods:ClearIcon() R[self].bind.icon=nil end
 function ButtonMethods:SetDurationCooldown(cd) Descendant(cd,self,"Cooldown");R[self].bind.cooldown=cd end
 function ButtonMethods:SetDurationText(fs,opts)
     Descendant(fs,self,"FontString")
@@ -624,6 +625,7 @@ B.Module=function(id,spec)
     end
     return module(id,spec)
 end
+assert(loadfile(root .. "/MSUF_Suite/Core/GlowEngine.lua"))("MSUF_Suite", NS)
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManager.lua"))("MSUF_Suite",NS)
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManagerData.lua"))("MSUF_Suite",NS)
 assert(loadfile(root.."/MSUF_Suite/Core/Catalog/CooldownManagerMultiDot.lua"))("MSUF_Suite",NS)
@@ -2268,6 +2270,22 @@ assert(played.speech==1 and played.text=="Frost Nova","speaks the name")
 local r3={key="b43",family=1,name=Secret(),ov={tts=true}}
 Alerts.Ready(r3)
 assert(played.speech==1,"secret names are never spoken")
+do
+    local entry = {key="s100", family=1, name="Fireball", ov={tts=true,ttsText="Kick now"}}
+    Alerts.Ready(entry)
+    assert(played.speech == 2 and played.text == "Kick now", "custom phrase replaces the spell name")
+    Alerts.Ready(entry)
+    assert(played.speech == 2, "duplicate ready edge must be throttled")
+    entry.ov.ttsText, NOW = "", NOW + 2
+    Alerts.Ready(entry)
+    assert(played.speech == 3 and played.text == "Fireball", "empty override restores spell name")
+    entry.ov.tts, entry.ov.ttsText, NOW = false, "Saved for later", NOW + 2
+    Alerts.Ready(entry)
+    entry.ov.tts, C.state.muteSounds = true, true
+    Alerts.Ready(entry)
+    C.state.muteSounds = false
+    assert(played.speech == 3, "the phrase must obey Off and Mute")
+end
 local files=played.files
 Alerts.Ready({key="b31518",family=1,name="Known CDM kit",ov={sound="kit:316531"}})
 assert(played.files==files+1 and played.file==7466901 and played.fileChannel=="SFX",
@@ -5360,7 +5378,7 @@ end
         return bind(i,unit,id,bar)
     end
     local config = { multiDotEnabled=false, multiDotSpells="", multiDotStyle=1, multiDotLimit=5, multiDotLabels=1,
-        multiDotThreshold=2, multiDotPlates=1, multiDotSize=32, multiDotPandemic=true, multiDotWarning=3,
+        multiDotThreshold=2, multiDotPlates=1, multiDotSize=32, multiDotPandemic=true, multiDotWarning=3, multiDotLabelGlow=true,
         multiDotWorld=true, multiDotRaid=false, multiDotDungeon=true, multiDotX=0, multiDotY=-110 }
     local pair = CDM.SetMultiDotIDs("",259," 703, 1943 ")
     pair = CDM.SetMultiDotIDs(pair,50259,"8631")
@@ -5409,6 +5427,7 @@ end
     assert(one.slots.dot2.cand.includeSpellIDs[1943] and not next(one.groups) and one.adds==2)
     assert(warning.slots.dot1.sort==AuraContainerSortMethod.ExpirationOnly and warning.adds==1)
     assert(warning.slots.dot1.cand.includeSpellIDs[703] and warning.slots.dot1.cand.includeSpellIDs[1943])
+    assert(R[warning.slots.dot1.buttons[1]].bind.panAnims==1, "the native earliest DoT must pulse its own nameplate label")
     local made=tally.made
     local boss=Plate(1)
     C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
@@ -5418,10 +5437,67 @@ end
     T.Combat()
     Frames(8)
     assert(watch and Count()==0 and one.unitSets==0 and anchorReads==0,"a single boss never activates the aura pool")
+    -- Unbound plates can come and go repeatedly while a boss is present.
+    -- The retry and the original check must both finish before reuse.
+    do
+        local unit = Plate(2)
+        fighting[unit] = false
+        -- Drain immediate work without Step's freshly allocated due list.
+        local function Drain()
+            for _ = 1, 8 do
+                local due
+                for k, at in pairs(wakes) do
+                    if at <= NOW then due = k break end
+                end
+                if not due then return end
+                wakes[due] = nil
+                C.wakeFns[due]()
+            end
+            error("Multi-DoT immediate queue did not settle")
+        end
+        local function Visit()
+            T.Event(nil,"NAME_PLATE_UNIT_ADDED",unit)
+            Drain()
+            NOW = NOW + .12
+            Drain()
+            T.Event(nil,"NAME_PLATE_UNIT_REMOVED",unit)
+            Drain()
+        end
+        for _ = 1, 12 do Visit() end
+        collectgarbage("collect")
+        collectgarbage("stop")
+        local base = collectgarbage("count")
+        for _ = 1, 128 do Visit() end
+        local growth = collectgarbage("count") - base
+        collectgarbage("restart")
+        assert(growth < 2, "Multi-DoT allocated records for settled plate churn: "..growth.." KiB")
+        -- Removal can also precede the queued check or the delayed retry.
+        T.Event(nil,"NAME_PLATE_UNIT_ADDED",unit)
+        T.Event(nil,"NAME_PLATE_UNIT_REMOVED",unit)
+        Visit()
+        T.Event(nil,"NAME_PLATE_UNIT_ADDED",unit)
+        Drain()
+        T.Event(nil,"NAME_PLATE_UNIT_REMOVED",unit)
+        Visit()
+        assert(Count()==0 and one.unitSets==0 and anchorReads==0, "an old lifetime bound the idle plate")
+    end
     T.Event(nil,"NAME_PLATE_UNIT_ADDED",Secret())
     for i=2,20 do T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(i)) end
     for i=1,5 do Step() assert(Count()==i*2,"bind budget per frame") end
     assert(one.unit==boss and warning.unit==boss and labels[1]==1 and labels[5]==5,"include the original boss")
+    do
+        local known = {}
+        for i=1,5 do
+            local sensor = R[containers[before+2*i]]
+            local binding = R[sensor.slots.dot1.buttons[1]].bind
+            local frame = R[binding.panLoop].parent
+            local tag = R[frame].allPoints
+            assert(tag and not known[tag] and R[frame].parent==binding.panRegion, "one private glow per public label")
+            assert(R[tag].shown and R[tag].points[1][2]==UIParent and sensor.unit=="nameplate"..i)
+            assert(not R[binding.panLoop].playing, "Lua must not start a pandemic loop on a live plate")
+            known[tag]=true
+        end
+    end
     assert(anchorReads==5,"only bound enemies need health-bar lookups")
     T.Event(nil,"NAME_PLATE_UNIT_REMOVED",boss)
     T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(1))
@@ -5446,6 +5522,32 @@ end
     T.Combat()
     Step(.2) Step() Step(5.1)
     assert(not watch,"idle reset releases membership listeners")
+    do
+        local binding=R[warning.slots.dot1.buttons[1]].bind
+        local loop, icon=binding.panLoop,binding.icon
+        config.multiDotLabelGlow=false
+        T.Refresh(config)
+        Frames(6)
+        assert(binding.panAnims==0 and not R[R[loop].parent].shown and binding.text, "turn off only the label glow")
+        config.multiDotLabelGlow,config.multiDotPlates,config.multiDotPandemic=true,2,false
+        T.Refresh(config)
+        Frames(6)
+        assert(binding.panAnims==1 and binding.panLoop==loop and binding.pandemic==1 and not binding.text,
+            "label-only mode reuses the native window even without the icon highlight")
+        assert(not binding.icon and not R[icon].shown and #containers==before+10, "no timer updates or extra sensor")
+        for i=1,2 do Plate(i) end
+        C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
+        T.Combat()
+        Frames(5)
+        assert(Count()==4 and warning.enabled and warning.unit==one.unit,"label-only glow follows the matching enemy")
+        for i=1,2 do T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate"..i) end
+        assert(Count()==0 and not R[R[R[loop].parent].allPoints].shown, "despawn immediately releases the glowing tag")
+        wipe(nameplates) wipe(byUnit)
+        C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=false,false,true,false
+        T.Combat()
+        Step(.2) Step() Step(5.1)
+        config.multiDotPlates,config.multiDotPandemic=1,true
+    end
     config.multiDotLow,config.multiDotStyle,config.multiDotLabels=true,2,2
     T.Refresh(config)
     Frames(4)
@@ -5565,6 +5667,7 @@ end
     Frames(6)
     assert(one.slots.dot6.cand.includeSpellIDs[15407] and warning.slots.dot1.cand.includeSpellIDs[335467])
     assert(warning.slots.dot1.cand.includeSpellIDs[15407] and not warning.slots.alert1)
+    assert(R[R[warning.slots.dot1.buttons[1]].bind.icon].shown, "restore timer after label-only mode")
     assert(one.slots.alert1 and not one.slots.dot1.enabled, "upgrade never attaches scripts to a sealed child")
     local active=R[one.slots.alert1.buttons[1]].bind
     assert(not active.text and active.count and active.bar and active.appBar and active.pandemic==1)
@@ -5630,6 +5733,137 @@ end
     Frames(5)
     assert(T.enabled and not T.pending and T.conditions, "the only DoT can become available again")
     C.Resolve=priorResolve
+    T.Release()
+    -- One boss, then a full pull. Use the actual public labels and the
+    -- earliest-expiring slot on each plate, including the last pooled slot.
+    do
+        local previousSize = Methods.GetSize
+        function Methods:GetSize()
+            if self==UIParent then return 800,600 end
+            return previousSize(self)
+        end
+        local function Caption(frame)
+            for _, child in ipairs(R[frame].kids) do
+                if R[child].kind=="FontString" then return Args(child,"SetText")[1] end
+            end
+        end
+        wipe(nameplates) wipe(byUnit) wipe(dead) wipe(dotFields)
+        kind,config.multiDotLimit,config.multiDotLabels,config.multiDotStyle="party",20,2,1
+        config.multiDotSpells,config.multiDotThreshold="259=589,34914,335467,1943,703,15407",2
+        config.multiDotSize=52
+        T.Refresh(config)
+        Frames(21)
+        assert(not T.pending and #containers==before+40 and Count()==0,"prepare at most one pair per enemy")
+        local board=R[V.Frame()].kids[1]
+        local built, sizes=tally.made, Calls(V.Frame(),"SetSize")
+        Plate(1)
+        C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
+        T.Combat()
+        Frames(8)
+        assert(Count()==0,"one boss must still be silent")
+        for i=2,20 do T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(i)) end
+        for i=1,20 do Step() assert(Count()==2*i,"respect the two-activation budget even on a burst") end
+        assert(Caption(board)=="20" and tally.made==built,"twenty enemies without new combat widgets")
+        local size=Args(V.Frame(),"SetSize")
+        assert(size[1]<=800 and size[2]<=600 and Args(board,"SetScale")[1]<1,"fit a wide twenty-enemy pull on screen")
+        assert(Calls(V.Frame(),"SetSize")==sizes+1,"one layout for the whole burst")
+        for i=1,20 do
+            local dot, plate=R[containers[before+2*i-1]],R[containers[before+2*i]]
+            assert(dot.unit=="nameplate"..i and plate.unit==dot.unit and dot.slots.dot6.cand.includeSpellIDs[15407])
+            local pulse=R[plate.slots.dot1.buttons[1]].bind.panLoop
+            assert(labels[i]==i and Caption(R[R[pulse].parent].allPoints)==string.char(64+i),"A through T on the correct plates")
+        end
+        T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(21))
+        Step()
+        assert(Count()==40 and Caption(board)=="20 / 21  +1","overflow is counted, never bound twice")
+        T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate12")
+        Step()
+        assert(Count()==40 and labels[12]==21 and labels[20]==20 and Caption(board)=="20","reuse only the released slot")
+        for i=1,21 do
+            if i~=20 then T.Event(nil,"NAME_PLATE_UNIT_REMOVED","nameplate"..i) end
+        end
+        Step() Step(.36)
+        assert(Count()==0 and not V.Frame():IsShown(),"falling below threshold must also clear slot 20 and its label")
+        T.Event(nil,"NAME_PLATE_UNIT_ADDED",Plate(22))
+        Frames(3)
+        assert(Count()==4 and labels[1]==20 and labels[2]==22 and tally.made==built,"restore the surviving enemy without stale slots")
+        assert(Args(board,"SetScale")[1]==1,"restore the configured size on a smaller pull")
+        C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=false,false,true,false
+        T.Release()
+        -- The client alone changes the visibility of each refresh window.
+        -- No new script, duration read or label write on a sealed button.
+        config.multiDotRefreshOnly,config.multiDotPandemic,config.multiDotStyle=true,false,3
+        config.multiDotSpells="259=703,1943"
+        dotFields.m703={missingGlow=true,showMissing=true,auraGlow=true,glowStyle=1,activeBorder="ff0000",stackGlow=2,stackText=CDM.CHOICE.YES}
+        T.Refresh(config)
+        Frames(21)
+        local rec=R[containers[before+39]]
+        local function Window(j)
+            local slot=rec.slots["refresh"..j]
+            assert(slot and slot.enabled and not rec.slots["dot"..j].enabled,"only the refresh slot may paint")
+            local b=R[slot.buttons[1]].bind
+            assert(b.pandemic==1 and R[b.panRegion].secretShown,"visibility must be Blizzard's, even with highlights off")
+            if j==1 then assert(b.panAnims==2 and not R[b.panLoop].playing, "active and stack glows wait for the native window") end
+            for _,obj in ipairs({b.icon,b.text,b.bar,b.count}) do Descendant(obj,b.panRegion) end
+            assert(b.icon and b.text and b.bar and Caption(b.panRegion)=="T","the spell and its fixed label disappear together")
+            return b.panRegion
+        end
+        local aWindow,bWindow=Window(1),Window(2)
+        assert(aWindow~=bWindow,"the two spells have independent windows")
+        local holder=R[containers[before+39]].parent
+        local builtRefresh=tally.made
+        COMBAT,ACCESS,AURAS_SECRET=true,false,true
+        V.Bind(20,"nameplate22",37,UIParent)
+        V.Count(20,20,20)
+        assert(not R[R[board].kids[1]].shown and not R[R[holder].kids[2]].shown,"no permanent counter or title")
+        local plateButton=R[containers[before+40]].slots.dot1.buttons[1]
+        local platePulse=R[plateButton].bind.panLoop
+        assert(Caption(R[R[platePulse].parent].allPoints)=="T",
+            "replacement nameplate must match the prebuilt label")
+        config.multiDotRefreshOnly=false
+        T.Refresh(config)
+        assert(T.deferred and rec.slots.refresh1.enabled, "defer layout changes while restricted")
+        V.Unbind(20)
+        assert(tally.made==builtRefresh and Count()==0, "no combat widgets or leaked activation")
+        COMBAT,ACCESS,AURAS_SECRET=false,true,false
+        T.Refresh(config)
+        Frames(21)
+        assert(rec.slots.dot1.enabled and not rec.slots.refresh1.enabled, "full view restored")
+        local adds=rec.adds
+        config.multiDotRefreshOnly=true
+        T.Refresh(config)
+        Frames(21)
+        assert(Window(1)==aWindow and Window(2)==bWindow and rec.adds==adds, "reuse the same native slots")
+        dotFields.m703={sound="kit:8959"}
+        T.Refresh(config)
+        Frames(21)
+        local alert=rec.slots.refreshAlert1
+        assert(alert and alert.enabled and not rec.slots.refresh1.enabled and not rec.slots.dot1.enabled)
+        local button=alert.buttons[1]
+        Descendant(R[button].bind.icon,R[button].bind.panRegion)
+        local sensor
+        for _,kid in ipairs(R[button].kids) do
+            if R[kid].scripts and R[kid].scripts.OnShow then sensor=kid end
+        end
+        assert(sensor, "aura gain and loss must not follow the refresh window")
+        S.editMode=true
+        T.Refresh(config)
+        local firstHolder=R[containers[before+1]].parent
+        assert(V.Frame():IsShown() and not R[R[firstHolder].kids[2]].shown and R[R[holder].kids[2]].shown,
+            "only rows with refresh samples show labels in edit mode")
+        local anchor=R[button].allPoints
+        local background
+        for _,kid in ipairs(R[anchor].kids) do
+            if R[kid].kind=="Texture" and R[kid].allPoints==anchor then background=kid end
+        end
+        assert(background and R[background].shown, "the expiring sample bar needs a background")
+        S.editMode=false
+        T.HideEdit()
+        assert(not V.Frame():IsShown() and not R[background].shown)
+        T.Release()
+        Methods.GetSize = previousSize
+        assert(Count()==0 and not V.Frame():IsShown())
+    end
     C.Choices=priorChoices
     T.Release()
     assert(not T.conditions)

@@ -114,6 +114,7 @@ do (function()
     -- The canvas in the situation the change asks for, before and after it. A rule
     -- that hides the whole bar shows by its situation alone: before it is the bar at rest.
     local RULE={ hideMounted=true, hideVehicle=true, hideResting=true, hideSolo=true, hideWorld=true, hideFlying=true, hideDead=true,
+        hideRaid=true, hideParty=true, hideNoTarget=true, hideNoEnemy=true,
         barStackColorAt=true, barStackColorAt2=true, barStackColorAt3=true }
     local function Differs(slot,name,change,undo)
         local ui={ scope=slot, sampleState=DEFAULTS[Page.Kind(slot)] }

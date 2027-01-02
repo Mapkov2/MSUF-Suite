@@ -48,7 +48,7 @@ local function InputValue(edit, text)
         if CDM.SPELL_FIELDS[field.key](none) and Page.StoresOff(Page.popover.key, field.key) then return true, none end
         return true, nil
     end
-    -- A bar name: plain text, no escape sequences.
+    -- Names and spoken phrases are plain text, without escape sequences.
     if kind == "text" then
         if text:find("[|%c]") then return false, "A name cannot contain the | character." end
         return true, text
@@ -128,6 +128,27 @@ local function Commit(edit, enter)
 end
 local function Enter(edit)
     if Commit(edit, true) then edit:ClearFocus() end
+end
+local function PreviewSpeech(button)
+    local pop = Page.popover
+    if not Commit(button.row.edit, true) or not Page.SpellField(pop.key, "tts") then return end
+    local phrase = Page.SpellField(pop.key, "ttsText")
+    if not phrase or phrase == "" then
+        phrase = Page.Plain(pop.entryName)
+        -- The picker prefixes a ranked item's name with its quality atlas.
+        if type(phrase) == "string" then phrase = phrase:gsub("^|A:.-|a ", "") end
+    end
+    local speak = P.S.CooldownManagerPreviewSpeech
+    if not speak or not speak(phrase) then
+        Page.Fail("This sound could not be played. It may be unavailable.")
+    end
+end
+function Page.PrepareSpeechPreview(row)
+    if row.field.key ~= "ttsText" then return end
+    row.edit:SetWidth(102)
+    row.play = Page.Button(row, "Play", 42, 20, PreviewSpeech)
+    row.play.row = row
+    row.play:SetPoint("LEFT", row.edit, "RIGHT", 4, 0)
 end
 local function Changed(edit, userInput)
     if userInput then edit.dirty = true end

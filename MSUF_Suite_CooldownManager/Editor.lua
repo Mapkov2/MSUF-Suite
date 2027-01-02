@@ -80,22 +80,151 @@ do
         end
         return ValidLinks(left, size) and ValidLinks(right, size)
     end
-    local function ShareRow(seen, rows, i)
+    local function MarkShared(value)
+        shared = shared or setmetatable({}, { __mode = "k" })
+        shared[value] = true
+    end
+    local function FindMatch(pool, sig, item, same)
+        local bucket = pool[sig]
+        if not bucket then
+            pool[sig] = { item }
+            return nil
+        end
+        for i = 1, #bucket do if same(bucket[i], item) then return bucket[i] end end
+        bucket[#bucket + 1] = item
+    end
+    local function SameSeq(a, b)
+        local n = #a
+        if n ~= #b then return false end
+        for i = 1, n do if a[i] ~= b[i] then return false end end
+        return true
+    end
+    local function SameMap(a, b)
+        local n = 0
+        for k, v in pairs(a) do
+            if b[k] ~= v then return false end
+            n = n + 1
+        end
+        for _ in pairs(b) do n = n - 1 end
+        return n == 0
+    end
+    local function SameSpec(a, b)
+        if a.foreverBuild ~= b.foreverBuild or a.defaults ~= b.defaults
+            or a.knownSpells ~= b.knownSpells or a.presetBases ~= b.presetBases then return false end
+        return SameSeq(a, b)
+    end
+    local function ShareLinked(linkedSeen, row)
+        local ids = PlainTable(row.linked)
+        if not ids then return end
+        local size = #ids
+        if size > 32 or not ValidLinks(ids, size) then return end
+        local parts = {}
+        for i = 1, size do
+            local id = Number(ids[i])
+            if not id then return end
+            parts[i] = id
+        end
+        local old = FindMatch(linkedSeen, table.concat(parts, ","), ids, SameSeq)
+        if old then
+            MarkShared(old)
+            row.linked = old
+        end
+    end
+    local function ShareRow(seen, linkedSeen, rows, i)
         local row = PlainTable(rows[i])
         if not row then return end
         local key, family, slot = Plain(row.key), Plain(row.family), row.slot
         if not CDM.ValidEntryKey(key) or (family ~= 1 and family ~= 2) or not Public(slot) then return end
         if slot ~= nil and (type(slot) ~= "string" or not CDM.SLOT_INDEX[slot]) then return end
         local old = seen[key]
-        if not old then seen[key] = row
+        if not old then
+            ShareLinked(linkedSeen, row)
+            seen[key] = row
         elseif SameRow(old, row) then
-            shared = shared or setmetatable({}, { __mode = "k" })
-            shared[old] = true
+            MarkShared(old)
             rows[i] = old
+        else
+            ShareLinked(linkedSeen, row)
         end
     end
+    local function ShareFlatMap(pool, tbl, kind, budget)
+        if not PlainTable(tbl) then return tbl end
+        local keys, k, v = {}, next(tbl)
+        while Public(k) do
+            if k == nil then break end
+            budget.rem = budget.rem - 1
+            if budget.rem < 0 or not Number(k) or not Public(v) then return tbl end
+            if (kind == "bool" and type(v) ~= "boolean") or (kind == "num" and not Number(v)) then return tbl end
+            keys[#keys + 1] = k
+            k, v = next(tbl, k)
+        end
+        if not Public(k) then return tbl end
+        table.sort(keys)
+        local parts = {}
+        for i = 1, #keys do parts[i] = keys[i] .. "=" .. tostring(tbl[keys[i]]) end
+        return FindMatch(pool, table.concat(parts, ","), tbl, SameMap) or tbl
+    end
+    local function ShareDefaults(barPool, defPool, defaults, budget)
+        if not PlainTable(defaults) then return defaults end
+        local slots, slotSigs, slot, list = {}, {}, next(defaults)
+        while Public(slot) do
+            if slot == nil then break end
+            if type(slot) ~= "string" or not CDM.SLOT_INDEX[slot] or not PlainTable(list) or #list > 600 then return defaults end
+            local size = #list
+            if not ValidLinks(list, size) then return defaults end
+            local keys = {}
+            for i = 1, size do
+                budget.rem = budget.rem - 1
+                local entry = Plain(list[i])
+                if budget.rem < 0 or not CDM.ValidEntryKey(entry) then return defaults end
+                keys[i] = entry
+            end
+            local bsig = table.concat(keys, ",")
+            defaults[slot] = FindMatch(barPool, bsig, list, SameSeq) or list
+            slots[#slots + 1], slotSigs[slot] = slot, bsig
+            slot, list = next(defaults, slot)
+        end
+        if not Public(slot) then return defaults end
+        table.sort(slots)
+        local parts = {}
+        for i = 1, #slots do parts[i] = slots[i] .. ":" .. slotSigs[slots[i]] end
+        return FindMatch(defPool, table.concat(parts, "|"), defaults, SameMap) or defaults
+    end
+    local function ShareSpecTable(specPool, rowIds, rows, size)
+        local k, count = next(rows), 0
+        while Public(k) do
+            if k == nil then break end
+            if type(k) == "number" then
+                if not Number(k) or k > size then return rows end
+                count = count + 1
+            elseif k ~= "foreverBuild" and k ~= "defaults" and k ~= "knownSpells" and k ~= "presetBases" then return rows end
+            k = next(rows, k)
+        end
+        if not Public(k) or count ~= size then return rows end
+        if not Public(rows.foreverBuild) or not Public(rows.defaults)
+            or not Public(rows.knownSpells) or not Public(rows.presetBases) then return rows end
+        local build = rows.foreverBuild
+        if build ~= nil and type(build) ~= "string" then return rows end
+        local parts = { build ~= nil and ("s:" .. build) or "n", tostring(rows.defaults),
+            tostring(rows.knownSpells), tostring(rows.presetBases) }
+        for i = 1, size do
+            local row = Plain(rows[i])
+            if row == nil then return rows end
+            local id = rowIds[row]
+            if not id then
+                id = rowIds.n + 1
+                rowIds.n, rowIds[row] = id, id
+            end
+            parts[4 + i] = id
+        end
+        local old = FindMatch(specPool, table.concat(parts, ","), rows, SameSpec)
+        if old then MarkShared(old) return old end
+        return rows
+    end
     local function ShareCatalog(all)
-        local seen, remaining, containers = {}, 8192, 256
+        local seen, linkedSeen, barPool, defPool = {}, {}, {}, {}
+        local knownPool, basePool, specPool, rowIds = {}, {}, {}, { n = 0 }
+        local budget, containers = { rem = 16384 }, 256
         local profile, mine = next(all)
         while Public(profile) do
             if profile == nil then break end
@@ -108,11 +237,23 @@ do
                     containers = containers - 1
                     if containers < 0 then return end
                     if Number(spec) and PlainTable(rows) and #rows <= 600 then
-                        for i = 1, #rows do
-                            remaining = remaining - 1
-                            if remaining < 0 then return end
-                            ShareRow(seen, rows, i)
+                        local size = #rows
+                        for i = 1, size do
+                            budget.rem = budget.rem - 1
+                            if budget.rem < 0 then return end
+                            ShareRow(seen, linkedSeen, rows, i)
                         end
+                        if Public(rows.defaults) and rows.defaults ~= nil then
+                            rows.defaults = ShareDefaults(barPool, defPool, rows.defaults, budget)
+                        end
+                        if Public(rows.knownSpells) and rows.knownSpells ~= nil then
+                            rows.knownSpells = ShareFlatMap(knownPool, rows.knownSpells, "bool", budget)
+                        end
+                        if Public(rows.presetBases) and rows.presetBases ~= nil then
+                            rows.presetBases = ShareFlatMap(basePool, rows.presetBases, "num", budget)
+                        end
+                        if budget.rem < 0 then return end
+                        mine[spec] = ShareSpecTable(specPool, rowIds, rows, size)
                     end
                     spec, rows = next(mine, spec)
                 end
@@ -306,14 +447,21 @@ local function SavedCatalog(context)
     local all = root and root.cdmEditorCatalog
     local mine = type(all) == "table" and all[context.profile]
     -- A talent group never active yet shows what its specialization knew.
-    local rows = type(mine) == "table" and (mine[context.spec] or mine[context.base])
+    local direct = type(mine) == "table" and Plain(mine[context.spec])
+    local specKey = type(mine) == "table" and (direct ~= nil and context.spec or context.base)
+    local rows = specKey and Plain(mine[specKey])
     if type(rows) ~= "table" then return end
+    if shared and shared[rows] then
+        rows = NS.CopyValue(rows)
+        mine[specKey] = rows
+    end
     for i = 1, math.min(#rows, 600) do
         local row = Plain(rows[i])
         local family = type(row) == "table" and Plain(row.family)
         if family == 1 or family == 2 then
             local slot = Plain(row.slot)
-            if shared and shared[row] then
+            local linked = Plain(row.linked)
+            if shared and (shared[row] or (linked ~= nil and shared[linked])) then
                 row = NS.CopyValue(row)
                 rows[i] = row
             end
@@ -453,15 +601,26 @@ end
 -- Resolve the shared row against this specialization's saved catalog only.
 local function ClaimKey(context, key, shared)
     local native = CDM.EntryKind(key) == "s" and context.spellKey[CDM.EntryID(key)] or key
-    if shared then context.sharedClaims[native] = true end
-    return context.sharedClaims[native] and native or key, native
+    if (shared or context.sharedClaims[native]) and key:byte(2) ~= 48 then
+        context.sharedClaims[native] = true
+        return native, native
+    end
+    return key, native
+end
+-- A duplicate of a Blizzard record (b011) shows what this specialization saved for the record.
+local function SavedCopy(context, key, slot)
+    local record = CDM.EntryKind(key) == "b" and context.records["b" .. CDM.EntryID(key)]
+    if not record then return end
+    local row = NS.CopyValue(record)
+    row.key, row.slot, context.records[key] = key, slot, row
+    return row
 end
 local function Claim(context, list, slot, shared, default)
     for i = 1, list and #list or 0 do
         local key = context.alias[list[i]] or default and context.twins[list[i]] or list[i]
         -- A key's own family, as in Resolve. An unknown Blizzard record takes the bar's.
         local family = CDM.EntryKind(key) ~= "b" and C.EntryFill.FamilyOf(key) or Family(context, slot)
-        local row = context.records[key] or Add(context, key, slot, family)
+        local row = context.records[key] or SavedCopy(context, key, slot) or Add(context, key, slot, family)
         local claim = ClaimKey(context, key, shared and row and row.family == Family(context, slot))
         if row and row.family == Family(context, slot) and not context.claims[claim] then
             context.claims[claim] = slot
@@ -533,10 +692,6 @@ local function FillEssential(context, slot, seen, rows)
             Offer(context, slot, key, seen, rows)
             if #rows > before then count = count + 1 end
         end
-    end
-    for i = 1, context.catalogCount do
-        local row = context.records[context.order[i]]
-        if row.slot == slot and row.equipSlot then Offer(context, slot, row.key, seen, rows) end
     end
 end
 local function Bars(context)

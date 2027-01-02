@@ -1980,6 +1980,109 @@ assert(Keys("ess") == "b1,b2,b3,b4,i5512,s133" and historyWrites == writes + 2 a
 Click(grid.tiles[6], "MiddleButton")
 assert(Keys("ess") == "b1,b2,b3,b4,i5512", "custom entries leave the list")
 assert(not (Lists().hidden[62] or {}).s133, "custom entries are never hidden")
+-- Right-click: copy and paste options, duplicate, delete one entry.
+do
+    local listed, options = Config().listsData, Config().spellsData
+    local function Menu(key)
+        lastDropdown = nil
+        Click(grid:Tile(key), "RightButton")
+        local values = {}
+        for i, item in ipairs(assert(lastDropdown, "no menu for " .. key).values) do values[i] = item.value end
+        return table.concat(values, ","), lastDropdown.onSelect
+    end
+    assert(Page.SetSpellField("b1", "glowStyle", 2) and Page.SetSpellField("b1", "ttsText", "Mine") and Page.SetSpellField("b1", "formRule", 1)
+        and Page.SetSpellField("b2", "ttsText", "Other") and Page.SetSpellField("b2", "desat", 1) and Page.SetSpellField("b2", "icon", 7))
+    local menu, pick = Menu("b1")
+    assert(menu == "copy,duplicate,delete", "menu before a copy: " .. menu)
+    pick("copy")
+    menu = Menu("b1")
+    assert(menu == "copy,bar,duplicate,delete", "a spell is not pasted on itself: " .. menu)
+    menu, pick = Menu("b2")
+    assert(menu == "copy,paste,bar,duplicate,delete", "menu after a copy: " .. menu)
+    local before, steps = Config().spellsData, historyWrites
+    pick("paste")
+    local fields = Page.OwnSpellFields("b2")
+    assert(fields.glowStyle == 2 and fields.formRule == 1 and fields.desat == nil and fields.ttsText == "Other" and fields.icon == 7
+        and historyWrites == steps + 1, "a paste takes the look and keeps what belongs to the spell, as one history entry")
+    Page.RunUndo()
+    assert(Config().spellsData == before, "paste undo")
+    -- A paste into this specialization matches the copied spell there, over what all specializations share.
+    assert(Page.SetSpellField("b3", "glowStyle", 4) and Page.SetSpellField("b3", "readyGlow", true) and Page.SetSpellField("b3", "sound", "kit:1")
+        and Page.SetSpellField("b3", "castUnit", 2))
+    before = Config().spellsData
+    menu, pick = Menu("b4")
+    pick("copy")
+    Page.spellSpecScope = true
+    menu, pick = Menu("b3")
+    pick("paste")
+    fields = Page.OwnSpellFields("b3")
+    assert(fields.glowStyle == 0 and fields.readyGlow == (Config().ess_readyGlow == true) and fields.sound == "", "the paste inherits the shared look")
+    assert(fields.castUnit == nil and Page.SpellField("b3", "castUnit") == 2, "a paste changes what the spell watches")
+    Page.spellSpecScope = false
+    picker.set("buf")
+    M.RequestRefresh()
+    local first, second = grid.tiles[1].key, grid.tiles[2].key
+    assert(Page.SetSpellField(second, "actionGlowRequireSpell", 133) and Page.SetSpellField(second, "glowWithout", true)
+        and Page.SetSpellField(first, "glowStyle", 2))
+    menu, pick = Menu(first)
+    pick("copy")
+    menu, pick = Menu(second)
+    pick("paste")
+    fields = Page.OwnSpellFields(second)
+    assert(fields.glowStyle == 2 and fields.actionGlowRequireSpell == 133 and fields.glowWithout == true, "a paste turns a missing buff into a required one")
+    picker.set("ess")
+    M.RequestRefresh()
+    Page.spellSpecScope = true
+    -- Copied under "all specializations": not what this specialization alone sets.
+    assert(Page.SetSpellField("b4", "glowStyle", 5))
+    Page.spellSpecScope = false
+    menu, pick = Menu("b4")
+    pick("copy")
+    menu, pick = Menu("b2")
+    pick("paste")
+    assert((Page.OwnSpellFields("b2") or {}).glowStyle == nil, "the shared paste took this specialization's choice")
+    Config().spellsData = before
+    -- A menu kept open does nothing once the specialization, scope or profile is another one.
+    menu, pick = Menu("b2")
+    Page.spellSpecScope = true
+    pick("duplicate")
+    Page.spellSpecScope = false
+    local Spec = Page.Spec
+    Page.Spec = function() return 63 end
+    pick("duplicate")
+    pick("delete")
+    Page.Spec = Spec
+    assert(Config().listsData == listed and Config().spellsData == before, "a stale menu edited another specialization")
+    menu, pick = Menu("b1")
+    pick("copy")
+    menu, pick = Menu("i5512")
+    pick("paste")
+    assert(Page.OwnSpellFields("i5512").glowStyle == 2, "items take the options they have")
+    menu, pick = Menu("b1")
+    before, steps = Config().spellsData, historyWrites
+    pick("bar")
+    assert(historyWrites == steps + 1, "the whole bar is one history entry")
+    for _, key in ipairs({ "b2", "b3", "b4", "i5512" }) do assert(Page.OwnSpellFields(key).glowStyle == 2, "the whole bar: " .. key) end
+    assert(Page.OwnSpellFields("b1").ttsText == "Mine" and Page.OwnSpellFields("b3").ttsText == nil, "texts stay with their spell")
+    Page.RunUndo()
+    assert(Config().spellsData == before, "one undo takes the paste off the whole bar")
+    menu, pick = Menu("b2")
+    pick("duplicate")
+    assert(Keys("ess"):find("b1,b2,b02,b3", 1, true) and Page.OwnSpellFields("b02").icon == 7, "a duplicate follows its original: " .. Keys("ess"))
+    menu, pick = Menu("b02")
+    pick("delete")
+    assert(Keys("ess"):find("b1,b2,b3", 1, true) and not Page.OwnSpellFields("b02") and Page.OwnSpellFields("b2"),
+        "delete takes this entry only: " .. Keys("ess"))
+    Page.RunUndo()
+    assert(Keys("ess"):find("b2,b02", 1, true) and Page.OwnSpellFields("b02").icon == 7, "undo brings the duplicate and its options back")
+    combat, lastDropdown = true, nil
+    Click(grid:Tile("b2"), "RightButton")
+    assert(lastDropdown == nil, "no menu in combat")
+    combat = false
+    Config().listsData, Config().spellsData = listed, options
+    Page.ClearNote()
+    M.RequestRefresh()
+end
 -- Under the spell grid: a spell-option search says what to click next, and
 -- a catalog the game has not sent yet is not an empty selection.
 do
@@ -2426,10 +2529,10 @@ do
         W.OpenContextColors = openColors
         local function CopyWarning(color, threshold)
             local before = config.spellsData
-            assert(pop.more:IsShown(), "missing look action for a warning color")
-            Fire(pop.more, "OnClick")
-            assert(lastDropdown.owner == pop.more and lastDropdown.values[1].value == 6)
-            lastDropdown.onSelect(6)
+            Click(grid:Tile("b2"), "RightButton")
+            lastDropdown.onSelect("copy")
+            Click(grid:Tile("b2"), "RightButton")
+            lastDropdown.onSelect("bar")
             local fields = assert(Page.OwnSpellFields("b1"))
             assert(fields.thresholdColor == color and fields.threshold == threshold, "incomplete warning look")
             Page.RunUndo()
@@ -2440,7 +2543,6 @@ do
         assert(Page.SetSpellField("b2", "thresholdColor", "336699"))
         CopyWarning("336699", nil)
         Fire(pop.spec, "OnClick")
-        assert(not Page.SpellLook("b2"), "inherited color should not be copied")
         assert(Page.SetSpellField("b2", "thresholdColor", ""))
         CopyWarning("", nil)
         Fire(warning.reset, "OnClick")
@@ -2793,7 +2895,7 @@ Fire(pop.close, "OnClick")
 -- Aura entries get the buff options.
 picker.set("buf")
 M.RequestRefresh()
-Click(grid.tiles[1], "RightButton")
+Click(grid.tiles[1], "LeftButton")
 assert(pop.shown and pop.key == "b10" and pop.rows.auraGlow.shown and pop.rows.lossSound.shown and not pop.rows.readyGlow.shown,
     "buff entries must show buff options")
 assert(pop.rows.sound.label.text == "Sound when gained", "buff sound label")
@@ -3309,7 +3411,8 @@ do
     -- Hover: outline and a short tooltip, allocation-free.
     Fire(hits[2], "OnEnter")
     assert(hits[2].hover.shown and hits[2].lines[1].shown and tooltip.shown and tooltip.owner == hits[2]
-        and tooltip.text == "Fireball" and tooltip.line == TIP, "hover must outline the icon and name the spell")
+        and tooltip.text == "Fireball"
+        and tooltip.line == TIP .. "\n" .. "Right-click: copy or paste settings, duplicate, delete", "hover must outline the icon and name the spell")
     Fire(hits[2], "OnLeave")
     assert(not hits[2].hover.shown and not hits[2].lines[1].shown and not tooltip.shown, "leaving must clear the hover")
     Fire(hits[1], "OnEnter")
@@ -3357,7 +3460,9 @@ do
         UIParent.top, group.top, group.bottom, group.left, anchor.left = top, y1, y2, x1, x2
     end
     Click(hits[2], "RightButton")
-    assert(pop.shown and pop.anchor == hits[2], "a right click opens the popover too")
+    assert(lastDropdown.owner == hits[2] and lastDropdown.values[1].value == "copy", "a right click on a preview icon opens its menu")
+    Click(hits[2], "LeftButton")
+    assert(pop.shown and pop.anchor == hits[2], "a left click opens the popover")
     Fire(pop.rows.readyGlow.on, "OnClick")
     assert(Page.SpellField("b1", "readyGlow") == true and historyWrites == writes + 1 and pop.shown and pop.anchor == hits[2],
         "a popover edit is one history entry and keeps the popover on its icon")
@@ -4677,4 +4782,27 @@ for _, file in ipairs({ "CooldownManagerData", "CooldownManagerBars", "CooldownM
     handle:close()
     assert(names <= 140, file .. ".lua declares " .. names .. " top-level locals")
 end
+
+-- Custom phrases stay enabled only in private copies.
+do
+    local data = { e = { b1 = { tts = true, ttsText = "Cast" }, b2 = { tts = true }, b3 = { tts = true } },
+        s = { [62] = { b1 = { tts = true, ttsText = "" }, b2 = { ttsText = "Move", tts = false }, b4 = { tts = true } },
+            [63] = { b4 = { ttsText = "Watch out" } } } }
+    local text = assert(CDM.Codec.EncodeSpells(data))
+    local sample = { suite = { schema = 1, modules = { cooldownManager = { spellsData = text } } } }
+    local function Import(shared)
+        local profile = assert(Suite.ProfileIO.PrepareTable(sample, shared))
+        return CDM.Codec.DecodeSpells(profile.suite.modules.cooldownManager.spellsData)
+    end
+    local own, foreign = Import(false), Import(true)
+    assert(own.e.b1.ttsText == "Cast" and own.e.b1.tts and own.s[62].b1.tts, "preserve personal phrases")
+    assert(foreign.e.b1.ttsText == "Cast" and not foreign.e.b1.tts and foreign.e.b3.tts, "preserve ordinary spoken names")
+    foreign.s[62].b1.ttsText, foreign.s[62].b2.tts = nil, nil
+    local afterReset = CDM.EffectiveSpells(foreign, 62)
+    assert(not afterReset.b1.tts and not afterReset.b2.tts, "reset of either override must not make imported phrases audible")
+    assert(foreign.s[62].b4.tts, "an unrelated specialization lost its spoken name")
+    foreign.e.b4 = { tts = true }
+    assert(CDM.EffectiveSpells(foreign, 63).b4.tts == false, "shared speech opt-in must not enable a hidden imported phrase")
+end
+
 print("Suite cooldown manager options: registration, template coverage, selected-bar keys, name commits, attach targets and loops, Basics with the module rules and the bar choice, Basics, Text rules, exactly-once coverage, tile memo, list edits with Undo, picker, popover (text rows, row help, header actions), preview editor (hover, click, middle-click, drag, +, samples, buff bars, marks, write memo), stack options, Track on, buff glow styles, Blizzard sounds, bar reuse with Undo, bar actions (copy, reset, hide, rename, delete), page reset with history, greyed reasons, preview drag, simulation, layouts, combat refusal, teardown and the runtime canvas contract passed")

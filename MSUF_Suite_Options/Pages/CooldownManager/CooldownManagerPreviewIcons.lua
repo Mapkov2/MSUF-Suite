@@ -340,6 +340,7 @@ local function OpenHit(self, button)
         Page.RemoveWithUndo(Page.selected, key, tile and Page.Public(tile.name) and tile.name or nil)
         return
     end
+    if tile and button == "RightButton" then return Page.OpenSpellMenu(self, tile) end
     if tile then Page.TogglePopover(tile, self) end
 end
 local function AddTargets(targets, ui)

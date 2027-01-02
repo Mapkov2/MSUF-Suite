@@ -33,7 +33,8 @@ local STATES = {
     { "gaps", "Empty slots", "", "reserve cooldownFixed" },
     { "combat", nil, nil, "itemCountRest maxIcons" },
     { "hover", "Mouseover", "", "hoverShow" },
-    { "hidden", "Hidden", "", "hiddenAlpha fadeTime hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead" },
+    { "hidden", "Hidden", "", "hiddenAlpha fadeTime hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead"
+        .. " hideRaid hideParty hideNoTarget hideNoEnemy" },
     { "ooc", "Out of combat", "", "vis oocAlpha", "readyGlowCombat allGlowsCombat" },
     { "incombat", "In combat", "", "alpha" },
     { "anchor", "Attachment", "", "anchor anchorFrame side gap" },
@@ -63,14 +64,14 @@ local PLAY = {
 -- Nothing on the canvas can show these: their value is written above it.
 local NOTE = {
     "on x y strata layer tooltips masque overflow barSmooth formOutside auraUnit timerDuration timerSpell totemCoverage totemPulse "
-        .. "sound lossSound usedSound chargeSound castSound procSound overrideSound overrideSoundSpell castUnit castAny tts "
+        .. "sound lossSound usedSound chargeSound castSound procSound overrideSound overrideSoundSpell castUnit castAny tts ttsText "
         .. "actionGlowSpell actionGlowMode actionGlowUnit actionGlowRequireSpell actionAuraDisplay actionAuraGlow actionUsableGlow "
         .. "glowWithout glowHealth glowAbove glowHero",
     "enabled specPositions potionStockIcon keybindStable soundChannel muteSounds blizzard pulseCombat pulseX pulseY "
         .. "assistIconX assistIconY assistIconVis assistIconAnchor "
         .. "multiDotEnabled multiDotSpells multiDotThreshold multiDotLimit multiDotLow multiDotRaid multiDotWorld "
-        .. "multiDotDungeon multiDotStyle multiDotLabels multiDotPlates multiDotWarning multiDotPandemic multiDotSize multiDotX multiDotY "
-        .. "multiDotPractice multiDotGap multiDotLabelSize multiDotBarWidth multiDotCounter multiDotSide multiDotTimeSize "
+        .. "multiDotDungeon multiDotStyle multiDotRefreshOnly multiDotLabels multiDotPlates multiDotWarning multiDotPandemic multiDotSize multiDotX multiDotY "
+        .. "multiDotPractice multiDotGap multiDotLabelSize multiDotBarWidth multiDotCounter multiDotLabelGlow multiDotSide multiDotTimeSize "
         .. "multiDotBackground multiDotMissing multiDotBarColor multiDotWarnColor multiDotRingColor",
 }
 local LINES = { glowLines = true, glowThickness = true, glowSpeed = true }

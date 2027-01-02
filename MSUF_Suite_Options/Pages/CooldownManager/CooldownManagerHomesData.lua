@@ -44,7 +44,7 @@ Home("rows", "Rows and size", "Icons per row, spacing, place", nil, {
 Home("visibility", "Visibility", "Target, mount, mouseover", nil, {
     { title = "Bar visibility", fields = "vis alpha oocAlpha" },
     { title = "Icon visibility", fields = "hideReady cooldownFixed hideOutOfStock hideNoCharges" },
-    { "Hide when", "hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead" },
+    { "Hide when", "hideMounted hideVehicle hideResting hideSolo hideWorld hideFlying hideDead hideRaid hideParty hideNoTarget hideNoEnemy" },
     { "Fade", "hiddenAlpha fadeTime" },
     { "Mouse", "hoverShow tooltips" },
 })
@@ -114,14 +114,14 @@ local function DotHome(key, label, caption, toggle, groups)
 end
 DotHome("multiDot", "Multi-DoT", "Your DoTs on several enemies", "multiDotEnabled", {
     { "+Tracked DoTs", "multiDotSpells multiDotThreshold multiDotLimit" },
-    { "+Display", "multiDotStyle multiDotSize multiDotLabels multiDotCounter" },
+    { "+Display", "multiDotStyle multiDotRefreshOnly multiDotSize multiDotLabels multiDotCounter" },
 })
 DotHome("dotAppearance", "Appearance", "Icons, bars and text", nil, {
     { "+Layout", "multiDotGap multiDotBarWidth multiDotLabelSize multiDotTimeSize" },
     { "+Colors", "multiDotBarColor multiDotBackground multiDotMissing" },
 })
 DotHome("dotAlerts", "Nameplates", "Timers and warnings", nil, {
-    { "+Nameplates", "multiDotPlates multiDotSide" },
+    { "+Nameplates", "multiDotPlates multiDotLabelGlow multiDotSide" },
     { "+Timers", "multiDotWarning multiDotWarnColor multiDotPandemic multiDotRingColor" },
 })
 DotHome("dotLoad", "Load conditions", "World, dungeons and raids", nil, {

@@ -138,11 +138,32 @@ local function Position(env, row)
 end
 
 local function MultiDotSpells(env, row)
-    local input = Page.MultiDotInput(env.ctx, row.frame, 0, env.controlWidth, env.sectionId)
+    local width = env.controlWidth
+    local grid = Page.CreateTileGrid(env.ctx, row.frame, 16, 0, width, true, true)
+    local band = CreateFrame("Frame", nil, row.frame)
+    band:SetSize(width + 32, 114)
+    local input = Page.MultiDotInput(env.ctx, band, 0, width, env.sectionId, grid.plus)
     P.StyleMenuControl(input)
     P.SetTextPlaceholder(input, "589, 34914, 335467")
     row.widgets[1] = input
-    return -114
+    local last = 0
+    local function Refresh()
+        if P.Combat() then return -last - 114 end
+        env.ui.dotGrid = grid
+        local height = Page.RefreshDots(grid)
+        if height ~= last then
+            band:ClearAllPoints()
+            band:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, -height)
+            if row.height then
+                row.height = row.height + height - last
+                row.frame:SetHeight(row.height)
+            end
+            last = height
+        end
+        return -height - 114
+    end
+    M.TrackRefresh(env.ctx, Refresh)
+    return Refresh()
 end
 
 -- These shortcuts use the same reveal path as a spell-option search. The

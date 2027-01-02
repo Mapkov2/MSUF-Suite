@@ -631,7 +631,7 @@ end
 
 local function Tips(ui)
     -- Tooltip lines, translated once: hovering allocates nothing.
-    ui.tips = { hint = Tr(TIP, true), unlearned = Tr("Not learned right now."), sampleTitle = Tr("Sample icon"),
+    ui.tips = { hint = Tr(TIP, true) .. "\n" .. Tr("Right-click: copy or paste settings, duplicate, delete"), unlearned = Tr("Not learned right now."), sampleTitle = Tr("Sample icon"),
         sample = Tr("This bar has no spells yet. Click to add some."), plusTitle = Tr("Add spells"),
         plus = Tr("Pick cooldowns, buffs, trinkets or custom IDs for this bar.") }
 end

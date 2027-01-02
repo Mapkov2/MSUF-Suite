@@ -128,6 +128,7 @@ local function Evaluate(expr)
             local ok=true
             for token in group:gmatch("[^,]+") do
                 if token=="exists" then ok=ok and cond.target==true
+                elseif token:find("^no") then ok=ok and not cond[token=="noexists" and "target" or token:sub(3)]
                 elseif token~="@target" then ok=ok and cond[token]==true end
             end
             if ok then return action end
@@ -164,7 +165,7 @@ INVSLOT_TRINKET1,INVSLOT_TRINKET2=13,14
 MSUF_EncodeCompactTable=function() return "" end
 MSUF_TryDecodeCompactString=function() return nil end
 local NS={}
-for _,file in ipairs({"Core/Platform.lua","Core/Database.lua","Core/SuiteCatalog.lua","Core/HostBridge.lua","Core/HostBridgeAnchors.lua"}) do
+for _,file in ipairs({"Core/Platform.lua","Core/Database.lua","Core/SuiteCatalog.lua","Core/GlowEngine.lua","Core/HostBridge.lua","Core/HostBridgeAnchors.lua"}) do
     assert(loadfile(root.."/MSUF_Suite/"..file))("MSUF_Suite",NS)
 end
 -- moduleAddons lacks the module until integration; register it locally.
@@ -515,7 +516,7 @@ do
     -- target container starts the reserved player lines further.
     for _,line in ipairs({
         "\nlocal UNITS = { \"player\", \"target\" }\n",
-        "    local fixed, _, split = layout.FixedAuras(view, entries, players)\n",
+        "    local fixed, _, split, recipients = layout.FixedAuras(view, entries, players)\n",
         "    barMeta.fixed, barMeta.split = fixed == true, split == true\n",
         "    local w, h, sp, per, vertical, grow, align = layout.Metrics(view)\n",
         "    local flow = FLOW[vertical][grow == UP and UP or DOWN]\n",
@@ -527,7 +528,7 @@ do
         "    local players = layout.AuraParts(entries)\n",
         "    local lines = ceil(players / per)\n",
         "            local side = barMeta.split and (u == 1 and \"lead\" or \"tail\") or nil\n",
-        "            Run(slot, \"aura\", unit, role, barMeta.fixed, view, n, force, (u == 2 and not side) and lines or 0, side)\n",
+        "            local fixedUnit = barMeta.fixed or (u == 2 and recipients ~= nil)\n            Run(slot, \"aura\", unit, role, fixedUnit, view, n, force, (u == 2 and not side) and lines or 0, side)\n",
         "    if not fixed then Place(rec, offset, split) end\n    if Build(rec, view, n) then return rec end\n",
     }) do
         assert(text:find(line,1,true),"Auras.lua SyncAura: "..line)
@@ -557,8 +558,8 @@ do
     assert(rels>20,"anchor scan found "..rels.." calls")
     local exports=Source("Exports.lua")
     local extent=assert(exports:match("\n(local function Extent%(view, plan%)\n.-\nend)\n"),"Exports.lua Extent source")
-    assert(extent:find("\n    local _, ordered, split = C.Layout.FixedAuras(view, list, n1)\n    if ordered or split then n1, n2 = n1 + n2, 0 end\n",1,true),
-        "Extent takes the one rule: one line when ordered or split")
+    assert(extent:find("\n    local _, ordered, split, recipients = C.Layout.FixedAuras(view, list, n1)\n    if recipients then n1, n2 = n1 - recipients, n2 + recipients end\n    if ordered or split then n1, n2 = n1 + n2, 0 end\n",1,true),
+        "Extent takes the one rule: recipients on the second part, one line when ordered or split")
     AuraRule.Extent=assert(loadstring("local C,probe,ceil,KIND=...\n"..extent.."\nreturn Extent"))(C,{},math.ceil,C.Const.KIND)
 end
 -- Resolve gives every entry one unit; only "target" takes the target part,
@@ -1940,6 +1941,24 @@ assert(Expr(2,true,true)=="[petbattle] hide; [vehicleui][overridebar] hide; [mou
 assert(Expr(3,false,false)=="[petbattle] hide; [combat][@target,exists] show; hide","combat or target")
 assert(Expr(4,true,true)=="hide","hidden")
 assert(Expr(9,false,false)=="[petbattle] hide; show","unknown vis falls back to always")
+assert(Expr(5,false,true)=="[petbattle] hide; [vehicleui][overridebar] hide; [combat] hide; show","out of combat")
+do
+    local function Shows(view,state)
+        for key in pairs(state) do cond[key]=true end
+        local expr=V.Expression(view)
+        assert(V.Binding(view)==expr,"the rule needs a driver")
+        local shown=Evaluate(expr)=="show"
+        for key in pairs(state) do cond[key]=nil end
+        return shown
+    end
+    local alone,party,raid={},{["group:party"]=true},{["group:party"]=true,["group:raid"]=true}
+    assert(Shows({vis=5},alone) and not Shows({vis=5},{combat=true}),"out of combat only")
+    assert(Shows({vis=1,hideRaid=true},alone) and Shows({vis=1,hideRaid=true},party) and not Shows({vis=1,hideRaid=true},raid),"raid rule")
+    assert(Shows({vis=1,hideParty=true},alone) and not Shows({vis=1,hideParty=true},party) and Shows({vis=1,hideParty=true},raid),"party rule spares raids")
+    assert(not Shows({vis=1,hideNoTarget=true},alone) and Shows({vis=1,hideNoTarget=true},{target=true}),"target rule")
+    assert(not Shows({vis=1,hideNoEnemy=true},{target=true}) and Shows({vis=1,hideNoEnemy=true},{target=true,harm=true}),"enemy target rule")
+    assert(not Shows({vis=2,hideNoEnemy=true},{harm=true}) and Shows({vis=2,hideNoEnemy=true},{harm=true,combat=true}),"rules join the Show choice")
+end
 assert(V.Binding({vis=1,hideVehicle=true})==V.EVENTS and V.Binding({vis=1})==V.EVENTS and V.Binding({vis=9})==V.EVENTS,
     "always without the mount rule follows events")
 assert(V.Binding({vis=1,hideMounted=true,hideVehicle=true})==Expr(1,true,true),"the mount rule needs a driver")

@@ -300,7 +300,7 @@ end
 -- the edges, the glows and the texts.
 -- parent: the button's combat gate (NewGate); the bar and the swap stay
 -- outside it.
-local function NewStack(button, parent, level, lines, icon)
+local function NewStack(button, parent, level, lines, icon, pandemic)
     local gate = Child("Frame", parent)
     gate:SetFrameLevel(level)
     gate:SetClipsChildren(true)
@@ -313,7 +313,7 @@ local function NewStack(button, parent, level, lines, icon)
     bar:SetPoint("LEFT", button, "CENTER", 0, 0)
     local host = Child("Frame", gate)
     host:SetPoint("CENTER", button, "CENTER", 0, 0)
-    local glow = NewGlow(button, host, level, nil, nil, lines)
+    local glow = NewGlow(button, host, level, nil, pandemic, lines)
     glow.frame:Show()
     local s = { gate = gate, bar = bar, host = host, glow = glow, owner = button, on = false, swapOn = false }
     if icon then
@@ -535,8 +535,8 @@ AuraGlows.ApplyGlow, AuraGlows.ApplyStack, AuraGlows.ApplyCombatGate = ApplyGlow
 local NO_VIEW = {}
 local function Relined(g, view)
     local count, thick, speed = view.glowLines, view.glowThickness, view.glowSpeed
-    if g.lc == count and g.lt == thick and g.lv == speed then return false end
-    g.lc, g.lt, g.lv = count, thick, speed
+    if g.glowLines == count and g.glowThickness == thick and g.glowSpeed == speed then return false end
+    g.glowLines, g.glowThickness, g.glowSpeed = count, thick, speed
     return true
 end
 function AuraGlows.Reshape(part, shape, view)

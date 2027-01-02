@@ -210,18 +210,18 @@ local function Materialize(lists, spec, slot)
     return StoreList(lists, spec, slot, list, old)
 end
 -- Only active lists compete for an entry. Sharing sets the spec list aside.
-local function Unclaim(lists, spec, key, keep)
+local function Unclaim(lists, spec, key, keep, family)
     local slots = lists.specs[spec]
     if slots then
         for slot, list in pairs(slots) do
-            if slot ~= keep then
+            if slot ~= keep and (not family or Page.Family(slot) == family) then
                 local at = IndexOf(list, key)
                 if at and not Page.SharedList(slot) then table.remove(list, at) end
             end
         end
     end
     for slot, list in pairs(lists.shared or EMPTY) do
-        if slot ~= keep and P.Get(ID, KEYS[slot].shareContents) then
+        if slot ~= keep and (not family or Page.Family(slot) == family) and P.Get(ID, KEYS[slot].shareContents) then
             local at = IndexOf(list, key)
             if at then table.remove(list, at) end
         end
@@ -230,11 +230,65 @@ local function Unclaim(lists, spec, key, keep)
     if hidden then hidden[key] = nil end
 end
 
+-- A duplicate's key has more leading zeros than the original's: the runtime reads the same ID from it, while lists and
+-- spell options treat it as an entry of its own. It is unique across specializations, which share the options for all.
+local function IsCopy(key) return key:sub(2, 2) == "0" end
+-- Every key a list holds: in any specialization, shared group or the active profile variant.
+local function ListedKeys(lists)
+    local keys = {}
+    local function Add(slots)
+        for _, list in pairs(slots or EMPTY) do for i = 1, #list do keys[list[i]] = true end end
+    end
+    for _, from in ipairs({ lists, CDM.Codec.DecodeLists(P.Get(ID, "variantLists") or "") }) do
+        for _, slots in pairs(from.specs) do Add(slots) end
+        Add(from.shared)
+    end
+    return keys
+end
+-- A duplicate's options go with its last place, and so does its name in other buffs' shared places: a later duplicate
+-- takes the same key. Returns the spell choices to store with the lists, when they changed.
+function Page.DropCopies(lists, spells)
+    local data, listed, changed = spells or CDM.Codec.DecodeSpells(P.Get(ID, "spellsData")), nil, false
+    local function Gone(key)
+        if not IsCopy(key) then return false end
+        listed = listed or ListedKeys(lists)
+        return not listed[key]
+    end
+    local function Clean(map, none)
+        for key, fields in pairs(map) do
+            if Gone(key) then
+                map[key], changed = nil, true
+            else
+                for _, name in ipairs({ "share", "shareStyle", "shareMaster" }) do
+                    local value, kept = fields[name], {}
+                    for member in (value or ""):gmatch("%S+") do if not Gone(member) then kept[#kept + 1] = member end end
+                    kept = table.concat(kept, " ")
+                    if value and kept ~= value then fields[name], changed = kept ~= "" and kept or none, true end
+                end
+                if next(fields) == nil then map[key] = nil end
+            end
+        end
+    end
+    Clean(data.e)
+    -- A specialization keeps an explicit nobody, so it does not inherit the shared choice.
+    for _, map in pairs(data.s) do Clean(map, "") end
+    return changed and data or spells
+end
+-- The saved data holds this many specializations and would drop any other one.
+function Page.OverSpecLimit(map)
+    local count = 0
+    for _ in pairs(map or EMPTY) do count = count + 1 end
+    return count > CDM.LIMITS.specs
+end
+
 local COMBAT = "Finish combat before editing the suite"
 -- Every list or spell gesture is one MSUF history entry.
-function Page.Commit(label, lists, spells)
+function Page.Commit(label, lists, spells, bar)
     if P.Combat() then return false, COMBAT end
-    local values, err = {}, nil
+    if lists then spells = Page.DropCopies(lists, spells) end
+    if lists and (Page.OverSpecLimit(lists.specs) or Page.OverSpecLimit(lists.autoBars))
+        or spells and Page.OverSpecLimit(spells.s) then return false, "Too many entries" end
+    local values, err = bar or {}
     if lists then
         values.listsData, err = CDM.Codec.EncodeLists(lists)
         if not values.listsData then return false, err end
@@ -245,19 +299,14 @@ function Page.Commit(label, lists, spells)
     end
     local ok, reason
     P.WithHistory(label, "suite:cooldownManager.spells", function()
-        if lists and spells then
-            ok, reason = P.SetMany(ID, values)
-        elseif lists then
-            ok, reason = P.Set(ID, "listsData", values.listsData)
-        else
-            ok, reason = P.Set(ID, "spellsData", values.spellsData)
-        end
+        if bar or lists and spells then ok, reason = P.SetMany(ID, values)
+        elseif lists then ok, reason = P.Set(ID, "listsData", values.listsData)
+        else ok, reason = P.Set(ID, "spellsData", values.spellsData) end
         return ok
     end)
     if ok == nil then ok, reason = false, COMBAT end
     return ok == true, reason
 end
-
 local function Ready()
     if P.Combat() then return nil, COMBAT end
     local spec = Page.Spec()
@@ -287,17 +336,16 @@ local function OpensOnEdit()
 end
 -- One list gesture: decode, edit, prune, one history entry. `edit` returns
 -- the history label to commit, true when nothing changes, or false and why.
-local function EditLists(edit)
+local function EditLists(edit, bar)
     local spec, err = Ready()
     if not spec then return false, err end
     local lists = CDM.Codec.DecodeLists(P.Get(ID, "listsData"))
     local spells = OpensOnEdit() and OpenGroup(lists, spec) or nil
-    local label, reason = edit(lists, spec)
+    local label, reason, choices = edit(lists, spec, spells)
     if type(label) ~= "string" then return label == true, reason end
     Prune(lists, spec)
-    return Page.Commit(label, lists, spells)
+    return Page.Commit(label, lists, choices or spells, bar)
 end
-
 -- A tracked equipment slot and Blizzard's cooldown record name the same
 -- item. Keep one selectable entry and remove both names in one gesture.
 local function EquipmentKeys(key)
@@ -321,7 +369,7 @@ local function EquipmentKeys(key)
     end
     return aliases
 end
-
+Page.EntryAliases = EquipmentKeys
 -- Remove alternate identities while preserving an insertion point.
 local function StripAliases(list, aliases, keep, index)
     local first, removed = nil, 0
@@ -338,7 +386,15 @@ end
 local function UnclaimAliases(lists, spec, aliases, keep)
     for key in pairs(aliases) do Unclaim(lists, spec, key, keep) end
 end
-
+function Page.NewBarList(from, slot, key, aliases, bar)
+    return EditLists(function(lists, spec)
+        local slots = lists.specs[spec] or {}
+        lists.specs[spec], slots[slot] = slots, { ListedName(lists, spec, key) }
+        local family = Page.Family(from)
+        for alias in pairs(aliases) do Unclaim(lists, spec, alias, slot, family) end
+        return "Detach"
+    end, bar)
+end
 function Page.AddEntry(slot, key, family)
     return EditLists(function(lists, spec)
         if not CDM.ValidEntryKey(key) then return false, "Invalid spell or item." end
@@ -365,6 +421,47 @@ function Page.AddEntry(slot, key, family)
     end)
 end
 
+-- Equipment and healthstones have one place by several names, totem slots one icon, and a shared group shows a spell
+-- once. A bar that a profile variant fills does not show its own list.
+function Page.CanDuplicate(slot, key)
+    local kind, names = CDM.EntryKind(key), S.CooldownManagerItemNames
+    if kind == "x" or kind == "t" or Page.SharedList(slot) or EquipmentKeys(key)
+        or names and select(2, names(key, Page.TargetContext())) then return false end
+    local variant = CDM.Codec.DecodeLists(P.Get(ID, "variantLists") or "").specs[Page.Spec()]
+    return not (variant and variant[slot])
+end
+-- The same spell again, right after the original and with its options: not its shared place, nor its sounds and speech,
+-- which would play twice.
+local NOT_COPIED = { "share", "shareStyle", "shareMaster", "sound", "lossSound", "tts", "usedSound", "chargeSound",
+    "castSound", "procSound", "overrideSound" }
+function Page.DuplicateEntry(slot, key)
+    return EditLists(function(lists, spec, spells)
+        if not Page.CanDuplicate(slot, key) then return false, "This entry cannot be duplicated." end
+        local list = Materialize(lists, spec, slot)
+        local at, copy, listed = IndexOf(list, key), key, ListedKeys(lists)
+        if not at then return false, "It is not on this bar." end
+        if #list >= CDM.LIMITS.entries then return false, "This bar is full." end
+        repeat copy = copy:sub(1, 1) .. "0" .. copy:sub(2) until not listed[copy]
+        if not CDM.ValidEntryKey(copy) then return false, "This entry cannot be duplicated." end
+        table.insert(list, at + 1, copy)
+        if lists.hidden[spec] then lists.hidden[spec][copy] = nil end
+        spells = spells or CDM.Codec.DecodeSpells(P.Get(ID, "spellsData"))
+        local function CopyOptions(map, fields)
+            map[copy] = nil
+            if not fields then return true end
+            local own, count = {}, 1
+            for _ in pairs(map) do count = count + 1 end
+            for name, value in pairs(fields) do own[name] = value end
+            for _, name in ipairs(NOT_COPIED) do own[name] = nil end
+            map[copy] = own
+            return count <= CDM.LIMITS.spells
+        end
+        local room = CopyOptions(spells.e, CDM.EffectiveSpells({ e = spells.e }, spec)[key])
+        for _, map in pairs(spells.s) do room = CopyOptions(map, map[key]) and room end
+        if not room then return false, "Too many spell choices." end
+        return "Duplicate spell", nil, spells
+    end)
+end
 -- Move missing entries into this bar in one step and report the count. A full bar takes none.
 function Page.AddGroup(slot, keys, family)
     local added = 0
@@ -540,8 +637,9 @@ function Page.RemoveEntry(slot, key)
         local info, replace = Page.SlotInfo(slot), lists.replace[spec]
         local default = slot == "ess" or CDM.EntryKind(key) == "s" or CDM.IsAuraKey(key)
         local refills = not at or list.inherit or #list == 0 and not (replace and replace[slot])
-        if not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset or default and refills and SpecDefaults(spec))
-            or Page.Collects(lists, spec, slot, key) then
+        -- No default brings a duplicate back.
+        if not IsCopy(key) and (not info.custom and (aliases or CDM.EntryKind(key) == "b" or info.preset
+            or default and refills and SpecDefaults(spec)) or Page.Collects(lists, spec, slot, key)) then
             local hidden = lists.hidden[spec] or {}
             local count = 0
             for _ in pairs(hidden) do count = count + 1 end
@@ -561,7 +659,7 @@ function Page.MoveEntry(key, slot, beforeKey, family)
     return EditLists(function(lists, spec)
         if not CDM.ValidEntryKey(key) then return false, "Invalid spell or item." end
         key, beforeKey = ListedName(lists, spec, key), ListedName(lists, spec, beforeKey)
-        if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) and CDM.EntryKind(key) == "b" then
+        if KEYS[slot].shareContents and P.Get(ID, KEYS[slot].shareContents) and (CDM.EntryKind(key) == "b" or IsCopy(key)) then
             return false, "Shared groups take explicit IDs; add this spell by name or ID."
         end
         local wrong = WrongFamily(family, slot)

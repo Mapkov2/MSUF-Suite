@@ -108,7 +108,7 @@ function Page.CustomLine(key, spec, spells)
             for i = 1, #FIELDS do
                 local field = FIELDS[i]
                 if fields[field.key] ~= nil or (field.color and fields[field.color] ~= nil) then
-                    names[#names + 1] = Page.SampleLabel(field, fields[field.key], Tr(Page.SpellRowLabel(field, resources)), fields)
+                    names[#names + 1] = Page.SampleLabel(field, fields[field.key], Tr(Page.SpellRowLabel(field, resources, nil, fields)), fields)
                 end
             end
             if #names > 0 then line = Tr("Own options") .. ": " .. table.concat(names, ", ") end
@@ -383,7 +383,7 @@ end
 local function InputControls(row, kind, x)
     local edit = Page.NewPopoverEdit(row, kind, kind == "text" and 150 or kind == "spell" and 118 or 80)
     edit:SetPoint("LEFT", row, "LEFT", x + 4, 0)
-    if kind == "text" then return end
+    if kind == "text" then return Page.PrepareSpeechPreview(row) end
     row.preview = P.Suite.PrepareIconTexture(row:CreateTexture(nil, "ARTWORK"), true)
     row.preview:SetSize(20, 20)
     row.preview:SetPoint("LEFT", edit, "RIGHT", 8, 0)
@@ -473,7 +473,7 @@ local function PaintRow(row, fields)
     local own = Page.OwnSpellFields(pop.key)
     local partner = field.color or field.op
     local custom = own and (own[field.key] ~= nil or (partner and own[partner] ~= nil)) or false
-    SetRaw(row.label, Tr(Page.SpellRowLabel(field, pop.resources, pop.family == FAMILY.AURA)))
+    SetRaw(row.label, Tr(Page.SpellRowLabel(field, pop.resources, pop.family == FAMILY.AURA, fields)))
     local r, g, b
     if custom then r, g, b = Accent() else r, g, b = TextColor() end
     row.label:SetTextColor(r, g, b)
@@ -581,16 +581,6 @@ local function ResetSpellClick()
         if not ok then Page.Fail(reason) end
     end, Tr("Reset"), Tr("Cancel"))
 end
-local function CopyClick()
-    local ok, result = Page.CopyToSpecs(pop.slot, pop.key)
-    if not ok then
-        Page.Fail(result)
-        return
-    end
-    Page.Note(result == 0 and Tr("Every specialization already has it.")
-        or format(Tr("Copied to %d specializations."), result))
-end
-
 local function CoverageReportSlot(key)
     local slot = CoverageSlot(key)
     if not slot or not Suite.ReportTotemCoverage then return end
@@ -601,15 +591,16 @@ local function MoreClick(self)
     if P.Combat() or not W.OpenDropdown or not Page.FlushPopoverInputs() then return end
     local items = {}
     if CDM.EntryKind(pop.key) ~= "b" then items[1] = { value = 4, text = "Copy to all specs" } end
-    if Page.SpellLook(pop.key) then items[#items + 1] = { value = 6, text = "Apply look to this bar…" } end
     local slot = CoverageReportSlot(pop.key)
     if slot then items[#items + 1] = { value = 5, text = "Report totem coverage" } end
     local key = pop.key
     Page.dropdownOpen = true
     W.OpenDropdown(self, items, nil, function(value)
         if not pop:IsShown() or pop.key ~= key or P.Combat() then return end
-        if value == 6 then Page.ApplyLook(pop.slot, key)
-        elseif value == 4 then CopyClick()
+        if value == 4 then
+            local ok, result = Page.CopyToSpecs(pop.slot, key)
+            if not ok then return Page.Fail(result) end
+            Page.Note(result == 0 and Tr("Every specialization already has it.") or format(Tr("Copied to %d specializations."), result))
         elseif value == 5 and slot and CoverageReportSlot(key) == slot then Suite.ReportTotemCoverage(slot) end
     end)
 end
@@ -640,6 +631,9 @@ local function EnsurePopover()
     P.ArrowIcon(pop.more, "down", 10)
     pop.more:HookScript("OnEnter", function(self) ShowTip(self, Tr("More")) end)
     pop.more:HookScript("OnLeave", HideTip)
+    pop.detach = Page.DetachButton(pop)
+    pop.detachWidth = T.MeasureButtonWidth and T.MeasureButtonWidth(pop.detach, 64, 104) or 64
+    pop.detach:SetWidth(pop.detachWidth)
     local half = (POP_W - 32) / 2
     pop.move = Button(pop, "Move to bar", half, 24, MoveClick)
     Page.Chevron(pop.move)
@@ -651,7 +645,7 @@ local function EnsurePopover()
         pop.remove:SetWidth(measured)
         pop.move:SetWidth(2 * half - measured)
     end
-    pop.actions = { pop.remove, pop.move, pop.reset }
+    pop.actions = { pop.remove, pop.move, pop.reset, [5] = pop.detach }
     Page.BuildSpellScope(pop, POP_W)
     Page.BuildSpellTabs(pop, POP_W)
     pop.OnClosed = function(self)
@@ -750,9 +744,9 @@ function Page.PaintPopover()
     local custom = Page.OwnSpellFields(pop.key) ~= nil
     pop.reset:SetEnabled(custom)
     pop.reset.icon:SetAlpha(custom and 1 or 0.4)
-    pop.actions[4] = not pop.dot and (kind ~= "b" or custom and Page.SpellLook(pop.key)) and pop.more or nil
+    pop.actions[4] = not pop.dot and kind ~= "b" and pop.more or nil
     pop.more:SetShown(pop.actions[4] ~= nil)
-    local titleWidth = POP_W - 130 - (pop.actions[4] and 30 or 0)
+    local titleWidth = POP_W - 130 - (pop.actions[4] and 30 or 0) - Page.PlaceDetach(pop, kind)
     pop.title:SetWidth(titleWidth)
     pop.sub:SetWidth(titleWidth)
     Page.PaintSpellScope(pop)

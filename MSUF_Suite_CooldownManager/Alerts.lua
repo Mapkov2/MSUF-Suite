@@ -108,6 +108,7 @@ local function Speak(text)
     C_VoiceChat.SpeakText(id, text, rate, volume, true)
     return true
 end
+Alerts.Speak = Speak
 
 -- Options preview: force plays even while muted or in the quiet window.
 function Alerts.Play(value, force)
@@ -145,7 +146,10 @@ function Alerts.Ready(entry, resourcesOnly)
     if prev and now - prev < THROTTLE then return end
     last[entry] = now
     if sound then Emit(sound) end
-    if tts == true then Speak(entry.name) end
+    if tts == true then
+        local phrase = ov.ttsText
+        Speak(phrase and phrase ~= "" and phrase or entry.name)
+    end
 end
 
 -- "Sound when used" (the cooldown started) and "Sound when a charge

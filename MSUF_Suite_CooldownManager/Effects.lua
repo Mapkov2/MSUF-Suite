@@ -143,16 +143,7 @@ local function PaintPlain(glow, icon, spec, style, r, g, b, w, h)
     local flip, edges = glow.flip, glow.edges
     if glow.linesOn then Lines.Off(glow) end
     if spec.atlas then
-        flip:SetAtlas(spec.atlas)
-        flip:SetSize(w * spec.scale, h * spec.scale)
-        -- Tinting a golden atlas needs it gray first.
-        flip:SetDesaturated(r ~= nil)
-        if r then
-            flip:SetVertexColor(r, g, b)
-        else
-            flip:SetVertexColor(1, 1, 1)
-        end
-        K.SetFlipBook(glow.flipAnim, spec)
+        NS.GlowEngine.PaintFlip(flip, glow.flipAnim, spec, r, g, b, w, h)
         if glow.edgesOn then
             glow.edgesOn = false
             for i = 1, 4 do
@@ -419,6 +410,46 @@ function Effects.Usable(entry, queries, shownOnly)
     if icon and (icon.tint ~= code or icon.tintGen ~= (view and view.behaviorGen or 0)) then Tint(entry) end
     if resourceRule and (not (queries or shownOnly) or previous ~= entry.resourcesAvailable) then Effects.RefreshReady(entry) end
     entry.usablePending = nil
+end
+
+-- DirectCount proves unique ownership for this sweep only. Always read the
+-- current spell, bar and rules. Let Usable handle caps, rebinds and secrets
+-- before a read, so there is never a second query for the same answer.
+function Effects.DirectUsable(list)
+    local preview, fallback = C.state.preview, Effects.Usable
+    for i = 1, #list do
+        local entry = list[i]
+        if entry.hidden and not entry.resourceMode and not preview then
+            entry.usablePending = true
+        else
+            local slot, icon = entry.slot, entry.icon
+            local bar = bars[slot]
+            if icon and bar and bar.hidden ~= true then
+                local view, rules, id = views[slot], entry.cooldownRules, entry.spell
+                if not (rules and rules.usableSpell and rules.view == view)
+                    or icon.layShown == false or issecret(id) or not id then
+                    fallback(entry, nil, true)
+                elseif not entry.outOfRange or rules.readyResources then
+                    local previous, tint, ready = entry.resourcesAvailable, view.usable, rules.readyResources
+                    entry.resourcesAvailable = nil
+                    local usable, noPower = IsUsable(id)
+                    if Scrub then usable, noPower = Scrub(usable, noPower)
+                    else
+                        if issecret(noPower) then noPower = nil end
+                        if tint and issecret(usable) then usable = nil end
+                    end
+                    if noPower == false then entry.resourcesAvailable = true end
+                    if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, true) end
+                    local code = DEFAULT_USABLE
+                    if tint and usable == false then code = noPower and USABLE.NO_POWER or USABLE.UNUSABLE end
+                    entry.usableCode = code
+                    if icon.tint ~= code or icon.tintGen ~= (view.behaviorGen or 0) then Tint(entry) end
+                    if ready and previous ~= entry.resourcesAvailable then Effects.RefreshReady(entry) end
+                    entry.usablePending = nil
+                end
+            end
+        end
+    end
 end
 
 ------------------------------------------------------------------ range

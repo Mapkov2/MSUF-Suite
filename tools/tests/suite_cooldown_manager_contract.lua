@@ -655,7 +655,10 @@ C_Spell={
     end,
     IsSpellUsable=function(spell)
         usable.calls[spell]=(usable.calls[spell] or 0)+1
-        if usable.low == spell then return false,true end
+        if usable.low == spell then
+            if usable.restricted then return SECRET_BOOL,SECRET_BOOL end
+            return false,true
+        end
         if usable[spell]~=nil then return usable[spell],false end
         return true,false
     end,
@@ -1533,6 +1536,119 @@ usable[201]=SECRET_BOOL
 C.Effects.Usable(e21)
 assert(e21.icon.tint==1,"a secret usability answer changed the visible tint")
 usable[201]=nil
+-- Build a mixed resource/tint index using two real icons. A direct sweep
+-- should avoid the generic reader only for an ordinary, live spell.
+do
+    local function DirectUsability()
+        local plans, old, cap = C.plans, e21.ov, e22.icon.layShown
+        e21.ov = setmetatable({readyMode=Suite.CDM.READY_MODE.RESOURCES}, {__index=old})
+        C.plans = {uti={kind=plans.uti.kind, entries={e21,e22}}}
+        C.Index.Rebuild()
+        C.plans = plans
+        local list, fast, tint = C.Index.usable, C.Index.fastUsable, C.Index.tintUsable
+        assert(list.directCount==2 and fast.directCount==1 and tint.directCount==1,
+            "mixed sweep needs two unique spell owners")
+        local ordinary, visits = C.Effects.Usable, 0
+        C.Effects.Usable = function(entry, ...)
+            visits = visits + 1
+            return ordinary(entry, ...)
+        end
+        local function Sweep(batch)
+            C.Flush.dirty.usable = batch or true
+            C.Flush.Now()
+        end
+        local a,b = usable.calls[201] or 0,usable.calls[202] or 0
+        usable.low, usable[202] = 201, SECRET_BOOL
+        Sweep()
+        assert(usable.calls[201]==a+1 and usable.calls[202]==b+1 and e21.resourceLow
+            and not e21.resourcesAvailable and e22.icon.tint==1, "direct sweep lost resource or secret tint state")
+        assert(visits==0, "direct sweep still entered generic per-icon usability")
+        usable.low, usable[202] = nil, false
+        Sweep(fast)
+        assert(usable.calls[201]==a+2 and usable.calls[202]==b+1 and e21.resourcesAvailable
+            and e21.resourceLow==false, "resource batch missed its ready edge or advanced a tint")
+        e22.icon.layShown=false
+        Sweep(tint)
+        assert(e22.usablePending and usable.calls[202]==b+1, "direct sweep queried a capped tint")
+        e22.icon.layShown=cap
+        Sweep(tint)
+        assert(not e22.usablePending and usable.calls[202]==b+2 and e22.icon.tint==3,
+            "uncapped tint missed the current usability answer")
+        local rule = e22.cooldownRules
+        e22.cooldownRules = nil
+        local prior = visits
+        usable[202] = nil
+        Sweep(tint)
+        assert(visits==prior+1 and usable.calls[202]==b+3 and e22.icon.tint==1,
+            "a stale direct plan bypassed the live fallback")
+        e22.cooldownRules = rule
+        usable.low, usable.restricted = 201, true
+        Sweep(fast)
+        assert(e21.resourceLow==nil and e21.resourcesAvailable==nil and e21.icon.tint==1,
+            "restricted resource state was treated as a public usable answer")
+        usable.low, usable.restricted = nil, nil
+        local virtual, answers = C.ActionUsableGlows.Virtual
+        C.ActionUsableGlows.Virtual = function(q)
+            assert(q.seen[201] and q.seen[202] and q.usable[201] and q.noPower[201]==false
+                and rawequal(q.usable[202],SECRET_BOOL), "virtual buttons lost the exact sweep answers")
+            answers = q
+        end
+        prior = visits
+        usable[202], C.Flush.dirty.virtual = SECRET_BOOL, true
+        Sweep()
+        C.ActionUsableGlows.Virtual, usable[202] = virtual, nil
+        assert(visits==prior+2 and answers and not next(answers.seen) and not next(answers.usable)
+            and not next(answers.noPower) and usable.calls[201]==a+4 and usable.calls[202]==b+4,
+            "virtual sweep bypassed the shared answers, repeated a query or kept an answer")
+        -- Replay on the same real icons, beginning and ending ready. Only
+        -- the index's dispatch choice differs. Compare after every answer,
+        -- including a repeated low state and an unreadable resource edge.
+        local expected = {}
+        local function Replay(direct)
+            list.directCount = direct and #list or nil
+            local refresh, alert = C.Effects.RefreshReady, C.Alerts.Ready
+            local start, updates, alerts, n = visits, 0, 0, 0
+            C.Effects.RefreshReady = function(e) updates=updates+1; return refresh(e) end
+            C.Alerts.Ready = function(e, power) alerts=alerts+1; return alert(e, power) end
+            local function Match(x,y)
+                for k,v in pairs(x) do
+                    assert(rawequal(v,y[k]), "direct usability differed at observation "..n.." in "..k)
+                end
+            end
+            local function Observe(e, reads, paints)
+                local icon, rgb = e.icon, e.icon.tex.vc
+                local state = {reads=usable.calls[e.spell]-reads, writes=writes-paints, updates=updates, alerts=alerts,
+                    low=e.resourceLow, available=e.resourcesAvailable, pending=e.usablePending, hidden=e.hidden,
+                    code=e.usableCode, shown=icon.shown, tint=icon.tint, gen=icon.tintGen, glow=icon.gReady,
+                    alpha=icon.alpha, desat=icon.fbDesat, red=rgb[1], green=rgb[2], blue=rgb[3]}
+                n=n+1
+                if direct then Match(expected[n],state); Match(state,expected[n]) else expected[n]=state end
+            end
+            local function Step(low, restricted, tintAnswer)
+                usable.low, usable.restricted, usable[202] = low, restricted, tintAnswer
+                local x,y,paints = usable.calls[201], usable.calls[202], writes
+                Sweep()
+                Observe(e21,x,paints)
+                Observe(e22,y,paints)
+            end
+            Step(201,nil,false)
+            Step(201,nil,false)
+            Step(201,true,SECRET_BOOL)
+            Step()
+            e22.icon.tintGen, e22.usablePending = nil, true
+            Step(201,nil,SECRET_BOOL)
+            Step()
+            assert(visits-start==(direct and 0 or n), "usability parity test used the wrong reader")
+            C.Effects.RefreshReady, C.Alerts.Ready = refresh, alert
+        end
+        Replay(false)
+        Replay(true)
+        C.Effects.Usable, e21.ov = ordinary, old
+        C.Index.Rebuild()
+        ordinary(e21)
+    end
+    DirectUsability()
+end
 -- A rebind and the pending broadcast are one synchronous read scope,
 -- including a cooling edge that binds effects inside Time.Refresh first.
 do
@@ -3968,7 +4084,12 @@ assert(KB.Text(9101)=="MwU","suite bar 9 slots lost their key or its action bar 
 assert(KB.Text(9103)=="Spc","slots 109-120 took the main bar key instead of bar 10's")
 bindings.MSUFSUITE_BAR10_BUTTON2=nil
 KB.Clear()
-assert(KB.Text(9103)=="CF","a form page slot without a bar 10 key falls back to the main bar key")
+assert(KB.Text(9103)=="","a mage cannot press page 10 with a main bar key")
+local class = UnitClass
+UnitClass = function() return "Druid", "DRUID" end
+KB.Clear()
+assert(KB.Text(9103)=="CF","a druid's form page slot without a bar 10 key falls back to the main bar key")
+UnitClass = class
 -- Running suite action bars answer for their own layout, "" included.
 S.ActionBarsBindingForSpell=function(spell) return spell==9101 and "X" or "" end
 KB.Clear()
@@ -4766,6 +4887,33 @@ do (function()
     Fire("BAG_UPDATE_DELAYED")
     Run()
     assert(stone.hidden==true and not stone.icon.shown and Calls("layout")==1,"the last stone used hides it again")
+    -- A quiet empty item can still start a cooldown or throw a native
+    -- read error before its next bag update. Keep this inside the unit runner.
+    do
+        local function Sweep() C.Flush.dirty.bags=true;C.Flush.Now() end
+        Sweep()
+        local errors, real, passes = #dispatch.errors, C.Time.Refresh, 0
+        C.Time.Refresh=function(e,...)
+            if e==stone then passes=passes+1 end
+            return real(e,...)
+        end
+        Sweep()
+        assert(passes==0,"a settled empty healthstone repeated its complete refresh")
+        C_Item.cooldowns[5512]=setmetatable({},{__index=function() error("stone timing failed") end})
+        dispatch.expect=true
+        Sweep()
+        dispatch.expect=false
+        assert(#dispatch.errors==errors+1 and dispatch.errors[errors+1]:find("stone timing failed",1,true),
+            "an empty healthstone read escaped the isolated refresh")
+        dispatch.errors[errors+1]=nil
+        C_Item.cooldowns[5512]={now,60,true}
+        Sweep()
+        assert(stone.cooling and passes==1,"a hidden healthstone missed its retry or cooldown")
+        C_Item.cooldowns[5512]=nil
+        Sweep()
+        assert(not stone.cooling,"a hidden healthstone kept its cooldown")
+        C.Time.Refresh=real
+    end
     -- Bag events that change nothing: no allocation, no widget call, no
     -- layout (the next-frame flush runs through an allocation-free timer).
     bagCounts[5512]=2

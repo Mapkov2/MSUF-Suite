@@ -9,7 +9,7 @@ local C = P.CDM
 --    the default setup registers none.
 --  * "Hidden" is static.
 --  * Every other rule is one macro condition: the bar's hide conditions
---    (vehicles, mounted, resting, not in a group, flying, dead) ahead of its
+--    (vehicles, mounted and the catalog's HIDE_MACROS) ahead of its
 --    "Show" choice. Bars with the same condition share one plain driver
 --    frame whose attribute Blizzard's state driver manager keeps current;
 --    combat, target, mount and the other changes run Lua only on transitions.
@@ -29,7 +29,8 @@ local HUD = NS.HUDVisibility
 local Public = S.Public
 local tremove, abs, min = table.remove, math.abs, math.min
 local ATTR = "msufvis"
--- The "Show" choice: Always, In combat, In combat or with a target, Hidden.
+-- The "Show" choice: Always, In combat, In combat or with a target, Hidden,
+-- Out of combat.
 local VIS = C.Const.VIS
 local VIS_HIDDEN = VIS.HIDDEN
 -- Bindings without a driver.
@@ -47,16 +48,18 @@ local BODY = {
     [VIS.ALWAYS] = "show",
     [VIS.COMBAT] = "[combat] show; hide",
     [VIS.COMBAT_OR_TARGET] = "[combat][@target,exists] show; hide",
+    [VIS.OUT_OF_COMBAT] = "[combat] hide; show",
 }
 local HIDES = { { "hideVehicle", "[vehicleui][overridebar] hide; " }, { "hideMounted", "[mounted] hide; " } }
--- The catalog's other macro conditions: resting, not in a group, flying, dead.
+-- The catalog's other macro conditions: resting, group, flying, dead, target.
 local MACROS = NS.CDM.HIDE_MACROS
 for i = 1, #MACROS do HIDES[#HIDES + 1] = { MACROS[i].suffix, MACROS[i].macro .. " hide; " } end
-local EXPR = { [VIS.ALWAYS] = {}, [VIS.COMBAT] = {}, [VIS.COMBAT_OR_TARGET] = {} }
+local EXPR = {}
+for vis in pairs(BODY) do EXPR[vis] = {} end
 function Visibility.Expression(view)
     local vis = view.vis
     if vis == VIS_HIDDEN then return "hide" end
-    if vis ~= VIS.COMBAT and vis ~= VIS.COMBAT_OR_TARGET then vis = VIS.ALWAYS end
+    if not BODY[vis] then vis = VIS.ALWAYS end
     local mask, bit = 0, 1
     for i = 1, #HIDES do
         if view[HIDES[i][1]] then mask = mask + bit end
@@ -85,7 +88,7 @@ end
 function Visibility.Binding(view)
     local vis = view.vis
     if vis == VIS.HIDDEN then return HIDDEN end
-    if vis ~= VIS.COMBAT and vis ~= VIS.COMBAT_OR_TARGET and not view.hideMounted and not Macro(view) then
+    if (vis == VIS.ALWAYS or not BODY[vis]) and not view.hideMounted and not Macro(view) then
         return EVENTS
     end
     return Visibility.Expression(view)
@@ -566,8 +569,8 @@ local function Watch(refresh)
 end
 
 ------------------------------------------------------------------ shared drivers
--- One driver frame per distinct condition, kept for reuse (there are at
--- most ten). Its attribute reports for every bar on it.
+-- One driver frame per distinct condition, kept for reuse (at most one per
+-- bar is registered). Its attribute reports for every bar on it.
 local function Changed(self, name, value)
     if name ~= ATTR then return end
     self.value = value

@@ -323,6 +323,7 @@ end
 local function TileEnter(self)
     if self.grid.dragTile then return end
     PaintEdge(self, true)
+    if self.multiDot then return Page.DotTip(self) end
     if self.plus then
         ShowTip(self, Tr("Add spells"), format(Tr("Pick cooldowns, buffs, trinkets or custom IDs for %s."), Page.BarName(Page.selected)))
         return
@@ -330,7 +331,8 @@ local function TileEnter(self)
     local state = not self.known and Tr("Not learned right now.") or self.hidden and Page.HiddenText(self.hiddenBy)
         or Page.PlaceText(self)
     ShowTip(self, Public(self.name) and self.name or self.key, Page.Identity(self.key) .. (state and ("\n" .. state) or ""),
-        Tr("Left-click: spell options \194\183 Middle-click: remove \194\183 Drag: reorder or onto a bar", true),
+        Tr("Left-click: spell options \194\183 Middle-click: remove \194\183 Drag: reorder or onto a bar", true)
+            .. "\n" .. Tr("Right-click: copy or paste settings, duplicate, delete"),
         Page.CustomLine(self.key))
 end
 local function TileLeave(self)
@@ -362,6 +364,7 @@ local function TileClick(self, button)
         return
     end
     if P.Combat() then return end
+    if self.multiDot then return Page.DotClick(self, button) end
     if self.plus then
         Page.TogglePicker(self)
         return
@@ -372,6 +375,7 @@ local function TileClick(self, button)
         Page.RemoveWithUndo(Page.selected, self.key, Public(self.name) and self.name or nil)
         return
     end
+    if button == "RightButton" then return Page.OpenSpellMenu(self, self) end
     Page.TogglePopover(self)
 end
 
@@ -387,6 +391,7 @@ local function ListTile(tile, width)
     tile.icon:SetSize(TILE - 4, TILE - 4)
     if tile.plus then
         local text = Label(tile, "GameFontHighlight", "+ Add a spell, item or trinket", "accent")
+        if tile.multiDot then SetRaw(text, "+ " .. Tr("Add spells")) end
         text:SetPoint("CENTER")
         text:SetWidth(width - 8)
         text:SetJustifyH("CENTER")
@@ -397,9 +402,9 @@ local function ListTile(tile, width)
     tile.title:SetPoint("TOPLEFT", tile, "TOPLEFT", 46, -4)
     tile.title:SetWidth(width - 85)
     tile.detail = Label(tile, "GameFontHighlightSmall", "", "muted")
-    -- The ticked box: on this bar. A click takes the spell off (with its Undo
-    -- line); "+ Add" lists it as removed and brings it back.
+    -- Uncheck to remove the entry from its owning list.
     local remove = CreateFrame("Button", nil, tile)
+    tile.remove = remove
     remove:SetSize(23, 23)
     remove:SetPoint("RIGHT", tile, "RIGHT", -7, 0)
     HM.SkipHistoryCheckpoint(remove)
@@ -416,7 +421,7 @@ local function NewTile(grid, index, plus)
     local tile = PixelLayoutRegion(CreateFrame("Button", nil, grid.host))
     tile:SetSize(TILE, grid.rowHeight)
     tile:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
-    tile.grid, tile.index, tile.plus = grid, index, plus
+    tile.grid, tile.index, tile.plus, tile.multiDot = grid, index, plus, grid.multiDot
     tile.edge = tile:CreateTexture(nil, "BACKGROUND")
     tile.edge:SetAllPoints(tile)
     tile.icon = P.Suite.PrepareIconTexture(tile:CreateTexture(nil, "ARTWORK"), true)
@@ -458,8 +463,8 @@ local function EntryFamily(entry, slot)
     return CDM.IsAuraKey(entry.key) and FAMILY.AURA or Page.Family(slot)
 end
 
-function Page.CreateTileGrid(_, parent, x, y, width, list)
-    local grid = setmetatable({ tiles = {}, byKey = {}, count = 0, width = width, list = list }, Grid)
+function Page.CreateTileGrid(_, parent, x, y, width, list, multiDot)
+    local grid = setmetatable({ tiles = {}, byKey = {}, count = 0, width = width, list = list, multiDot = multiDot }, Grid)
     grid.rowHeight = list and LIST_HEIGHT or TILE
     local host = CreateFrame("Frame", nil, parent)
     host:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
@@ -501,10 +506,7 @@ function Grid:NextKey(key)
     return nextTile and nextTile.key or nil
 end
 
--- What the tiles depend on: bar, spec, lists, per-spell choices, Blizzard's
--- catalog, cooldown profiles, active bars with type and sharing, the cap,
--- visibility rules, both overflow destinations and the bar names under the
--- spells. Look and layout sliders reuse the list without moving tiles.
+-- Look and layout sliders reuse the list without moving tiles.
 local function BarsSignature()
     local sig = P.Get(ID, "raidEssentials") == false and 1 or 0
     for i = 1, #SLOTS do
@@ -556,7 +558,7 @@ function Page.PaintTileRule(tile, hidden, hiddenBy, slot, spec, spells)
     tile.hidden, tile.hiddenBy = hidden, hiddenBy
     if tile.detail then
         local state = hidden and HiddenStatus(hiddenBy) or Page.PlaceText(tile)
-        SetRaw(tile.detail, state or Page.CustomLine(tile.key, spec, spells) or Page.ShortName(slot))
+        SetRaw(tile.detail, state or Page.CustomLine(tile.key, spec, spells) or tile.multiDot and Page.Identity(tile.key) or Page.ShortName(slot))
     end
 end
 
@@ -582,9 +584,7 @@ local function PaintTile(tile, entry, key, slot, spells, lit, spec)
     return Public(tile.texture) and tile.texture == nil
 end
 
--- Tiles for the entries (pooled; one per key), then the unused ones hidden.
--- Returns the tile count, the tile of the open popover's entry and whether
--- an icon is still loading, plus the same choices for the preview marks.
+-- Pool by display position. Only tracker rows have private m<ID> keys.
 function Grid:PaintTiles(entries, slot, openKey, fromGrid, spec)
     -- Own options in effect for this specialization, as the runtime reads them.
     local spells = entries and Page.EffectiveSpells(spec)
@@ -593,7 +593,7 @@ function Grid:PaintTiles(entries, slot, openKey, fromGrid, spec)
     for key in pairs(byKey) do byKey[key] = nil end
     for i = 1, entries and #entries or 0 do
         local entry = entries[i]
-        local key = EntryKey(entry)
+        local key = self.multiDot and entry.key or EntryKey(entry)
         if key then
             count = count + 1
             local tile = self.tiles[count]
@@ -623,7 +623,7 @@ function Grid:Layout(count)
         tile:ClearAllPoints()
         tile:SetPoint("TOPLEFT", self.host, "TOPLEFT", ((i - 1) % perRow) * (TILE + GAP), -floor((i - 1) / perRow) * (self.rowHeight + GAP))
     end
-    return perRow
+    return perRow, self.rowHeight + GAP
 end
 function Grid:PaintHitMarks(spells)
     local ui = self.ui
@@ -634,6 +634,7 @@ function Grid:Refresh() return self:RefreshChecked(false, Page.EditorBlocked()) 
 function Grid:RefreshChecked(fromScreen, blocked, spec)
     local slot = Page.selected
     local popover = Page.popover
+    if popover and popover.dot then popover = nil end
     if self:Same(slot, blocked, spec, fromScreen) then
         -- Bar values shown as hints in the open popover may have changed.
         if popover and popover:IsShown() then Page.PaintPopover() end
@@ -746,7 +747,7 @@ function Grid:StartDrag()
 end
 function Grid:Target(cursorX, cursorY)
     self.dropTile, self.dropAfter, self.dropSlot = nil, nil, nil
-    local chipSlot = Page.ChipUnderCursor()
+    local chipSlot = not self.multiDot and Page.ChipUnderCursor()
     if chipSlot and chipSlot ~= Page.selected then
         self.dropSlot = chipSlot
         self.marker:Hide()
@@ -772,10 +773,10 @@ function Grid:Target(cursorX, cursorY)
             return
         end
     end
-    if self.plus:IsMouseOver() then
+    if self.plus:IsShown() and self.plus:IsMouseOver() then
         self.dropTile, self.dropAfter = self.plus, false
         self.marker:ClearAllPoints()
-        self.marker:SetPoint("CENTER", self.plus, self.list and "TOP" or "LEFT", -GAP / 2, 0)
+        self.marker:SetPoint("CENTER", self.plus, self.list and "TOP" or "LEFT", self.list and 0 or -GAP / 2, self.list and GAP / 2 or 0)
         self.marker:Show()
         return
     end
@@ -785,6 +786,7 @@ function Grid:Drop()
     local tile, target, after, slot = self.dragTile, self.dropTile, self.dropAfter, self.dropSlot
     local key, family, name = tile.key, tile.family, Public(tile.name) and tile.name or tile.key
     self:CancelDrag()
+    if self.multiDot then return Page.DropDot(self, tile, target, after) end
     if slot then
         Page.CommitDrop(key, family, name, slot)
         return

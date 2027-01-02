@@ -205,6 +205,173 @@ CASES[#CASES + 1] = [=[
     Set({ listsData = "", raidEssentials = true, c1_on = false, c1_kind = CDM.KIND.COOLDOWN })
 ]=]
 
+-- A default need not have an explicit source list. The runtime and offline
+-- editor must both yield it to the new bar without changing the preset.
+CASES[#CASES + 1] = [=[
+    for _, fixture in ipairs({ { "ess", "b11", CDM.KIND.COOLDOWN }, { "buf", "b31", CDM.KIND.AURA_ICON } }) do
+        local from, key, kind = unpack(fixture)
+        Set({ listsData = "", c1_on = false, c1_name = "", raidEssentials = false })
+        assert(Has(from, key), "fixture: missing " .. key .. " from " .. Bar(from))
+        Page.selected = from
+        assert(Page.DetachEntry(from, key, key))
+        Settle()
+        assert(config.c1_kind == kind and Bar("c1") == key and not Has(from, key), "detached default stayed on its old bar or vanished")
+        local editor = assert(S.CooldownManagerEditorContext(spec, 8)).bars
+        assert(#editor.c1 == 1 and editor.c1[1].key == key, "offline editor lost the detached icon")
+        for _, row in ipairs(editor[from]) do assert(row.key ~= key, "offline editor duplicated a detached default") end
+        local slots = Codec.DecodeLists(config.listsData).specs[spec]
+        assert(not slots[from], "detach froze the source defaults")
+    end
+]=]
+
+-- A duplicate is an entry of its own with the same spell: options, lists, the offline editor, a specialization change,
+-- a Blizzard import and a removal keep the two apart.
+CASES[#CASES + 1] = [=[
+    known[133] = true
+    Fire("SPELLS_CHANGED")
+    for _, fixture in ipairs({ { "ess", "b11" }, { "buf", "b31" }, { "ess", "s133" } }) do
+        local slot, key = unpack(fixture)
+        local copy = key:sub(1, 1) .. "0" .. key:sub(2)
+        Set({ listsData = "", spellsData = "", raidEssentials = false })
+        Page.selected = slot
+        if not Has(slot, key) then assert(Page.AddEntry(slot, key)) Settle() end
+        assert(Page.SetSpellField(key, "glowStyle", 2))
+        assert(Page.DuplicateEntry(slot, key))
+        Settle()
+        local function Pair(first, second) return (" " .. Bar(slot) .. " "):find(" " .. first .. " " .. second .. " ", 1, true) ~= nil end
+        assert(Pair(key, copy), "the duplicate is not beside its original: " .. Bar(slot))
+        local one, two = C.entries[key], C.entries[copy]
+        assert(one ~= two and one.id == two.id and one.spell == two.spell and one.src == two.src and one.texture == two.texture,
+            copy .. " is another spell")
+        assert(Page.SetSpellField(copy, "glowStyle", 3))
+        Settle()
+        assert(Page.SpellField(key, "glowStyle") == 2 and two.ov.glowStyle == 3 and one.ov.glowStyle == 2, "the duplicate shares its options")
+        local editor = {}
+        for i, row in ipairs(assert(S.CooldownManagerEditorContext(spec, 8)).bars[slot]) do editor[i] = row.key end
+        assert((" " .. table.concat(editor, " ") .. " "):find(" " .. key .. " " .. copy .. " ", 1, true),
+            "the offline editor shows " .. table.concat(editor, " "))
+        -- Saved, loaded and encoded again.
+        local lists = Codec.DecodeLists(config.listsData)
+        Store(lists)
+        assert(Pair(key, copy), "the duplicate did not survive saving")
+        -- Another specialization neither shows it nor reuses its name.
+        specIndex = 1
+        Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+        Settle()
+        assert(Page.Spec() ~= spec and not Has(slot, copy), "the duplicate follows into another specialization")
+        if slot == "ess" then
+            assert(Page.AddEntry(slot, "s133") and Page.DuplicateEntry(slot, "s133"))
+            Settle()
+            assert(Has(slot, key == "s133" and "s00133" or "s0133"), "a duplicate elsewhere takes its own name: " .. Bar(slot))
+        end
+        specIndex = 2
+        Fire("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+        Settle()
+        assert(Pair(key, copy) and Page.SpellField(copy, "glowStyle") == 3, "the duplicate is lost after a specialization change")
+        -- Each is removed alone, and nothing brings the duplicate back.
+        Remove(slot, key, "original")
+        assert(Has(slot, copy), "removing the original took its duplicate")
+        local hidden = Page.HiddenCount()
+        Remove(slot, copy, "duplicate")
+        assert(Page.HiddenCount() == hidden and not Page.SpellFields(copy), "a removed duplicate leaves something behind")
+    end
+    for _, key in ipairs({ "e13", "t1", "x1" }) do assert(not Page.CanDuplicate("ess", key), key .. " has one place only") end
+    Set({ listsData = "", spellsData = "", raidEssentials = false })
+    assert(Page.DuplicateEntry("ess", "b11"))
+    Settle()
+    assert(Page.ImportBlizzard())
+    Settle()
+    assert(Has("ess", "b11") and not Has("ess", "b011"), "an import replaces the bar with Blizzard's own list: " .. Bar("ess"))
+    known[133] = nil
+    Fire("SPELLS_CHANGED")
+    Set({ listsData = "", spellsData = "", raidEssentials = true })
+]=]
+
+-- What a duplicate must not do: play the sounds twice, hide beside a shared original, outlive its bar, claim a shared
+-- place again, show a question mark for another specialization, or push another specialization out of the saved data.
+CASES[#CASES + 1] = [=[
+    local function Reset(values)
+        values = values or {}
+        values.listsData, values.spellsData, values.raidEssentials = "", "", false
+        Set(values)
+        Page.selected = "ess"
+    end
+    Reset()
+    assert(Page.SetSpellField("b11", "sound", "kit:1") and Page.SetSpellField("b11", "tts", true) and Page.SetSpellField("b11", "glowStyle", 2))
+    assert(Page.DuplicateEntry("ess", "b11"))
+    Settle()
+    local own = Page.SpellFields("b011")
+    assert(own.glowStyle == 2 and own.sound == nil and own.tts == nil and Page.SpellField("b11", "sound") == "kit:1", "a duplicate plays the sounds twice")
+
+    -- Another specialization's editor: the saved record, also when the game no longer answers for it.
+    assert(S.CooldownManagerRememberCatalog, "fixture")()
+    local info = infos[11]
+    infos[11] = nil
+    local context = assert(S.CooldownManagerEditorContext(spec, 9))
+    local record, copy = context.records.b11, context.records.b011
+    assert(copy.key == "b011" and copy.texture == record.texture and copy.name == record.name and copy.spell == record.spell
+        and copy.family == record.family and not copy.unavailable, "the duplicate lost the record's icon and name")
+    infos[11] = info
+
+    -- Blizzard's list, a cleared list and a deleted bar take a duplicate's options along; Undo data holds both.
+    assert(Page.ImportBlizzard())
+    Settle()
+    assert(not Page.SpellFields("b011") and Page.SpellField("b11", "glowStyle") == 2, "an import leaves a duplicate's options")
+    assert(Page.DuplicateEntry("ess", "b11") and Page.SpellFields("b011") and Page.ClearList("ess"))
+    Settle()
+    assert(not Page.SpellFields("b011"), "a cleared list leaves a duplicate's options")
+    Set({ c1_on = true, c1_kind = CDM.KIND.COOLDOWN, c1_shareContents = false })
+    assert(Page.DuplicateEntry("ess", "b11") and Page.MoveEntry("b011", "c1", nil, CDM.FAMILY.COOLDOWN))
+    Settle()
+    assert(Has("c1", "b011") and Has("ess", "b11") and Page.SpellFields("b011"), "fixture: the moved duplicate")
+    assert(Page.DeleteBar("c1"))
+    Settle()
+    assert(not Page.SpellFields("b011") and Page.SpellField("b11", "glowStyle") == 2, "a deleted bar leaves a duplicate's options")
+
+    -- A shared place names the duplicate: gone with it, so the next one of that name starts on its own.
+    Reset()
+    assert(Page.DuplicateEntry("buf", "b31"))
+    Settle()
+    assert(Page.SetSpellField("b32", "share", "b031 b31") and Page.SetSpellField("b32", "shareStyle", "b031"))
+    assert(Page.RemoveEntry("buf", "b031"))
+    assert(Page.SpellField("b32", "share") == "b31" and Page.SpellField("b32", "shareStyle") == nil, "a shared place still names the duplicate")
+
+    -- A shared group claims the record of its spell, not the duplicate on another bar. It takes no duplicate itself.
+    Reset({ c1_on = true, c1_kind = CDM.KIND.COOLDOWN, c1_shareContents = true })
+    assert(Page.AddEntry("ess", "s101") and Page.DuplicateEntry("ess", "s101"))
+    Settle()
+    assert(Has("ess", "s101") and Has("ess", "s0101"), "fixture: " .. Bar("ess"))
+    assert(not Page.MoveEntry("s0101", "c1", nil, CDM.FAMILY.COOLDOWN), "a shared group takes a duplicate")
+    assert(Page.MoveEntry("s101", "c1", nil, CDM.FAMILY.COOLDOWN))
+    Settle()
+    assert(Has("c1", "s101") and Has("ess", "s0101") and not Has("ess", "s101"), "the shared spell hides its duplicate: " .. Bar("ess"))
+    context = assert(S.CooldownManagerEditorContext(spec, 9))
+    local found
+    for _, row in ipairs(context.bars.ess) do found = found or row.key == "s0101" end
+    assert(found, "the offline editor hides the duplicate")
+    Reset({ c1_on = false, c1_shareContents = false })
+
+    for _, key in ipairs({ "i5512" }) do assert(not Page.CanDuplicate("ess", key), key .. " is a healthstone by any name") end
+    Set({ variantLists = assert(Codec.EncodeLists({ v = 1, specs = { [spec] = { ess = { "b11" } } } })) })
+    assert(not Page.CanDuplicate("ess", "b11") and Page.CanDuplicate("buf", "b31"), "a bar that a variant fills takes no duplicate")
+    Set({ variantLists = "" })
+    assert(not Page.DuplicateEntry("ess", "s999999"), "an entry that is not on the bar")
+
+    -- 64 specializations fill the saved data. One more is refused instead of pushing another out.
+    local lists, spells = { v = 1, specs = {} }, { v = 2, e = {}, s = {} }
+    for i = 1, CDM.LIMITS.specs do lists.specs[9000 + i], spells.s[9000 + i] = { ess = { "b11" } }, { b11 = { glowStyle = 2 } } end
+    Set({ listsData = assert(Codec.EncodeLists(lists)) })
+    local before = config.listsData
+    local ok, why = Page.DuplicateEntry("ess", "b11")
+    assert(not ok and why == "Too many entries" and config.listsData == before, "a list of another specialization was dropped")
+    Set({ listsData = "", spellsData = assert(Codec.EncodeSpells(spells)) })
+    before, Page.spellSpecScope = config.spellsData, true
+    ok, why = Page.SetSpellField("b11", "glowStyle", 3)
+    Page.spellSpecScope = false
+    assert(not ok and why == "Too many entries" and config.spellsData == before, "options of another specialization were dropped")
+    Set({ listsData = "", spellsData = "", raidEssentials = true })
+]=]
+
 local globals = {}
 for key, value in pairs(_G) do globals[key] = value end
 for _, client in ipairs({ { "Mainline", 120200 }, { "Forever", 16002 } }) do

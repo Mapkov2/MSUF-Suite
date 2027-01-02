@@ -3,13 +3,14 @@ local _, NS = ...
 -- a live unit or aura data to place a sample.
 local B = NS.CatalogBuild.ForAddon("MSUF_Suite_CooldownManager")
 local Number, Bool, Choice, String, Color = B.Number, B.Bool, B.Choice, B.String, B.Color
+local MAX_ENEMIES = 20
 B.Section("cooldownManager", "multiDot", "Multi-DoT", {
     Bool("multiDotEnabled", "Enable Multi-DoT tracking", false),
     B.Tooltip(String("multiDotSpells", "DoT spell IDs for this specialization", "", 2048),
         "Add up to six DoTs or enter debuff IDs in display order. Clear the list to disable tracking for this specialization."),
     B.Tooltip(Number("multiDotThreshold", "Show from this many enemies", 2, 2, 5),
         "Counts visible hostile nameplates in combat, including enemies without your DoTs."),
-    Number("multiDotLimit", "Maximum tracked enemies", 5, 3, 5),
+    Number("multiDotLimit", "Maximum tracked enemies", 5, 3, MAX_ENEMIES),
     B.Tooltip(Bool("multiDotLow", "Multi-DoT low resource mode", false),
         "Limits tracking to three enemies and omits the extra nameplate timer."),
     Bool("multiDotWorld", "Track DoTs in the open world", true),
@@ -18,9 +19,13 @@ B.Section("cooldownManager", "multiDot", "Multi-DoT", {
     Bool("multiDotDungeon", "Track DoTs in dungeons", true),
     Bool("multiDotRaid", "Track DoTs in raid instances", false),
     Choice("multiDotStyle", "Multi-DoT display", 1, { "Icons", "Bars", "List" }),
+    B.Tooltip(Bool("multiDotRefreshOnly", "Show only expiring DoTs", false),
+        "Only debuffs with a Pandemic window are supported. They appear only while that window is active. Empty slots stay blank. The counter and missing DoTs are hidden."),
     B.Tooltip(Choice("multiDotLabels", "Enemy labels", 1, { "1, 2, 3", "A, B, C", "Off" }),
-        "Labels follow enemy detection order and stay with the nameplate until it disappears."),
+        "Labels follow detection order in the full view. When showing only expiring DoTs, they match the fixed slots."),
     Choice("multiDotPlates", "Multi-DoT nameplates", 1, { "Label and earliest DoT", "Label only", "Off" }),
+    B.Tooltip(Bool("multiDotLabelGlow", "Glow on nameplate label", false),
+        "Pulses the number or letter in the Pandemic color when your next DoT to expire enters its refresh window. Disabled in low resource mode."),
     B.Tooltip(Number("multiDotWarning", "DoT time warning below (seconds)", 3, 0, 5), "0 = off"),
     Bool("multiDotPandemic", "Highlight the DoT refresh window", true),
     Number("multiDotSize", "Multi-DoT icon size", 32, 20, 52),
@@ -39,9 +44,9 @@ B.Section("cooldownManager", "multiDot", "Multi-DoT", {
     Number("multiDotY", "Multi-DoT Y", -110, -3000, 3000),
 })
 
-local D = {}
+local D = { MAX_ENEMIES = MAX_ENEMIES }
 NS.CDM.MultiDot = D
-local floor, max = math.floor, math.max
+local floor, max, min = math.floor, math.max, math.min
 local EMPTY = {}
 -- One style per tracked spell, shared by every enemy. The combined
 -- nameplate timer deliberately keeps the tracker's own defaults.
@@ -51,7 +56,7 @@ function D.Spell(p, fields)
     if pandemic == nil then pandemic = p.pandemic end
     return {
         ov = ov, countdown = ov.timeText ~= NS.CDM.CHOICE.NO, stacks = ov.stackText == NS.CDM.CHOICE.YES,
-        showMissing = ov.showMissing ~= false or ov.missingGlow == true,
+        showMissing = not p.refreshOnly and (ov.showMissing ~= false or ov.missingGlow == true),
         barColor = ov.barColor and ov.barColor ~= "" and ov.barColor or p.barColor,
         warn = ov.threshold or p.warn, tenths = ov.tenthsSeconds or 5,
         warnColor = ov.thresholdColor and ov.thresholdColor ~= "" and ov.thresholdColor or p.warnColor,
@@ -74,7 +79,8 @@ function D.Layout(p, config, count)
     p.dx, p.dy = bars and not list and 0 or w + 2, bars and not list and h + 2 or 0
     p.width = left + w + 2 + extra * p.dx
     p.height = top + h + 2 + extra * p.dy
-    p.header = config.multiDotCounter == false and 0 or 17
+    p.refreshOnly = config.multiDotRefreshOnly == true
+    p.header = (p.refreshOnly or config.multiDotCounter == false) and 0 or 17
     p.gap = config.multiDotGap or 5
     p.background = (config.multiDotBackground or 91) / 100
     p.missing = (config.multiDotMissing or 28) / 100
@@ -84,19 +90,25 @@ function D.Layout(p, config, count)
     p.timeSize = font > 0 and font or (bars and 12 or floor(h * .48))
     p.warn, p.pandemic = config.multiDotWarning, config.multiDotPandemic
     p.right = config.multiDotSide == 2
-    p.limit = config.multiDotLow and 3 or config.multiDotLimit
+    p.limit = config.multiDotLow and 3 or min(MAX_ENEMIES, max(3, floor(config.multiDotLimit or 5)))
+    p.wrap = list and 10 or 5
     p.timer = not config.multiDotLow and config.multiDotPlates == 1
     p.mark = config.multiDotPlates ~= 3 and labels ~= 3
+    p.labelGlow = p.mark and not config.multiDotLow and config.multiDotLabelGlow == true
+    p.plateAura = p.timer or p.labelGlow
     return p
 end
 function D.Place(p, i)
     local offset = i - 1
-    if p.list then return 0, p.header + offset * (p.height + p.gap) end
-    return offset * (p.width + p.gap), p.header
+    local col, row = offset % p.wrap, floor(offset / p.wrap)
+    if p.list then col, row = row, col end
+    return col * (p.width + p.gap), p.header + row * (p.height + p.gap)
 end
 function D.Bounds(p, n)
-    local x, y = D.Place(p, n)
-    return x + p.width, y + p.height
+    -- A partial last row still occupies the width of the previous full row.
+    local cols, rows = min(p.wrap, n), floor((n - 1) / p.wrap) + 1
+    if p.list then cols, rows = rows, cols end
+    return cols * (p.width + p.gap) - p.gap, p.header + rows * (p.height + p.gap) - p.gap
 end
 function D.Caption(p, id)
     if p.labels == 3 then return "" end
@@ -115,4 +127,10 @@ function D.Title(p, title, holder)
 end
 function D.Count(n, shown)
     return n > shown and (shown .. " / " .. n .. "  +" .. (n - shown)) or tostring(n)
+end
+-- Menu and edit mode only. Keep one example enemy quiet and distribute
+-- every selected spell across the other rows, even with just two enemies.
+function D.RefreshSample(i, j, groups, state)
+    local row = state or (i - 1) % (groups + 1)
+    if row == (j - 1) % groups + 1 then return j % 2 == 1 and 2.4 or 1.8 end
 end

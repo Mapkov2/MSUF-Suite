@@ -128,6 +128,7 @@ do
     Check(live.buf:find("a383637", 1, true) and live.buf:find("a1244092", 1, true) and live.buf:find("d468655", 1, true),
         "six native effects crowded out Fire's active procs: " .. live.buf)
     Check(live.buf:find("b161645", 1, true) and not live.buf:find("b9024", 1, true), "Fire selection lost: " .. live.buf)
+    Check(live.buf:find("b161645,b100030,b35689,a383637,", 1, true) == 1, "Fiery Rush was buried behind filler: " .. live.buf)
     local other = EditorBars(63, true)
     Check(other.buf == live.buf and other.uti == live.uti, "remembered Fire preset differs from live")
     local stock = Bars(63, false)
@@ -141,10 +142,10 @@ do
 end
 
 -- Two DoTs already belong to the separate target row. Neither the DoTs
--- nor a full first line may crowd out another proc or a trinket.
+-- nor a full first line may crowd out another proc.
 do
     local oldBuffs, oldEquip = W.sets[2], W.sets[8]
-    W.sets[2] = { 71357, 71512, 1686, 1687, 91905, 91924, 1419, 1520, 9024 }
+    W.sets[2] = { 71357, 71512, 1686, 71567, 91905, 91924, 1419, 1520, 9024 }
     for _, id in ipairs(W.sets[2]) do Info(id, 2, { hasAura = true, selfAura = true }) end
     W.sets[8] = { 198697 }
     Info(198697, 8, { equipSlot = 13, hasAura = true })
@@ -154,8 +155,8 @@ do
     C.lists = CDM.CleanLists({ specs = { [103] = { c3 = { "b91905", "b91924" } } } })
     local live = Bars(103, true)
     Check(Plan("c3") == "b91905,b91924" and not live.buf:find("b919", 1, true), "Feral DoTs lost their target row")
-    Check(live.buf:find("b1419", 1, true) and live.buf:find("b1520", 1, true) and live.buf:find("b198697", 1, true),
-        "Feral lost Clearcasting, Sudden Ambush or the trinket: " .. live.buf)
+    Check(live.buf:find("b1419", 1, true) and live.buf:find("b1520", 1, true) and not live.buf:find("b198697", 1, true),
+        "Feral lost Clearcasting or Sudden Ambush, or added a trinket: " .. live.buf)
     target.kind, target.on = oldKind, oldOn
     C.lists = CDM.CleanLists(nil)
     W.sets[2], W.sets[8] = oldBuffs, oldEquip
@@ -224,8 +225,12 @@ do
     Shows(Rows(63, "ext").b198700, "Combat potion", ICON, "the potion of a specialization seen before")
     Shows(Rows(62, "ext").b198700, "Combat potion", ICON, "the potion of a specialization never opened")
     local buffs = Rows(62, "buf")
+    Check(not buffs.b198697 and not buffs.b198704, "the editor added trinket procs to MSUF buffs")
+    config.raidEssentials = false
+    buffs = Rows(62, "buf")
     Shows(buffs.b198697, "Trinket slot 1", SLOT, "the first trinket's buff")
     Shows(buffs.b198704, "Trinket slot 2", SLOT, "the second trinket's buff")
+    config.raidEssentials = true
     config.listsData = assert(CDM.Codec.EncodeLists(CDM.CleanLists({ specs = { [71] = { ess = { "e13", "x1" } } } })))
     local own = Rows(71, "ess")
     Shows(own.e13, "Trinket slot 1", SLOT, "a trinket slot")
@@ -233,8 +238,8 @@ do
     config.listsData, W.sets[5] = "", nil
 end
 
--- Blizzard's Essential trinket records name their slot on a specialization never opened here too: they
--- join Essential and give way to the trinket slot a list moves or hides.
+-- Trinkets stay available in Blizzard mode and explicit lists, including
+-- on a specialization never opened here.
 do
     for id, slot in pairs({ [198603] = 13, [198604] = 14 }) do
         Info(id, Enum.CooldownViewerCategory.EquipSlotEssential, { equipSlot = slot })
@@ -249,10 +254,22 @@ do
         return keys
     end
     local rows = Essential(true)
+    Check(not rows.b198603 and not rows.b198604, "the editor appended trinkets to the MSUF preset")
+    rows = Essential(false)
     Check(rows.b198603 and rows.b198604, "the editor dropped Blizzard's trinket records of a specialization never opened")
     rows = Essential(false, { specs = { [62] = { uti = { "e13" } } }, hidden = { [62] = { e14 = true } } })
     Check(not rows.b198603 and not rows.b198604, "the editor doubled a trinket slot that a list moved or hid")
     config.listsData, config.raidEssentials = "", true
+    W.sets[7], W.sets[8] = { 198603, 198604 }, { 198697, 198704 }
+    local preset = Bars(63, true)
+    Check(not (preset.ess .. preset.uti .. preset.buf):find("b198", 1, true), "automatic equipment in the live preset")
+    local stock = Bars(63, false)
+    Check(stock.ess:find("b198603", 1, true) and stock.buf:find("b198704", 1, true), "Blizzard trinkets missing")
+    C.lists = CDM.CleanLists({ specs = { [63] = { ess = { "b198603" }, buf = { "b198704" } } },
+        replace = { [63] = { ess = true, buf = true } } })
+    local manual = Bars(63, true)
+    Check(manual.ess == "b198603" and manual.buf == "b198704", "explicitly tracked trinkets missing")
+    C.lists, W.sets[7], W.sets[8] = CDM.CleanLists(nil), nil, nil
 end
 
 ------------------------------------------------------------------ options rule

@@ -358,20 +358,9 @@ function K.Spark(holder, on, owner, own, fill, height, px)
 end
 
 ------------------------------------------------------------------ glows
--- 1 Blizzard alert and 2 marching ants are 6x5 flipbooks (30 frames, 1 s loop) scaled around the icon: the ants'
--- line measures 65 of a frame's 101 px and runs on the icon's edge; 3 pulses a border, 4 is a static border.
--- 5 Pixel and 6 Autocast: lines or sparks travelling around the border
--- (GlowLines.lua; lap: seconds per round at 100 percent speed), a still
--- border (edge) where they cannot run: a shaped icon, a glow built without
--- them.
-K.GLOW = {
-    { atlas = "UI-HUD-ActionBar-Proc-Loop-Flipbook", rows = 6, cols = 5, frames = 30, duration = 1, scale = 1.4 },
-    { atlas = "rotationhelper_ants_flipbook", rows = 6, cols = 5, frames = 30, duration = 1, scale = 101 / 65 },
-    { edge = 2, pulse = .6 },
-    { edge = 2 },
-    { edge = 2, lines = "pixel", lap = 4 },
-    { edge = 2, lines = "spark", lap = 6 },
-}
+local Engine = NS.GlowEngine
+K.GLOW = Engine.Styles
+K.FlipBook, K.SetFlipBook, K.Pulse = Engine.FlipBook, Engine.SetFlipBook, Engine.Pulse
 K.LINE_STYLES = CDM.LINE_STYLES
 K.ASSIST_STYLE = 2
 
@@ -387,40 +376,6 @@ function K.GlowSpec(ov, style, tint, r, g, b)
     if hex and hex ~= "" then return style, K.HexRGB(hex) end
     if tint then return style, r or 1, g or 1, b or 1 end
     return style
-end
-
--- One looping FlipBook group per texture; the group only runs while played.
-function K.FlipBook(texture, style)
-    local group = texture:CreateAnimationGroup()
-    group:SetLooping("REPEAT")
-    local flip = group:CreateAnimation("FlipBook")
-    group.flip = flip
-    K.SetFlipBook(group, style)
-    return group
-end
-
-function K.SetFlipBook(group, style)
-    local flip = group.flip
-    if group.style == style then return end
-    group.style = style
-    flip:SetFlipBookRows(style.rows)
-    flip:SetFlipBookColumns(style.cols)
-    flip:SetFlipBookFrames(style.frames)
-    flip:SetFlipBookFrameWidth(0)
-    flip:SetFlipBookFrameHeight(0)
-    flip:SetDuration(style.duration)
-end
-
--- Alpha bounce for the pulse style; animates the region it is created on.
-function K.Pulse(region, duration)
-    local group = region:CreateAnimationGroup()
-    group:SetLooping("BOUNCE")
-    local fade = group:CreateAnimation("Alpha")
-    fade:SetFromAlpha(1)
-    fade:SetToAlpha(.25)
-    fade:SetDuration(duration)
-    group.fade = fade
-    return group
 end
 
 ------------------------------------------------------------------ curves

@@ -335,19 +335,22 @@ local function Step()
         local slot = SLOTS[stage.i].key
         if stage.shown[slot] then
             local keys, count, plan = stage.keys[slot], stage.counts[slot], parts.PlanOf(slot)
-            local staging = plan.staging
-            while stage.j <= count do
-                if budget == 0 then return end
+            local staging, n, j = plan.staging, stage.n, stage.j
+            while j <= count do
+                if budget == 0 then
+                    stage.j, stage.n = j, n
+                    return
+                end
                 budget = budget - 1
-                local entry = parts.Materialize(keys[stage.j], slot, stage.n + 1, false, stage.spells, stage)
-                stage.j = stage.j + 1
+                local entry = parts.Materialize(keys[j], slot, n + 1, false, stage.spells, stage)
+                j = j + 1
                 if entry then
-                    stage.n = stage.n + 1
-                    staging[stage.n] = entry
+                    n = n + 1
+                    staging[n] = entry
                     order[#order + 1] = entry
                 end
             end
-            for k = #staging, stage.n + 1, -1 do staging[k] = nil end
+            for k = #staging, n + 1, -1 do staging[k] = nil end
             plan.stagingKind = stage.kinds[slot]
         end
         stage.i, stage.j, stage.n = stage.i + 1, 1, 0

@@ -77,7 +77,8 @@ local function FirstKey(wanted, match)
         end
     end
     for i = 1, #SLOTS do
-        if wanted[SLOTS[i]] == match and not (follow and MAIN[i]) and (match == true or not SPELL_ONLY[i]) then
+        if wanted[SLOTS[i]] == match and (match == true or not SPELL_ONLY[i])
+            and (not MAIN[i] or not follow and (SLOTS[i] <= 12 or S.HasFormPages())) then
             local key = BoundKey(COMMANDS[i])
             if key then return S.KeyText(key) end
         end

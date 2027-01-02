@@ -309,49 +309,258 @@ function Page.BarTool(value, slot, owner)
     return true
 end
 
--- A bulk edit only copies appearance. Conditions, sounds and spell IDs stay
--- individual. The currently selected shared/spec scope owns the changes.
-local LOOK = { "glowStyle", "glowColor", "desat", "swipe", "cdAlpha", "readyAlpha", "blackCooldown", "blackNoCharges", "timeText",
-    "stackText", "textTop", "chargeSwipe", "chargeEdge", "threshold", "thresholdColor", "tenthsSeconds", "barColor", "showGCD" }
-function Page.SpellLook(key)
-    local fields = Page.OwnSpellFields(key)
-    local look = {}
-    for _, name in ipairs(LOOK) do
-        if fields and fields[name] ~= nil then look[name] = fields[name] end
+-- Detaching is a single click. Never recycle a parked bar, claim another
+-- spec's list or turn an existing attachment/overflow target back on.
+local function ReserveBars(reserved, lists)
+    local count = 0
+    for _, slots in pairs(lists.specs) do
+        count = count + 1
+        for slot in pairs(slots) do reserved[slot] = true end
     end
-    if next(look) then return look end
+    for slot in pairs(lists.shared) do reserved[slot] = true end
+    if lists.autoBars then
+        for _, slot in pairs(lists.autoBars) do reserved[slot] = true end
+    end
+    return count
+end
+-- A competing list can claim the icon before the new bar gets it. Do not
+-- rewrite other shared lists or the profile variant to resolve a conflict.
+local function CompetingBar(filled, from, aliases, shared)
+    local family = Page.Family(from)
+    for slot, list in pairs(filled) do
+        if slot ~= from and (Page.SharedList(slot) == true) == shared and Page.Family(slot) == family then
+            for i = 1, #list do if aliases[list[i]] then return true end end
+        end
+    end
+    return false
+end
+local function DetachSlot(from, key, aliases, shared)
+    local spec = Page.Spec()
+    if not spec then return nil, "Your specialization is not known yet." end
+    local reserved = { [from] = true }
+    local variant = P.Get(ID, "variantLists")
+    if variant ~= "" then
+        local lists = Codec.DecodeLists(variant)
+        local filled = lists.specs[spec]
+        if not shared and filled and (filled[from] or CompetingBar(filled, from, aliases, false)) then
+            return nil, "This bar's contents are controlled by a profile variant."
+        end
+        ReserveBars(reserved, lists)
+    end
+    local lists = Page.ListsView()
+    if shared and CDM.EntryKind(key) == "s" and P.S.CooldownManagerSharedAliases then
+        P.S.CooldownManagerSharedAliases(key, Page.TargetContext(), lists.shared, aliases)
+    end
+    if CompetingBar(lists.shared, from, aliases, true) then
+        return nil, "Remove the duplicate from the other shared bar first."
+    end
+    local count = ReserveBars(reserved, lists)
+    if not shared and count + (lists.specs[spec] and 0 or 1) > CDM.LIMITS.specs then return nil, "Too many entries" end
+    if not shared and CDM.SpecGroup(spec) == 2 then
+        -- The editor preview includes copied routes and spell choices on
+        -- first use. Neither map may lose another spec when encoded.
+        if Page.OverSpecLimit(lists.autoBars) or Page.OverSpecLimit(Page.SpellOverrides().s) then return nil, "Too many entries" end
+    end
+    for _, info in ipairs(CDM.SLOTS) do
+        local keys = KEYS[info.key]
+        local parent = CDM.SLOTS[P.Get(ID, keys.anchor) - CDM.ANCHOR.FREE]
+        local receiver = keys.overflow and CDM.SLOTS[P.Get(ID, keys.overflow) - CDM.OVERFLOW.OFF]
+        if parent then reserved[parent.key] = true end
+        if receiver then reserved[receiver.key] = true end
+    end
+    local slot, reused = Page.FreeCustom(reserved)
+    if not slot or reused then return nil, "Delete a custom bar to free a slot." end
+    return slot
 end
 
-function Page.ApplyLook(slot, key)
-    local look, targets = Page.SpellLook(key), {}
-    if not look then return end
-    for _, entry in ipairs(Page.Entries(slot) or {}) do
-        local other = Page.EntryKey(entry)
-        if other and other ~= key and CDM.EntryKind(other) ~= "x" then targets[#targets + 1] = other end
+local function DetachedBar(from, slot, shared)
+    local keys = KEYS[slot]
+    local values = { [keys.anchor] = CDM.ANCHOR.FREE, [keys.x] = 0, [keys.y] = 0,
+        [keys.followCursor] = false, [keys.overflow] = CDM.OVERFLOW.OFF, [keys.shareContents] = shared }
+    -- Keep inherited appearance and display rules. Position, growth, links
+    -- and identity belong to the new bar. Per-icon choices stay on the key.
+    for suffix, source in pairs(KEYS[from]) do
+        local target = keys[suffix]
+        if target and not Page.COPY_SKIP[suffix] and suffix ~= "overflow" and Page.Relevant(from, suffix) then
+            local value = P.Get(ID, source)
+            if value ~= P.Get(ID, target) then values[target] = value end
+        end
     end
-    if #targets == 0 then return end
-    local text, spec, scope, config = P.Get(ID, "spellsData"), Page.Spec(), Page.spellSpecScope, P.S.Config(ID)
-    local sourceLists = P.Get(ID, "listsData")
-    local label = scope and Tr("This specialization") or Tr("Shared")
-    P.Confirm("suite.cdm.useLook", Tr("Apply this look to %d other spells on %s? (%s)"):format(#targets, Page.BarName(slot), label),
-        function()
-            if P.Combat() or spec ~= Page.Spec() or scope ~= Page.spellSpecScope or text ~= P.Get(ID, "spellsData")
-                or config ~= P.S.Config(ID) then return end
-            if sourceLists ~= P.Get(ID, "listsData") then return end
-            local spells, lists = Page.EditSpells()
-            local map = Page.SpellEditMap(spells, true)
-            local count = 0
-            for _ in pairs(map) do count = count + 1 end
-            for _, other in ipairs(targets) do
-                if not map[other] then count = count + 1 map[other] = {} end
-                for field, value in pairs(look) do map[other][field] = value end
-            end
-            if count > CDM.LIMITS.spells then return Page.Fail("Too many spell choices.") end
-            local keys = lists and { "listsData", "spellsData" } or { "spellsData" }
-            local ok, why = Page.WithUndo(Tr("Applied the look to this bar."), keys,
-                function() return Page.Commit("Apply spell look", lists, spells) end)
+    return Page.NewBarValues(slot, Page.Kind(from), false, values)
+end
+
+-- A shared list takes precedence over spec entries. Keep the lists and
+-- hidden choices it masks intact, including in an unopened talent group.
+local function SplitShared(from, slot, aliases, values)
+    local lists = Codec.DecodeLists(P.Get(ID, "listsData"))
+    local source, moved, kept = lists.shared[from], {}, 0
+    for i = 1, source and #source or 0 do
+        local entry = source[i]
+        if aliases[entry] then moved[#moved + 1] = entry
+        else kept = kept + 1; source[kept] = entry end
+    end
+    if #moved == 0 then return false, "It is not on this bar." end
+    for i = #source, kept + 1, -1 do source[i] = nil end
+    lists.shared[slot] = moved
+    return Page.Commit("Detach", lists, nil, values)
+end
+
+function Page.DetachEntry(from, key, name)
+    if P.Combat() then return false, "Finish combat before editing the suite" end
+    if P.Suite.ProfileVariants.IsRecording() then return false, "finish editing the variant first" end
+    if not KEYS[from] or not CDM.ValidEntryKey(key) or CDM.EntryKind(key) == "x" then return false, "Invalid spell or item." end
+    local shared = Page.SharedList(from) == true
+    local aliases = Page.EntryAliases(key) or { [key] = true }
+    local slot, reason = DetachSlot(from, key, aliases, shared)
+    if not slot then return false, reason end
+    if Page.popover and Page.popover:IsShown() and not Page.FlushPopoverInputs() then return false end
+    local values = DetachedBar(from, slot, shared)
+    local note = Tr("Moved %s to %s."):format(name or key, values[KEYS[slot].name])
+    local ok, why = Page.WithUndo(note, Page.SlotKeys(slot, true), function()
+        if shared then return SplitShared(from, slot, aliases, values) end
+        return Page.NewBarList(from, slot, key, aliases, values)
+    end, nil, function()
+        if Page.selected == slot then Page.Select(from) end
+    end)
+    if ok then Page.Select(slot) end
+    return ok, why
+end
+
+local function DetachClick(self)
+    local pop = Page.popover
+    if P.Combat() or not pop:IsShown() or pop.slot ~= Page.selected then return end
+    local ok, why = Page.DetachEntry(pop.slot, pop.key, Page.Plain(pop.entryName))
+    if not ok and why then Page.ShowTip(self, Tr("Detach"), Tr(why)) end
+end
+function Page.DetachButton(pop)
+    local button = Page.Button(pop, "Detach", 64, 22, DetachClick)
+    Page.FitSpellCaption(button)
+    button:HookScript("OnEnter", function(self)
+        Page.ShowTip(self, Tr("Detach"), Tr("Move this icon to a new bar. Drag the bar in Edit Mode to position it."))
+    end)
+    button:HookScript("OnLeave", Page.HideTip)
+    return button
+end
+function Page.PlaceDetach(pop, kind)
+    local owner = kind ~= "x" and kind ~= "m" and (pop.actions[4] or pop.reset)
+    if owner ~= pop.detachOwner then
+        pop.detachOwner = owner
+        pop.detach:SetShown(owner ~= false)
+        pop.detach:ClearAllPoints()
+        if owner then pop.detach:SetPoint("RIGHT", owner, "LEFT", -6, 0) end
+    end
+    return owner and pop.detachWidth + 6 or 0
+end
+
+-- Right-click on a spell: copy its options, paste them on a spell or the whole bar, duplicate it or remove it.
+-- What belongs to one spell stays with it: what it tracks and watches, its trigger, icons, potion, talents, shared place
+-- and own texts.
+local KEEP = {}
+for name in ("auraUnit timerDuration timerSpell activeSeconds replaceAura icon potionItem requireSpell1 requireSpell2 requireSpell3 "
+    .. "excludeSpell1 excludeSpell2 excludeSpell3 share shareStyle shareMaster barText ttsText overrideSoundSpell "
+    .. "stackIcon stackIconOp stackIconFile totemCoverage totemPulse actionGlowSpell actionGlowMode actionGlowRequireSpell "
+    .. "actionGlowUnit actionAuraDisplay actionAuraGlow glowHero glowWithout castUnit"):gmatch("%S+") do KEEP[name] = true end
+local EMPTY, rows, copied = {}, nil, nil
+local function RowOf(name)
+    if not rows then
+        Page.CompleteFields()
+        rows = {}
+        for _, field in ipairs(Page.FIELDS) do
+            -- Choices of forms need the open editor; whether the entry has the option does not.
+            if field.dynamic then field = setmetatable({ dynamic = false }, { __index = field }) end
+            rows[field.key] = field
+            if field.color then rows[field.color] = field end
+        end
+    end
+    return rows[name]
+end
+-- Which options an entry of this bar has, as its editor shows them.
+local function Options(slot, key, hasAura)
+    local kind, family, fields = Page.Kind(slot), Page.Family(slot), Page.SpellFields(key, true)
+    local bars = kind == CDM.KIND.AURA_BAR or kind == CDM.KIND.COOLDOWN and P.Get(ID, KEYS[slot].cooldownDuration) == true
+    local aura = family == CDM.FAMILY.AURA or hasAura == true or ((fields and fields.replaceAura) or 0) > 0
+    return function(name)
+        local field = not KEEP[name] and RowOf(name)
+        return field and Page.FieldApplies(field, family, CDM.EntryKind(key), aura, kind, bars, key) or false
+    end
+end
+-- An option the copied spell does not set, stored where the target would inherit another value: the bar's setting or off.
+local function Unset(slot, name)
+    local field, valid = RowOf(name), CDM.SPELL_FIELDS[name]
+    if field.kind == "choice" or name == "timeText" then return valid(0) and 0 or 1 end
+    local key = field.global or name == "showGCD" and name or field.bar and KEYS[slot][field.bar]
+    local value = key and name == field.key and P.Get(ID, key)
+    if value and valid(value) then return value end
+    return valid("") and "" or valid(0) and 0 or false
+end
+-- The values the editor shows: those of the scope under "Edit for".
+local function CopyOptions(slot, tile, name)
+    local has, fields = Options(slot, tile.key, tile.aura), {}
+    for field, value in pairs(Page.SpellFields(tile.key) or EMPTY) do if has(field) then fields[field] = value end end
+    copied = { key = tile.key, name = name, fields = fields, has = has }
+    Page.Note(Tr("Copied the settings of %s."):format(name))
+end
+-- Options both spells can have become the copied spell's; the target's others stay.
+local function PasteOptions(slot, targets, text)
+    local spells, lists = Page.EditSpells()
+    local map, count = Page.SpellEditMap(spells, true), 0
+    if not map then return Page.Fail("Your specialization is not known yet.") end
+    for _, target in ipairs(targets) do
+        local has, fields = Options(slot, target.key, target.aura), {}
+        for name, value in pairs(map[target.key] or EMPTY) do
+            if not (has(name) and copied.has(name)) then fields[name] = value end
+        end
+        for name, value in pairs(copied.fields) do if has(name) then fields[name] = value end end
+        for name in pairs(Page.spellSpecScope and spells.e[target.key] or EMPTY) do
+            if fields[name] == nil and has(name) and copied.has(name) then fields[name] = Unset(slot, name) end
+        end
+        map[target.key] = next(fields) and fields or nil
+    end
+    for _ in pairs(map) do count = count + 1 end
+    if count > CDM.LIMITS.spells then return Page.Fail("Too many spell choices.") end
+    local ok, why = Page.WithUndo(text, lists and { "listsData", "spellsData" } or { "spellsData" },
+        function() return Page.Commit("Paste spell settings", lists, spells) end)
+    if not ok then Page.Fail(why) end
+end
+local function PasteOnBar(slot)
+    local targets = {}
+    for _, entry in ipairs(Page.Entries(slot) or EMPTY) do
+        local key = Page.EntryKey(entry)
+        if key and key ~= copied.key and CDM.EntryKind(key) ~= "x" then
+            targets[#targets + 1] = { key = key, aura = Page.Plain(entry.hasAura) == true }
+        end
+    end
+    PasteOptions(slot, targets, Tr("Pasted the settings on %d spells."):format(#targets))
+end
+function Page.OpenSpellMenu(owner, tile)
+    if P.Combat() or not P.W.OpenDropdown or not Page.FlushPopoverInputs() then return end
+    local slot, key, spec, scope, config = Page.selected, tile.key, Page.Spec(), Page.spellSpecScope, P.S.Config(ID)
+    local name = Page.Public(tile.name) and tile.name or key
+    local items = {}
+    local function Item(value, text, destructive)
+        items[#items + 1] = { value = value, text = text, translate = false, destructive = destructive }
+    end
+    if CDM.EntryKind(key) ~= "x" then
+        Item("copy", Tr("Copy settings"))
+        if copied and copied.key ~= key then Item("paste", Tr("Paste settings of %s"):format(copied.name)) end
+        if copied then Item("bar", Tr("Paste settings of %s on the whole bar"):format(copied.name)) end
+        if Page.CanDuplicate(slot, key) then Item("duplicate", Tr("Duplicate")) end
+    end
+    Item("delete", Tr("Delete only this entry"), true)
+    Page.dropdownOpen = true
+    P.W.OpenDropdown(owner, items, nil, function(value)
+        if P.Combat() or Page.selected ~= slot or Page.Spec() ~= spec or Page.spellSpecScope ~= scope
+            or P.S.Config(ID) ~= config then return end
+        if value == "copy" then CopyOptions(slot, tile.key == key and tile or { key = key }, name)
+        elseif value == "paste" then
+            PasteOptions(slot, { { key = key, aura = tile.key == key and tile.aura } }, Tr("Pasted the settings on %s."):format(name))
+        elseif value == "bar" then PasteOnBar(slot)
+        elseif value == "duplicate" then
+            local ok, why = Page.WithUndo(Tr("Duplicated %s."):format(name), { "listsData", "spellsData" },
+                function() return Page.DuplicateEntry(slot, key) end)
             if not ok then Page.Fail(why) end
-        end, Tr("Apply"), Tr("Cancel"))
+        elseif value == "delete" then Page.RemoveWithUndo(slot, key, name) end
+    end)
 end
 
 -- Actual thresholds are more useful than generic percentages on a stack bar.

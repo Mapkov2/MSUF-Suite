@@ -42,7 +42,8 @@ local function SectionDefinitions()
             "barStackColorAt2", "barStackColor2", "barStackColorAt3", "barStackColor3", "barChargeSegments", "barChargeDim" } },
         { id = "visibility", title = "Visibility", suffixes = { "vis", "alpha", "oocAlpha", "hideReady", "cooldownFixed",
             "hideMounted", "hideVehicle", "hideResting",
-            "hideSolo", "hideWorld", "hideFlying", "hideDead", "hideOutOfStock", "hideNoCharges", "hiddenAlpha", "fadeTime", "hoverShow", "tooltips" } },
+            "hideSolo", "hideWorld", "hideFlying", "hideDead", "hideRaid", "hideParty", "hideNoTarget", "hideNoEnemy",
+            "hideOutOfStock", "hideNoCharges", "hiddenAlpha", "fadeTime", "hoverShow", "tooltips" } },
     }
 end
 local CARD_SUFFIXES = { "name", "kind" }

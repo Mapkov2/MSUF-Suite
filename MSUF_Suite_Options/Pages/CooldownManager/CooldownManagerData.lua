@@ -214,7 +214,8 @@ function Page.ResetKeyFn(key)
 end
 -- Fading instead of hiding needs a rule that can hide the bar; mouseover and fade
 -- time also act on its out-of-combat fade.
-local HIDE_RULES = { "hideMounted", "hideVehicle", "hideResting", "hideSolo", "hideWorld", "hideFlying", "hideDead" }
+local HIDE_RULES = { "hideMounted", "hideVehicle", "hideResting", "hideSolo", "hideWorld", "hideFlying", "hideDead",
+    "hideRaid", "hideParty", "hideNoTarget", "hideNoEnemy" }
 local CONCEALS = { hiddenAlpha = "hide", hoverShow = "fade", fadeTime = "transition" }
 function Page.Conceals(slot, how)
     local keys = KEYS[slot]
@@ -500,7 +501,7 @@ function Page.EditorBlocked()
 end
 
 -- Bind direct ID edits to the specialization which owned the focused field.
-function Page.MultiDotInput(ctx, parent, y, width, sectionId)
+function Page.MultiDotInput(ctx, parent, y, width, sectionId, plus)
     local rule = RULES.multiDotSpells
     local input, owner
     local info = Page.Label(parent, "GameFontHighlightSmall", "", "muted")
@@ -534,7 +535,7 @@ function Page.MultiDotInput(ctx, parent, y, width, sectionId)
     input:HookScript("OnEditFocusGained", function() owner = Page.Spec() end)
     input:HookScript("OnEditFocusLost", function() owner = nil end)
     P.M.AddTooltip(input, Tr(rule.label), Tr(rule.tooltip), { hook = true })
-    input.dotAdd, input.dotPreset = Page.DotControls(parent, y, width)
+    input.dotAdd, input.dotPreset = Page.DotControls(parent, y, width, plus)
     P.GateControls(ctx, ID, { { rule = rule, widget = input } })
     P.M.TrackRefresh(ctx, function()
         if P.Combat() then return end
@@ -542,6 +543,10 @@ function Page.MultiDotInput(ctx, parent, y, width, sectionId)
         local ids = { CDM.MultiDotIDs(P.Get(ID, rule.key), spec) }
         input.dotAdd:SetEnabled(spec ~= nil and #ids < CDM.MAX_DOTS)
         input.dotPreset:SetEnabled(CDM.MultiDotPreset(spec) ~= nil)
+        if plus then
+            info:SetText(#ids == 0 and Tr("No DoTs selected") or name or "")
+            return
+        end
         for i, id in ipairs(ids) do
             local spell = Page.Plain(C_Spell.GetSpellName(id))
             ids[i] = type(spell) == "string" and spell or tostring(id)
@@ -661,7 +666,7 @@ end
 function Page.Identity(key)
     local kind, number = CDM.EntryKind(key), CDM.EntryID(key)
     if kind == "b" then return Tr("From Blizzard's Cooldown Manager") end
-    if kind == "s" then return format(Tr("Spell %d"), number) end
+    if kind == "s" or kind == "m" then return format(Tr("Spell %d"), number) end
     if kind == "i" then return format(Tr("Item %d"), number) end
     if kind == "e" then return format(Tr("Equipment slot %d"), number) end
     if kind == "t" then return format(Tr("Totem slot %d"), number) end
