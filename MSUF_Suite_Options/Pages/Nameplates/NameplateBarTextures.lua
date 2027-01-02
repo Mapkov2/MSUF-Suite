@@ -15,23 +15,38 @@ P.NameplateBarTextures = Textures
 local SCOPES = Kinds.List
 local OUTLINE_OFF = 4
 
-local function Applies(bits, scope) return bits % (Kinds.Bit[scope] * 2) >= Kinds.Bit[scope] end
+local function Applies(bits, scope)
+    local bit = Kinds.Bit[scope]
+    return bits % (bit + bit) >= bit
+end
+
+-- Many settings share the same plate types. Keep their declaration order.
+local scopesByMask = { [Kinds.ALL] = SCOPES }
 
 -- Calls fn(plate type, stored key) for the setting with this legacy name, once per plate type it applies to. A
 -- setting that is not split has one key and no plate type.
 local function EachStored(legacy, fn)
     local bits = Kinds.BitsOf[legacy]
     if not bits then return fn(nil, legacy) end
-    for _, scope in ipairs(SCOPES) do
-        if Applies(bits, scope) then fn(scope, Kinds.Key(scope, legacy)) end
+    local scopes = scopesByMask[bits]
+    if not scopes then
+        scopes = {}
+        for _, scope in ipairs(SCOPES) do
+            if Applies(bits, scope) then scopes[#scopes + 1] = scope end
+        end
+        scopesByMask[bits] = scopes
+    end
+    local key = Kinds.Key
+    for i = 1, #scopes do
+        local scope = scopes[i]
+        fn(scope, key(scope, legacy))
     end
 end
 
 local function Expand(legacyNames)
     local keys = {}
-    for _, legacy in ipairs(legacyNames) do
-        EachStored(legacy, function(_, key) keys[#keys + 1] = key end)
-    end
+    local function Add(_, key) keys[#keys + 1] = key end
+    for _, legacy in ipairs(legacyNames) do EachStored(legacy, Add) end
     return keys
 end
 
@@ -91,7 +106,13 @@ end
 local OPEN_CAST = "Open castbar textures"
 local NOTE_SECTION = "suite_nameplate_bars_note"
 local sections = { health, cast, outline, rounded, slanted, highlight, absorb }
-for _, spec in ipairs(sections) do spec.keys = Expand(spec.legacy) end
+-- Most menu visits never resolve an old Bars link or reset these sections.
+-- Expand just the requested section once, retaining its original key order.
+local function SectionKeys(spec)
+    if not spec.keys then spec.keys = Expand(spec.legacy) end
+    return spec.keys
+end
+Textures.SectionKeys = SectionKeys
 local REMOVED = { [health.section] = true, [outline.section] = true, [highlight.section] = true,
     [absorb.section] = true }
 for _, scope in ipairs(Kinds.List) do REMOVED["suite_" .. scope .. "Style"] = true end
@@ -339,7 +360,7 @@ end
 function Textures.Target(key)
     for _, spec in ipairs(sections) do
         if spec.registered then
-            for _, candidate in ipairs(spec.keys) do
+            for _, candidate in ipairs(SectionKeys(spec)) do
                 if key == candidate then return spec end
             end
         end
@@ -353,7 +374,7 @@ end
 function Textures.BarDetailKeys()
     local keys = {}
     for _, spec in ipairs({ outline, rounded, slanted, highlight, absorb }) do
-        for _, key in ipairs(spec.keys) do keys[#keys + 1] = key end
+        for _, key in ipairs(SectionKeys(spec)) do keys[#keys + 1] = key end
     end
     return keys
 end
@@ -373,7 +394,7 @@ end
 local function Link(ctx, body, y, width, section, spec, label, legacyTarget)
     local scope = ScopeOfSection(section)
     local target = KeyFor(scope, legacyTarget or spec.legacy[1])
-    if not P.catalog[ID].rules[target] then target = spec.keys[1] end
+    if not P.catalog[ID].rules[target] then target = SectionKeys(spec)[1] end
     local buttonWidth = math.min(width, 240)
     local button = P.Button(ctx, body, label, 16, y, buttonWidth, function()
         if not P.Combat() then P.OpenNameplateSetting(target) end
@@ -625,7 +646,7 @@ function Textures.BarDefaults()
         local rule = rules[key]
         if rule then defaults[key] = rule.default end
     end
-    for _, key in ipairs(health.keys) do Add(key) end
+    for _, key in ipairs(SectionKeys(health)) do Add(key) end
     for _, scope in ipairs(SCOPES) do defaults[Kinds.Key(scope, "barsOverrideSaved")] = false end
     for key in pairs(legacyRules) do Add(key) end
     for _, key in ipairs(Textures.BarDetailKeys()) do Add(key) end
@@ -634,7 +655,7 @@ end
 
 function Textures.CastDefaults()
     local rules, defaults = P.catalog[ID].rules, {}
-    for _, key in ipairs(cast.keys) do
+    for _, key in ipairs(SectionKeys(cast)) do
         if rules[key] then defaults[key] = rules[key].default end
     end
     return defaults
@@ -674,10 +695,10 @@ local function FormerKey(controlId)
             if id then formerControls[id] = key end
         end
         for _, spec in pairs(Textures.Specs) do
-            for _, key in ipairs(spec.keys) do Add(spec.page, spec.section, key) end
+            for _, key in ipairs(SectionKeys(spec)) do Add(spec.page, spec.section, key) end
         end
-        Add("opt_bars", "bars_slanted", slanted.keys[1])
-        Add("opt_bars", "bars_rounded", rounded.keys[1])
+        Add("opt_bars", "bars_slanted", SectionKeys(slanted)[1])
+        Add("opt_bars", "bars_rounded", SectionKeys(rounded)[1])
     end
     return formerControls[controlId]
 end

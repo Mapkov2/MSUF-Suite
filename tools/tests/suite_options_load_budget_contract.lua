@@ -106,6 +106,13 @@ for pass = 1, 2 do
     local world = run()
     local P = world.optionsNS
     assert(not C_AddOns.IsAddOnLoaded("MSUF_Suite_EditorContent"), "hidden editors loaded during a bare attach")
+    -- A cold search, focus or delayed preload may reach the loader after combat started.
+    local combat = P.Combat
+    P.Combat = function() return true end
+    P.PreloadEditors()
+    assert(not P.LoadEditors(true) and not P.LoadEditorSearchRows(), "cold editor request crossed combat")
+    assert(not C_AddOns.IsAddOnLoaded("MSUF_Suite_EditorContent"), "editor content loaded in combat")
+    P.Combat = combat
     local declarations, realized = {}, {}
     for _, spec in ipairs(P.pages) do
         assert(world.M.pages[spec.key], "cold navigation missed " .. spec.key)
@@ -136,6 +143,18 @@ for pass = 1, 2 do
     assert(C_AddOns.IsAddOnLoaded("MSUF_Suite_EditorContent"), "first editor access did not load the real addon")
     for key in pairs(declarations) do assert(realized[key], "first use omitted " .. key) end
     P.RegisterPage = register
+    -- Unvisited pages keep the hooks their owner attached, but do not allocate
+    -- every per-module method wrapper. One lookup binds only that method.
+    local registry = assert(P.EditorRegistry.Get("actionbars"))
+    assert(rawget(registry, "PartOf") == nil, "attached an unused editor method during load")
+    local lookup = assert(registry.PartOf)
+    assert(lookup == rawget(registry, "PartOf") and registry.PartOf == lookup and rawget(registry, "ItemOf") == nil,
+        "an editor lookup rebound its method or built unrelated methods")
+    local owner = {}
+    local example = P.EditorRegistry.Bind({ Echo = function(mod, ...) return mod, ... end }, owner)
+    local actual, one, two = example.Echo("first", "second")
+    assert(actual == owner and one == "first" and two == "second" and example.Unknown == nil,
+        "binding a method changed its receiver, results or missing fields")
     assert(#sections == 0, "hidden nameplate sections were allocated during Options attach")
     local rule = assert(P.catalog.nameplates.rules.auraEnemyDebuffScale)
     local sectionId, part, exact = P.NameplateSearchTarget(rule)

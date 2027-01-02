@@ -59,15 +59,19 @@ local BASE_TITLES = { "size", "Size and position", "look", "Look", "colors", "Co
     "shown", "When shown", CHECKLIST, "Show" }
 local NO_SCOPES, NO_ITEMS, modules, Impl = { "all" }, {}, {}, {}
 
--- Binds impl's functions to one module: obj.Name(...) calls impl.Name(mod, ...).
+-- The companion registers all modules together. Bind a method only when its
+-- module actually uses it. Further calls and explicit overrides are plain fields.
+local function BindMethod(obj, name)
+    local binding = getmetatable(obj)
+    local method = binding.impl[name]
+    if type(method) ~= "function" then return nil end
+    local mod = binding.mod
+    local function Bound(...) return method(mod, ...) end
+    obj[name] = Bound
+    return Bound
+end
 function Registry.Bind(impl, mod, obj)
-    obj = obj or {}
-    for name, value in pairs(impl) do
-        if type(value) == "function" then
-            obj[name] = function(...) return value(mod, ...) end
-        end
-    end
-    return obj
+    return setmetatable(obj or {}, { __index = BindMethod, impl = impl, mod = mod })
 end
 
 -- The record every editor part of a module shares, created on the first ask:
@@ -111,26 +115,6 @@ local function ScopeList(spec)
 end
 
 ------------------------------------------------------------------ build
-local expandCache, expandSplit = {}, {}
-local function SplitTemplate(template)
-    local split = expandSplit[template]
-    if split == nil then
-        local pos = template:find("*", 1, true)
-        split = pos and { template:sub(1, pos - 1), template:sub(pos + 1) } or false
-        expandSplit[template] = split
-    end
-    return split
-end
-local function Expand(template, token)
-    local byToken = expandCache[template]
-    if not byToken then byToken = {} expandCache[template] = byToken end
-    local key = byToken[token]
-    if key then return key end
-    local split = SplitTemplate(template)
-    key = split and (split[1] .. token .. split[2]) or template
-    byToken[token] = key
-    return key
-end
 local function AnyScope(index, mb)
     for i = 1, #index.scopes do if Has(mb, index.bits[index.scopes[i]]) then return true end end
     return false
@@ -149,14 +133,16 @@ local function AddGroup(index, part, row)
         local checkPres = record.presence and not part.hasAnyPresence and (not record.client or OnClient(record.client, client))
         if type(scope) == "table" then
             local template = record[1]
-            local byToken = expandCache[template]
-            if not byToken then byToken = {} expandCache[template] = byToken end
-            local split = SplitTemplate(template)
-            local pre, post = split and split[1], split and split[2]
+            -- Every family member is indexed here. Keep only the expanded
+            -- keys this record needs, without retaining template fragments.
+            local pos = template:find("*", 1, true)
+            local pre, post = pos and template:sub(1, pos - 1), pos and template:sub(pos + 1)
+            local keys = {}
+            record.expanded = keys
             for member = 1, #scope, 2 do
                 local token = scope[member]
-                local key = byToken[token]
-                if not key then key = pre and (pre .. token .. post) or template byToken[token] = key end
+                local key = pre and (pre .. token .. post) or template
+                if scope.byBit then keys[token] = key else keys[(member + 1) / 2] = key end
                 if owner[key] then duplicates[#duplicates + 1] = key else owner[key], memberMap[key] = record, member end
                 if checkPres and AnyScope(index, scope[member + 1]) then part.hasAnyPresence, checkPres = true, false end
             end
@@ -173,7 +159,9 @@ local function AddPart(index, row)
         locked = row.locked == true, sharedHandle = row.sharedHandle, presenceKey = row.presence, row = row,
         handles = {}, groups = {}, groupById = {}, counts = {}, groupsFor = {}, itemsFor = {}, presenceFor = {},
         checklist = row.checklist }
-    for handle in (row.handles or ""):gmatch("%S+") do part.handles[#part.handles + 1] = handle end
+    if row.handles then
+        for handle in row.handles:gmatch("%S+") do part.handles[#part.handles + 1] = handle end
+    end
     -- A part of one client only (row.client): its settings keep their owner, the part is not listed elsewhere.
     if row.client and not OnClient(row.client, index.client) then return part end
     index.parts[#index.parts + 1], index.byKey[part.key] = part, part
@@ -251,11 +239,13 @@ local function Borrow(index)
     for _, part in ipairs(index.parts) do
         for _, group in ipairs(part.groups) do
             for _, record in ipairs(group.records) do
-                for name in (type(record.shared) == "string" and record.shared or ""):gmatch("%S+") do
-                    local target = index.byKey[name]
-                    if target and target ~= part then
-                        local borrowed = Into(target, group).borrowed.records
-                        borrowed[#borrowed + 1] = record
+                if type(record.shared) == "string" then
+                    for name in record.shared:gmatch("%S+") do
+                        local target = index.byKey[name]
+                        if target and target ~= part then
+                            local borrowed = Into(target, group).borrowed.records
+                            borrowed[#borrowed + 1] = record
+                        end
                     end
                 end
             end
@@ -264,11 +254,9 @@ local function Borrow(index)
 end
 
 local function Build(mod)
-    local index = mod.index
-    if index then return index end
     local spec = mod.spec
     local scopes = ScopeList(spec)
-    index = { parts = {}, byKey = {}, owner = {}, member = {}, duplicates = {}, dropped = {}, titles = {}, kinds = {},
+    local index = { parts = {}, byKey = {}, owner = {}, member = {}, duplicates = {}, dropped = {}, titles = {}, kinds = {},
         scopes = scopes, bits = {}, all = 0, client = Client(),
         legacy = spec.legacy and spec.legacy() or {}, hints = spec.hints and spec.hints() or {} }
     local wide = spec.wideScopes and #scopes > 52
@@ -295,7 +283,7 @@ end
 
 -- The record, scope bits and old section of one key (nil when unknown).
 local function Member(mod, key)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     local record = index.owner[key]
     if not record then return nil end
     local member, scope, section = index.member[key], record[2], record[3]
@@ -337,13 +325,13 @@ local function GroupEntries(index, group, scope)
             elseif kind == "table" then
                 if members.byBit then
                     local token = members.byBit[bit]
-                    if token then list[count + 1], list[count + 2], count = Expand(record[1], token), record, count + 2 end
+                    if token then list[count + 1], list[count + 2], count = record.expanded[token], record, count + 2 end
                 else
-                    local template = record[1]
+                    local keys = record.expanded
                     for m = 1, #members, 2 do
                         local mb = members[m + 1]
                         if (type(mb) == "number" and mb % twoBit >= bit) or (type(mb) ~= "number" and Has(mb, bit)) then
-                            list[count + 1], list[count + 2], count = Expand(template, members[m]), record, count + 2
+                            list[count + 1], list[count + 2], count = keys[(m + 1) / 2], record, count + 2
                         end
                     end
                 end
@@ -357,10 +345,10 @@ end
 -- Lookups resolve retired part keys to their replacements.
 function Impl.Part(mod, key)
     if type(key) == "table" then return key end
-    local index, retired = Build(mod), mod.spec.retired
+    local index, retired = mod.index or Build(mod), mod.spec.retired
     return index.byKey[key] or retired and index.byKey[retired[key]]
 end
-function Impl.Parts(mod) return Build(mod).parts end
+function Impl.Parts(mod) return (mod.index or Build(mod)).parts end
 function Impl.Label(mod, part, scope)
     part = Impl.Part(mod, part)
     if not part then return nil end
@@ -371,16 +359,16 @@ function Registry.DisplayLabel(mod, part, scope)
     local hook = mod.adapter.CustomName
     return hook and hook(part, scope) or P.Tr(mod.registry.Label(part, scope) or part.label)
 end
-function Impl.Scopes(mod) return Build(mod).scopes end
-function Impl.Bit(mod, scope) return Build(mod).bits[scope] end
-function Impl.AllBits(mod) return Build(mod).all end
+function Impl.Scopes(mod) return (mod.index or Build(mod)).scopes end
+function Impl.Bit(mod, scope) return (mod.index or Build(mod)).bits[scope] end
+function Impl.AllBits(mod) return (mod.index or Build(mod)).all end
 function Impl.HasScope(mod, bits, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     local bit = index.bits[ScopeOf(index, scope)]
     return bit ~= nil and Has(bits, bit)
 end
 function Impl.PartsFor(mod, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     local list = index.kinds[scope]
     if list then return list end
@@ -402,7 +390,7 @@ end
 
 -- The part's switch settings on one scope (two keys: the switch writes both).
 function Impl.PresenceFor(mod, part, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     part = Impl.Part(mod, part)
     if not part then return NO_ITEMS end
@@ -422,7 +410,7 @@ end
 -- The items of a part's checklist on one scope (part row field checklist), in registry order: those that
 -- apply there and have a switch.
 function Impl.Checklist(mod, part, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     part = Impl.Part(mod, part)
     local bit = part and index.bits[scope]
@@ -440,7 +428,7 @@ end
 -- The catalog keys (and host setting ids) of a group on one scope, in order. A checklist group lists
 -- its items' switches.
 function Impl.SettingsFor(mod, part, group, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     group = Group(mod, part, group)
     if not group or not index.bits[scope] then return {} end
@@ -462,7 +450,7 @@ end
 -- The keys the group's rows show on that scope: its own settings (SettingsFor), then those of other parts it
 -- shows too (a setting's shared, Borrow), built when that part is shown.
 function Impl.RowKeys(mod, part, group, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     group = Group(mod, part, group)
     local own, bit = Impl.SettingsFor(mod, part, group, scope), index.bits[scope]
@@ -480,7 +468,7 @@ end
 
 -- The groups of a part that hold settings on that scope, in order.
 function Impl.GroupsFor(mod, part, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     part = Impl.Part(mod, part)
     if not part or not index.bits[scope] then return {} end
@@ -497,7 +485,7 @@ end
 -- The groups the part's view shows on that scope (RowKeys), in order: GroupsFor, with those only settings of
 -- other parts stand in (Borrow) where the part shows any.
 function Impl.ShownGroupsFor(mod, part, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     part = Impl.Part(mod, part)
     if not (part and part.shownGroupsFor) then return Impl.GroupsFor(mod, part, scope) end
@@ -514,13 +502,13 @@ end
 
 -- The part and group that own a setting key (catalog key or host setting id).
 function Impl.PartOf(mod, key)
-    local record = key and Build(mod).owner[key]
+    local record = key and (mod.index or Build(mod)).owner[key]
     if record then return record.group.part, record.group end
 end
 
 -- The checklist item whose switch the setting is (nil for any other setting).
 function Impl.ItemOf(mod, key)
-    local record = key and Build(mod).owner[key]
+    local record = key and (mod.index or Build(mod)).owner[key]
     local part = record and record.presence and record.group.part
     return part and part.checklistParent and part or nil
 end
@@ -528,9 +516,12 @@ end
 -- Where the setting's control is: its own part and group, or for a checklist item's switch the
 -- parent part and its checklist group.
 function Impl.HomeOf(mod, key)
-    local item = Impl.ItemOf(mod, key)
-    if item then return item.checklistParent, item.checklistParent.checklistGroup end
-    return Impl.PartOf(mod, key)
+    local record = key and (mod.index or Build(mod)).owner[key]
+    if not record then return end
+    local group = record.group
+    local parent = record.presence and group.part.checklistParent
+    if parent then return parent, parent.checklistGroup end
+    return group.part, group
 end
 
 -- The setting's record (its flags), scope bits and old section id.
@@ -560,7 +551,7 @@ end
 ------------------------------------------------------------------ rows
 -- Whether a setting shows on this client and variant at all (hidden, font variants).
 local function Shows(mod, record, variant)
-    local hidden, client = record.hidden, Build(mod).client
+    local hidden, client = record.hidden, (mod.index or Build(mod)).client
     if (hidden == true or OnClient(hidden, client)) and not record.editor then return false end
     if record.font == "suite" and variant ~= true then return false end
     if record.font == "shared" and variant == true then return false end
@@ -615,8 +606,9 @@ end
 -- The note a setting without a row (preview-edited, or a part's own switch) leaves in its group:
 -- the condition its hint names ("note:<code>"), nil without a hint text (Hint: only an inline kind has one).
 function Impl.NoteId(mod, record, variant, key)
+    if not record.hint then return nil end
     local rowless = Impl.PreviewEdited(mod, record) or key ~= nil and Impl.IsSwitch(mod, record, key)
-    if not (record.hint and rowless and Shows(mod, record, variant)) then return nil end
+    if not (rowless and Shows(mod, record, variant)) then return nil end
     if not Impl.Hint(mod, record.hint) then return nil end
     return "note:" .. record.hint
 end
@@ -625,7 +617,7 @@ end
 -- control count once per group; hidden, no-control and preview-edited
 -- settings and the notes do not. variant: the adapter's SuiteFont() (font = "suite" rows).
 function Impl.Count(mod, part, scope, variant)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     scope = ScopeOf(index, scope)
     part = Impl.Part(mod, part)
     if not part or not index.bits[scope] then return 0 end
@@ -666,7 +658,7 @@ end
 -- An old section id (<prefix><id>, a favourite or a link) -> part, group.
 function Impl.LegacySection(mod, sectionId)
     if type(sectionId) ~= "string" then return nil end
-    local index, prefix = Build(mod), mod.prefix
+    local index, prefix = mod.index or Build(mod), mod.prefix
     local id = sectionId:sub(1, #prefix) == prefix and sectionId:sub(#prefix + 1) or sectionId
     local key = id:match("^status_offset_(.+)$")
     if key then return Impl.PartOf(mod, key) end
@@ -683,7 +675,7 @@ end
 
 -- Why a setting has no place on the page (user-facing reason, code), or nil.
 function Impl.Dropped(mod, key)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     local entry = key and index.dropped[key]
     if not entry or entry.client and entry.client ~= index.client then return nil end
     return entry[2], entry[1]
@@ -692,7 +684,7 @@ end
 -- The inline text of a hint code (setting field hint) and its kind; nil for a
 -- code without a known kind, so no other text reaches a row.
 function Impl.Hint(mod, code)
-    local hint = code and Build(mod).hints[code]
+    local hint = code and (mod.index or Build(mod)).hints[code]
     if type(hint) ~= "table" or not INLINE_KINDS[hint.kind] then return nil end
     return hint.text, hint.kind
 end
@@ -702,14 +694,14 @@ function Impl.InPart(mod, key, part)
     local home = key and Impl.HomeOf(mod, key)
     if not home or not part then return false end
     if home == part then return true end
-    local shared = Build(mod).owner[key].shared
+    local shared = (mod.index or Build(mod)).owner[key].shared
     return type(shared) == "string" and (" " .. shared .. " "):find(" " .. part.key .. " ", 1, true) ~= nil
 end
 
 -- "Applies to: <parts>" of a shared setting (its home, then the parts its shared names; past 80 characters the rest
 -- as "and N more"), nil for another.
 function Impl.AppliesTo(mod, key, scope)
-    local index = Build(mod)
+    local index = mod.index or Build(mod)
     local record = index.owner[key]
     if not (record and type(record.shared) == "string") then return nil end
     if record.appliesText then return P.Tr("Applies to: %s"):format(P.Tr(record.appliesText)) end
@@ -781,7 +773,7 @@ function Impl.RequiresText(mod, requires, part, scope)
 end
 
 -- Keys the data lists twice (the contracts expect none).
-function Impl.Duplicates(mod) return Build(mod).duplicates end
+function Impl.Duplicates(mod) return (mod.index or Build(mod)).duplicates end
 
 -- The section id of a part and group (<prefix><part>_<group>).
 function Impl.SectionId(mod, part, group)

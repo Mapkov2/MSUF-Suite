@@ -118,18 +118,16 @@ function HomesList.ShowTab(mod, ui, part, home)
     if home and home.tab and set and not OnTab(mod, ui, home) then set(ui, home.tab) end
 end
 
--- Whether a home shows a row, tile or editor on a scope, its list switch included (its plans are cached): a home
+-- Whether a home shows a row, tile or editor on a scope, its list switch included (the answer is cached): a home
 -- without is not listed there.
 function HomesList.Shows(mod, home, scope, variant)
-    if #mod.homes.PartsOn(home, scope) == 0 then return false end
+    local parts = mod.homes.PartsOn(home, scope)
+    if #parts == 0 then return false end
     local switch = home.switch and mod.registry.Part(home.switch)
     if switch and mod.registry.HasScope(switch.applies, scope) and #mod.registry.PresenceFor(switch, scope) > 0 then
         return true
     end
-    for _, group in ipairs(mod.homes.Sections(home.panel, scope, variant)) do
-        if group.id ~= "picker" and (#group.plan > 0 or group.dotColors or group.headed) then return true end
-    end
-    return false
+    return mod.homes.HasRows(home, parts, scope, variant)
 end
 
 local function Applies(mod, ui, home)

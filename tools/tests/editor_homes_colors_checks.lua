@@ -8,7 +8,8 @@
 --   (f) a color picked there is one undo step;
 --   (g) no tile writes a color, and no button of the page (the preview's strip and tools, the inspector's chips) is a
 --       color action: its text never ends in "color" or "colors" (MSUF's core rule, menu_editor_homes_color_dots_smoke);
---   (h) every color behind a ::: is reached on every scope: a jump to it ends on its section's dots and pulses them.
+--   (h) every color behind a ::: is reached on every scope: a jump to it ends on its section's dots and pulses them;
+--   (i) the parts list finds the homes that show something without planning their sections.
 local c = ...
 local P, M, mod, Check, ID = c.P, c.M, c.mod, c.Check, c.ID
 local homes, Nav, Registry, List = P.EditorHomes.Of(mod), mod.nav, mod.registry, P.EditorHomesList
@@ -343,6 +344,60 @@ elseif ID == "damageMeter" then
     Check(shown and not reset:IsShown() and P.Get(ID, "headerColor") == mod.rows.LookValue("headerColor")
         and not P.Edited(ID, "headerColor") and P.Edited(ID, "titleColor") and P.Get(ID, "headerAlpha") == 55
         and P.Get(ID, "barTexture") == "Solid", "the reset beside the dots must reset only changed colors")
+end
+
+------------------------------------------------------------------ (i)
+-- On fresh homes: the list shows exactly the homes whose sections show something, without planning their sections,
+-- and keeps the answer; a plan asks for each setting's row once.
+do
+    local index, registry, rows = mod.homesIndex, mod.registry, mod.rows
+    local rowId, plan, rowIds, plans, planned, twice = registry.RowId, rows.Plan, 0, 0, nil, nil
+    registry.RowId = function(record, key, ...)
+        rowIds = rowIds + 1
+        if planned then
+            twice = planned[key] and key or twice
+            planned[key] = true
+        end
+        return rowId(record, key, ...)
+    end
+    rows.Plan = function(...)
+        plans, planned = plans + 1, {}
+        return plan(...)
+    end
+    local function Filled(home, scope, variant)
+        if #homes.PartsOn(home, scope) == 0 then return false end
+        local switch = home.switch and registry.Part(home.switch)
+        if switch and registry.HasScope(switch.applies, scope) and #registry.PresenceFor(switch, scope) > 0 then return true end
+        for _, group in ipairs(homes.Sections(home.panel, scope, variant)) do
+            if group.id ~= "picker" and (#group.plan > 0 or group.dotColors or group.headed) then return true end
+        end
+        return false
+    end
+    local total = { list = { 0, 0 }, sections = { 0, 0 } }
+    local function Counted(name, call, ...)
+        rowIds, plans, planned = 0, 0, nil
+        local result = call(...)
+        total[name][1], total[name][2] = total[name][1] + plans, total[name][2] + rowIds
+        return result, plans
+    end
+    for _, scope in ipairs(Registry.Scopes()) do
+        for _, variant in ipairs({ false, true }) do
+            mod.homesIndex = nil
+            for _, home in ipairs(homes.List()) do
+                local where = ("%s %s/%s (%s)"):format(ID, scope, home.key, tostring(variant))
+                local shows = Counted("list", List.Shows, mod, home, scope, variant)
+                Check(not shows or next(home.plans) == nil, where .. ": the list planned a whole home")
+                local again, repeated = Counted("list", List.Shows, mod, home, scope, variant)
+                Check(again == shows and repeated == 0, where .. ": the list planned a home again")
+                Check(shows == Counted("sections", Filled, home, scope, variant), where .. ": the list and the sections disagree")
+                homes.Sections(home.panel, scope, variant)
+            end
+        end
+    end
+    Check(not twice, ID .. ": a plan asked twice for the row of " .. tostring(twice))
+    registry.RowId, rows.Plan, mod.homesIndex = rowId, plan, index
+    print(("homes plans %s: list %d plans, %d row ids; sections %d plans, %d row ids"):format(ID, total.list[1], total.list[2],
+        total.sections[1], total.sections[2]))
 end
 
 W.OpenContextColors, T.PlayNeonFlash = open, flash

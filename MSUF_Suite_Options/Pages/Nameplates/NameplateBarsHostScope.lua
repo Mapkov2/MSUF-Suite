@@ -103,7 +103,7 @@ end
 -- The setting key of a search target: the shape's first stored key, or the name it had before the split.
 local function IsTarget(spec, key)
     local prefix = "msufsuite.nameplates."
-    return key == prefix .. spec.keys[1] or key == prefix .. spec.legacy[1]
+    return key == prefix .. Textures.SectionKeys(spec)[1] or key == prefix .. spec.legacy[1]
 end
 
 -- Old targets (saved searches, favourites, links) of a section the scope no longer builds land on the note and its

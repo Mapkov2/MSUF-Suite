@@ -222,19 +222,26 @@ local function Said(registry, record, id)
     return id and record.requires or nil
 end
 
+local EMPTY_KEYS = {}
+
 -- The rows of one group on one scope, in registry order: { id, keys = { ... },
 -- record, overlay = id?, editor = id?, number = true?, note = true?, sameNote = true?, checklist = item? }
 -- (note: the hint of a setting without a row, a preview-edited one or a part's own switch, as plain text;
 -- sameNote: an earlier row of the group already shows this hint or requirement; checklist: the item
--- whose checkbox the row is).
+-- whose checkbox the row is). Second: the placed keys without a row (nil for a checklist).
 function Impl.Plan(mod, part, group, scope, variant)
-    local registry, rows, byId, notes = mod.registry, {}, {}, {}
+    local registry = mod.registry
     if group.checklist then return ChecklistPlan(registry, part, group, scope) end
+    local rows, byId, notes, rowless = {}, {}, {}, nil
     for _, key in ipairs(registry.RowKeys(part, group, scope)) do
         local record = registry.Setting(key)
         local dropped = not record or registry.Dropped(key)
         local id = not dropped and registry.RowId(record, key, variant)
         local note = not dropped and not id and registry.NoteId(record, variant, key)
+        if not dropped and not id then
+            rowless = rowless or {}
+            rowless[#rowless + 1] = key
+        end
         if id or note then
             -- A hint or requirement several rows share shows once per group, under the first of them; a tag
             -- (where the setting applies) shows on every row.
@@ -252,7 +259,7 @@ function Impl.Plan(mod, part, group, scope, variant)
             if said then notes[said] = true end
         end
     end
-    return rows
+    return rows, rowless or EMPTY_KEYS
 end
 
 -- The overlay's own settings of one part on one scope (every group).

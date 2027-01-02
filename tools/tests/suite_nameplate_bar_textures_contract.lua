@@ -852,6 +852,28 @@ assert(loadfile(root .. "/MSUF_Suite_Options/Menu/DropdownPreview.lua"))("Option
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarTextures.lua"))("Options", P)
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/Nameplates/NameplateBarsHostScope.lua"))("Options", P)
 local Bars = P.NameplateBarTextures
+for _, spec in pairs(Bars.Specs) do
+    assert(not spec.keys, "unused section expanded on attach: " .. spec.section)
+    local keys = Bars.SectionKeys(spec)
+    assert(Bars.SectionKeys(spec) == keys, "repeated lookup rebuilt " .. spec.section)
+    local n = 0
+    for _, legacy in ipairs(spec.legacy) do
+        local mask = scopedKinds.BitsOf[legacy]
+        if mask then
+            for _, scope in ipairs(scopedKinds.List) do
+                local bit = scopedKinds.Bit[scope]
+                if mask % (2 * bit) >= bit then
+                    n = n + 1
+                    assert(keys[n] == scopedKinds.Key(scope, legacy), legacy .. " lost " .. scope)
+                end
+            end
+        else
+            n = n + 1
+            assert(keys[n] == legacy, "global key changed: " .. legacy)
+        end
+    end
+    assert(#keys == n, "unexpected keys in " .. spec.section)
+end
 local function Same(a, b)
     for key, value in pairs(a) do if b[key] ~= value then return false end end
     for key, value in pairs(b) do if a[key] ~= value then return false end end
@@ -1307,7 +1329,11 @@ do
     ConfigureTextures({}, style)
     cast.visible, cast.protected, cast.reverseFill = false, false, false
 
+    local finishes, onLayout = 0, T.OnLayout
+    T.OnLayout = function(...) finishes = finishes + 1 return onLayout(...) end
     T.PaintAdded(uf, function() end)
+    T.OnLayout = onLayout
+    assert(finishes == 0, "a hidden Spark waited for the end of the plate paint")
     assert(border.alpha == 0 and targetInd.alpha == 0 and cast.Spark.alpha == 0,
         "Add must keep immediate CastOutline and Spark ownership")
     local addDirReads = dirReads
@@ -1322,6 +1348,39 @@ do
         "Restore reread GetReverseFill when fill direction was never changed")
     assert(targetReads == 1 and targetWrites == 2,
         "TargetState duplicated NativeAlpha probes on CastTargetIndicator")
+
+    -- One access query of the castbar answers its whole bind or release. A
+    -- native fill change runs foreign hooks, so the castbar is asked again.
+    local queries, blockedAccess, castAccess = 0, uf.CanBeAccessedInContext, cast.CanBeAccessedInContext
+    function cast:CanBeAccessedInContext() queries = queries + 1 return not self.denied end
+    T.PaintAdded(uf, function() end)
+    assert(queries == 1 and border.alpha == 0, "a castbar bind asked for access " .. queries .. " times")
+    queries = 0
+    T.Restore(uf)
+    assert(queries == 1 and border.alpha == 1, "a castbar release asked for access " .. queries .. " times")
+    ConfigureTextures({ nativeCastFillTexture = "cast" }, style)
+    cast.barType = "standard"
+    hooksecurefunc(cast, "SetStatusBarTexture", function(self) self.denied = true end)
+    T.PaintAdded(uf, function() end)
+    assert(border.alpha == 1, "a castbar denied by its fill change was still styled")
+    cast.denied = nil
+    ConfigureTextures({}, style)
+    T.Apply(uf)
+    cast.denied = nil
+    T.Apply(uf, true)
+    assert(border.alpha == 0, "a denied castbar was not styled by the next paint")
+
+    -- A border denied in combat keeps its alpha for the end of combat.
+    uf.CanBeAccessedInContext = function() return true end
+    function border:CanBeAccessedInContext() return not self.locked end
+    combat, border.locked = true, true
+    T.Restore(uf)
+    assert(border.alpha == 0 and targetInd.alpha == 1 and cast.Spark.alpha == 1 and events.PLAYER_REGEN_ENABLED,
+        "a denied border stopped the release of the other regions or lost its replay")
+    border.locked = false
+    EndCombat()
+    assert(border.alpha == 1, "the end of combat did not give the border back")
+    uf.CanBeAccessedInContext, cast.CanBeAccessedInContext = blockedAccess, castAccess
 
     cast.visible, cast.protected = true, false
     cast.Border, cast.CastTargetIndicator, cast.GetReverseFill = savedBorder, savedTarget, savedDir
@@ -1393,12 +1452,13 @@ do
     ConfigureTextures({})
 end
 do
-    local shapeChecks, paints, bound = 0, 0
+    local shapeChecks, paints, bound, fitted = 0, 0, nil, 0
     local visual = {}
     private.SlantedHealth = {
         Configure = function() end,
         plans = { enemy = { enabled = true }, neutral = { enabled = true }, friendly = {}, friendlyNpc = {} },
         enabled = true,
+        OnLayout = function() fitted = fitted + 1 end,
         Apply = function(_, _, styled, _, _, visuals)
             shapeChecks = shapeChecks + 1
             bound = styled and visuals and visuals[health] or nil
@@ -1422,6 +1482,30 @@ do
     assert(shapeChecks == 2 and bound == visual, "combat replay did not rebind the cached Slanted visual")
     textures.Restore(uf)
     assert(shapeChecks == 3 and not bound, "Slanted texture release was skipped")
+
+    -- A slanted bar is fitted at the end of a new lease, also while the castbar style hides its Spark.
+    local appearance, hiddenSpark = private.CastAppearance, { showSpark = false }
+    fitted = 0
+    local function Done() return true end
+    private.CastAppearance = { Apply = Done, Restore = Done, OnLayout = function() end }
+    local styles = setmetatable({}, { __index = function() return hiddenSpark end })
+    textures.Configure(Views({ look = 3 }), styles)
+    textures.Paint(uf, Paint)
+    assert(fitted == 1, "a hidden Spark skipped the final fit of a slanted bar")
+    textures.Restore(uf)
+    -- Another plate type still uses the slant, so the global enabled flag stays set.
+    local plan = private.SlantedHealth.plans[private.PlateScope(uf)]
+    plan.enabled = false
+    textures.Configure(Views({ look = 3 }), styles)
+    textures.Paint(uf, Paint)
+    assert(fitted == 1, "a plain bar with a hidden Spark ran a final layout pass")
+    textures.Restore(uf)
+    plan.enabled = true
+    textures.Configure(Views({ look = 3 }), {})
+    textures.Paint(uf, Paint)
+    assert(fitted == 2, "a slanted health bar without cast styling lost its final fit")
+    textures.Restore(uf)
+    private.CastAppearance = appearance
 end
 do
     -- Context caches one timer handle per callback identity.

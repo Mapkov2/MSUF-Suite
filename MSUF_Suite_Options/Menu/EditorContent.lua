@@ -5,7 +5,8 @@ local native = "MSUF_Suite_EditorContent"
 -- quiet: the editor preload says nothing, so the first Suite page still reports a failed load.
 function P.LoadEditors(quiet)
     if ready then return true end
-    if busy then return false end
+    -- Search, focus and lazy namespace reads can arrive after the menu was opened.
+    if busy or P.Combat() then return false end
     busy = true
     local _, reason = C_AddOns.LoadAddOn(native)
     busy = false

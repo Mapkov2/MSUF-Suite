@@ -40,7 +40,7 @@ end
 local function NewHome(def)
     local home = { key = def.key, label = def.label, sub = def.sub, switch = def.switch, value = def.value, parts = def.parts or {},
         sharedScope = def.sharedScope,
-        tab = def.tab, picker = def.picker == true or nil, def = def, sections = {}, byName = {}, plans = {}, guests = {} }
+        tab = def.tab, picker = def.picker == true or nil, def = def, sections = {}, byName = {}, plans = {}, hasRows = {}, guests = {} }
     home.panel = { key = "home:" .. def.key, home = home, label = def.label, row = NONE }
     return home
 end
@@ -197,16 +197,19 @@ end
 -- One group's planned rows (rows.Plan) and its colors, every spec marked with its part and group.
 local function GroupPlan(mod, part, group, scope, variant)
     local registry, ofPart = mod.registry, Index(mod).ofPart
-    local plan, colors = {}, {}
-    for _, spec in ipairs(mod.rows.Plan(part, group, scope, variant)) do
+    local plan, colors = {}, nil
+    local rows, rowless = mod.rows.Plan(part, group, scope, variant)
+    for _, spec in ipairs(rows) do
         -- A checklist item whose switch a list row or a picker tile carries (its own home's) has no checkbox here.
         local own = spec.checklist and ofPart[spec.checklist.key]
         if not (own and (own.picker or own.switch == spec.checklist.key)) then plan[#plan + 1] = spec end
     end
-    for _, key in ipairs(registry.RowKeys(part, group, scope)) do
+    for _, key in ipairs(rowless or registry.RowKeys(part, group, scope)) do
         local record = registry.Setting(key)
-        if record and not registry.Dropped(key) and not registry.RowId(record, key, variant) and ColorRow(mod, key, record, variant) then
+        if (rowless or record and not registry.Dropped(key) and not registry.RowId(record, key, variant))
+            and ColorRow(mod, key, record, variant) then
             local id = "color:" .. (record.control or key)
+            colors = colors or {}
             local spec = colors[id]
             if spec then
                 spec.keys[#spec.keys + 1] = key
@@ -228,33 +231,43 @@ end
 
 -- The rows of the home's parts on a scope by section: { [section] = { spec, ... } }. A setting another part shows too
 -- (registry shared) stays with its own part; a note (the hint of a setting the preview edits) follows the row before
--- it in its group, else the next one.
-local function Sort(mod, home, parts, scope, variant)
-    local registry, sorted = mod.registry, {}
+-- it in its group, else the next one. any: only whether a section gets a row (true at the first one).
+local function Sort(mod, home, parts, scope, variant, any)
+    local registry, sorted = mod.registry, not any and {}
     for _, part in ipairs(parts) do
         local switch = SwitchSpec(mod, home, part, scope)
         if switch then
             switch.part = part
             local section, into = Impl.Place(mod, part, switch.keys[1], scope)
-            if into == home then Add(sorted, section, switch) end
+            if into == home then
+                if any and not section.caption then return true end
+                if not any then Add(sorted, section, switch) end
+            end
         end
         for _, group in ipairs(registry.ShownGroupsFor(part, scope)) do
-            local last, waiting = nil, {}
+            local last, waiting = nil, not any and {}
             for _, spec in ipairs(GroupPlan(mod, part, group, scope, variant)) do
                 if registry.HomeOf(spec.keys[1]) == part then
                     if spec.note then
-                        if last then Add(sorted, last, spec) else waiting[#waiting + 1] = spec end
+                        if not any then
+                            if last then Add(sorted, last, spec) else waiting[#waiting + 1] = spec end
+                        end
                     else
                         local section, into = Impl.Place(mod, part, spec.keys[1], scope)
                         last = into == home and section or nil
-                        for i = 1, last and #waiting or 0 do Add(sorted, last, waiting[i]) end
-                        if last then Add(sorted, last, spec) waiting = {} end
+                        if any then
+                            if last and not last.caption then return true end
+                        elseif last then
+                            for i = 1, #waiting do Add(sorted, last, waiting[i]) end
+                            Add(sorted, last, spec)
+                            if #waiting > 0 then waiting = {} end
+                        end
                     end
                 end
             end
         end
     end
-    return sorted
+    return not any and sorted
 end
 
 -- A stored key of a template on a scope among the home's parts (tiles and section switches name templates).
@@ -392,13 +405,32 @@ local function Group(section, plan, switchKey, palette)
         caption = section.caption, plan = rows, dotColors = colors, switchKey = switchKey, headed = headed, keys = keys }
 end
 
+local function PlanKey(home, scope, variant, focus)
+    local signature = home.def.signature and home.def.signature(scope) or ""
+    return tostring(scope) .. (variant and ":suite" or "") .. (home.picker and ":" .. tostring(focus and focus.key) or "") .. signature, signature
+end
+
+-- Whether Sections has a group with content besides the picker, kept like its plans: every row ends in a shown group
+-- (Tiled and Group only fold it), so the first one answers. def.arrange may fill an empty home, never empty one.
+function Impl.HasRows(mod, home, parts, scope, variant)
+    local key = PlanKey(home, scope, variant)
+    local has = home.hasRows[key]
+    if has ~= nil then return has end
+    has = Sort(mod, home, parts, scope, variant, true)
+    if not has and home.def.arrange then
+        for _, group in ipairs(Impl.Sections(mod, home.panel, scope, variant)) do
+            has = has or group.id ~= "picker" and (#group.plan > 0 or group.dotColors ~= nil or group.headed == true)
+        end
+    end
+    home.hasRows[key] = has
+    return has
+end
+
 -- The groups the settings column shows for a home on a scope (EditorAllSettings takes them as a part's groups):
 -- a picker home's tiles first, then every section with rows, a caption only above a shown section.
 function Impl.Sections(mod, panelPart, scope, variant, focus)
     local home = panelPart.home
-    local planKey = tostring(scope) .. (variant and ":suite" or "") .. (home.picker and ":" .. tostring(focus and focus.key) or "")
-    local signature = home.def.signature and home.def.signature(scope) or ""
-    planKey = planKey .. signature
+    local planKey, signature = PlanKey(home, scope, variant, focus)
     local list = home.plans[planKey]
     if list then return list end
     Editors(mod)
