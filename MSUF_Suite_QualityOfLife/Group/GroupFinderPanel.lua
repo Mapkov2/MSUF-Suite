@@ -301,6 +301,9 @@ end
 
 local function PickDungeon(chip) return Commit("activities", Filters.Toggle(Config().activities, chip.id)) end
 local function Flip(chip) return Commit(chip.key, not Config()[chip.key]) end
+local function FlipDeclined()
+    if not NS.InCombat() then S.Set(ID, "hideDeclined", not Config().hideDeclined) end
+end
 local function PickDifficulty(row) return Commit("difficulty", row.index) end
 
 -- The value beside the score caption and the filled part of the track.
@@ -327,7 +330,7 @@ end
 
 -- Reset filters: every switch off, every dungeon, no minimum score and the default difficulty.
 local function Reset()
-    local values = { activities = "", minimumRating = 0, difficulty = Rule("difficulty").default }
+    local values = { activities = "", minimumRating = 0, difficulty = Rule("difficulty").default, hideDeclined = false }
     for _, spec in ipairs(TOGGLES) do values[spec.key] = false end
     return S.ResetKeys(ID, values) == true and Filters.Apply()
 end
@@ -476,6 +479,12 @@ function Panel.Build(frame)
         Panel.Tooltip(chip, title, S.Text(spec.tip), spec.note and S.Text(spec.note))
         Panel.toggles[i] = chip
     end
+    local declined = Chip(body, FlipDeclined)
+    declined:SetWidth(G.width)
+    declined.label:SetText(S.Text("Hide declined groups"))
+    Panel.Tooltip(declined, S.Text("Hide declined groups"),
+        S.Text("Covers groups that declined your Mythic+ application in the last 15 minutes. Click a covered row to show it."))
+    Panel.declined = declined
     Lower(body)
 end
 
@@ -553,6 +562,13 @@ function Panel.Draw(config, shown)
         chip.selected = config[chip.key] == true
     end
     y = y - G.caption - Grid(#Panel.toggles) - G.section
+    local show = config.hideDeclined == true or Rows.state.now ~= nil or P.GroupFinderStatistics.DeclineTime() ~= nil
+    Panel.declined:SetShown(show)
+    if show then
+        Panel.declined.selected = config.hideDeclined == true
+        Place(Panel.declined, 1, y + G.section - G.gap)
+        y = y - G.chip - G.gap
+    end
     Panel.lower:ClearAllPoints()
     Panel.lower:SetPoint("TOPLEFT", 0, y)
     -- A redraw during a drag would move the thumb back under the cursor.

@@ -187,6 +187,54 @@ do
     Check(publicCalls == 0, "visibility watchers entered the Lua public wrapper on every signal")
 end
 
+-- The three visibility setters share subscribers. Native scripts and
+-- partially available setter sets must keep their own delivery paths.
+do
+    local original, hooks = hooksecurefunc, {}
+    local parent = NewFrame()
+    local partial = NewFrame()
+    partial.SetShown = false
+    hooksecurefunc = function(object, method, handler)
+        if object == parent or object == partial then
+            local installed = hooks[object] or {}
+            hooks[object] = installed
+            Check(not installed[method], "a setter was hooked twice")
+            installed[method] = handler
+        end
+        return original(object, method, handler)
+    end
+    local a, b, late = NewFrame(parent, { OnShow = function() end }), NewFrame(parent), NewFrame(parent)
+    local order, reads = "", 0
+    function b:IsVisible() reads = reads + 1 return parent.shown end
+    local function Third() order = order .. "c" end
+    HookScript(a, "OnHide", function()
+        order = order .. "a"
+        HookScript(late, "OnHide", Third)
+    end)
+    HookScript(b, "OnHide", function() order = order .. "b" end)
+    local installed = hooks[parent]
+    Check(installed.Show and installed.Show == installed.Hide and installed.Hide == installed.SetShown,
+        "identical visibility subscribers allocated separate dispatchers")
+    reads = 0
+    parent:Hide()
+    Check(order == "ab" and reads == 1, "shared parent delivered twice or extended the active pass")
+    parent:Show()
+    parent:SetShown(false)
+    Check(order == "ababc" and reads == 3, "one-sided visibility or registration order changed")
+    local first, second = NewFrame(partial), NewFrame(partial)
+    local one, two = 0, 0
+    HookScript(first, "OnHide", function() one = one + 1 end)
+    Check(not hooks[partial].SetShown, "a missing method was hooked")
+    partial.SetShown = Frame.SetShown
+    HookScript(second, "OnHide", function() two = two + 1 end)
+    partial:SetShown(false)
+    Check(one == 0 and two == 1, "a late setter changed the original subscriptions")
+    partial:Show()
+    partial:Hide()
+    Check(one == 1 and two == 2, "original methods lost their observers")
+    hooksecurefunc = original
+end
+
 -- A Blizzard window with native OnShow and OnHide (BankFrameTemplate,
 -- ContainerFrameTemplate), a plain container and an item button without them.
 local nativeShows = 0
@@ -304,7 +352,12 @@ Check(ownedShows == 1, "owned=true direct OnShow hook did not fire")
 
 -- Every OnShow, OnHide and OnSizeChanged hook in the skin goes through the
 -- helper; the only exceptions hook frames the skin creates or press scripts.
+local microBar = ReadFile("MSUF_Suite_Skin/Adapters/OwnedMicroBar.lua")
+Check(microBar:find('bar = CreateFrame("Frame", BAR_NAME, healthGate)', 1, true)
+    and microBar:find("Visibility.Attach(OwnedMicroBar, bar, healthGate)", 1, true),
+    "the visibility hook must observe the skin's own micro bar")
 local exceptions = {
+    ["MSUF_Suite_Skin/Adapters/OwnedMicroBarVisibility.lua"] = 'bar:HookScript("OnShow", OnBarShow)',
     ["MSUF_Suite_Skin/Rendering/WindowControlDelegate.lua"] = 'owner:HookScript("OnHide", OwnerHidden)', -- the skin's own cell or tab
 }
 -- A script named by a variable may be one of them.

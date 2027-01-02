@@ -24,7 +24,11 @@ C_AddOns = {
     IsAddOnLoaded = function(name) return true, name == "Loaded" end,
 }
 local SECRET = {}
-issecretvalue = function(value) return value == SECRET end
+local watchMethod, methodProbes
+issecretvalue = function(value)
+    if watchMethod and value == watchMethod then methodProbes = methodProbes + 1 end
+    return value == SECRET
+end
 local loadPlatform = assert(loadfile(root .. "/MSUF_Suite/Core/Platform.lua"))
 loadPlatform("MSUF_Suite", Suite)
 do
@@ -90,6 +94,18 @@ do
     assert(not Suite.Safety.IsForbidden(nil) and not Suite.Safety.IsForbidden({})
         and not Suite.Safety.IsForbidden({ IsForbidden = SECRET })
         and not Suite.Safety.IsForbidden({ IsForbidden = true }))
+end
+do
+    local answer, calls = true, 0
+    local frame = { CanBeAccessedInContext = function() calls = calls + 1 return answer end }
+    watchMethod, methodProbes = frame.CanBeAccessedInContext, 0
+    assert(Suite.Safety.CanAccessFrame(frame) and methodProbes == 1, "access method checked twice")
+    answer = SECRET
+    assert(not Suite.Safety.CanAccessFrame(frame) and calls == 2, "stale access permission")
+    watchMethod, frame.CanBeAccessedInContext = nil, SECRET
+    assert(not Suite.Safety.CanAccessFrame(frame) and calls == 2)
+    frame.CanBeAccessedInContext = true
+    assert(Suite.Safety.CanAccessFrame(frame) and calls == 2)
 end
 -- Statuses stay English until shown; one that names an addon is translated
 -- once, from its English format, and keeps the name.

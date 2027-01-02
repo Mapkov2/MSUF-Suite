@@ -11,32 +11,32 @@ local SHOWN_EVENTS = { "LFG_LIST_SEARCH_RESULTS_RECEIVED", "LFG_LIST_SEARCH_RESU
     "PLAYER_LEVEL_UP" }
 local PARTY_EVENTS = { GROUP_ROSTER_UPDATE = true, PLAYER_ROLES_ASSIGNED = true, LFG_ROLE_UPDATE = true }
 local SCOPES = { "Session", "Character", "Account" }
-local CELLS = { "Applied", "Invited", "Accepted", "Declined", "Cancelled", "Expired" }
+local CELLS = { "Applied", "Invited", "Accepted", "Declined", "Cancelled", "Full/expired" }
 local G = Panel.GRID
 -- The statistics section: its header line, then two rows of cells, a count over its name.
 local ROW = G.title + 2 + G.small
 local STATS = G.pill + 6 + ROW + 6 + ROW
--- One wake-up for the next visible listing to cross a minute boundary.
-local function AgeDue(self)
-    self.ageAt = nil
-    if self.active and Rows.shown then self.listings:Request() end
+local function Expire(self)
+    self.declineAt = nil
+    if self.active and Rows.shown then self.job:Request() end
 end
-local function ScheduleAge(due)
-    if due == M.ageAt then return end
-    M.ageAt = due
-    if due then M.context:After(math.max(.05, due - GetTime()), AgeDue)
-    else M.context:Cancel(AgeDue) end
+-- One deadline for the visible marks and the filtered match count. The
+-- context moves an existing deadline rather than allocating another timer.
+local function Schedule(at)
+    if at == M.declineAt then return end
+    M.declineAt = at
+    if at then M.context:After(math.max(0, at - GetTime()), Expire)
+    else M.context:Cancel(Expire) end
 end
 local function RowUpdated(row)
     if Rows.Paint(row) then M.listings:Request() end
 end
-
 -- Listings path: a listing changed, so only the rows and the match line repaint.
 local function Listings()
     if not M.frame or not M.active or not Rows.shown then return end
     Rows.Repaint(M.config)
-    ScheduleAge(Rows.state.deadline)
     Panel.Count()
+    Schedule(Rows.state.deadline)
 end
 -- The statistics: the scope switch sized to its name and one count per cell,
 -- a zero one quiet; returns the section height.
@@ -91,10 +91,10 @@ local function Draw()
     M.listings:Cancel()
     local c = M.config
     Rows.Repaint(c)
-    ScheduleAge(Rows.state.deadline)
     local eligible = Filters.Eligible()
     local y = -G.header
     local body = Panel.Draw(c, c.filters and eligible)
+    Schedule(Rows.state.deadline)
     if body > 0 then y = y - body - G.section end
     M.reason:SetShown(c.filters and not eligible)
     if c.filters and not eligible then
@@ -229,10 +229,10 @@ local function Shown()
 end
 local function Hidden()
     Panel.HideTip()
+    Schedule(nil)
+    Rows.state.deadline = nil
     if not Rows.shown then return end
     Rows.shown = false
-    ScheduleAge(nil)
-    Rows.state.deadline = nil
     Panel.list:Hide()
     Data.Clear()
     -- Roster and role events are not observed while closed.
@@ -275,7 +275,10 @@ function M:Refresh()
     if self.frame then Shape() end
     if self.attached then self.context:RemoveEvent("ADDON_LOADED") end
     Stats.HistoryEnabled(self.config.history)
-    if self.config.statistics or self.config.history then
+    local hiding = self.config.filters and self.config.hideDeclined
+    if self.hiding and not hiding then Stats.ResetReveals() end
+    self.hiding = hiding
+    if self.config.statistics or self.config.history or self.config.listingMarks or hiding then
         if not self.tracking then Stats.Start(self.config) end
         self.tracking = true
         self.context:Event("LFG_LIST_APPLICATION_STATUS_UPDATED", Event, IN_COMBAT)
@@ -297,6 +300,7 @@ function M:Enable()
 end
 function M:Disable()
     Stats.HistoryEnabled(false)
+    Stats.ClearDeclines()
     self.tracking = nil
     Hidden()
     Rows.HideAll()

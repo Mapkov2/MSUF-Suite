@@ -4,7 +4,7 @@ if NS.Client.isForever then return end
 local Stats = { session = {}, applications = {}, serial = 0, counts = {} }
 P.GroupFinderStatistics = Stats
 local KEYS = { "applied", "invited", "accepted", "declined", "cancelled", "expired" }
-local OUTCOME = { invited = "invited", inviteaccepted = "accepted", declined = "declined", declined_full = "declined",
+local OUTCOME = { invited = "invited", inviteaccepted = "accepted", declined = "declined", declined_full = "expired",
     invitedeclined = "cancelled", declined_delisted = "expired", failed = "expired", timedout = "expired", cancelled = "cancelled" }
 local function Account()
     local root = NS.RootDB
@@ -37,6 +37,35 @@ local function Identity(id)
     if not S.Public(mythic) or mythic ~= true then return end
     return S.PublicText(result.partyGUID) or tostring(id), result, info
 end
+-- Only an observed rejection with a public party GUID is actionable. Older
+-- saved "declined" records include full groups and cannot drive this filter.
+-- Result IDs are recycled independently of the party. Keep the last 128
+-- rejections in their own ring, indexed only by the public party GUID.
+local declines, ring, head, lastExpiry = {}, {}, 0, nil
+local function Decline(guid)
+    head = head % 128 + 1
+    local old = ring[head]
+    if old and declines[old.guid] == old then declines[old.guid] = nil end
+    lastExpiry = GetTime() + 900
+    local entry = { guid = guid, expires = lastExpiry }
+    declines[guid], ring[head] = entry, entry
+end
+function Stats.ClearDeclines()
+    if lastExpiry then declines, ring, head, lastExpiry = {}, {}, 0, nil end
+end
+function Stats.ResetReveals()
+    for _, entry in pairs(declines) do entry.revealed = nil end
+end
+function Stats.DeclineTime()
+    if not lastExpiry then return end
+    local now = GetTime()
+    if now < lastExpiry and next(declines) then return now end
+    Stats.ClearDeclines()
+end
+function Stats.Declined(guid, now)
+    local record = guid and declines[guid]
+    if record and record.expires > now then return record end
+end
 local function New(id, identity)
     local oldest, oldestSerial, count
     count = 0
@@ -44,7 +73,7 @@ local function New(id, identity)
         count = count + 1
         if not oldestSerial or record.serial < oldestSerial then oldest, oldestSerial = key, record.serial end
     end
-    if count >= 128 then Stats.applications[oldest] = nil end
+    if count >= 128 and not Stats.applications[id] then Stats.applications[oldest] = nil end
     Stats.serial = Stats.serial + 1
     local record = { identity = identity, serial = Stats.serial }
     Stats.applications[id] = record
@@ -57,6 +86,8 @@ function Stats.Changed(id, status, old, config)
         local identity, result, info = Identity(id)
         if not identity then return false end
         if record and record.identity == identity and record.status == status then return false end
+        -- A new application supersedes a rejection for this party only.
+        declines[identity] = nil
         record = New(id, identity)
         record.status = status
         if not config or config.statistics then Increment("applied") end
@@ -70,9 +101,13 @@ function Stats.Changed(id, status, old, config)
     if status ~= "invited" then record.terminal = true end
     if record[key] then return false end
     record[key] = true
+    if status == "declined" and old == "applied" then
+        local guid = S.PublicText(S.PublicField(C_LFGList.GetSearchResultInfo(id), "partyGUID"))
+        if guid and guid == record.identity then Decline(guid) end
+    end
     if not config or config.statistics then Increment(key) end
     if config and config.history and record.entry then
-        record.entry.outcome = key
+        record.entry.outcome = status == "declined_full" and "full" or key
         Stats.Invalidate()
     end
     return true
@@ -91,6 +126,7 @@ function Stats.Start(config)
             if identity then
                 local _, status = C_LFGList.GetApplicationInfo(id)
                 if S.PublicText(status) then
+                    if Pending(status) then declines[identity] = nil end
                     local record = New(id, identity)
                     record.status = status
                     if config and config.history and Pending(status) then
@@ -116,7 +152,7 @@ end
 -- The saved ring keeps no player name or listing text. Only a public party GUID
 -- can match a relisted row. Result IDs alone are recycled by the client.
 local LIMIT, recent, store, view = 500, {}, nil, nil
-local labels = { applied = "Applied", invited = "Invited", accepted = "Accepted",
+local labels = { applied = "Applied", invited = "Invited", accepted = "Accepted", full = "Group full",
     declined = "Declined", cancelled = "Cancelled", expired = "Expired" }
 
 function Stats.Invalidate()
@@ -203,6 +239,7 @@ local function Clear()
             if not current or store ~= current then return end
             for i = 1, LIMIT do store[i] = nil end
             store.head, recent = 0, {}
+            Stats.ClearDeclines()
             for _, record in pairs(Stats.applications) do record.entry = nil end
             Stats.Invalidate()
             if Stats.repaint then Stats.repaint() end
@@ -212,6 +249,6 @@ end
 function Stats.ShowHistory()
     if not store or NS.InCombat() then return end
     S.ToolListWindow.Open(Stats, { title = "Mythic+ application history", rows = Rows,
-        help = "Newest first. A gold line marks a previous application in the Group Finder.",
+        help = "Gold marks a previous application. Red marks a rejection in the last 15 minutes.",
         empty = "No applications recorded yet.", actions = { { label = "Clear history", run = Clear } } })
 end

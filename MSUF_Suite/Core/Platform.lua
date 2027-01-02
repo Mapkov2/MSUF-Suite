@@ -564,7 +564,7 @@ function Suite.Safety.CanAccessFrame(frame)
     if IsSecret(frame) or type(frame) ~= "table" or Suite.Safety.IsForbidden(frame) then return false end
     local check = frame.CanBeAccessedInContext
     if IsSecret(check) then return false end
-    if not PublicFunction(check) then return true end
+    if type(check) ~= "function" then return true end
     local allowed = check(frame)
     return not IsSecret(allowed) and allowed == true
 end
@@ -605,7 +605,7 @@ end
 local VISIBILITY_METHODS = { "Show", "Hide", "SetShown" }
 local SIZE_METHODS = { "SetSize", "SetWidth", "SetHeight" }
 local FOLLOWED_SCRIPTS = { OnShow = true, OnHide = true, OnSizeChanged = true }
--- Hooked object -> script or method -> relays: one native hook per pair.
+-- Hooked object -> script, method or visibility group -> relays.
 local followers = setmetatable({}, { __mode = "k" })
 -- Followed frame -> script -> callbacks, and the frame's last visibility.
 local watchers = setmetatable({}, { __mode = "k" })
@@ -653,13 +653,20 @@ local function FanOut(relays)
 end
 
 local function Follow(object, key, relay, isScript)
-    local byKey = followers[object] or {}
-    followers[object] = byKey
+    local byKey = followers[object]
+    if not byKey then byKey = {} followers[object] = byKey end
     local relays = byKey[key]
     if not relays then
         relays = {}
         byKey[key] = relays
-        if isScript then object:HookScript(key, FanOut(relays)) else hooksecurefunc(object, key, FanOut(relays)) end
+        local dispatch = FanOut(relays)
+        if isScript then
+            object:HookScript(key, dispatch)
+        elseif key == VISIBILITY_METHODS then
+            for index = 1, #key do hooksecurefunc(object, key[index], dispatch) end
+        else
+            hooksecurefunc(object, key, dispatch)
+        end
     end
     relays[#relays + 1] = relay
 end
@@ -722,9 +729,18 @@ local function FollowVisibility(frame, watcher)
         end
         if not (needShow or needHide) then return end
         if not passive or object == frame and CaptionControl(frame) then
-            for index = 1, #VISIBILITY_METHODS do
-                local method = VISIBILITY_METHODS[index]
-                if object[method] then Follow(object, method, relay) end
+            -- All three setters signal the same visibility check. Keep partial
+            -- objects on per-method lists even if a missing setter appears later.
+            local hooks = followers[object]
+            if hooks and hooks[VISIBILITY_METHODS] or
+                not (hooks and (hooks.Show or hooks.Hide or hooks.SetShown))
+                and object.Show and object.Hide and object.SetShown then
+                Follow(object, VISIBILITY_METHODS, relay)
+            else
+                for index = 1, #VISIBILITY_METHODS do
+                    local method = VISIBILITY_METHODS[index]
+                    if object[method] then Follow(object, method, relay) end
+                end
             end
         end
         if object == UIParent or object == WorldFrame then return end

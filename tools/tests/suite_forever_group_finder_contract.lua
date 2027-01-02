@@ -8,7 +8,7 @@ InCombatLockdown = function() return inCombat end
 local categoryEnabled = true
 local mockEventFrame
 ScrollBoxListMixin = { Event = { OnInitializedFrame = "initialized", OnReleasedFrame = "released",
-    OnDataProviderReassigned = "reassigned" } }
+    OnDataProviderReassigned = "reassigned", OnUpdate = "updated" } }
 local function ScrollBox()
     local box = { callbacks = {}, rows = {} }
     function box:RegisterCallback(event, callback, token)
@@ -672,6 +672,7 @@ groups[1].activityIDs, groups[2].activityIDs = { 31, 37 }, { 38 }
 local category, chosenActivity, searches = 2, nil, 0
 C_LFGList = {
     GetSearchResultInfo = function(id) return groups[id] end,
+    HasSearchResultInfo = function(id) return groups[id] ~= nil end,
     GetActivityInfoTable = function(id) return { fullName = "Dungeon " .. id, shortName = "D" .. id } end,
 }
 C_ChatInfo = {
@@ -679,6 +680,7 @@ C_ChatInfo = {
     SendChatMessage = function(text, kind, _, name) sent[#sent + 1] = { text, kind, name } end,
 }
 GetNormalizedRealmName = function() return "Realm" end
+YOU = "You"
 LFGVanillaBrowseDividerType = { CategorySolo = 1 }
 TreeDataProviderConstants = { IncludeCollapsed = false, SkipInvalidation = true }
 ScrollBoxConstants = { AlignNearest = 0, NoScrollInterpolation = true }
@@ -772,17 +774,21 @@ local function NativeLayout(provider)
         if not present[node] then box:Emit("released", row, node); visible[node] = nil end
     end
     local y = 0
+    box.rows = {}
     for index, node in ipairs(order) do
         local row = visible[node]
         if not row then
             row = CreateFrame("Button")
+            row.resultID = node.data.resultID
             row.height = view.extent and view.extent(index, node) or view:GetTemplateExtentFromElementData(node)
             visible[node] = row
             box:Initialize(row, node)
         end
+        box.rows[index] = row
         row.top = y
         y = y + row.height
     end
+    box:Emit("updated")
 end
 local function Provider(ids)
     local provider = { nodes = {}, byID = {} }
@@ -905,6 +911,7 @@ Drain()
 assert(not rail.results.panel:IsShown() and not next(rail.filters), "search restart kept a stale results popup")
 browse.searching = false
 assert(not chosenActivity and searches == 0, "local filtering reached native search")
+assert(not box.callbacks.updated, "idle browser installed a per-scroll whisper check")
 SelectResult(1)
 local first = assert(state.contacts["example-realm"])
 assert(first.node.parent == provider.byID[1] and first.widgets.panel:GetParent() == visible[first.node],
@@ -929,6 +936,89 @@ assert(state.expanded == first and visible[first.node].height == 144 and visible
 first.widgets.send.scripts.OnClick()
 assert(#sent == 1 and sent[1][1] == "still assembling?" and sent[1][2] == "WHISPER" and sent[1][3] == "Example-Realm",
     "reopening a thread lost its draft or sent to the highlighted listing instead")
+do
+    -- Blizzard_LFGVanilla_Browse.lua:534,580. A retained row can move under the
+    -- mouse without running the native initializer again. Only Update checks nil.
+    local row, other = visible[provider.byID[1]], visible[provider.byID[2]]
+    local function Hover(entry)
+        if entry:IsShown() then
+            local searchResultInfo = C_LFGList.GetSearchResultInfo(entry.resultID)
+            return searchResultInfo.numMembers
+        end
+    end
+    local function NativeUpdate(entry)
+        assert(entry:IsShown() and not groups[entry.resultID], "a live or already hidden result was repainted")
+        entry:Hide()
+    end
+    local listing = groups[1]
+    groups[2].numMembers = 3
+    LFGBrowseSearchEntry_Update = NativeUpdate
+    groups[1] = nil
+    inCombat = true
+    box:Emit("updated")
+    assert(not row:IsShown(), "an unprotected row could still trigger a stale tooltip during combat")
+    row:Show()
+    row.IsProtected = function() return true, false end
+    box:Emit("updated")
+    assert(row:IsShown(), "an implicitly protected row was changed during combat")
+    inCombat = false
+    assert(state.listener.events.PLAYER_REGEN_ENABLED, "no retry for combat-protected rows")
+    state.listener.scripts.OnEvent(state.listener, "PLAYER_REGEN_ENABLED")
+    assert(not row:IsShown(), "a missed update remained hoverable after combat")
+    row.IsProtected = nil
+    row:Show()
+    locked = true
+    box:Emit("updated")
+    locked, shown = false, false
+    box:Emit("updated")
+    shown = true
+    assert(row:IsShown(), "an unavailable browser mutated a native row")
+    NativeLayout(provider)
+    assert(not Hover(row) and not row:IsShown() and Hover(other) == 3, "stale hover after scrolling an inline whisper")
+    assert(state.expanded == first and first.widgets.panel:IsVisible(), "expired listing closed the conversation")
+    box:Emit("updated")
+    row:Show()
+    first.widgets.input:SetText("still here")
+    first.widgets.input.scripts.OnEnterPressed()
+    assert(not Hover(row) and not row:IsShown() and sent[#sent][1] == "still here" and sent[#sent][3] == first.name,
+        "sending with a vanished listing exposed a dead row or lost the original recipient")
+    -- 1.60.2 has the same nil-unsafe tooltip, but Update lives on the row.
+    LFGBrowseSearchEntry_Update, row.Update = nil, NativeUpdate
+    row:Show()
+    assert(state.listener.events.LFG_LIST_UPDATE_SEARCH_RESULTS, "missing result-cache change listener")
+    state.listener.scripts.OnEvent(state.listener, "LFG_LIST_UPDATE_SEARCH_RESULTS")
+    assert(not Hover(row) and not row:IsShown() and Hover(other) == 3, "expired result survived a cache update")
+    groups[1], row.Update = listing, nil
+    row:Show()
+    local otherListing = groups[2]
+    groups[2], other.Update = nil, NativeUpdate
+    state.listener.scripts.OnEvent(state.listener, "CHAT_MSG_WHISPER_INFORM", "sent", first.name,
+        nil, nil, nil, nil, nil, nil, nil, nil, 9)
+    assert(not Hover(other) and not other:IsShown() and row:IsShown(), "a neighbouring result expired while whispering")
+    first.widgets.history:Clear()
+    groups[2], other.Update = otherListing, nil
+    other:Show()
+end
+do
+    local history, wheel, offset, maximum = first.widgets.history, {}, 0, 0
+    function box:OnMouseWheel(delta) wheel[#wheel + 1] = delta end
+    function history:AtTop() return offset == maximum end
+    function history:AtBottom() return offset == 0 end
+    function history:ScrollUp() offset = math.min(maximum, offset + 1) end
+    function history:ScrollDown() offset = math.max(0, offset - 1) end
+    local function Turn(delta) history.scripts.OnMouseWheel(history, delta) end
+    Turn(-1)
+    Turn(1)
+    assert(#wheel == 2 and wheel[1] == -1 and wheel[2] == 1, "an empty whisper trapped the dungeon browser wheel")
+    maximum = 1
+    Turn(1)
+    assert(offset == 1 and #wheel == 2, "scrolling chat also moved the result list")
+    Turn(1)
+    Turn(-1)
+    assert(offset == 0 and #wheel == 3 and wheel[3] == 1, "history did not hand off at the top")
+    Turn(-1)
+    assert(#wheel == 4 and wheel[4] == -1, "history did not hand off at the bottom")
+end
 -- The listing goes away without a new search (taken down, or the player joined): the open
 -- conversation still shows the leader's lines, so its reply must reach the named leader too.
 for _, field in ipairs({ "isDelisted", "hasSelf" }) do
@@ -1001,13 +1091,13 @@ assert(right == -6 and bottom == 55, "scrollbar visibility overwrote the footer 
 assert(not state.listener.events.CVAR_UPDATE, "legacy whispers registered a masking listener")
 assert(adapter.Disable() and bottom == 40 and right == -6 and browse.SendMessageButton.width == 110,
     "disabling the skin did not restore native scrolling and footer geometry")
-assert(not view.extent and not next(state.contacts) and not next(state.listener.events) and #provider.byID[1].children == 0,
+assert(not view.extent and not next(state.contacts) and not next(state.listener.events) and not box.callbacks.updated
+    and #provider.byID[1].children == 0,
     "disabling left threads, their extents, or chat subscriptions behind")
 
 -- Older Forever has no masking API. Reopen with the newer client's display policy.
 do
     local masked, player, calls = true, "player", 0
-    YOU = "You"
     UnitGUID = function() return player end
     ChatFrameUtil = {
         IsMaskingEnabled = function(key) assert(key == "whisperMessageMasking") return masked end,
@@ -1061,8 +1151,11 @@ do
         assert(b.input:GetText() == "draft" and state.expanded.widgets == b, "masking discarded the draft or selection")
     end
     a.close.scripts.OnClick()
+    local departing = visible[provider.byID[2]]
+    groups[2], departing.Update = nil, function(self) self:Hide() end
     b.close.scripts.OnClick()
-    assert(not next(listener.events), "closing the last thread left a privacy listener")
+    assert(not departing:IsShown(), "closing the last whisper moved a stale row under the pointer")
+    assert(not next(listener.events) and not box.callbacks.updated, "closing the last thread left a listener")
     -- SL6-4: Activity rail tooltip clears when the button hides or is emptied, and preserves foreign tooltips.
     local savedTip = GameTooltip
     local tipOwner, tipShown = nil, false

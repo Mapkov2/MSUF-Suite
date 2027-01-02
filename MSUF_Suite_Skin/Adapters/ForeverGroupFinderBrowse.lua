@@ -105,7 +105,26 @@ local function RefreshWhisperMask(state, name)
     for _, thread in pairs(state.contacts) do thread.widgets.history:Clear() end
 end
 
+-- Forever 2b3f0932 / 3b81db76, Blizzard_LFGVanilla_Browse.lua: Update hides
+-- expired results, OnEnter assumes they're live. Moving a retained row skips Init.
+local function RefreshMissingRow(row)
+    if Safety.IsForbidden(row) then return end
+    local id = row.resultID
+    if not Safety.Public(id) or type(id) ~= "number" then return end
+    local live = C_LFGList.HasSearchResultInfo(id)
+    if not Safety.Public(live) or live ~= false or not Safety.Read(row, "IsShown") or not Safety.CanControl(row, true) then return end
+    local update = Safety.ReadableMethod(_G, "LFGBrowseSearchEntry_Update") or Safety.GetMethod(row, "Update")
+    if update then update(row) end
+end
+
+local function CheckResults(state)
+    if state.active and state.pane:IsVisible() and not state.suite.ChatLocked() then
+        Kit.ForEachRow(state.box, RefreshMissingRow)
+    end
+end
+
 local function OnWhisper(state, event, body, sender, ...)
+    if event == "LFG_LIST_UPDATE_SEARCH_RESULTS" or event == "PLAYER_REGEN_ENABLED" then return CheckResults(state) end
     if event == "CVAR_UPDATE" then return RefreshWhisperMask(state, body) end
     local suite = state.suite
     local lineID, guid = select(9, ...)
@@ -114,6 +133,7 @@ local function OnWhisper(state, event, body, sender, ...)
     local key = WhisperKey(suite, sender)
     local thread = state.contacts[key]
     if not thread then return end
+    CheckResults(state)
     local censored = C_ChatInfo.IsChatLineCensored(lineID)
     if not Safety.Public(censored) or censored ~= false then return end
     local from = sender
@@ -142,6 +162,7 @@ local function SendWhisper(state, thread)
     end
     C_ChatInfo.SendChatMessage(body, "WHISPER", nil, thread.name)
     input:SetText("")
+    CheckResults(state)
 end
 
 local function CreateButton(parent, text, callback)
@@ -441,7 +462,10 @@ local function CreateThreadWidgets(state)
     history:SetMaxLines(20)
     history:EnableMouseWheel(true)
     history:SetScript("OnMouseWheel", function(frame, delta)
-        if delta > 0 then frame:ScrollUp() else frame:ScrollDown() end
+        if not state.suite.Finite(delta) or delta == 0 then return end
+        if delta > 0 and not frame:AtTop() then return frame:ScrollUp() end
+        if delta < 0 and not frame:AtBottom() then return frame:ScrollDown() end
+        state.box:OnMouseWheel(delta)
     end)
     local submit = function() SendWhisper(state, widgets.thread) end
     local send = CreateButton(body, SEND_LABEL or SEND_MESSAGE, submit)
@@ -499,6 +523,10 @@ end
 
 local function ListenForWhispers(state, listen)
     if listen then
+        -- ScrollBox signals after layout and initialization, including a scroll within the same rows.
+        state.box:RegisterCallback(ScrollBoxListMixin.Event.OnUpdate, Safety.Isolated(CheckResults), state)
+        state.listener:RegisterEvent("LFG_LIST_UPDATE_SEARCH_RESULTS")
+        state.listener:RegisterEvent("PLAYER_REGEN_ENABLED")
         state.listener:RegisterEvent("CHAT_MSG_WHISPER")
         state.listener:RegisterEvent("CHAT_MSG_WHISPER_INFORM")
         if not state.maskWhisper and ChatFrameUtil.GetMaskedMessageDisplayText then
@@ -510,6 +538,7 @@ local function ListenForWhispers(state, listen)
             end
         end
     else
+        state.box:UnregisterCallback(ScrollBoxListMixin.Event.OnUpdate, state)
         state.maskWhisper, state.maskEnabled, state.masked = nil, nil, nil
         state.listener:UnregisterAllEvents()
     end
@@ -517,10 +546,9 @@ end
 
 local function RemoveSpacer(thread)
     local node, parent = thread.node, thread.parent
-    if not node then return false end
+    if not node then return end
     thread.node, thread.parent = nil, nil
     parent:Remove(node, TreeDataProviderConstants.SkipInvalidation)
-    return true
 end
 
 local function RestoreExtent(state)
@@ -546,10 +574,9 @@ local function UseInlineExtents(state, view)
 end
 
 local function AddSpacer(thread, parent)
-    if not parent then return false end
+    if not parent then return end
     thread.parent = parent
     thread.node = parent:Insert(thread.marker)
-    return true
 end
 
 local function ChangeExpanded(state, thread, expand)
@@ -578,11 +605,10 @@ local function RemoveConversation(state, thread)
     widgets.input:SetText("")
     widgets.history:Clear()
     table.insert(state.recycled, widgets)
-    if not next(state.contacts) then
-        ListenForWhispers(state, false)
-        RestoreExtent(state)
-    end
+    local last = not next(state.contacts)
+    if last then RestoreExtent(state) end
     if provider then provider:Invalidate() end
+    if last then ListenForWhispers(state, false) end
 end
 
 local function UpdateProvider(state)
@@ -636,9 +662,9 @@ local function ShowConversation(state, view, node, id, name)
         local marker = { dividerType = state.dividerType }
         thread = { id = id, key = key, name = name, marker = marker, parent = node, widgets = widgets }
         widgets.thread = thread
+        if not next(state.contacts) then ListenForWhispers(state, true) end
         state.contacts[key], state.markers[marker] = thread, thread
         PaintWidgets(widgets)
-        ListenForWhispers(state, true)
     elseif not thread.node then
         thread.parent = node
     end
@@ -671,25 +697,16 @@ end
 
 local function ClearConversations(state)
     ClearMatches(state.rail)
-    ListenForWhispers(state, false)
-    for _, thread in pairs(state.contacts) do ParkThread(state, thread) end
     if NS.IsCombatLocked() then
+        ListenForWhispers(state, false)
+        for _, thread in pairs(state.contacts) do ParkThread(state, thread) end
         NS.CombatGate.RunOrDefer(Browse.owner .. ":inlineClear", state.clear)
         return
     end
+    -- Release every thread before invalidating the shared list once.
     local provider = state.provider
-    for _, thread in pairs(state.contacts) do
-        local widgets = thread.widgets
-        RemoveSpacer(thread)
-        widgets.thread = nil
-        widgets.input:SetText("")
-        widgets.history:Clear()
-        table.insert(state.recycled, widgets)
-    end
-    wipe(state.contacts)
-    wipe(state.markers)
-    state.selection, state.expanded, state.provider = nil, nil, nil
-    RestoreExtent(state)
+    state.selection, state.provider = nil, nil
+    for _, thread in pairs(state.contacts) do RemoveConversation(state, thread) end
     if provider then provider:Invalidate() end
     FitViewport(state)
     FitFooter(state)

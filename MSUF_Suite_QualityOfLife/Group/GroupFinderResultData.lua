@@ -42,7 +42,8 @@ end
 local function Read(id, historyOnly, ageNow)
     local info = C_LFGList.GetSearchResultInfo(id)
     if not S.Public(info) or type(info) ~= "table" then return UNREADABLE end
-    local data = { guid = S.PublicText(info.partyGUID) }
+    local delisted = info.isDelisted
+    local data = { guid = S.PublicText(info.partyGUID), listed = S.Public(delisted) and delisted == false }
     if ageNow then
         local age = Count(info.age)
         data.listedAt = age and ageNow - age or false

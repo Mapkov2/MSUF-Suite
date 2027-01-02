@@ -57,6 +57,7 @@ for _, key in ipairs({ "needsRole", "hasTank", "hasHealer", "battleRes", "bloodl
     Check(rules[key].default == true, key .. " does not start on")
 end
 Check(spec.conflicts and spec.conflicts[1] == "PremadeGroupsFilter", "conflict with PremadeGroupsFilter lost")
+Check(rules.hideDeclined and rules.hideDeclined.default == false, "hiding declined groups must be opt-in")
 
 -- Game fakes.
 local secret, locked = e.secret, false
@@ -992,8 +993,12 @@ Check(#resets == 1 and resets[1] == m.config.scope, "the confirmed statistics Re
 -- Real panel, opt-in independently of the aggregate counter. Recycled
 -- listings may not retain the old party's application stripe.
 do
-    local kept, opened = {}, nil
-    NS.CharacterData = function(k) assert(k == "applicationHistory") return kept end
+    local kept, opened, counters = {}, nil, {}
+    NS.CharacterData = function(k)
+        if k == "applications" then return counters end
+        assert(k == "applicationHistory")
+        return kept
+    end
     S.ToolListWindow = { Open = function(_, spec) opened = spec end, Refresh = function() end,
         Close = function() opened = nil end }
     time = function() return 1700000000 end
@@ -1016,24 +1021,27 @@ do
     e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
     e:Flush()
     Check(not one.history.shown, "result ID reuse cannot mark a different party")
-    do
-        local now, at, callback = 60
-        local oldTime, after, cancel = GetTime, m.context.After, m.context.Cancel
-        GetTime = function() return now end
-        function m.context:After(delay, fn) at, callback = now + delay, fn end
-        function m.context:Cancel(fn)
-            assert(fn == callback)
+    local now, status, pending = 60, "none"
+    GetTime = function() return now end
+    local at, callback, starts = nil, nil, 0
+    function m.context:After(delay, fn)
+        assert(not callback or callback == fn, "competing rejection deadlines")
+        at, callback, starts = now + delay, fn, starts + 1
+    end
+    function m.context:Cancel(fn)
+        assert(fn == callback, "wrong rejection timer cancelled")
+        at, callback = nil, nil
+    end
+    local function Advance(seconds)
+        now = now + seconds
+        if at and at <= now then
+            local fire = callback
             at, callback = nil, nil
+            fire(m)
+            e:Flush()
         end
-        local function Advance(seconds)
-            now = now + seconds
-            if at and at <= now then
-                local fire = callback
-                at, callback = nil, nil
-                fire(m)
-                e:Flush()
-            end
-        end
+    end
+    do
         local savedInfo = listings[1].info
         m.config.listingAge = true
         listings[1].info = Guard({ partyGUID = "age-test", age = 179, isDelisted = false })
@@ -1050,8 +1058,124 @@ do
         listings[1].info, m.config.listingAge = savedInfo, false
         e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
         m:Refresh(); e:Flush()
-        GetTime, m.context.After, m.context.Cancel = oldTime, after, cancel
+        now, starts = 60, 0
     end
+    local validations = 0
+    C_LFGList.GetApplicationInfo = function(id)
+        if id == 1 then validations = validations + 1 end
+        return id, status, pending
+    end
+    local function Application(outcome, guid)
+        listings[1].info = Guard({ partyGUID = guid, activityIDs = { 7 }, isDelisted = false })
+        e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+        e:Emit(m, "LFG_LIST_APPLICATION_STATUS_UPDATED", 1, "applied", "none")
+        status, rows[1].isApplication = outcome, true
+        e:Emit(m, "LFG_LIST_APPLICATION_STATUS_UPDATED", 1, outcome, "applied")
+        e:Flush()
+    end
+    m.config.statistics = true
+    Application("declined_full", "party-test")
+    Check(counters.expired == 1 and not counters.declined, "a full group counted as a manual rejection")
+    m.config.statistics = false
+    Check(kept[kept.head].outcome == "full" and opened.rows()[1].label:find("Group full", 1, true),
+        "a full group was recorded as a rejection")
+    for _, outcome in ipairs({ "declined_delisted", "timedout", "failed", "cancelled" }) do
+        Application(outcome, "party-test")
+        Check(not one.shown, "a finished application was covered as a rejection: " .. outcome)
+    end
+    Application("declined", "party-test")
+    Check(at == 960 and starts == 1, "an active red stripe needs one expiry, other outcomes need none")
+    Check(one.shown and one.history.shown and one.history.width == 5 and not one.cover,
+        "a manual decline on Blizzard's application row needs a separate mark even in history-only mode")
+    m.config.filters, m.config.battleRes, m.config.bloodlust, m.config.needsRole = true, false, false, false
+    m:Refresh(); e:Flush()
+    local previousFilter, previousSearch = saved, refreshed
+    Click(Panel.declined)
+    Check(m.config.hideDeclined and one.cover.shown and one.cover.mouse and Panel.count.text == "3 of 4 groups match",
+        "the optional filter should cover a declined row without click-through and exclude it from the count")
+    Check(saved == previousFilter and refreshed == previousSearch, "changing a local decline filter wrote or searched Blizzard's filters")
+    validations = 0
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 2)
+    e:Flush()
+    Check(validations == 1, "the count repeated the visible rejection check during the same repaint")
+    local rejected = listings[1].info
+    listings[1].info, status = Guard({ partyGUID = "new-party", isDelisted = false }), "none"
+    hooks.LFGListSearchEntry_Update(rows[1])
+    Check(not one.shown, "a recycled result ID covered a different party before the search result event")
+    listings[1].info, status = rejected, "declined"
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    e:Flush()
+    Check(one.shown and one.cover.shown, "the actual rejected group lost its cover")
+    Click(one.cover)
+    Check(not one.cover.shown and one.history.shown and m.config.hideDeclined, "revealing one group should leave the filter on")
+    rows[1].resultID, rows[2].resultID = 2, 1
+    rows[1].isApplication, rows[2].isApplication = false, true
+    hooks.LFGListSearchEntry_Update(rows[1]); hooks.LFGListSearchEntry_Update(rows[2]); e:Flush()
+    Check(two.history.shown and two.history.width == 5 and not (two.cover and two.cover.shown),
+        "a revealed rejection was covered again after scrolling")
+    Click(Panel.declined); Click(Panel.declined)
+    Check(two.cover.shown and starts == 1, "toggling the filter should hide the group again without restarting the timer")
+    rows[1].resultID, rows[2].resultID = 1, 2
+    rows[1].isApplication, rows[2].isApplication = true, false
+    panel.shown = false; panel.scripts.OnHide(panel)
+    Check(not at and not callback, "the hidden panel kept a rejection timer")
+    panel.shown = true; panel.scripts.OnShow(panel); e:Flush()
+    Check(at == 960 and starts == 2, "reopening the panel did not restore the original expiration time")
+    Advance(15)
+    listings[2].info = Guard({ partyGUID = "party-test", isDelisted = false })
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 2)
+    Application("declined", "second-group")
+    Check(one.cover.shown and two.cover.shown and Panel.count.text == "2 of 4 groups match" and at == 960,
+        "reusing result ID 1 for another application lost the first group's rejection")
+    Advance(886)
+    Check(one.cover.shown and not two.cover.shown and Panel.count.text == "3 of 4 groups match" and at == 975,
+        "the first deadline did not repaint a static list and schedule the next visible rejection")
+    pending = "applied"
+    hooks.LFGListSearchEntry_Update(rows[1])
+    Check(not one.shown, "a pending reapplication was covered")
+    validations = 0
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 2)
+    e:Flush()
+    Check(validations == 1 and not one.shown, "repaint must reuse the pending application check only for its own count")
+    pending, status = nil, secret
+    hooks.LFGListSearchEntry_Update(rows[1])
+    Check(not one.shown, "a protected application was covered")
+    status, rows[1].isApplication = "none", false
+    listings[2].info = Guard({ partyGUID = "second-group", isDelisted = false })
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 2)
+    listings[1].info = Guard({ partyGUID = "third-group", isDelisted = false })
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1); e:Flush()
+    Check(two.cover.shown and not one.cover.shown, "the filter must follow the group rather than its result ID")
+    Advance(15)
+    Check(not two.cover.shown and two.history.width == 3 and not at and not Panel.count.shown,
+        "a rejection, match count or timer outlived the last deadline")
+    Click(resetFilters)
+    Check(m.config.hideDeclined == false, "reset did not clear the local rejection filter")
+    local head = kept.head
+    m.config.history, m.config.hideDeclined = false, true
+    m:Refresh(); e:Flush()
+    Application("declined", "private-group")
+    Check(one.shown and one.cover.shown and kept.head == head,
+        "the filter must work without enabling saved history or recording an application")
+    Click(one.cover); Click(Panel.declined)
+    Check(Panel.declined.shown and not at, "the only active filter cannot be switched back on or left a timer")
+    Click(Panel.declined)
+    Check(one.shown and one.cover.shown and at, "a filter-only session forgot the rejection after reactivation")
+    listings[1].info = Guard({ partyGUID = "private-group", isDelisted = true })
+    e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1); e:Flush()
+    Check(not one.shown and not at, "the removed listing stayed covered or left a timer")
+    Application("declined", secret)
+    Check(not one.shown, "a missing public party GUID fell back to the result ID")
+    local stats = P.GroupFinderStatistics
+    for i = 1, 129 do
+        listings[1].info = Guard({ partyGUID = "cap-" .. i, activityIDs = { 7 }, isDelisted = false })
+        stats.Changed(1, "applied", "none", m.config)
+        stats.Changed(1, "declined", "applied", m.config)
+    end
+    Check(not stats.Declined("cap-1", now) and stats.Declined("cap-2", now) and stats.Declined("cap-129", now),
+        "rejections should keep the last 128 parties independently of recycled result IDs")
+    stats.ClearDeclines()
+    m.config.hideDeclined, rows[1].isApplication = false, false
     C_LFGList.GetSearchResultMemberCounts = countMembers
     m.config.history, m.config.statistics, m.config.filters, m.config.listingMarks = false, true, true, true
     m:Refresh()
