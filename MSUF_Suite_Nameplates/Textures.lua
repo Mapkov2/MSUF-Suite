@@ -383,6 +383,7 @@ local function ApplyCast(uf, cast, reset, look, deferSpark)
         castStates[cast] = state
     end
     state.enabled, state.slanted, state.look = useFill ~= nil, slanted, look
+    local complete, known = true, not (castBack or state.backApplied or style and style.backgroundR ~= nil)
     if (useFill or slanted) and not castHooks[cast] then
         hooksecurefunc(cast, "UpdateBarFillTexture", AfterCastFill)
         hooksecurefunc(cast, "SetColorFill", AfterCastColorFill)
@@ -390,22 +391,21 @@ local function ApplyCast(uf, cast, reset, look, deferSpark)
         hooksecurefunc(cast, "PlayFinishAnim", AfterFinish)
         cast:HookScript("OnEvent", AfterCastEvent)
         hooksecurefunc(cast, "SetStatusBarTexture", AfterTextureSet)
-        castHooks[cast] = true
+        castHooks[cast], known = true, nil
     end
     state.owner = uf
-    local complete = true
     if castHooks[cast] then
         if useFill and (state.colorOnly or state.fill ~= useFill or state.colorRevision ~= look.revision) then
             local shown = cast:IsShown()
             if NS.Public(shown) and shown then
                 if not state.colorOnly and state.fill == useFill then
-                    complete = RecolorCastFill(cast, state)
+                    complete, known = RecolorCastFill(cast, state), nil
                 else
-                    complete = PaintCastFill(cast, state)
+                    complete, known = PaintCastFill(cast, state), nil
                 end
             end
         elseif not useFill and (state.fill or state.colorOnly) then
-            complete = RestoreCastFill(cast, state)
+            complete, known = RestoreCastFill(cast, state), nil
         end
     end
     local backgroundStyle = style and style.backgroundR ~= nil and style or nil
@@ -414,8 +414,8 @@ local function ApplyCast(uf, cast, reset, look, deferSpark)
         local appearance = private.CastAppearance
         if appearance then
             if style then
-                if not appearance.Apply(cast, style, reset, deferSpark and not state.style) then complete = false end
-            elseif not appearance.Restore(cast) then
+                if not appearance.Apply(cast, style, reset, deferSpark and not state.style, known) then complete = false end
+            elseif not appearance.Restore(cast, known) then
                 complete = false
             end
         end
@@ -519,6 +519,7 @@ local function ConfigureLook(look, config, style, scope)
     look.fillKey, look.backKey, look.castKey, look.castBackKey, look.focusKey = fillKey, backKey, castKey, castBackKey, focusKey
     look.fill, look.back, look.castFill, look.castBack, look.focus = fill, back, castFill, castBack, focus
     look.dark, look.style = dark, style
+    look.finishLayout = style and style.showSpark ~= false or Slant and Slant.plans[scope].enabled
     look.colorOverride, look.lockedOverride = config.nativeCastFillColor, config.nativeCastLockedColor
     if castFill then ReadCastColors(look) end
     look.base = (fill or back or castFill or castBack or style or Absorbs and Absorbs.used[scope]
@@ -732,9 +733,8 @@ function Textures.Apply(uf, reset, paintedWithLayout)
     -- plate inside this one touches only that plate's key.
     local owed = deferred[uf]
     deferred[uf] = nil
-    -- On a new lease Paint already owns the final layout boundary. Leave
-    -- only Spark sizing until that synchronous pass has finished.
-    local deferSpark = paintedWithLayout and not version and useTextures and look.style ~= nil
+    -- Paint owns the final layout boundary of a new lease. Only a Spark that can be sized or a slanted shape waits for it.
+    local deferSpark = paintedWithLayout and not version and useTextures and look.finishLayout
     if Apply(uf, reset or version == 0, useTextures and look or nil, background, deferSpark) then
         painted[uf] = useTextures and look.generation or nil
     else

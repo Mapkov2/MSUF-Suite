@@ -23,13 +23,12 @@ local function Protected(frame, accessible)
         if not Safe(frame) then return true end
     end
     local protected = frame:IsProtected()
-    if not S.Public(protected) then return true end
-    return protected == true
+    return IsSecret(protected) or protected == true
 end
 
 function Level.Hide(uf)
     local label = M.levelLabels[uf]
-    if Safe(label) and label._suiteLevelShown ~= false then
+    if label and Safe(label) and label._suiteLevelShown ~= false then
         label:Hide()
         label._suiteLevelShown = false
         if label._suiteLevelRing then Style.PaintLevelRing(label._suiteLevelRing) end

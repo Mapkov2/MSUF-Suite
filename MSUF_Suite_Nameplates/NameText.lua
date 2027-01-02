@@ -71,11 +71,16 @@ local function NameLimit(config, look, side, style)
 end
 
 -- The plate Button and its FontString can lose access while still tracked.
+-- An absent method denies nothing: 12.1 and Forever have no context query.
 local function ReadLabel(uf)
     if IsSecret(uf) or not uf then return end
-    local forbidden = uf:IsForbidden()
-    if IsSecret(forbidden) or forbidden then return end
-    local check = uf.CanBeAccessedInContext
+    local check = uf.IsForbidden
+    if IsSecret(check) then return end
+    if check then
+        local forbidden = check(uf)
+        if IsSecret(forbidden) or forbidden then return end
+    end
+    check = uf.CanBeAccessedInContext
     if IsSecret(check) then return end
     if check then
         local allowed = check(uf)
@@ -83,8 +88,12 @@ local function ReadLabel(uf)
     end
     local label = uf.name
     if IsSecret(label) or not label then return end
-    forbidden = label:IsForbidden()
-    if IsSecret(forbidden) or forbidden then return end
+    check = label.IsForbidden
+    if IsSecret(check) then return end
+    if check then
+        local forbidden = check(label)
+        if IsSecret(forbidden) or forbidden then return end
+    end
     check = label.CanBeAccessedInContext
     if IsSecret(check) then return end
     if check then
@@ -149,8 +158,10 @@ end
 local function RestoreColor(state, label)
     if state.tinted and state.r then
         local r, g, b, a = label:GetTextColor()
-        if FiniteColor(r, g, b, a)
-            and r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then
+        -- The painted channels are finite, so an equal public color is too.
+        local readable
+        if HasSecret then readable = not HasSecret(r, g, b, a) else readable = FiniteColor(r, g, b, a) end
+        if readable and r == state.paintR and g == state.paintG and b == state.paintB and a == state.paintA then
             label:SetTextColor(state.r, state.g, state.b, state.a)
         end
     end
@@ -353,7 +364,6 @@ end
 -- passed the mapping test, 10,153 read a secret name).
 local client = rawget(NS, "Client")
 local is1202 = client and client.requiresQuantityTag == true
-local CanAccess = private.CanAccessPublic
 
 local function CaptureVisible(uf, state, label, raw, look)
     local shown = label:IsShown()
@@ -401,9 +411,8 @@ local function OnNativeName(uf)
         if secretEpochs[uf] == epoch then return end
     end
     if is1202 then
-        if not CanAccess(uf) then state.look = nil return end
-        label = uf.name
-        if not CanAccess(label) then state.look = nil return end
+        label = ReadLabel(uf)
+        if not label then state.look = nil return end
         local override = uf.UpdateNameOverride
         if IsSecret(override) or override then return end
         if locked then
@@ -454,6 +463,52 @@ local function OnNativeName(uf)
         end
     end
     return RefreshNativeName(uf, state, label, look, locked, epoch)
+end
+
+-- A settled 12.2 tint can reuse this update's access checks and color sample.
+-- Keep protected updates on the normal combat-end replay, even on an equal color.
+local function OnNativeTint(uf)
+    if IsSecret(uf) then return end
+    local state = states[uf]
+    if not state or not M.active or M.activeUnits[state.unit] ~= uf then return end
+    local look = state.look
+    if not look or not look.fixedTint or not state.captured or not state.colorOnly or not state.tinted or state.nativeDirty
+        or not M.config[look.visualSide] then return OnNativeName(uf) end
+    local check = uf.IsForbidden
+    local answer = IsSecret(check) or check and check(uf)
+    if IsSecret(answer) or answer then state.look = nil return end
+    check = uf.CanBeAccessedInContext
+    if IsSecret(check) then state.look = nil return end
+    if check then
+        answer = check(uf)
+        if IsSecret(answer) or answer ~= true then state.look = nil return end
+    end
+    local label = uf.name
+    if IsSecret(label) or not label then state.look = nil return end
+    check = label.IsForbidden
+    answer = IsSecret(check) or check and check(label)
+    if IsSecret(answer) or answer then state.look = nil return end
+    check = label.CanBeAccessedInContext
+    if IsSecret(check) then state.look = nil return end
+    if check then
+        answer = check(label)
+        if IsSecret(answer) or answer ~= true then state.look = nil return end
+    end
+    local override = uf.UpdateNameOverride
+    if IsSecret(override) or override then return end
+    local locked = IsCombatLocked()
+    if locked then
+        local protected = uf:IsProtected()
+        if IsSecret(protected) or protected then return Defer(uf, state, label) end
+        protected = label:IsProtected()
+        if IsSecret(protected) or protected then return Defer(uf, state, label) end
+    end
+    local r, g, b, a = label:GetTextColor()
+    if HasSecret(r, g, b, a) or r == state.paintR and g == state.paintG
+        and b == state.paintB and a == state.paintA then return end
+    local shown = label:IsShown()
+    if IsSecret(shown) or not shown then return end
+    return ColorOnly(uf, state, label, look, locked, r, g, b, a)
 end
 
 local function RestoreInactive()
@@ -533,7 +588,7 @@ function Names.Configure(compiled)
     end
     if Names.inUse and not hooked then
         hooked = true
-        hooksecurefunc("CompactUnitFrame_UpdateName", OnNativeName)
+        hooksecurefunc("CompactUnitFrame_UpdateName", is1202 and HasSecret and OnNativeTint or OnNativeName)
     end
     if Names.threatNames and not threatHooked then
         threatHooked = true

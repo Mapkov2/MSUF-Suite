@@ -22,8 +22,9 @@ local function Writable(region)
     return not IsSecret(allowed) and allowed == true
 end
 
-local function Mutable(cast)
-    if not Writable(cast) then return false end
+-- knownWritable: the caller checked this same cast and called nothing on it that runs hooks since.
+local function Mutable(cast, knownWritable)
+    if not knownWritable and not Writable(cast) then return false end
     if not NS.InCombat() then return true end
     local protected = cast:IsProtected()
     if IsSecret(protected) or protected ~= false then return false end
@@ -52,9 +53,8 @@ local function SetHidden(state, key, region, hidden, reset)
     return true
 end
 
--- The cast width a name panel under the bar has to span. false: the style or
--- the native layout has none. nil: a restricted value leaves the answer open.
--- UNREADABLE: the cast width is the only input the client withheld.
+-- The cast width a name panel under the bar has to span. false: the style or the native layout has none. nil: a
+-- restricted value leaves the answer open. UNREADABLE: the cast width is the only input the client withheld.
 local function NamePanelWidth(cast, settings, text)
     if settings.artworkNamePanel == false then return false end
     local inside = NamePlateSetupOptions.spellNameInsideCastBar
@@ -126,7 +126,7 @@ local function SetDirection(cast, state, desired)
     local original = state.originalReverse
     if desired == nil and original == nil then return true end
     local current = cast:GetReverseFill()
-    if not NS.Public(current) then return false end
+    if IsSecret(current) then return false end
     if desired == nil then
         desired, state.originalReverse = original, nil
     elseif desired == current then
@@ -145,23 +145,18 @@ local function HideSpark(state)
     if Writable(spark) then spark:Hide() else state.sparkDenied = true end
 end
 
--- false with state.sparkOwed: Blizzard's spark is accessible and only its
--- current height is undisclosed, so the write waits for a readable height.
--- A plain false is an access denial. The original height stays recorded.
+-- false with state.sparkOwed: Blizzard's spark is accessible and only its current height is undisclosed, so the write
+-- waits for a readable height. A plain false is an access denial. The original height stays recorded.
 --
--- edge: the paint follows a layout edge (Apply, Restore, OnLayout). Blizzard
--- sizes its spark in its layout alone (ApplyFrameOptions and UpdateAnchors),
--- so only an edge reads the spark's height and binds it: nativeSparkHeight is
--- Blizzard's height, appliedSparkHeight the one of this file while it stands,
--- both public numbers. A height this file did not write is Blizzard's or
--- another owner's: it becomes the baseline and is never written over on the
--- way back. keep: the style sizes this spark although this paint does not
--- (Empower), so the baseline stays bound.
+-- edge: the paint follows a layout edge (Apply, Restore, OnLayout). Blizzard sizes its spark in its layout alone
+-- (ApplyFrameOptions and UpdateAnchors), so only an edge reads the height and binds it: nativeSparkHeight is
+-- Blizzard's, appliedSparkHeight the one of this file while it stands, both public numbers. A height this file did
+-- not write is Blizzard's or another owner's: it becomes the baseline and is never written over on the way back.
+-- keep: the style sizes this spark although this paint does not (Empower), so the baseline stays bound.
 --
--- Between two edges a bound spark (state.sparkBound) switches between the two
--- recorded heights without a read, and an owed height stays owed to the next
--- edge. Only a paint whose edge was denied the spark, or never reached it,
--- reads once more: the verified sample that edge owed.
+-- Between two edges a bound spark (state.sparkBound) switches between the two recorded heights without a read, and an
+-- owed height stays owed to the next edge. Only a paint whose edge was denied the spark, or never reached it, reads
+-- once more: the verified sample that edge owed.
 local function SetNativeSparkHeight(native, state, height, edge, keep)
     local base, applied = state.nativeSparkHeight, state.appliedSparkHeight
     if not (height or keep or base) then return true end
@@ -189,9 +184,8 @@ local function SetNativeSparkHeight(native, state, height, edge, keep)
     return true
 end
 
--- Sample a visible cast's settled layout. A hidden bar marks the sample
--- stale and waits for its first show. A protected bar can prepare before
--- combat. Unreadable geometry keeps the native height until a writable edge.
+-- Sample a visible cast's settled layout. A hidden bar marks the sample stale and waits for its first show. A
+-- protected bar can prepare before combat. Unreadable geometry keeps the native height until a writable edge.
 local function Measure(cast, state)
     state.stale = nil
     if not state.sizing then
@@ -208,22 +202,19 @@ local function Measure(cast, state)
 end
 
 local function UseNativeSpark(state, native, hidden, height, reset, edge, keep)
-    HideSpark(state)
-    local sized = SetNativeSparkHeight(native, state, height, edge, keep)
-    if SetHidden(state, "sparkAlpha", native, hidden, reset) then return sized end
+    if state.spark then HideSpark(state) end
+    local sized = not (height or keep or state.nativeSparkHeight) or SetNativeSparkHeight(native, state, height, edge, keep)
+    if not hidden and state.sparkAlpha == nil or SetHidden(state, "sparkAlpha", native, hidden, reset) then return sized end
     -- More than the height is open: the next cast event repeats the paint.
     state.sparkOwed = nil
     return false
 end
 
--- SUBSTITUTE, STILL TO BE REPLACED: the only spark of this file that is not
--- Blizzard's region. It is drawn for a reversed fill alone. Blizzard's
--- OnUpdate re-anchors its own spark every frame at value / maxValue of the
--- width from the cast's LEFT, whatever the fill direction, so no event of
--- this file can hold it on the reversed edge. Normal direction and Empower
--- always draw Blizzard's spark. It is anchored to the fill's LEFT, so the
--- engine moves it, and its size is the one of the last layout edge: no cast
--- event and no frame polls for it.
+-- SUBSTITUTE, STILL TO BE REPLACED: the only spark of this file that is not Blizzard's region. It is drawn for a
+-- reversed fill alone. Blizzard's OnUpdate re-anchors its own spark every frame at value / maxValue of the width from
+-- the cast's LEFT, whatever the fill direction, so no event of this file can hold it on the reversed edge. Normal
+-- direction and Empower always draw Blizzard's spark. It is anchored to the fill's LEFT, so the engine moves it, and
+-- its size is the one of the last layout edge: no cast event and no frame polls for it.
 local function PlaceSpark(cast, state, fill, size)
     local spark = state.spark
     if not spark then
@@ -246,15 +237,14 @@ local function PlaceSpark(cast, state, fill, size)
     end
 end
 
--- The second result is the fit of a complete paint: true for a spark at the
--- height of the last layout edge, false for one that uses no dimension.
--- Nothing here reads the cast's geometry: the size is state.sparkSize (Measure).
+-- The second result is the fit of a complete paint: true for a spark at the height of the last layout edge, false for
+-- one that uses no dimension. Nothing here reads the cast's geometry: the size is state.sparkSize (Measure).
 local function DrawSpark(cast, state, reset, edge)
     local settings = state.settings
     local native = cast.Spark
     if not settings then return UseNativeSpark(state, native, false, nil, nil, edge) end
     local empowered = cast.reverseChanneling
-    if not Public(empowered) then return false end
+    if IsSecret(empowered) then return false end
     local reversed
     if empowered ~= true then reversed = settings.reverseFill end
     if not SetDirection(cast, state, reversed) then return false end
@@ -297,14 +287,23 @@ local function DrawSpark(cast, state, reset, edge)
     return false
 end
 
--- state.sparkFit: the fit of the last complete paint, nil while it is open.
--- A cast event repeats an open paint, without geometry.
---
--- state.sparkOwed: an edge paint stopped at the undisclosed height of
--- Blizzard's spark and at nothing else. Only an edge looks at it again.
+-- state.sparkFit: the fit of the last complete paint, nil while open: a cast event repeats it, without geometry.
+-- state.sparkOwed: an edge paint stopped at the undisclosed height of Blizzard's spark and at nothing else. Only an
+-- edge looks at it again.
 local function PaintSpark(cast, state, reset, edge)
     state.sparkFit, state.sparkDenied = nil, nil
     if edge then state.sparkOwed = nil end
+    local settings = state.settings
+    if settings and settings.showSpark == false and not state.spark and not state.nativeSparkHeight then
+        local empowered, reversed = cast.reverseChanneling, nil
+        if IsSecret(empowered) then return false end
+        local hidden = empowered ~= true
+        if hidden then reversed = settings.reverseFill end
+        if not SetDirection(cast, state, reversed) then return false end
+        local done = SetHidden(state, "sparkAlpha", cast.Spark, hidden, reset)
+        if done then state.sparkFit = false else state.sparkOwed = nil end
+        return done
+    end
     local done, fit = DrawSpark(cast, state, reset, edge)
     if state.sparkDenied then
         state.sparkOwed = nil
@@ -314,8 +313,8 @@ local function PaintSpark(cast, state, reset, edge)
     return done
 end
 
--- A paint that has to wait for the end of combat: the texture owner applies
--- the plate again then (Textures.DeferCast). No timer and no polling.
+-- A paint that has to wait for the end of combat: the texture owner applies the plate again then
+-- (Textures.DeferCast). No timer and no polling.
 local function Owe(cast)
     local textures = private.Textures
     if textures then textures.DeferCast(cast) end
@@ -346,9 +345,8 @@ local function SyncSpark(cast)
     if state.observeOwed then Reobserve(cast, state) end
 end
 
--- Blizzard's ShowSpark and SetStatusBarTexture. A completed paint of a spark
--- without a dimension (fit of false) has no use for either and stops here.
--- An open, owed or denied one has no such fit and keeps every repeat.
+-- Blizzard's ShowSpark and SetStatusBarTexture. A completed paint of a spark without a dimension (fit of false) has
+-- no use for either and stops here. An open, owed or denied one has no such fit and keeps every repeat.
 local function OnNativeSparkChanged(cast)
     local state = states[cast]
     if not state or not state.motion then return end
@@ -372,9 +370,8 @@ local function OnNativeSparkHidden(cast)
     end
 end
 
--- Whether the style draws the optional name panel under the bar: the one
--- piece of artwork with a dimension, and so the only one with a visibility
--- state and a width observer. The border alone has neither.
+-- Whether the style draws the optional name panel under the bar: the one piece of artwork with a dimension, and so
+-- the only one with a visibility state and a width observer. The border alone has neither.
 local function HasNamePanel(settings)
     return settings and settings.artwork and settings.artworkNamePanel ~= false
 end
@@ -389,12 +386,10 @@ local function SyncArtwork(cast)
     if state.observeOwed then Reobserve(cast, state) end
 end
 
--- The width observer of the artwork. The native castbar never carries a size
--- script of this file: a child of this file covers the cast, so its size is
--- the cast's, and its OnSizeChanged is set only while the cast is effectively
--- visible. A cast without a live cast, or on a hidden plate, runs no Lua on a
--- resize and has no width read. The child is created with the first visible
--- frame of a style with the name panel, or by the Apply of a protected cast.
+-- The width observer of the artwork. The native castbar never carries a size script of this file: a child of this file
+-- covers the cast, so its size is the cast's, and its OnSizeChanged is set only while the cast is effectively visible.
+-- A cast without a live cast, or on a hidden plate, runs no Lua on a resize and has no width read. The child is created
+-- with the first visible frame of a style with the name panel, or by the Apply of a protected cast.
 local owners = setmetatable({}, { __mode = "k" })
 
 -- A denied callback without two public dimensions invalidates the fit.
@@ -452,20 +447,18 @@ local function OnObservedSize(child, width, height)
     state.artFit = current
 end
 
--- Settles state.seen: the client's public answer, else the event delivered
--- (Blizzard's SetShown can carry a secret, and a denied cast is not asked).
--- Without an event an unanswered cast counts as hidden until its OnShow.
+-- Settles state.seen: the client's public answer, else the event delivered (Blizzard's SetShown can carry a secret,
+-- and a denied cast is not asked). Without an event an unanswered cast counts as hidden until its OnShow.
 local function Settle(cast, state, event, knownWritable)
     if knownWritable or Writable(cast) then
         local visible = cast:IsVisible()
-        if Public(visible) then event = visible == true end
+        if not IsSecret(visible) then event = visible == true end
     end
     state.seen = event
 end
 
--- Writes to the child only, and only while the client lets this file write
--- it: a script that has to stay is inert through state.observing. Also drops
--- an observer that was still owed.
+-- Writes to the child only, and only while the client lets this file write it: a script that has to stay is inert
+-- through state.observing. Also drops an observer that was still owed.
 local function Unobserve(state)
     state.observeOwed, state.observing = nil, nil
     local child = state.scripted and state.observer
@@ -483,9 +476,8 @@ local function Prepare(cast, state)
     return child
 end
 
--- Brings the size script in line with the style and the cast's visibility.
--- true: this call attached it, and sizes that moved unobserved need a sample.
--- A new child needs a mutable castbar, its script a writable child. A denial
+-- Brings the size script in line with the style and the cast's visibility. true: this call attached it, and sizes
+-- that moved unobserved need a sample. A new child needs a mutable castbar, its script a writable child. A denial
 -- leaves state.observeOwed for the next visible cast start, native change, OnShow or Apply.
 local function Observe(cast, state)
     if not HasNamePanel(state.settings) or state.seen ~= true then
@@ -536,30 +528,24 @@ local function OnCastHidden(cast)
     if state.observing or state.observeOwed then Observe(cast, state) end
 end
 
-local function HookVisibility(cast, state, knownWritable)
-    if not state.visibilityHooked then
-        state.visibilityHooked = true
-        cast:HookScript("OnShow", OnCastShown)
-        NS.Safety.HookScript(cast, "OnHide", OnCastHidden)
-    end
-    if state.seen == nil then Settle(cast, state, false, knownWritable) end
+local function HookVisibility(cast, state)
+    state.visibilityHooked = true
+    cast:HookScript("OnShow", OnCastShown)
+    NS.Safety.HookScript(cast, "OnHide", OnCastHidden)
+    if state.seen == nil then Settle(cast, state, false) end
 end
 
--- The repeats of a spark paint: the native changes of Blizzard's spark and
--- the fill region, and the cast start. None of them reads geometry. Every
--- styled spark keeps them for the cast's lifetime, so a paint denied at one
--- is repaired by the next, or by the end of combat (Owe). A completed spark
--- without a dimension leaves all but the cast start at their state gate. The
--- cast is accessible.
+-- The repeats of a spark paint: the native changes of Blizzard's spark and the fill region, and the cast start. None of
+-- them reads geometry. Every styled spark keeps them for the cast's lifetime, so a paint denied at one is repaired by
+-- the next, or by the end of combat (Owe). A completed spark without a dimension leaves all but the cast start at their
+-- state gate. The cast is accessible.
 local function HookSpark(cast, state)
-    if not state.motionHooked then
-        state.motionHooked = true
-        hooksecurefunc(cast, "ShowSpark", OnNativeSparkChanged)
-        hooksecurefunc(cast, "HideSpark", OnNativeSparkHidden)
-        hooksecurefunc(cast, "SetStatusBarTexture", OnNativeSparkChanged)
-        -- Every styled spark returns Blizzard's cursor to an empowered cast.
-        hooksecurefunc(cast, "HandleCastStart", SyncSpark)
-    end
+    state.motionHooked = true
+    hooksecurefunc(cast, "ShowSpark", OnNativeSparkChanged)
+    hooksecurefunc(cast, "HideSpark", OnNativeSparkHidden)
+    hooksecurefunc(cast, "SetStatusBarTexture", OnNativeSparkChanged)
+    -- Every styled spark returns Blizzard's cursor to an empowered cast.
+    hooksecurefunc(cast, "HandleCastStart", SyncSpark)
 end
 
 local function SetInterruptHold(cast, state)
@@ -693,10 +679,10 @@ PaintInterrupt = function(cast, state)
     return true
 end
 
-function CastAppearance.Apply(cast, settings, reset, deferSpark)
-    if not settings then return CastAppearance.Restore(cast) end
+function CastAppearance.Apply(cast, settings, reset, deferSpark, knownWritable)
+    if not settings then return CastAppearance.Restore(cast, knownWritable) end
     local state = not IsSecret(cast) and states[cast]
-    local mutable, knownProtected = Mutable(cast)
+    local mutable, knownProtected = Mutable(cast, knownWritable)
     if not mutable then
         -- The layout or profile change this Apply answers still happened: the
         -- next paint that may write takes the sample this edge owed.
@@ -715,10 +701,12 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
     local show = settings.showSpark
     state.motion = show ~= nil or settings.reverseFill ~= nil
     state.sizing = show ~= false and (show == true or settings.reverseFill == true)
-    local panel = HasNamePanel(settings)
+    local panel = settings.artwork and settings.artworkNamePanel ~= false
     state.interrupt = settings.interruptDuration ~= nil
     state.interruptPending = state.interrupt
-    if panel or state.sizing or state.interrupt then HookVisibility(cast, state, true) else state.seen = nil end
+    if not (panel or state.sizing or state.interrupt) then state.seen = nil
+    elseif not state.visibilityHooked then HookVisibility(cast, state)
+    elseif state.seen == nil then Settle(cast, state, false, true) end
     -- A protected cast can first show during combat. Prepare while writable.
     local preparePanel = panel and not state.observer
     local protected
@@ -734,7 +722,7 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
     state.prepaintSpark = protected and state.sizing or false
     -- Before the paints, which then use the width a first callback would bring.
     if panel or state.observing or state.observeOwed or state.scripted then Observe(cast, state) end
-    if state.motion then HookSpark(cast, state) end
+    if state.motion and not state.motionHooked then HookSpark(cast, state) end
     if panel and not state.artHooked then
         state.artHooked = true
         hooksecurefunc(cast, "SetNameTextShown", SyncArtwork)
@@ -748,7 +736,9 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
     -- new plate can leave sizing until Textures.Paint finishes its layout.
     state.sparkPending = (deferSpark or state.sparkPending) and state.sizing
         and not state.castHeight and not state.nativeSparkHeight or false
-    if state.sizing and not (state.seen or state.prepaintSpark) then
+    if not state.sizing then
+        state.stale, state.castHeight, state.sparkSize, state.heightOwed = nil, nil, nil, nil
+    elseif not (state.seen or state.prepaintSpark) then
         state.stale = true
     elseif not state.sparkPending then
         Measure(cast, state)
@@ -762,8 +752,8 @@ function CastAppearance.Apply(cast, settings, reset, deferSpark)
     return UseNativeSpark(state, cast.Spark, false, nil, nil, true) and direction and outline and interrupt
 end
 
--- Layout reports a settled pass. On the first lease Textures.Paint reports
--- the end of the whole paint, including when no Suite layout writes occur.
+-- Layout reports a settled pass. On the first lease Textures.Paint reports the end of the whole paint, including when
+-- no Suite layout writes occur.
 function CastAppearance.OnLayout(cast, finishSpark)
     local state = not IsSecret(cast) and states[cast]
     if not state or not state.sizing then return end
@@ -789,8 +779,8 @@ function CastAppearance.OnLayout(cast, finishSpark)
     end
 end
 
-function CastAppearance.Restore(cast)
-    if not Public(cast) then return false end
+function CastAppearance.Restore(cast, knownWritable)
+    if IsSecret(cast) then return false end
     local state = states[cast]
     if not state then return true end
     state.settings, state.motion, state.sizing, state.seen = false, false, false, nil
@@ -799,11 +789,22 @@ function CastAppearance.Restore(cast)
     state.sparkPending, state.prepaintSpark = false, false
     state.castHeight, state.sparkSize, state.heightOwed, state.stale = nil, nil, false, false
     -- Also when the restore itself is blocked: a released cast has no observer.
-    if state.observing or state.observeOwed or state.scripted then Unobserve(state) end
-    if not Mutable(cast) then return false end
-    local outline = private.CastOutline.Paint(cast)
+    if state.observing or state.observeOwed or state.scripted then Unobserve(state) knownWritable = nil end
+    if not Mutable(cast, knownWritable) then return false end
+    local outline = private.CastOutline.Restore(cast)
     if state.art then PaintArtwork(cast, state) else state.artFit = nil end
-    local direction = SetDirection(cast, state, nil)
+    local direction = state.originalReverse == nil or SetDirection(cast, state, nil)
     local interrupt = not (state.originalHold or state.shaking) or PaintInterrupt(cast, state)
-    return PaintSpark(cast, state, nil, true) and direction and outline and interrupt
+    state.sparkFit, state.sparkDenied, state.sparkOwed = nil, nil, nil
+    local native, alpha, spark = cast.Spark, state.sparkAlpha, true
+    if state.spark or state.nativeSparkHeight then
+        spark = UseNativeSpark(state, native, false, nil, nil, true) and not state.sparkDenied
+    elseif alpha then
+        spark = Writable(native)
+        if spark then
+            native:SetAlpha(alpha)
+            state.sparkAlpha = nil
+        end
+    end
+    return spark and direction and outline and interrupt
 end

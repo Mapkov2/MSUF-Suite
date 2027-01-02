@@ -2,6 +2,7 @@ local _, private = ...
 local NS, Style = private.NS, private.NS.NameplateStyle
 local Writable, Mutable = private.CastAppearance.Accessible, private.CastAppearance.Mutable
 local Public = NS.Public
+local IsSecret = NS.IsSecret or function(value) return not Public(value) end
 local Outline = {}
 private.CastOutline = Outline
 
@@ -14,7 +15,7 @@ local warningColor
 local function NativeAlpha(state, key, region, hide, reset)
     local saved = state[key]
     if hide == (saved ~= nil) and not (hide and reset) then return true end
-    if Public(region) and not region then return saved == nil end
+    if not IsSecret(region) and not region then return saved == nil end
     if not Writable(region) then return false end
     if hide then
         local alpha = region:GetAlpha()
@@ -94,7 +95,7 @@ end
 
 -- When PlayerIsSpellTarget is opaque, leave Blizzard's own indicator visible.
 local function TargetState(state, targeted)
-    local known = Public(targeted)
+    local known = not IsSecret(targeted)
     local caps = NS.Client and NS.Client.SecretCaps
     if caps and state.targetRegion then
         local useNative = not known and not NS.Client.HasSecretCaps(targeted, caps.Toggle)
@@ -223,7 +224,7 @@ local function PaintNativeTarget(cast, state, replace, reset, knownProtected, re
         return NativeAlpha(state, "targetAlpha", state.targetRegion, true, reset)
     end
     local region = cast.CastTargetIndicator
-    if not Public(region) or not region or not cast.GetIsHighlightedCastTarget or not cast.SetIsHighlightedCastTarget then
+    if IsSecret(region) or not region or not cast.GetIsHighlightedCastTarget or not cast.SetIsHighlightedCastTarget then
         return true
     end
     -- A castbar that can become unwritable in combat must keep its native warning.
@@ -235,7 +236,7 @@ local function PaintNativeTarget(cast, state, replace, reset, knownProtected, re
     if protected then return true end
     if not resolveInTargetState and not NativeAlpha(state, "targetAlpha", region, true) then return false end
     state.targetRegion = region
-    HookTarget(cast, state)
+    if not state.targetHooked then HookTarget(cast, state) end
     return true
 end
 
@@ -270,7 +271,8 @@ function Outline.Paint(cast, settings, reset, knownProtected)
         state = {}
         states[cast] = state
     end
-    local shapeDone = SetShape(cast, state, slanted, settings and settings.slantedDirection)
+    local shapeDone = not (slanted or state.castMask)
+        or SetShape(cast, state, slanted, settings and settings.slantedDirection)
     -- On capability clients TargetState below already chooses the owner.
     -- Leave an untouched indicator alone until the cast signal is known.
     -- Explicit Off still hides it, and reset still resamples owned alpha.
@@ -294,4 +296,35 @@ function Outline.Paint(cast, settings, reset, knownProtected)
     if not pending then PaintEdges(cast, state, applied, known) end
     local borderDone = NativeAlpha(state, "borderAlpha", cast.Border, width ~= nil or state.slanted == true, reset)
     return borderDone and targetDone and shapeDone and not pending
+end
+
+-- Every plate release comes here. Without a shape or a marker only the own
+-- edges and two native alphas are left to give back, in the order of Paint.
+function Outline.Restore(cast)
+    local state = states[cast]
+    if not state then return true end
+    if state.castMask or state.importantActive or state.onYouActive then return Outline.Paint(cast) end
+    local visual, target, alpha = state.visual, state.targetRegion, state.targetAlpha
+    local targetDone, borderDone = true, true
+    if target and alpha then
+        targetDone = Writable(target)
+        if targetDone then
+            target:SetAlpha(alpha)
+            state.targetAlpha = nil
+        end
+    end
+    if targetDone then state.targetRegion = nil end
+    state.targetActive, state.settings, state.width = nil, nil, 0
+    state.lastTarget, state.booleanColor = false, nil
+    if visual and visual.borderSize ~= 0 then Style.PaintBorder(visual, cast, 0) end
+    alpha = state.borderAlpha
+    if alpha then
+        local border = cast.Border
+        borderDone = Writable(border)
+        if borderDone then
+            border:SetAlpha(alpha)
+            state.borderAlpha = nil
+        end
+    end
+    return borderDone and targetDone
 end

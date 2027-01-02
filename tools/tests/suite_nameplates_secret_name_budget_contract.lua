@@ -306,6 +306,17 @@ do
 end
 
 do
+    -- Without 12.2: a region may lack either access method.
+    local w = Instance(text, "NameText.lua")
+    w.uf.IsForbidden, w.label.IsForbidden = nil, nil
+    Check(w.uf.CanBeAccessedInContext == nil and w.label.CanBeAccessedInContext == nil, "the old client has a context query")
+    w.Apply(w.uf, "enemy", "nameplate1")
+    Check(w.label.r == .1 and w.label.value == "<Ravenous Shadowcaster>", "a missing access method blocked the name")
+    w.Names.Release(w.uf)
+    Check(w.label.r == .9 and w.label.value == "Ravenous Shadowcaster", "a missing access method blocked the release")
+end
+
+do
     local w = Instance(text, "NameText.lua")
     w.label.shown = false
     w.Apply(w.uf, "friendly", "nameplate1")
@@ -699,7 +710,7 @@ do
         ("12.2 unmapped hook probed access (%d forbidden, %d access)"):format(calls.forbidden, calls.access))
     mod.activeUnits.nameplate1 = uf
 
-    -- Settled secret-name unchanged tint: 1 Lua frame in NameText.lua, central CanAccessPublic once per region (no duplicate IsForbidden), 0 IsShown, 0 OwnsColor.
+    -- Settled secret-name unchanged tint: 1 Lua frame in all, one IsForbidden and one access query per region, 0 IsShown, 0 OwnsColor.
     calls.forbidden, calls.access, calls.shown, calls.ownsColor, calls.canAccessHelper = 0, 0, 0, 0, 0
     local frames, vm = 0, 0
     debug.sethook(function(ev)
@@ -713,8 +724,8 @@ do
     print(("Nameplate 12.2 settled secret color hook: %d frames, %d CanAccessPublic, %d forbidden, %d access, %d shown, %d ownsColor, %d VM"):format(
         frames, calls.canAccessHelper, calls.forbidden, calls.access, calls.shown, calls.ownsColor, vm))
     Check(frames == 1, "12.2 settled secret color hook entered " .. frames .. " Lua frames (expected 1)")
-    Check(calls.canAccessHelper == 2 and calls.forbidden == 4 and calls.access == 2,
-        ("12.2 settled hook did not route once per region through CanAccessPublic (%d helper, %d forbidden, %d access)"):format(
+    Check(calls.canAccessHelper == 0 and calls.forbidden == 2 and calls.access == 2,
+        ("12.2 settled hook did not query each region once (%d helper, %d forbidden, %d access)"):format(
             calls.canAccessHelper, calls.forbidden, calls.access))
     Check(calls.shown == 0 and calls.ownsColor == 0,
         ("12.2 settled unchanged color probed IsShown (%d) or OwnsColor (%d)"):format(calls.shown, calls.ownsColor))
@@ -723,9 +734,9 @@ do
     label.r, label.shown = .6, false
     hookFn(uf)
     Check(label.r == .6, "12.2 hidden label was repainted on color change")
-    label.shown = true
+    label.shown, calls.access = true, 0
     hookFn(uf)
-    Check(label.r == .1, "12.2 shown label missed color repaint")
+    Check(label.r == .1 and calls.access == 2, "12.2 repaint missed the tint or repeated access queries")
 
     -- Access denial on uf or label must stop cleanly without reading text.
     label.r, uf.access = .6, false
@@ -737,6 +748,47 @@ do
     label.access = true
     hookFn(uf)
     Check(label.r == .1, "12.2 restored access did not repaint")
+
+    -- A withheld check method denies too, and is never called.
+    for _, region in ipairs({ uf, label }) do
+        for _, key in ipairs({ "IsForbidden", "CanBeAccessedInContext" }) do
+            local check = region[key]
+            label.r, region[key] = .6, SECRET
+            hookFn(uf)
+            Check(label.r == .6, "12.2 repainted past a withheld " .. key)
+            region[key] = check
+            hookFn(uf)
+            Check(label.r == .1, "12.2 did not recover from a withheld " .. key)
+        end
+        region.forbidden, label.r = true, .6
+        hookFn(uf)
+        region.forbidden = SECRET
+        hookFn(uf)
+        Check(label.r == .6, "12.2 repainted a forbidden region")
+        region.forbidden = nil
+        hookFn(uf)
+        Check(label.r == .1, "12.2 did not recover from a forbidden region")
+    end
+    label.g = SECRET
+    hookFn(uf)
+    Check(rawequal(label.g, SECRET), "12.2 overwrote a withheld color")
+    label.g = .2
+    -- Preserve the combat-end replay even if the current color happens to match.
+    uf.protected = true
+    hookFn(uf)
+    Check(mod.pendingPlates[uf] and label.r == .1, "12.2 lost the protected replay")
+    label.r = .6
+    hookFn(uf)
+    Check(mod.pendingPlates[uf] and label.r == .6, "12.2 wrote or forgot a protected label")
+    combat, uf.protected = false, false
+    Names.Apply(uf, "enemy", "nameplate1", "enemyNpc", "enemy")
+    Check(label.r == .1, "12.2 lost the tint deferred in combat")
+    label.r = .6
+    Names.Invalidate(uf)
+    hookFn(uf)
+    Check(label.r == .1, "12.2 treated an invalidated look as settled")
+    Names.Release(uf)
+    Check(label.r == .6, "12.2 release lost the native color")
 end
 print("Nameplates secret names: " .. checks .. " checks passed (secret update " .. idleSpent .. "/" .. IDLE_BUDGET
     .. " VM instructions idle, " .. combatSpent .. "/" .. COMBAT_BUDGET .. " in combat)")

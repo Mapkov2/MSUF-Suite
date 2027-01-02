@@ -431,6 +431,114 @@ do
     assert(frame.shown and frame.texture:find("CastFrame.tga", 1, true))
     P.CastAppearance.Apply(cast, { artwork = true, artworkNamePanel = false, outlineSize = 0, outlineOff = true })
     assert(not frame.shown, "Off left the decorative cast frame visible")
+
+    -- Bind and release of a settled plate: the same end state as a full
+    -- paint, within a fixed number of Lua frames of the two cast files.
+    local plate = BaseRegion()
+    plate.Spark, plate.Border, plate.CastTargetIndicator = BaseRegion(plate), BaseRegion(plate), BaseRegion(plate)
+    for _, name in ipairs({ "ShowSpark", "HideSpark", "HandleCastStart", "SetIsHighlightedCastTarget" }) do
+        plate[name] = function() end
+    end
+    function plate:GetIsHighlightedCastTarget() return false end
+    local own = #edges
+    plate.CreateTexture = function(self, ...)
+        local texture = create(self, ...)
+        edges[#edges + 1] = texture
+        return texture
+    end
+    local style = { showSpark = false, reverseFill = false, outlineSize = 2, targetHighlight = true }
+    local function Frames(run)
+        local count, result = 0, nil
+        debug.sethook(function()
+            local source = debug.getinfo(2, "S").source
+            if source:find("CastAppearance.lua", 1, true) or source:find("CastOutline.lua", 1, true) then count = count + 1 end
+        end, "c")
+        result = run()
+        debug.sethook()
+        return count, result
+    end
+    local function Styled(on, message)
+        local alpha = on and 0 or 1
+        assert(plate.Spark.alpha == alpha and plate.Border.alpha == alpha and plate.CastTargetIndicator.alpha == alpha, message)
+        for i = own + 1, own + 4 do assert(edges[i].shown == on, message) end
+    end
+    assert(P.CastAppearance.Apply(plate, style))
+    Styled(true, "first bind was incomplete")
+    assert(P.CastAppearance.Restore(plate, true))
+    Styled(false, "first release was incomplete")
+    local bind, bound = Frames(function() return P.CastAppearance.Apply(plate, style, nil, nil, true) end)
+    assert(bound and #edges == own + 4)
+    Styled(true, "a reused castbar was not styled again")
+    local release, released = Frames(function() return P.CastAppearance.Restore(plate, true) end)
+    assert(released)
+    Styled(false, "a reused castbar was not given back")
+    print(("Castbar bind %d, release %d Lua frames"):format(bind, release))
+    assert(bind <= 14 and release <= 6, "castbar bind or release entered more Lua frames than needed")
+
+    -- Each cast start hides Blizzard's spark again and takes the direction back. An empowered cast gets both back.
+    assert(P.CastAppearance.Apply(plate, style))
+    plate.Spark.alpha = 1
+    plate:SetReverseFill(true)
+    local start = Frames(function() plate:HandleCastStart() end)
+    assert(plate.Spark.alpha == 0 and not plate:GetReverseFill(), "a cast start kept the native spark or direction")
+    assert(start <= 8, "a cast start entered " .. start .. " Lua frames")
+    plate.reverseChanneling = true
+    plate:HandleCastStart()
+    assert(plate.Spark.alpha == 1 and plate:GetReverseFill(), "an empowered cast lost Blizzard's spark or direction")
+    plate.reverseChanneling = SECRET_BOOL
+    plate:HandleCastStart()
+    assert(plate.Spark.alpha == 1, "a withheld cast kind changed the spark")
+    plate.reverseChanneling = nil
+    plate:SetReverseFill(false)
+    plate:HandleCastStart()
+    Styled(true, "the cast after an empowered one was not styled")
+    -- A style change can leave a recorded height: it goes back before the spark hides.
+    plate.Spark.height, plate.height = 12, 20
+    assert(P.CastAppearance.Apply(plate, { showSpark = true, outlineSize = 2, targetHighlight = true }))
+    assert(plate.Spark.alpha == 1 and plate.Spark.height ~= 12)
+    assert(P.CastAppearance.Apply(plate, style) and plate.Spark.height == 12)
+    Styled(true, "a hidden spark style did not replace a sized one")
+    assert(P.CastAppearance.Restore(plate, true))
+    Styled(false, "a changed style was not given back")
+
+    -- An interrupt style asks a reused castbar once whether it is visible.
+    local visible, timed = 0, { showSpark = false, reverseFill = false, outlineSize = 2, targetHighlight = true, interruptDuration = .7 }
+    function plate:IsVisible() visible = visible + 1 return false end
+    assert(P.CastAppearance.Apply(plate, timed) and P.CastAppearance.Restore(plate, true))
+    visible = 0
+    bind, bound = Frames(function() return P.CastAppearance.Apply(plate, timed, nil, nil, true) end)
+    assert(bound and visible == 1 and bind <= 15, "a reused interrupt style did not settle its visibility once")
+    Styled(true, "a reused interrupt style was incomplete")
+    assert(P.CastAppearance.Restore(plate, true))
+    Styled(false, "an interrupt style was not given back")
+
+    -- A checked castbar still answers for combat protection, and every
+    -- region for itself. A refused one keeps what is owed for the retry.
+    assert(P.CastAppearance.Apply(plate, style))
+    local inCombat = NS.InCombat
+    NS.InCombat, plate.protected = function() return true end, true
+    assert(P.CastAppearance.Restore(plate, true) == false)
+    Styled(true, "a protected castbar was released in combat")
+    plate.protected = SECRET_BOOL
+    assert(P.CastAppearance.Restore(plate, true) == false)
+    Styled(true, "a castbar with withheld protection was released in combat")
+    NS.InCombat, plate.protected, plate.access = inCombat, false, false
+    assert(P.CastAppearance.Restore(plate) == false)
+    Styled(true, "an access-denied castbar was released")
+    plate.access = true
+    for _, key in ipairs({ "Spark", "Border", "CastTargetIndicator" }) do
+        plate[key].access = false
+        assert(P.CastAppearance.Restore(plate, true) == false, key .. " denial was reported as released")
+        assert(plate[key].alpha == 0, key .. " was written while denied")
+        plate[key].access = true
+        assert(P.CastAppearance.Restore(plate, true))
+        Styled(false, key .. " lost its native alpha after a denied release")
+        assert(P.CastAppearance.Apply(plate, style))
+    end
+    -- What a release gives back is the other owner's latest direction.
+    assert(P.CastAppearance.Apply(plate, { showSpark = false, reverseFill = true, outlineSize = 2 }) and plate:GetReverseFill())
+    assert(P.CastAppearance.Restore(plate, true) and not plate:GetReverseFill())
+    Styled(false, "a reversed castbar was not given back")
 end
 
 ------------------------------------------------------------------
@@ -1075,6 +1183,27 @@ do
     P.Level.PaintNative(uf, "enemy", false, { look = 1, enemy = true, enemyLevelEnabled = false })
     assert(protectCalls == 0 and accessCalls == 1,
         ("Level.PaintNative probed Protected or nil LevelFrame unnecessarily (%d access, %d protect)"):format(accessCalls, protectCalls))
+
+    -- Absent labels need no access check. Existing labels must pass it before use.
+    local label = BaseRegion(uf)
+    accessCalls, label._suiteLevelShown = 0, false
+    P.Level.Hide(uf)
+    assert(accessCalls == 0, "a missing level number was asked for access")
+    mod.levelLabels[uf] = label
+    P.Level.Hide(uf)
+    assert(accessCalls == 1, "an existing level number needs an access check")
+    accessCalls = 0
+    label._suiteLevelShown, label.shown, label.access = true, true, false
+    P.Level.Hide(uf)
+    assert(label.shown and label._suiteLevelShown, "a denied level number was written")
+    label.access = true
+    P.Level.Hide(uf)
+    assert(not label.shown and label._suiteLevelShown == false and accessCalls == 2)
+
+    -- Withheld protection counts as protected.
+    uf.PlayerLevelDiffFrame.alpha, uf.protected = 1, SECRET_BOOL
+    P.Level.PaintNative(uf, "enemy", false, { look = 1, enemy = true, enemyLevelEnabled = false })
+    assert(uf.PlayerLevelDiffFrame.alpha == 1 and mod.pendingPlates[uf], "withheld protection allowed a level write in combat")
 end
 
 do
