@@ -16,10 +16,26 @@ local G = Panel.GRID
 -- The statistics section: its header line, then two rows of cells, a count over its name.
 local ROW = G.title + 2 + G.small
 local STATS = G.pill + 6 + ROW + 6 + ROW
+-- One wake-up for the next visible listing to cross a minute boundary.
+local function AgeDue(self)
+    self.ageAt = nil
+    if self.active and Rows.shown then self.listings:Request() end
+end
+local function ScheduleAge(due)
+    if due == M.ageAt then return end
+    M.ageAt = due
+    if due then M.context:After(math.max(.05, due - GetTime()), AgeDue)
+    else M.context:Cancel(AgeDue) end
+end
+local function RowUpdated(row)
+    if Rows.Paint(row) then M.listings:Request() end
+end
+
 -- Listings path: a listing changed, so only the rows and the match line repaint.
 local function Listings()
     if not M.frame or not M.active or not Rows.shown then return end
     Rows.Repaint(M.config)
+    ScheduleAge(Rows.state.deadline)
     Panel.Count()
 end
 -- The statistics: the scope switch sized to its name and one count per cell,
@@ -75,6 +91,7 @@ local function Draw()
     M.listings:Cancel()
     local c = M.config
     Rows.Repaint(c)
+    ScheduleAge(Rows.state.deadline)
     local eligible = Filters.Eligible()
     local y = -G.header
     local body = Panel.Draw(c, c.filters and eligible)
@@ -214,6 +231,8 @@ local function Hidden()
     Panel.HideTip()
     if not Rows.shown then return end
     Rows.shown = false
+    ScheduleAge(nil)
+    Rows.state.deadline = nil
     Panel.list:Hide()
     Data.Clear()
     -- Roster and role events are not observed while closed.
@@ -248,7 +267,7 @@ local function Attach()
     NS.Safety.HookScript(LFGListFrame.SearchPanel, "OnHide", Hidden)
     hooksecurefunc("LFGListSearchPanel_SetCategory", CategoryChanged)
     hooksecurefunc("LFGListSearchPanel_DoSearch", Searched)
-    hooksecurefunc("LFGListSearchEntry_Update", Rows.Paint)
+    hooksecurefunc("LFGListSearchEntry_Update", RowUpdated)
 end
 function M:Refresh()
     Attach()

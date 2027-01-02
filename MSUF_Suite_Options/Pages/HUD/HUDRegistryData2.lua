@@ -547,6 +547,7 @@ rowsFlightTimer[#rowsFlightTimer + 1] = function(_, ALL) ALL = ALL or 1 return {
         { "enabled", ALL, "suite_qualityOfLife_flightTimer_flight_route", presence = true },
         { "showStops", ALL, "suite_qualityOfLife_flightTimer_flight_route", requires = "displayStyle=1|3|4", basics = true },
         { "routePreview", ALL, "suite_qualityOfLife_flightTimer_flight_route", basics = true },
+        { "arrivalClock", ALL, "suite_qualityOfLife_flightTimer_flight_route", requires = "routePreview", basics = true },
     },
     { "flightBar", "Timer bar", "bars", ALL, locked = true, client = "forever" },
     { "size",

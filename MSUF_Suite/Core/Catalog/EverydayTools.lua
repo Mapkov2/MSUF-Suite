@@ -66,11 +66,24 @@ do
 end
 -- FileDataIDs handed to MuteSoundFile while the helper runs (SoundProfiles.lua).
 local mutedFiles = B.String("mutedFileIDs", "Sound file IDs to mute", "", 2000)
-mutedFiles.ids = true
+local group1IDs = B.String("muteGroup1IDs", "Sound IDs for group 1", "", 600)
+local group2IDs = B.String("muteGroup2IDs", "Sound IDs for group 2", "", 600)
+local group3IDs = B.String("muteGroup3IDs", "Sound IDs for group 3", "", 600)
+mutedFiles.ids, group1IDs.ids, group2IDs.ids, group3IDs.ids = true, true, true, true
 B.Section("soundProfiles", "sound_files", "Muted sound files", {
     B.Tooltip(mutedFiles,
         "Up to 200 IDs separated by commas, listed on wago.tools under Files; remove one to hear it again."),
+    B.String("muteGroup1Name", "Name of sound group 1", "", 36),
+    group1IDs,
+    B.Bool("muteGroup1", "Mute sound group 1", false),
+    B.String("muteGroup2Name", "Name of sound group 2", "", 36),
+    group2IDs,
+    B.Bool("muteGroup2", "Mute sound group 2", false),
+    B.String("muteGroup3Name", "Name of sound group 3", "", 36),
+    group3IDs,
+    B.Bool("muteGroup3", "Mute sound group 3", false),
 })
+
 -- The history runs in the shared runtime addon (MSUF_Suite_Modules/SuiteNotices.lua);
 -- naming Quality of Life here would load that whole addon for it.
 local Shared = NS.CatalogBuild.ForAddon("MSUF_Suite_Modules")
@@ -86,4 +99,7 @@ Shared.Module("worldQuestTab", { title = "World quests",
     optIn = true, defaultEnabled = false, page = "suite_qualityOfLife",
     available = function() return not NS.Client.isForever, "Available only in Retail" end,
 })
-Shared.Section("worldQuestTab", "world_quest_tab", "World quests", {})
+Shared.Section("worldQuestTab", "world_quest_tab", "World quests", {
+    Shared.Bool("hideRaces", "Hide skyriding races", false),
+    Shared.Bool("markNewQuests", "Mark new quests since the last visit this session", false),
+})

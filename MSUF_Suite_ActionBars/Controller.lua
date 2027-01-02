@@ -170,7 +170,7 @@ end
 Global({ "pageArrows", "pageArrowSide" }, { allLayout = true })
 Global({ "showOnDrag" }, { drag = true })
 Global({ "flyoutArrow", "flyoutArrowSize", "flyoutArrowStyle" }, { flyoutMarkerAppearance = true })
-Global({ "flyoutStackCounts", "flyoutButtonScale" }, { flyoutAppearance = true })
+Global({ "flyoutStackCounts", "flyoutSpellCounts", "flyoutButtonScale" }, { flyoutAppearance = true })
 -- Masque takes or returns the Suite-made buttons, then the style pass runs.
 Global({ "masque" }, { style = true, masque = true })
 Global({ "disableFormPaging", "disableMoonkinPaging", "disableSkyridingPaging", "pageShift", "pageCtrl",

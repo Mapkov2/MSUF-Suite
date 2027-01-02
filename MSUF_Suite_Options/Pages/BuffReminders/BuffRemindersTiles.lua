@@ -19,6 +19,7 @@ local ICONS = {
     classBuff = { spell = 6673 }, groupBuff = { spell = 21562 }, otherClassBuffs = { spell = 1126 },
     classReminders = { spell = 465 }, autoFood = { spell = 433 }, autoFlask = { item = 171276 },
     autoRune = { item = 190384 }, autoWeapon = { item = 171285 }, autoRoguePoisons = { spell = 2823 },
+    recuperate = { spell = 1231411 },
     restockNotice = { item = 5512 }, petPassiveWarning = { spell = 883 }, demonChoiceWarning = { spell = 688 },
     foreverTankThorns = { spell = 467 }, foreverManaGem = { item = 8008 },
     foreverPetHappiness = { spell = 6991, item = 117 },

@@ -5013,3 +5013,41 @@ msufsuite.nameplates.enemyLevelTextColorEnabled,msufsuite.nameplates.friendlyCas
 msufsuite.nameplates.friendlyLevelTextColorEnabled,msufsuite.nameplates.friendlyNpcCastTargetColorEnabled,msufsuite.nameplates.friendlyNpcCastTextColorEnabled,msufsuite.nameplates.friendlyNpcCastTimeColorEnabled	own colour switch tint manual
 msufsuite.nameplates.friendlyNpcHealthTextColorEnabled,msufsuite.nameplates.friendlyNpcLevelTextColorEnabled,msufsuite.nameplates.neutralCastTargetColorEnabled,msufsuite.nameplates.neutralCastTextColorEnabled	own colour switch tint manual
 msufsuite.nameplates.neutralCastTimeColorEnabled,msufsuite.nameplates.neutralHealthTextColorEnabled,msufsuite.nameplates.neutralLevelTextColorEnabled	own colour switch tint manual
+msufsuite.actionTracker.excludedSpells	blacklist ignore omit ability suppress spam skip cast history filter never record spell id
+msufsuite.actionbars.flyoutSpellCounts	many left casts spell charges reagents supplies materials remaining uses quantity
+msufsuite.cursorEffects.idleDelay	stationary idle mouse stops vanish automatically fade after inactivity pointer disappears timeout
+msufsuite.cursorEffects.contrastRing	hard see bright ground dark floor black white outline double edge border high contrast
+msufsuite.cursorEffects.clickPulse	mouse press left click right feedback flash animation ripple buttons
+msufsuite.cursorEffects.pulseWorld	ignore ui terrain skip windows menus world only exclude interface game area clicks
+msufsuite.cursorEffects.pulseLeft	left click primary mouse first button tint colour ripple flash recolor
+msufsuite.cursorEffects.pulseRight	right click secondary mouse second button tint colour ripple flash recolor
+msufsuite.playerAuras.customEnchantBorder	weapon oil poison sharpening stone imbue temporary buff enchant style separate outline
+msufsuite.playerAuras.enchantColor	weapon oil tint poison color imbue colour buff edge purple outline custom rim enchant recolor
+msufsuite.playerAuras.enchantOpacity	oil transparency see through alpha dim outline fade invisible rim weaker border weapon buff visibility
+msufsuite.mailReceipts.expiryDays	mailbox warning returned deletion expires days left inbox alert mail deadline lost
+msufsuite.dailyComfort.screenshotDelay	wait photo timing seconds capture later after kill achievement lag postpone
+msufsuite.dailyComfort.selfHighlight	find myself where am outline player circle under icon overhead self highlight personal marker locate character
+msufsuite.combatLog.logAlways	force logging instance whitelist always record dungeon id include raid start automatically zone exception combatlog override
+msufsuite.combatLog.logNever	exclude dungeon never record raid blacklist skip instance disable combatlog logging exception block ignore zone
+msufsuite.worldQuestTab.hideRaces	dragonriding dragon racing flight challenge race filter hide races flying quests time trials skyriding
+msufsuite.worldQuestTab.markNewQuests	since last visit unseen newly available recent wq compare map new marker fresh quests just appeared
+msufsuite.groupFinderTools.listingAge	posted ago minutes old long open listing timer time since created group age lfg duration waiting
+msufsuite.groupFinderDoubleClick.noteName1	template title rename draft application label preset name tab nickname message heading note caption
+msufsuite.groupFinderDoubleClick.noteName2	template title rename draft application label preset name tab nickname message heading note caption
+msufsuite.groupFinderDoubleClick.noteName3	template title rename draft application label preset name tab nickname message heading note caption
+msufsuite.groupFinderDoubleClick.note2	application message signup intro draft lfg note pitch join request
+msufsuite.groupFinderDoubleClick.note3	application message signup intro draft lfg note pitch join request
+msufsuite.buffReminders.recuperate	recuperate rest self heal between pulls out combat recover hp health reminder regen
+msufsuite.buffReminders.recuperatePercent	low health hp threshold percentage heal below rest life left recuperate trigger cutoff
+msufsuite.autoUprank.reviewRanksOnly	review rank keep old downrank confirm upgrades manually replace inspect spells protect lower automatic upgrade
+msufsuite.flightTimer.arrivalClock	eta landing time server clock local arrive flight ends touchdown
+msufsuite.gatheringTooltips.lockboxSkill	pick lock rogue locked chest required skill open box junkbox unlock level fishing
+msufsuite.soundProfiles.muteGroup1	silence group mute set audio filter off block effects noises quiet sound pack
+msufsuite.soundProfiles.muteGroup2	silence group mute set audio filter off block effects noises quiet sound pack
+msufsuite.soundProfiles.muteGroup3	silence group mute set audio filter off block effects noises quiet sound pack
+msufsuite.soundProfiles.muteGroup1Name	rename group audio set label sound title preset name list nickname pack
+msufsuite.soundProfiles.muteGroup2Name	rename group audio set label sound title preset name list nickname pack
+msufsuite.soundProfiles.muteGroup3Name	rename group audio set label sound title preset name list nickname pack
+msufsuite.soundProfiles.muteGroup1IDs	sound list file id soundfile files add noise group contents numbers audio ids
+msufsuite.soundProfiles.muteGroup2IDs	sound list file id soundfile files add noise group contents numbers audio ids
+msufsuite.soundProfiles.muteGroup3IDs	sound list file id soundfile files add noise group contents numbers audio ids

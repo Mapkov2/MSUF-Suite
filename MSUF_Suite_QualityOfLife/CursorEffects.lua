@@ -170,10 +170,50 @@ local function PaintCast(frame, c)
     if c.castSpark then frame:SetEdgeScale(c.castEdgeScale / 100) end
 end
 
+local function Edges(self, c)
+    if not self.hasRing or not c.contrastRing then
+        if self.outer then
+            self.outer:Hide()
+            self.inner:Hide()
+        end
+        return
+    end
+    if not self.outer then
+        self.outer, self.inner = Mask(self.host), Mask(self.host)
+        self.outer:SetDrawLayer("ARTWORK", 0)
+        self.inner:SetDrawLayer("ARTWORK", 1)
+        self.outer:SetVertexColor(0, 0, 0)
+        self.inner:SetVertexColor(1, 1, 1)
+    end
+    -- Each successive column moves the inner radius inward by 5% of the mask.
+    local inner = c.size * 1.12 * (.768 - .05 * (c.ringThickness - 2)) / .89
+    for i = 1, 2 do
+        local edge = i == 1 and self.outer or self.inner
+        local size = i == 1 and c.size * 1.12 + 3 or inner
+        edge:SetTexture(MASK[c.ringShape])
+        edge:SetTexCoord(0, 1 / 16, 0, 1)
+        edge:SetSize(size, size)
+        edge:SetAlpha(c.ringOpacity / 100)
+    end
+end
+
+local function Static(self, ring, dot)
+    self.ring:SetShown(ring)
+    self.dot:SetShown(dot)
+    if self.outer then
+        local edges = ring and self.config.contrastRing == true
+        self.outer:SetShown(edges)
+        self.inner:SetShown(edges)
+    end
+end
+
 local function Draw(self)
     local c = self.config
     local r, g, b = S.RGB(c.color)
     self.hasRing = MASK[c.ringShape] ~= nil
+    Edges(self, c)
+    self.idleLimit = self == M and (c.idleDelay or 0) > 0 and c.idleDelay or nil
+    self.idle, self.asleep, self.ringShown = 0, false, nil
     if self.hasRing then
         self.ring:SetTexture(MASK[c.ringShape])
         local right = c.ringThickness / 16
@@ -245,9 +285,22 @@ end
 -- is shown, moves nothing while the pointer rests and lets the trail settle.
 local function Position(self, x, y, relative, elapsed)
     if x ~= self.x or y ~= self.y then
+        if self.idleLimit then
+            self.idle = 0
+            if self.asleep then
+                self.asleep = false
+                Static(self, self.ringShown, self.dotShown)
+            end
+        end
         self.x, self.y = x, y
         self.host:ClearAllPoints()
         self.host:SetPoint("CENTER", relative, "BOTTOMLEFT", x, y)
+    elseif self.idleLimit and not self.asleep then
+        self.idle = self.idle + elapsed
+        if self.idle >= self.idleLimit then
+            self.asleep = true
+            Static(self, false, false)
+        end
     end
     if not self.trailShown then return end
     if self.ribbon then
@@ -367,13 +420,10 @@ local function Active(self)
     local gcd = gcdOn and not c.gcdDetached and (not cast or self.outside) and not self.previewPad
     local free = gcdOn and c.gcdDetached == true
     SetTrailShown(self, pointer and c.showTrail == true)
-    if self.ringShown ~= ring then
-        self.ringShown = ring
-        self.ring:SetShown(ring)
-    end
-    if self.dotShown ~= dot then
-        self.dotShown = dot
-        self.dot:SetShown(dot)
+    if self.ringShown ~= ring or self.dotShown ~= dot then
+        self.ringShown, self.dotShown = ring, dot
+        if ring or dot then self.idle, self.asleep = 0, false end
+        Static(self, ring, dot)
     end
     self.cast:SetShown(cast)
     self.gcd:SetShown(gcd)
@@ -403,6 +453,48 @@ end
 -- Turning the camera means holding a mouse button that went down on the 3D
 -- world rather than on a frame (GLOBAL_MOUSE_DOWN/UP, any button press).
 local CAMERA_BUTTONS = { LeftButton = "cameraLeft", RightButton = "cameraRight" }
+local function Pulse(self, button)
+    local x, y = GetCursorPosition()
+    local scale = self.cursorScale
+    if not scale or not Finite(x) or not Finite(y) then return end
+    local key = button == "LeftButton" and "pulseLeft" or "pulseRight"
+    local frame = self[key]
+    if not frame then
+        frame = S.CreateFrame("Frame", nil, UIParent)
+        frame:SetFrameStrata("TOOLTIP")
+        frame:EnableMouse(false)
+        frame.icon = Mask(frame)
+        frame.icon:SetTexture(ARCS[3])
+        frame.icon:SetAllPoints(frame)
+        frame.icon:Show()
+        local group = frame:CreateAnimationGroup()
+        local fade = group:CreateAnimation("Alpha")
+        fade:SetFromAlpha(1)
+        fade:SetToAlpha(0)
+        fade:SetDuration(.27)
+        group:SetScript("OnFinished", function() frame:Hide() end)
+        frame.group, self[key] = group, frame
+    end
+    frame.group:Stop()
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x * scale, y * scale)
+    frame:SetSize(self.config.size * .7, self.config.size * .7)
+    frame.icon:SetVertexColor(S.RGB(self.config[key]))
+    frame:Show()
+    frame.group:Play()
+end
+
+local function StopPulses(self)
+    if self.pulseLeft then
+        self.pulseLeft.group:Stop()
+        self.pulseLeft:Hide()
+    end
+    if self.pulseRight then
+        self.pulseRight.group:Stop()
+        self.pulseRight:Hide()
+    end
+end
+
 local function OnMouse(self, event, button)
     if not S.Public(button) then return end
     local key = CAMERA_BUTTONS[button]
@@ -410,7 +502,14 @@ local function OnMouse(self, event, button)
     if event == "GLOBAL_MOUSE_DOWN" then
         local foci = GetMouseFoci()
         local top = S.Public(foci) and foci and foci[1]
-        self[key] = S.Public(top) and (top == nil or top == WorldFrame)
+        local world = S.Public(top) and (top == nil or top == WorldFrame)
+        local choice = self.config.clickPulse
+        if self.canPoint and not self.previewPad and (world or not self.config.pulseWorld and not self.config.cameraHoldOnly)
+            and (choice == 4 or choice == (button == "LeftButton" and 2 or 3)) then
+            Pulse(self, button)
+        end
+        if not self.config.cameraHoldOnly then return end
+        self[key] = world
     else
         self[key] = false
     end
@@ -482,7 +581,11 @@ local function SyncEvents(self)
     Listen(self, SCALE_EVENTS, true, ScaleChanged)
     self.context:Event("PLAYER_ENTERING_WORLD", EnterWorld, IN_COMBAT)
     Listen(self, MOUSE_EVENTS, c.cameraHoldOnly, OnMouse)
-    if not c.cameraHoldOnly then self.cameraLeft, self.cameraRight, self.cameraHeld = false, false, false end
+    if not c.cameraHoldOnly then
+        if (c.clickPulse or 1) > 1 then self.context:Event("GLOBAL_MOUSE_DOWN", OnMouse, IN_COMBAT) end
+        self.cameraLeft, self.cameraRight, self.cameraHeld = false, false, false
+    end
+    StopPulses(self)
 end
 
 -- The detached circle shows a sample swipe while MSUF Edit Mode places it.
@@ -529,6 +632,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    StopPulses(self)
     SetFollowing(self, false)
     SetTrailShown(self, false)
     self.dotShown = false
@@ -655,8 +759,7 @@ function S.DrawCursorPreview(stage, config, sample, viewport)
     view.gcdFree:SetSize(config.gcdSize, config.gcdSize)
     view.gcdFree:SetAlpha(config.gcdOpacity / 100)
     view.host:Show()
-    view.ring:SetShown(view.hasRing)
-    view.dot:SetShown(config.showDot == true)
+    Static(view, view.hasRing, config.showDot == true)
     SetTrailShown(view, config.showTrail == true)
     Rest(view)
     if M.previewPad == view.pad then

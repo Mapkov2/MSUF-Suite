@@ -149,6 +149,8 @@ Data[#Data + 1] = function(B)
             { "tooltipSpellCopy:enabled", S, "suite_qualityOfLife_tooltipSpellCopy_copy_spell_id" },
             { "tooltipSpellCopy:copyKey", S, "suite_qualityOfLife_tooltipSpellCopy_copy_spell_id", client = "retail" },
             { "itemCounts:byLocation", I, "suite_qualityOfLife_itemCounts_item_counts", basics = true },
+            { "gatheringTooltips:lockboxSkill", Q, "suite_qualityOfLife_gatheringTooltips_gathering_tooltips", basics = true,
+                client = "forever" },
             { "gatheringTooltips:skillColors", Q, "suite_qualityOfLife_gatheringTooltips_gathering_tooltips", basics = true,
                 client = "forever" },
             { "gatheringTooltips:worldTooltips", Q, "suite_qualityOfLife_gatheringTooltips_gathering_tooltips", basics = true,

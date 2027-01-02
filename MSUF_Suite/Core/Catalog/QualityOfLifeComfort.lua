@@ -45,6 +45,7 @@ B.Section("groupFinderTools", "group_finder_tools", "Search filters", {
     B.Bool("hasTank", "Require a tank", true), B.Bool("hasHealer", "Require a healer", true),
     B.Bool("battleRes", "Require a battle res", true), B.Bool("bloodlust", "Require Bloodlust", true),
     B.Bool("needsMyClass", "No other player of my class", true),
+    B.Bool("listingAge", "Show listing age in minutes", false),
     B.Bool("listingMarks", "Show leader score and group marks on listings", true),
 })
 B.Section("groupFinderTools", "group_finder_statistics", "Application statistics", {

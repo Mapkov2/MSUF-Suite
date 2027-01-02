@@ -73,7 +73,7 @@ R.STATE = {
     -- The notice lines below the buttons (Special, Group): one field per
     -- notice (Special's NOTICES), the shown set (mask), its text and label, the
     -- summon that may teach a demon look (summonDemon, summonAt, summonPet).
-    notices = { "checkGem", "missingGem", "tankThorns",
+    notices = { "recuperate", "checkGem", "missingGem", "tankThorns",
         "petPassive", "petUnhappy", "healthstoneMissing", "soulstoneMissing", "beaconMissing", "wrongDemon",
         "mask", "text", "label", "summonDemon", "summonAt", "summonPet" },
     -- Where the player is (Preparation): the instance type (false while

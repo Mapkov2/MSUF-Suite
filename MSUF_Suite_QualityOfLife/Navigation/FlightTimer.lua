@@ -26,6 +26,16 @@ local function AddRoute(self, index)
         if estimate then
             line = string.format("%s (%s%d:%02d)", line, approximate and "~" or "",
                 math.floor(estimate / 60), math.floor(estimate % 60))
+            local clock = self.config.arrivalClock
+            if clock == 2 then
+                line = line .. " · " .. S.Text("Arrival ~%s"):format(date("%H:%M", time() + math.floor(estimate)))
+            elseif clock == 3 then
+                local h, m = GetGameTime()
+                if S.Finite(h) and S.Finite(m) then
+                    local minutes = (h * 60 + m + math.floor(estimate / 60)) % 1440
+                    line = line .. " · " .. S.Text("Arrival ~%s"):format(("%02d:%02d"):format(math.floor(minutes / 60), minutes % 60))
+                end
+            end
         end
         GameTooltip:AddLine(line, 1, .85, .4, true)
         GameTooltip:Show()

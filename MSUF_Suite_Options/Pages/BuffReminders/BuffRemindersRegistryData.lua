@@ -125,6 +125,8 @@ Data[#Data + 1] = function(_, ALL)
     local demons = {}
     for _, demon in ipairs(P.Suite.BuffReminderDemons) do demons[#demons + 1] = Row(ALL, demon.key) end
     return Join(
+        Tile(ALL, "recuperate", "Recuperate", "helpers", "retail",
+            { Row(ALL, "recuperatePercent", { client = "retail" }) }),
         Tile(ALL, "petPassiveWarning", "Pet is passive", "helpers", nil, {}),
         Tile(ALL, "foreverTankThorns", "Thorns on tanks", "helpers", "forever", {}),
         Tile(ALL, "foreverManaGem", "Mana gem reminder", "helpers", "forever", {}),

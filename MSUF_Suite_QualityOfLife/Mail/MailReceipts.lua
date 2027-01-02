@@ -89,10 +89,81 @@ local function Button(self)
     self.button:Show()
 end
 
+local function ExpiryRows(self)
+    return self.expiring or {}
+end
+
+local function ShowExpiry()
+    if not Receipts.mailOpen or NS.InCombat() then return end
+    S.ToolListWindow.Open(Receipts, { title = "Expiring mail", rows = ExpiryRows,
+        help = "Only loaded inbox messages are shown. No mail is changed.",
+        noMatches = "No mail is about to expire.", onHide = function() Receipts.viewingExpiry = nil end })
+    Receipts.viewingExpiry = true
+end
+
+local function Earlier(a, b) return a.minutes < b.minutes end
+local function UpdateExpiry(self)
+    if not self.mailOpen or not self.active or NS.InCombat() then return end
+    local threshold = self.config.expiryDays or 0
+    local count = threshold > 0 and GetInboxNumItems()
+    local rows = {}
+    if S.Finite(count) then
+        for index = 1, count do
+            local _, _, _, subject, money, _, days, items = GetInboxHeaderInfo(index)
+            if S.Finite(days) and days >= 0 and days <= threshold then
+                local minutes = math.ceil(days * 1440)
+                local risk = InboxItemCanDelete(index)
+                local detail = S.Text("Expires soon")
+                if S.Public(risk) and type(risk) == "boolean" then
+                    detail = S.Text(risk and "Will be deleted" or "Will be returned")
+                end
+                if S.Finite(money) and money > 0 then detail = detail .. " · " .. S.MoneyText(money) end
+                if S.Finite(items) and items > 0 then detail = detail .. " · " .. S.Text("Attachments: %d"):format(items) end
+                rows[#rows + 1] = { key = index, minutes = minutes, detail = detail,
+                    label = SecondsToTime(math.max(1, minutes) * 60) .. " · " .. (S.PublicText(subject) or S.Text("Mail")):gsub("|", "||") }
+            end
+        end
+    end
+    table.sort(rows, Earlier)
+    self.expiring = rows
+    if #rows > 0 and not self.expiryButton then
+        local button = S.CreateFrame("Button", nil, MailFrame, "UIPanelButtonTemplate")
+        button:SetPoint("TOPRIGHT", self.button, "BOTTOMRIGHT", 0, -10)
+        button:SetSize(174, 22)
+        button:SetScript("OnClick", ShowExpiry)
+        self.expiryButton = button
+    end
+    if self.expiryButton then
+        self.expiryButton:SetShown(#rows > 0)
+        if #rows > 0 then self.expiryButton:SetText(S.Text("Expiring mail (%d)"):format(#rows)) end
+    end
+    if self.viewingExpiry then S.ToolListWindow.Refresh(self) end
+end
+
+local function EndInbox(self)
+    self.expiring = nil
+    if self.expiryButton then self.expiryButton:Hide() end
+    if self.viewingExpiry then S.ToolListWindow.Close(self) end
+    if self.watchingInbox then
+        self.context:RemoveEvent("MAIL_INBOX_UPDATE")
+        self.watchingInbox = nil
+    end
+end
+
+function Receipts:Refresh()
+    if not self.mailOpen or (self.config.expiryDays or 0) <= 0 then return EndInbox(self) end
+    if not self.watchingInbox then
+        self.context:Event("MAIL_INBOX_UPDATE", UpdateExpiry)
+        self.watchingInbox = true
+    end
+    UpdateExpiry(self)
+end
+
 local function MailEvent(self, event)
     if event == "MAIL_SHOW" then
         self.mailOpen = true
         Button(self)
+        self:Refresh()
     elseif event == "MAIL_SEND_SUCCESS" then
         local entry = self.pending
         self.pending = nil
@@ -106,7 +177,10 @@ local function MailEvent(self, event)
         S.ToolListWindow.Refresh(self)
     else
         self.pending = nil
-        if event == "MAIL_CLOSED" then self.mailOpen = false end
+        if event == "MAIL_CLOSED" then
+            self.mailOpen = false
+            EndInbox(self)
+        end
     end
 end
 
@@ -123,6 +197,7 @@ function Receipts:Enable()
 end
 
 function Receipts:Disable()
+    EndInbox(self)
     self.pending, self.mailOpen = nil, false
     if self.button then self.button:Hide() end
     S.ToolListWindow.Close(self)

@@ -5,7 +5,7 @@ local C = P.Chat
 local EVENT = "CHAT_MSG_CHANNEL"
 local SYSTEM_EVENT = "CHAT_MSG_SYSTEM"
 local RECENT_LIMIT, DELIVERY_LIMIT = 512, 64
-local PHRASE_LIMIT, MESSAGE_LIMIT = 32, 2048
+local MESSAGE_LIMIT = 2048
 local PublicText, Finite = S.PublicText, S.Finite
 local rules, playerGUID
 local systemFilterActive
@@ -116,27 +116,6 @@ local function Filter(_, _, text, sender, _, channel, _, _, _, _, baseName, _, l
     return false
 end
 
-local function FoldLetter(letter)
-    return "[" .. letter:lower() .. letter:upper() .. "]"
-end
-
-local function CompilePhrases(source)
-    local phrases, seen = {}, {}
-    for entry in source:gmatch("[^;\r\n]+") do
-        local phrase = entry:match("^%s*(.-)%s*$")
-        local key = phrase:lower()
-        if phrase ~= "" and #phrase <= MESSAGE_LIMIT and not seen[key] then
-            -- Escape pattern punctuation first and fold only ASCII letters.
-            -- The incoming text stays untouched, including multibyte letters.
-            local pattern = phrase:gsub("([%%%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("[A-Za-z]", FoldLetter)
-            phrases[#phrases + 1] = pattern
-            seen[key] = true
-            if #phrases == PHRASE_LIMIT then break end
-        end
-    end
-    return phrases
-end
-
 local function CompileChannels(source)
     local channels = {}
     for entry in source:gmatch("[^,;\r\n]+") do
@@ -183,7 +162,7 @@ function C.SpamFilterRefresh(self)
         and rules.seconds == seconds then
         return
     end
-    local phrases, channels = CompilePhrases(phraseText), CompileChannels(channelText)
+    local phrases, channels = NS.CompileChatPhrases(phraseText), CompileChannels(channelText)
     local scoped = channelText:find("%S") ~= nil
     if (#phrases == 0 and seconds <= 0) or (scoped and not next(channels)) then
         DisableChannelFilter()

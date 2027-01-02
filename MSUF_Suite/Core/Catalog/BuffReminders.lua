@@ -183,6 +183,8 @@ B.Section(id, "tracking", "General reminders", {
     Bool("otherClassBuffs", "Remind me of missing buffs from classes in my group", false),
     B.Tooltip(Bool("raidBuffOverview", "Show raid buff coverage", false),
         "Shows buffed and total players per raid buff, with a mark for players it cannot read."),
+    Bool("recuperate", "Remind me to use Recuperate outside combat", false),
+    Number("recuperatePercent", "Remind below health (%)", 70, 5, 95, 5),
     Bool("petPassiveWarning", "Tell me when my pet is set to passive", false),
     B.Tooltip(Bool("foreverPetHappiness", "Pet happiness", false), "Tell me when my pet is unhappy"),
     Bool("foreverTankThorns", "Thorns on tanks", false),
@@ -384,6 +386,8 @@ rules.items.placeholder = "12345:67890, 23456:78901"
 rules.keystoneCover.hidden = NS.Client.isForever or nil
 rules.keystoneMinutes.hidden = NS.Client.isForever or nil
 rules.beaconOnAlly.hidden = NS.Client.isForever or nil
+rules.recuperate.hidden, rules.recuperatePercent.hidden = rules.beaconOnAlly.hidden, rules.beaconOnAlly.hidden
+rules.recuperatePercent.enableKey = "recuperate"
 rules.foreverSleepingBag.hidden = not NS.Client.isForever or nil
 rules.foreverTankThorns.hidden = rules.foreverSleepingBag.hidden
 rules.foreverTankThorns.foreverClass = "DRUID"

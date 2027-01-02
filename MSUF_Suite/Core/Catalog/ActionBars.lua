@@ -313,8 +313,7 @@ B.Section(id, "appearance", "Button appearance", {
     -- MSUF's icon skin of every button, chosen on MSUF's Icon Skins page:
     -- DEFAULT follows its default skin, CUSTOM keeps the look above.
     B.String("iconSkin", "Icon skin", "DEFAULT", 64),
-    -- Opt-in: only buttons the Suite creates itself join Masque
-    -- (MSUF_Suite_ActionBars/Masque.lua); reused Blizzard buttons never do.
+    -- Only Suite-created buttons can opt into Masque. Blizzard buttons stay untouched.
     B.Tooltip(Bool("masque", "Skin Suite-made buttons with Masque", false),
         "Bars 9 and 10, and bar 1 when the Suite builds it, join Masque with one group per bar."),
 })
@@ -323,6 +322,7 @@ B.Section(id, "flyouts", "Flyouts", {
     Number("flyoutArrowSize", "Flyout arrow size", 14, 8, 24),
     Choice("flyoutArrowStyle", "Flyout arrow style", 1, { "Blizzard", "Clean Modern", "Midnight Dark", "MSUF Forever" }),
     Bool("flyoutStackCounts", "Show flyout stack counts", true),
+    Bool("flyoutSpellCounts", "Show remaining casts for reagent spells", false),
     Number("flyoutButtonScale", "Flyout button size (%)", 100, 75, 150, 5),
 })
 B.Section(id, "cooldowns", "Cooldowns and states", {
@@ -627,13 +627,13 @@ rules.imported.hidden = true
 rules.parkedSetup.hidden = true
 B.ProfileData(rules.parkedSetup)
 rules.parkedSetup.otherClient = true
--- Retired: profile strings always carry the action bars, and an import asks
--- before it applies them (ProfileClients.lua). The choice stays with this
--- profile, hidden, so older builds keep reading it.
+-- ProfileClients asks before applying the bars included in every export.
+-- Keep the retired choice hidden for older builds.
 rules.profileKeybinds.personal = true
 rules.profileKeybinds.hidden = true
 rules.iconSkin.hidden = true
 rules.disableSkyridingPaging.hidden = NS.Client.isForever or nil
+rules.flyoutSpellCounts.hidden = not NS.Client.isForever or nil
 -- The forms opt-out already covers Moonkin Form.
 rules.disableMoonkinPaging.disabledBy = "disableFormPaging"
 rules.borderColor.disabledBy = "borderClassColor"

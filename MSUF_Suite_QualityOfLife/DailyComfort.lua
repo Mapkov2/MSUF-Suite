@@ -67,7 +67,7 @@ local function Moment(self, event, id, alreadyEarned, _, _, success)
     end
     if not self.shotReasons then
         self.shotReasons = {}
-        self.context:After(.75, TakeScreenshot)
+        self.context:After(self.config.screenshotDelay or .75, TakeScreenshot)
     end
     self.shotReasons[SHOT_EVENTS[event]] = true
 end
@@ -350,7 +350,19 @@ local function ReleaseSound(self)
     end
 end
 
+-- Matches the native circle / outline / icon combination. Slot 1 releases ownership.
+local function SyncHighlight(self)
+    local mode = (self.config.selfHighlight or 1) - 2
+    if NS.Client.isForever then return end
+    local owns = mode >= 0
+    SyncCVar(self, "findYourselfAnywhere", owns, mode > 0 and "1" or "0")
+    SyncCVar(self, "findYourselfModeCircle", owns, mode % 2 == 1 and "1" or "0")
+    SyncCVar(self, "findYourselfModeOutline", owns, mode % 4 >= 2 and "1" or "0")
+    SyncCVar(self, "findYourselfModeIcon", owns, mode >= 4 and "1" or "0")
+end
+
 local function Sync(self)
+    SyncHighlight(self)
     SyncCVar(self, "showTutorials", self.config.hideTutorials, "0")
     for i = 1, #CVAR_CHOICES do
         local choice = CVAR_CHOICES[i]

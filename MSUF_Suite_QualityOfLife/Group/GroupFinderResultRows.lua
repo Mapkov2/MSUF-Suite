@@ -50,15 +50,37 @@ local function ScoreColor(score)
     return 1, 1, 1
 end
 
+local function ListingAge(overlay, listedAt, state)
+    local now = state.ageNow
+    local text = overlay.age
+    if not listedAt or not now then
+        if text then text:Hide() end
+        return
+    end
+    if not text then
+        text = S.CreateFontString(overlay, nil, "OVERLAY")
+        S.SetFont(text, nil, 10, "OUTLINE")
+        text:SetPoint("TOPRIGHT", -78, -3)
+        text:SetTextColor(.75, .83, .91)
+        overlay.age = text
+    end
+    local minutes = math.max(0, math.floor((now - listedAt) / 60))
+    local due = listedAt + (minutes + 1) * 60
+    if not state.deadline or due < state.deadline then state.deadline = due end
+    text:SetText(minutes == 0 and "<1m" or minutes .. "m")
+    text:Show()
+end
+
 local function Paint(row, state)
     local overlay, applied = overlays[row], row.isApplication
     -- Own sign-ups keep Blizzard's spinner and cancel button uncovered.
-    local data = not state.off and S.Public(applied) and not applied and Data.Read(row.resultID, state.historyOnly)
+    local data = not state.off and S.Public(applied) and not applied and Data.Read(row.resultID, state.historyOnly, state.ageNow)
     if not data then
         if overlay then overlay:Hide() end
         return
     end
     overlay = overlay or Overlay(row)
+    if state.ageNow or overlay.age then ListingAge(overlay, data.listedAt, state) end
     local details = state.config.listingMarks
     -- A score of 0 is no score: a column of zeros would read as a defect.
     local score = details and data.score and data.score > 0
@@ -86,7 +108,8 @@ end
 
 -- True while either marks or a client-side filter rule can paint onto rows.
 function Rows.Active(config)
-    return config ~= nil and (config.history == true or config.listingMarks == true or (config.filters == true and Rules.Active(config)))
+    return config ~= nil and (config.history == true or config.listingMarks == true or config.listingAge == true
+        or (config.filters == true and Rules.Active(config)))
 end
 
 -- Recomputes the shared paint state: one lockdown check per batch repaint and
@@ -97,7 +120,8 @@ local function Prepare(config)
     state.config = config
     state.off = NS.ChatLocked()
         or LFGListFrame.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS
-    state.historyOnly = config.history and not config.listingMarks and not (config.filters and Rules.Active(config))
+    state.ageNow = not state.off and config.listingAge and GetTime() or nil
+    state.historyOnly = not config.listingMarks and not (config.filters and Rules.Active(config))
     state.me = not state.off and not state.historyOnly and Data.Me() or nil
 end
 
@@ -111,12 +135,14 @@ function Rows.Paint(row)
         if visible then Rows.HideAll() end
         return
     end
+    local due = Rows.state.deadline
     Prepare(Rows.state.config)
     Paint(row, Rows.state)
+    return due ~= Rows.state.deadline
 end
 
 function Rows.Repaint(config)
-    Rows.state.config = config
+    Rows.state.config, Rows.state.deadline = config, nil
     if not Rows.Active(config) then
         if visible then Rows.HideAll() end
         Rows.state.off, Rows.state.me = true, nil
@@ -135,7 +161,7 @@ function Rows.Count()
         or panel.searching or type(results) ~= "table" then return nil end
     local match = 0
     for _, id in ipairs(results) do
-        if not Rules.Fails(Data.Read(id), state.config, state.me) then match = match + 1 end
+        if not Rules.Fails(Data.Read(id, false, state.ageNow), state.config, state.me) then match = match + 1 end
     end
     return match, #results
 end

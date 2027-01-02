@@ -104,6 +104,31 @@ local function Receipts(forever)
     env:Emit(module, "MAIL_SHOW")
     local button = assert(module.button)
     assert(module.mailOpen and button:IsShown() and button.parent == mailbox, "opening the mailbox shows its receipts button")
+    assert(not module.context.events.MAIL_INBOX_UPDATE, "inbox watched with warning disabled")
+    local count = 4
+    GetInboxNumItems = function() return count, 10 end
+    GetInboxHeaderInfo = function(index)
+        assert(index <= count, "read beyond the loaded inbox")
+        return nil, nil, nil, "Subject", 0, 0, ({ 1, env.secret, 3, .25 })[index], 1
+    end
+    InboxItemCanDelete = function(index) return index == 4 end
+    SecondsToTime = tostring
+    module.config.expiryDays = 1
+    module:Refresh()
+    assert(module.expiryButton:IsShown() and #module.expiring == 2 and module.expiring[1].key == 4)
+    local open, spec = env.S.ToolListWindow.Open
+    env.S.ToolListWindow.Open = function(_, view) spec = view end
+    module.expiryButton.scripts.OnClick()
+    assert(spec.noMatches and not spec.empty and #spec.rows(module) == 2, "expiry list reports empty before selection")
+    spec.onHide(module)
+    env.S.ToolListWindow.Open = open
+    assert(module.expiring[1].detail:find("Will be deleted", 1, true))
+    assert(module.expiring[2].detail:find("Will be returned", 1, true))
+    count = 0
+    env:Emit(module, "MAIL_INBOX_UPDATE")
+    assert(not module.expiryButton:IsShown() and #module.expiring == 0)
+    env:Emit(module, "MAIL_CLOSED")
+    assert(not module.expiring and not module.context.events.MAIL_INBOX_UPDATE)
     module:Disable()
     assert(not module.mailOpen and not button:IsShown(), "disabling hides the receipts button")
     env:Start("mailReceipts", {})
@@ -846,4 +871,71 @@ BonusRoll()
 SelfBuffKey()
 ExperienceBarVisualHide()
 ProcAlertsHUDDormancy()
+for _, forever in ipairs({ false, true }) do
+    local env = inventory.New(root, forever)
+    local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    support.QoLStyleFixture(root, env.S)
+    support.QoLSquareShapes(env.S)
+    env.NS.AnchorPoints = support.AnchorPoints(root)
+    UIParent = env.S.CreateFrame("Frame")
+    local methods = getmetatable(UIParent).__index
+    methods.SetScale, methods.SetTexCoord = function() end, function() end
+    GetTime = function() return env.now end
+    GetInstanceInfo = function() return "World", "none" end
+    C_Spell = { GetSpellName = tostring, GetSpellTexture = function(id) return 100 + id end }
+    env:Load("MSUF_Suite_QualityOfLife/ActionTracker.lua")
+    local tracker = env:Start("actionTracker", { rows = 5, rowHeight = 24, rowGap = 2, width = 140,
+        fontSize = 12, panelOpacity = 90, scale = 100, hideAfter = 0, displayPreset = 1, showNames = true,
+        point = 1, x = 0, y = 0, excludedSpells = "2,3,3" })
+    local function Cast(id) env:Emit(tracker, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, id) end
+    Cast(2)
+    Cast(3)
+    assert(#tracker.history == 0, "an excluded spell consumed a history row")
+    tracker.config.excludedSpells = ""
+    tracker:Refresh()
+    Cast(2)
+    assert(not tracker.excluded and #tracker.history == 1, "clearing the spell list kept the filter")
+    tracker:Disable()
+end
+do
+    local env = inventory.New(root, true)
+    local s, slots, scans, held, view = env.S, { 101, 101, 101 }, 0
+    Enum.ActionBarSet, Enum.SpellBookSpellBank, Enum.SpellBookItemType = { All = 0 }, { Player = 1 }, { Spell = 2 }
+    C_SpellBook = {
+        GetNumSpellBookSkillLines = function() scans = scans + 1; return 1 end,
+        GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 2 } end,
+        GetSpellBookItemType = function(slot) return 2, slot + 100 end,
+        FindSpellBookSlotForSpell = function(spell) return spell - 100, 1 end,
+        IsSpellBookItemLowRank = function(slot) return slot == 1 end,
+    }
+    C_ActionBar = { FindSpellActionButtons = function(id) if id == 101 then return { 1, 2, 3 } end end }
+    C_Spell = { GetSpellName = function() return "Fire" end, GetSpellSubtext = tostring,
+        PickupSpell = function(id) assert(env.hardware and not env.combat); held = id end }
+    GetActionInfo = function(slot) return "spell", slots[slot] end
+    GetCursorInfo = function() if held then return "spell", nil, nil, held end end
+    PlaceAction = function(slot) held, slots[slot] = slots[slot], held end
+    ClearCursor = function() held = nil end
+    env.NS.Dispatch = function(fn, ...) return fn(...) end
+    s.ToolListWindow.Open = function(_, spec) view = spec end
+    env:Load("MSUF_Suite_QualityOfLife/AutoUprank.lua")
+    local m = env:Start("autoUprank", { report = true, reviewRanksOnly = true, exceptSpellIDs = "" })
+    s.Set = function(_, key, value) m.config[key] = value; m:Refresh(); return true end
+    env:Emit(m, "LEARNED_SPELL_IN_SKILL_LINE", 102)
+    env:Flush()
+    assert(env.message and slots[1] == 101, "rank review should announce without automatic placement")
+    m:ReviewRanks()
+    local rows, count = view.rows(m), scans
+    assert(#rows == 3 and view.noMatches and not view.empty)
+    assert(view.rows(m, "fire") == rows and scans == count, "filtering the review rescanned the spell book")
+    slots[1] = 999
+    env:Click(m, view.actions[1].run, rows[1])
+    assert(slots[1] == 999, "a stale review overwrote a replaced slot")
+    env:Click(m, view.actions[1].run, rows[2])
+    assert(slots[2] == 102 and slots[3] == 101 and not held)
+    env:Click(m, view.actions[2].run, rows[3])
+    assert(m.config.exceptSpellIDs == "101" and #view.rows(m) == 0, "protected rank stayed eligible")
+    view.onHide(m)
+    assert(not m.reviewRows)
+    m:Disable()
+end
 print("practical QoL: restock, sent mail, dialogue keys, bags, bonus roll, self-buff key, XP visual hide and ProcAlerts HUD dormancy passed")

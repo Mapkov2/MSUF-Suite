@@ -13,6 +13,18 @@ if NS.SuiteCatalog.cursorEffects then
     rules.ringThickness.requiresChoice = { key = "ringShape", values = { true, true, true } }
     rules.ringOpacity.requiresChoice = rules.ringThickness.requiresChoice
     B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
+        Bool("contrastRing", "Add light and dark ring edges", false),
+        Number("idleDelay", "Hide ring and dot when still (seconds, 0 = off)", 0, 0, 10, .25),
+        Choice("clickPulse", "Click pulse", 1, { "Off", "Left button", "Right button", "Both buttons" }),
+        Bool("pulseWorld", "Only pulse over the game world", true),
+        B.Color("pulseLeft", "Left click color", "58d6ff"),
+        B.Color("pulseRight", "Right click color", "ffbc53"),
+    })
+    rules.contrastRing.requiresChoice = rules.ringThickness.requiresChoice
+    rules.pulseLeft.requiresChoice = { key = "clickPulse", values = { [2] = true, [4] = true } }
+    rules.pulseRight.requiresChoice = { key = "clickPulse", values = { [3] = true, [4] = true } }
+    rules.pulseWorld.requiresChoice = { key = "clickPulse", values = { [2] = true, [3] = true, [4] = true } }
+    B.Section("cursorEffects", "cursor_effects", "Pointer highlight", {
         Choice("dotStyle", "Center dot style", 1, { "Filled circle", "Ring" }),
         Number("dotThickness", "Dot thickness", 2, 1, 10),
         Number("dotOpacity", "Dot opacity (%)", 100, 5, 100, 5),
@@ -178,6 +190,9 @@ B.Section("playerAuras", "player_auras", "Player aura layout", {
     B.Color("timerColor", "Timer color", "ffffff"),
     B.Color("countColor", "Stack color", "ffffff"),
     -- MSUF's icon skins of the Icon Skins page rows "Buffs" and "Debuffs".
+    Bool("customEnchantBorder", "Style temporary weapon enchants separately", false),
+    B.Color("enchantColor", "Weapon enchant border color", "b67aff"),
+    Number("enchantOpacity", "Weapon enchant border opacity (%)", 100, 0, 100, 5),
     String("buffSkin", "Icon skin", "DEFAULT", 64),
     String("debuffSkin", "Icon skin", "DEFAULT", 64),
 })
@@ -185,6 +200,8 @@ B.TextStyle("playerAuras", "player_auras", "Player aura layout", 100)
 NS.SuiteCatalog.playerAuras.rules.timerColor.enableKey = "showDuration"
 NS.SuiteCatalog.playerAuras.rules.timerAnchor.enableKey = "showDuration"
 NS.SuiteCatalog.playerAuras.rules.borderTexture.border = "style" -- MSUF's border styles, not a SharedMedia name
+NS.SuiteCatalog.playerAuras.rules.enchantColor.enableKey = "customEnchantBorder"
+NS.SuiteCatalog.playerAuras.rules.enchantOpacity.enableKey = "customEnchantBorder"
 NS.SuiteCatalog.playerAuras.rules.buffSkin.hidden = true
 NS.SuiteCatalog.playerAuras.rules.debuffSkin.hidden = true
 

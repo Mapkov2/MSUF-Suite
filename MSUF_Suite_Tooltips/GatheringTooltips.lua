@@ -17,7 +17,7 @@ local function ReadSkill(id, child)
     local read = C_SkillInfo.GetSkillLineInfoByID
     local info = read(id)
     if not S.Public(info) then return end
-    if info == nil then info = read(child) end
+    if info == nil and child then info = read(child) end
     if not S.Public(info) or type(info) ~= "table" or not canaccesstable(info) then return end
     if not S.Finite(info.rank) or not S.Finite(info.modifier) then return end
     return info.rank + info.modifier, S.PublicText(info.name)
@@ -28,6 +28,8 @@ local function Skills(self)
     local ores, oreName = ReadSkill(MINING, 2946)
     self.skills[HERBALISM], self.skills[MINING] = herbs, ores
     self.herbName, self.oreName = herbName, oreName
+    self.lockRank, self.lockName = nil, nil
+    if self.config.lockboxSkill then self.lockRank, self.lockName = ReadSkill(633) end
     ClearCache(self)
 end
 
@@ -107,6 +109,25 @@ local function Append(tooltip, data)
     end
 end
 
+-- Minimum pick-lock skill for lockboxes, junkboxes and locked fishing chests.
+local LOCKS = { [6354] = 1, [6355] = 70, [13875] = 175, [13918] = 250,
+    [4632] = 1, [4633] = 25, [4634] = 70, [4636] = 125, [4637] = 175,
+    [4638] = 225, [5758] = 225, [5759] = 225, [5760] = 225, [16882] = 1, [16883] = 70, [16884] = 175, [16885] = 250 }
+local function Lockbox(tooltip, data)
+    if not M.config.lockboxSkill then return end
+    local id = data.id
+    local required = S.Finite(id) and LOCKS[id]
+    if not required then return end
+    local name = M.lockName or S.Text("Lockpicking")
+    local rank = M.lockRank
+    if not rank then
+        tooltip:AddDoubleLine(name, S.Text("Required: %d"):format(required), .65, .81, .87, 1, 1, 1)
+        return
+    end
+    local r, g, b = Color(rank, required, M.config.skillColors)
+    tooltip:AddDoubleLine(name, S.Text("Required: %d - Current: %d"):format(required, rank), .65, .81, .87, r, g, b)
+end
+
 local function WorldTooltip(tooltip, data)
     if M.config.worldTooltips then Append(tooltip, data) end
 end
@@ -119,6 +140,7 @@ function M:Enable()
     if not self.registered then
         Lines.Add(self, "Object", WorldTooltip)
         Lines.Add(self, "MinimapMouseover", MinimapTooltip)
+        Lines.Add(self, "Item", Lockbox)
         local locale = GetLocale()
         for i = 1, #Data.ores do
             local ore = Data.ores[i]

@@ -91,7 +91,41 @@ local function ShapeFrame(frame, shape)
     ShapeButton(frame.ConsolidatedBuffs, shape)
 end
 
-local function ShapeRows(on)
+-- Blizzard shows this texture only for TempEnchant and hides it on pool reuse.
+-- Use the same styling pass as the row masks, never inspect aura identities.
+local enchantColors = {}
+local function EnchantBorders(c)
+    local enabled = c and c.customEnchantBorder
+    if not enabled then
+        for border, saved in pairs(enchantColors) do
+            if Drawable(border) then
+                border:SetDesaturation(saved[5])
+                border:SetVertexColor(saved[1], saved[2], saved[3], saved[4])
+            end
+            enchantColors[border] = nil
+        end
+        return
+    end
+    if not Drawable(BuffFrame) then return end
+    local r, g, b = S.RGB(c.enchantColor)
+    for _, button in ipairs(BuffFrame.auraFrames or {}) do
+        local border = Drawable(button) and Drawable(button.TempEnchantBorder)
+        if border and border.GetVertexColor and border.GetDesaturation then
+            if not enchantColors[border] then
+                local x, y, z, a = border:GetVertexColor()
+                local saturation = border:GetDesaturation()
+                if S.Finite(x) and S.Finite(y) and S.Finite(z) and S.Finite(a) and S.Finite(saturation) then
+                    enchantColors[border] = { x, y, z, a, saturation }
+                    border:SetDesaturation(1)
+                end
+            end
+            if enchantColors[border] then border:SetVertexColor(r, g, b, c.enchantOpacity / 100) end
+        end
+    end
+end
+
+local function ShapeRows(on, config)
+    if not NS.IsCombatLocked() then EnchantBorders(on and config) end
     local shape
     if on and NS.Shape and NS.ShapeArt then
         local family, size, lean = NS.Shape.Global()
@@ -298,7 +332,7 @@ local function Apply()
     local on, c = M.active and not yielded, S.Config("playerAuras")
     local bridge = NS.HostBridge
     local shape
-    if not yielded then shape = ShapeRows(on) end
+    if not yielded then shape = ShapeRows(on, c) end
     PaintFrame("BuffFrame", on and bridge.PlayerAuraSkin(c.buffSkin, shape) or nil)
     PaintFrame("DebuffFrame", on and bridge.PlayerAuraSkin(c.debuffSkin, shape) or nil)
 end

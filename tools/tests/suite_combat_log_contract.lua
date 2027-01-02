@@ -11,7 +11,8 @@ LoggingCombat = function(value)
 end
 -- Blizzard's /combatlog command uses the same global for reads and writes.
 C_ChatInfo = {}
-GetInstanceInfo = function() return "test", instanceType, difficulty end
+local instanceID
+GetInstanceInfo = function() return "test", instanceType, difficulty, nil, nil, nil, nil, instanceID end
 local inDelve = false
 C_DelvesUI = { HasActiveDelve = function() return inDelve end }
 local clock, waits = Support.Clock(), 0
@@ -27,6 +28,8 @@ issecretvalue = function(value) return value == secret end
 local suite = { instances = {}, combatLogAtLogin = true } -- S.Start records whether the helper was on at login
 suite.Public = function(value) return not issecretvalue(value) end
 suite.Text = function(value) return value end
+suite.Finite = function(value) return suite.Public(value) and type(value) == "number" end
+assert(loadfile(root .. "/MSUF_Suite_QualityOfLife/SharedItems.lua"))("Test", { Suite = suite })
 function suite.Install(id, module)
     assert(id == "combatLog" and not suite.instances[id])
     suite.instances[id] = module
@@ -259,5 +262,20 @@ for _, unknownZone in ipairs({ true, false }) do
     assert(logOn, "an unreadable refresh left a stale stop armed")
 end
 module.active = false
+module:Disable()
+events, logOn, instanceID, instanceType, module.active = {}, false, 77, "none", true
+module.config.stopPolicy, module.config.logAlways, module.config.logNever = 1, "77, 88", "88"
+module:Enable()
+Place("party", 23)
+assert(logOn and module.startedBySuite, "instance inclusion did not override difficulty")
+instanceID = secret
+Place("raid", 14)
+assert(logOn, "a hidden instance ID changed the current log")
+instanceID = 88
+Place("raid", 14)
+assert(not logOn, "instance exclusion must win over inclusion and difficulty")
+logOn = true
+module:Refresh()
+assert(logOn and not module.startedBySuite, "an exclusion took ownership of a manual log")
 module:Disable()
 print("Combat logging: event routing, difficulty choices, ownership, timer and manual override passed")

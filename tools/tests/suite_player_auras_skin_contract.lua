@@ -213,6 +213,20 @@ Check(watched.playerAuras == true, "the module must watch MSUF's reports while e
 Check(#yields == 1 and yields[1].on == true and yields[1].paints == 0,
     "enabling must make the skin-only piece let go of the buttons before this module paints")
 local buff, debuff = BuffFrame.auraFrames[1], DebuffFrame.auraFrames[1]
+do
+    local border = buff.TempEnchantBorder
+    local color, desaturation = { .8, .7, .6, .9 }, .25
+    function border:GetVertexColor() return unpack(color) end
+    function border:SetVertexColor(...) color = { ... } end
+    function border:GetDesaturation() return desaturation end
+    function border:SetDesaturation(value) desaturation = value end
+    config.customEnchantBorder, config.enchantOpacity = true, 35
+    private.PlayerAuraSkins.ShapeRows(true, config)
+    Check(desaturation == 1 and color[4] == .35, "weapon enchant tint ignores opacity")
+    config.customEnchantBorder = false
+    private.PlayerAuraSkins.ShapeRows(true, config)
+    Check(desaturation == .25 and color[1] == .8 and color[4] == .9, "native weapon enchant tint was not restored")
+end
 local call = PaintsOf(buff)[1]
 Check(call and call.look == LOOKS.DEFAULT and call.anchor == buff.Icon and call.w == config.iconWidth
     and call.h == config.iconHeight, "a buff takes the Buffs row's look around its Icon at the icon size")

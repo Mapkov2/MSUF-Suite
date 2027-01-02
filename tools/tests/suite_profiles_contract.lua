@@ -817,6 +817,8 @@ live.announcements.subtitleSize = 15
 -- Character-bound settings never leave the client.
 live.loadoutReminder.expectedCharacterGUID, live.loadoutReminder.expectedConfigID = "Player-1-0001", 123
 live.loadoutReminder.expectedLootSpecID, live.groupFinderDoubleClick.note = 62, "Alt of Mapko"
+live.groupFinderDoubleClick.noteName1, live.groupFinderDoubleClick.noteName2 = "Tank", "Healer"
+live.groupFinderDoubleClick.note2, live.groupFinderDoubleClick.note3, live.groupFinderDoubleClick.noteName3 = "Can heal", "Can DPS", "Damage"
 local localEdge = [[Interface\AddOns\My Art\Textures\Borders\Blue Dragon Border 256x32.tga]]
 live.playerAuras.borderTexture = localEdge
 live.cooldownManager.globalBorderTexture, live.cooldownManager.assistIconBorderTexture = localEdge, localEdge
@@ -828,6 +830,9 @@ do
         and exported.loadoutReminder.expectedLootSpecID == 0 and exported.groupFinderDoubleClick.note == "",
         "a profile export carried character-bound settings")
     local module = Encoded(assert(IO.ExportModule("groupFinderDoubleClick"))).settings
+    for _, key in ipairs({ "noteName1", "noteName2", "noteName3", "note2", "note3" }) do
+        assert(module[key] == "" and exported.groupFinderDoubleClick[key] == "", "personal template leaked: " .. key)
+    end
     assert(module.note == "" and live.groupFinderDoubleClick.note == "Alt of Mapko",
         "a module export carried the note or the export cleared the live profile")
     assert(live.loadoutReminder.expectedCharacterGUID == "Player-1-0001", "the export cleared the live profile")
@@ -870,9 +875,13 @@ do
     local id, settings = IO.PrepareModuleProfile(noteText)
     assert(id == "groupFinderDoubleClick" and settings.note == "Alt of Mapko" and settings.exportNote == false,
         "a deliberately exported note did not arrive")
+    for _, key in ipairs({ "noteName1", "noteName2", "noteName3", "note2", "note3" }) do
+        assert(settings[key] == live.groupFinderDoubleClick[key], "requested template lost: " .. key)
+    end
     note.characterBound = nil
     id, settings = IO.PrepareModuleProfile(noteText)
     assert(settings.note == "", "an unmarked module string kept its note")
+    assert(settings.note3 == "" and settings.noteName2 == "", "unmarked module kept another template")
     -- A marker for a module without an export choice changes nothing.
     envelope.characterBound = { loadoutReminder = false, chat = true }
     imported = assert(IO.PrepareProfile(chosen)).suite.modules

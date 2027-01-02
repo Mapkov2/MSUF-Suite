@@ -177,6 +177,21 @@ assert(module.context.applied.showTutorials == "0"
     and module.context.applied.Sound_EnableMusic == "0"
     and not module.context.applied.whisperMode and ChatFrame1.fading,
     "selected native settings were not applied")
+do
+    local vars = module.context.applied
+    assert(not vars.findYourselfAnywhere)
+    module.config.selfHighlight = 7
+    module:Refresh()
+    assert(vars.findYourselfAnywhere == "1" and vars.findYourselfModeCircle == "1"
+        and vars.findYourselfModeOutline == "0" and vars.findYourselfModeIcon == "1")
+    local writes = module.context.calls
+    module:Refresh()
+    assert(writes == module.context.calls, "unchanged character highlight rewrote game settings")
+    module.config.selfHighlight = 1
+    module:Refresh()
+    assert(not module.appliedCVars.findYourselfAnywhere and not module.appliedCVars.findYourselfModeCircle
+        and not module.appliedCVars.findYourselfModeOutline and not module.appliedCVars.findYourselfModeIcon)
+end
 local chatNS = { NS = ns, Suite = suite }
 assert(loadfile(root .. "/MSUF_Suite_Chat/Shared.lua"))("MSUF_Suite_Chat", chatNS)
 assert(loadfile(root .. "/MSUF_Suite_Chat/Appearance.lua"))("MSUF_Suite_Chat", chatNS)
@@ -623,7 +638,7 @@ ns.Client.isForever = true
 module.active = true
 module.config = { rememberMapView = true, screenshotBoss = true, screenshotLevel = true, restedLogout = true }
 module.context = Context()
-function module.context:After(_, callback) self.timer = callback end
+function module.context:After(delay, callback) self.timer, self.delay = callback, delay end
 function module.context:Cancel() self.timer = nil end
 module:Enable()
 assert(not module.mapHook and not next(WorldMapFrame.hooks), "hooked an inaccessible map")
@@ -688,7 +703,9 @@ ns.Client.isForever = true
 local event = module.context.events
 event.ENCOUNTER_END(module, "ENCOUNTER_END", 31, "Boss", 2, 5, 0)
 assert(not module.context.timer)
+module.config.screenshotDelay = 2.25
 event.ENCOUNTER_END(module, "ENCOUNTER_END", 31, "Boss", 2, 5, 1)
+assert(module.context.delay == 2.25, "custom screenshot delay was ignored")
 event.BOSS_KILL(module, "BOSS_KILL", 31, "Boss")
 event.PLAYER_LEVEL_UP(module, "PLAYER_LEVEL_UP", 25)
 module.context.timer(module)

@@ -204,6 +204,96 @@ local function PetHealthChanged(self, _, unit)
     self:Update("visual")
 end
 
+local RECUPERATE = 1231411
+
+-- The curve goes directly into a native alpha setter. Never inspect a health value.
+local function UpdateHealth(self)
+    local state = self.notices.recuperate
+    if not self.active or self.listen.suspended or not state or not state.visible or NS.IsCombatLocked() then return end
+    state.label:SetAlpha(UnitHealthPercent("player", false, state.curve))
+end
+
+local function UpdateRecovery(self)
+    local state = self.notices.recuperate
+    if not state or not self.active or self.listen.suspended or NS.IsCombatLocked() then return end
+    local ready, due = false, nil
+    if state.allowed and state.known then
+        local cooldown = C_Spell.GetSpellCooldown(RECUPERATE)
+        local length = S.PublicField(cooldown, "duration")
+        if S.Finite(length) then
+            if length == 0 then
+                local usable = C_Spell.IsSpellUsable(RECUPERATE)
+                ready = Public(usable) and usable == true
+            elseif length > 0 then
+                local start = S.PublicField(cooldown, "startTime")
+                if S.Finite(start) and start + length > GetTime() then due = start + length end
+            end
+        end
+    end
+    -- A cooldown (including the GCD) can end without another spell event.
+    if due ~= state.due then
+        if state.due then self.context:Cancel(UpdateRecovery) end
+        state.due = due
+        if due then self.context:After(math.max(.05, due - GetTime() + .05), UpdateRecovery) end
+    end
+    if ready == state.visible then return end
+    state.visible = ready
+    if ready then UpdateHealth(self) end
+    state.label:SetShown(ready)
+end
+
+local function StopRecovery(self)
+    local state = self.notices.recuperate
+    if not state or not state.listening then return end
+    if state.due then
+        self.context:Cancel(UpdateRecovery)
+        state.due = nil
+    end
+    state.allowed, state.visible, state.listening = false, false, false
+    state.label:Hide()
+    self.context:RemoveEvent("SPELL_UPDATE_USABLE")
+    self.context:RemoveEvent("SPELL_UPDATE_COOLDOWN")
+    self.context:RemoveEvent("UNIT_MAXHEALTH")
+end
+
+local function WatchRecovery(self)
+    local state = self.notices.recuperate
+    if not state then
+        local label = S.CreateFontString(self.view.host, nil, "OVERLAY", "GameFontNormal")
+        label:Hide()
+        state = { label = label }
+        self.notices.recuperate = state
+    end
+    local limit = self.config.recuperatePercent or 70
+    if state.limit ~= limit then
+        local curve = C_CurveUtil.CreateCurve()
+        curve:SetType(Enum.LuaCurveType.Step)
+        curve:AddPoint(0, 1)
+        curve:AddPoint(limit / 100, 0)
+        state.limit, state.curve = limit, curve
+    end
+    state.label:SetText(S.PublicText(C_Spell.GetSpellName(RECUPERATE)) or S.Text("Recuperate"))
+    S.BuffRemindersStyleNote(state.label, GameFontNormal, self.config, "notice")
+    state.listening, state.known, state.visible, state.anchor = true, R.Known(RECUPERATE), nil, nil
+    R.Listen(self, "UNIT_HEALTH", UpdateHealth, "player")
+    R.Listen(self, "UNIT_MAXHEALTH", UpdateHealth, "player")
+    R.Listen(self, "SPELL_UPDATE_USABLE", UpdateRecovery)
+    R.Listen(self, "SPELL_UPDATE_COOLDOWN", UpdateRecovery)
+end
+
+local function Recovery(self, state, allowed)
+    if not state.listening then return end
+    local anchor = self.notices.mask ~= 0 and self.notices.label or self.view.host
+    if state.anchor ~= anchor then
+        state.anchor = anchor
+        R.PlaceNote(state.label, anchor, self.config, true, 6)
+    end
+    if state.allowed ~= allowed or state.visible == nil then
+        state.allowed = allowed
+        UpdateRecovery(self)
+    end
+end
+
 function R.SyncSpecialEvents(self, callback)
     local c = self.config
     local suspended = self.listen.suspended
@@ -223,8 +313,15 @@ function R.SyncSpecialEvents(self, callback)
         R.Listen(self, "UNIT_HEALTH", PetHealthChanged, "pet")
     else
         self.notices.petUnhappy, self.listen.petAlive = nil, nil
-        self.context:RemoveEvent("UNIT_HAPPINESS")
-        self.context:RemoveEvent("UNIT_HEALTH")
+        if NS.Client.isForever then
+            self.context:RemoveEvent("UNIT_HAPPINESS")
+            self.context:RemoveEvent("UNIT_HEALTH")
+        elseif not suspended and c.recuperate then
+            WatchRecovery(self)
+        elseif self.notices.recuperate and self.notices.recuperate.listening then
+            StopRecovery(self)
+            self.context:RemoveEvent("UNIT_HEALTH")
+        end
     end
     if wanted or happiness then
         R.Listen(self, "UNIT_PET", callback, "player")
@@ -410,7 +507,10 @@ function R.SpecialText(self, allowed)
             if notices.beaconMissing then mask = mask + BEACON end
         end
     end
-    if notices.mask == mask then return end
+    if notices.mask == mask then
+        if notices.recuperate and notices.recuperate.listening then Recovery(self, notices.recuperate, allowed) end
+        return
+    end
     notices.mask = mask
     local text = ""
     for _, notice in ipairs(NOTICES) do
@@ -430,6 +530,7 @@ function R.SpecialText(self, allowed)
         label:SetText(text)
         label:SetShown(text ~= "")
     end
+    if notices.recuperate then Recovery(self, notices.recuperate, allowed) end
 end
 
 -- No notice line (Edit Mode preview, disable).

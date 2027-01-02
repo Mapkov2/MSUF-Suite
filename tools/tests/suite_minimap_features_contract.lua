@@ -381,6 +381,15 @@ do
     check(panel.shown, "the drawer closed early")
     W.Advance(1.5)
     check(not panel.shown, "the drawer did not close after its seconds")
+    W.modifiers.shift = true
+    W.Click(toggle)
+    W.Advance(10)
+    check(panel.shown and toggle.pin.shown, "a pinned drawer timed out")
+    W.Click(toggle)
+    W.modifiers.shift = nil
+    check(panel.shown and not toggle.pin.shown, "unpinning closed the drawer")
+    W.Advance(4)
+    check(not panel.shown, "unpinning did not restore the timer")
     assert(S.Set("minimap", "drawerAutoClose", 0))
     -- The key binding opens and closes it.
     check(W.M:ToggleDrawer() and panel.shown, "the drawer shortcut did not open the drawer")

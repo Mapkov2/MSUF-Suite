@@ -60,20 +60,22 @@ end
 
 -- The note is saved when editing ends, not per keystroke; a change made in
 -- combat (when settings are locked) is saved once combat ends.
+local NOTES = { "note", "note2", "note3" }
+
 local function SaveNote(self)
     local text = self.pendingNote
     if text == nil or NS.IsCombatLocked() then return end
     self.pendingNote = nil
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
-    if self.noteProfile ~= NS.DB or self.noteBaseline ~= (self.config.note or "") then return end
+    if self.noteProfile ~= NS.DB or self.noteBaseline ~= (self.config[NOTES[self.noteIndex]] or "") then return end
     self.noteDirty = nil
-    if text ~= (self.config.note or "") and S.Set(ID, "note", text) then
-        self.noteBaseline = self.config.note or ""
+    if text ~= (self.config[NOTES[self.noteIndex]] or "") and S.Set(ID, NOTES[self.noteIndex], text) then
+        self.noteBaseline = self.config[NOTES[self.noteIndex]] or ""
     end
 end
 
 local function NoteChanged(self, box)
-    if not self.noteDirty or self.noteProfile ~= NS.DB or self.noteBaseline ~= (self.config.note or "") then return end
+    if not self.noteDirty or self.noteProfile ~= NS.DB or self.noteBaseline ~= (self.config[NOTES[self.noteIndex]] or "") then return end
     self.pendingNote = box:GetText()
     if NS.IsCombatLocked() then
         self.context:Event("PLAYER_REGEN_ENABLED", SaveNote, IN_COMBAT)
@@ -90,7 +92,8 @@ local function NoteBox(self, panel)
     edit:SetAutoFocus(false)
     edit:SetMaxBytes(NOTE_BYTES)
     edit:SetScript("OnEscapePressed", function(box)
-        box:SetText(self.config.note or "")
+        self.noteDirty = nil
+        box:SetText(self.config[NOTES[self.noteIndex]] or "")
         box:ClearFocus()
     end)
     edit:SetScript("OnTextChanged", function(_, userInput)
@@ -108,6 +111,27 @@ local function NoteBox(self, panel)
     return edit
 end
 
+local function SelectNote(self, index)
+    if NS.InCombat() or self.pendingNote or not self.active then return end
+    self.noteEdit:ClearFocus()
+    if self.noteDirty or self.pendingNote then return end
+    self.noteIndex = index
+    self:Refresh()
+    self.noteEdit:SetFocus()
+    self.noteEdit:HighlightText()
+end
+
+local function TemplateButtons(self, panel)
+    self.noteButtons = {}
+    for i = 1, 3 do
+        local button = S.CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        button:SetPoint("BOTTOMLEFT", 10 + (i - 1) * 100, 46)
+        button:SetSize(98, 24)
+        button:SetScript("OnClick", function() SelectNote(self, i) end)
+        self.noteButtons[i] = button
+    end
+end
+
 local function ShowNote(self)
     local dialog = LFGListApplicationDialog
     if not self.active or not self.config or not self.config.showNote then
@@ -117,7 +141,8 @@ local function ShowNote(self)
     if not self.notePanel then
         local panel = S.CreateFrame("Frame", nil, dialog)
         panel:SetPoint("TOPLEFT", dialog, "TOPRIGHT", 8, 0)
-        panel:SetSize(260, 100)
+        panel:SetSize(320, 126)
+        TemplateButtons(self, panel)
         local back = S.CreateTexture(panel, nil, "BACKGROUND")
         back:SetAllPoints(panel)
         back:SetColorTexture(.04, .05, .07, .96)
@@ -128,7 +153,13 @@ local function ShowNote(self)
         label:SetText(S.Text("Saved note: select and copy, then paste into the application."))
         self.notePanel, self.noteEdit = panel, NoteBox(self, panel)
     end
-    local baseline = self.config.note or ""
+    if self.noteProfile ~= NS.DB then self.noteIndex = 1 end
+    for i, button in ipairs(self.noteButtons) do
+        local name = S.PublicText(self.config["noteName" .. i])
+        button:SetText(name and name:gsub("|", "||") or tostring(i))
+        button:SetEnabled(self.noteIndex ~= i)
+    end
+    local baseline = self.config[NOTES[self.noteIndex]] or ""
     if self.noteProfile ~= NS.DB or self.noteBaseline ~= baseline or not self.noteDirty then
         self.pendingNote, self.noteDirty = nil, nil
         self.noteProfile, self.noteBaseline = NS.DB, baseline
@@ -148,6 +179,7 @@ local function HookRow(row)
 end
 
 function M:Enable()
+    self.noteIndex = 1
     if not self.hooked then
         self.hooked = true
         local box = LFGListFrame.SearchPanel.ScrollBox
@@ -168,7 +200,7 @@ end
 
 function M:Disable()
     if self.notePanel then self.notePanel:Hide() end
-    self.pendingNote = nil
+    self.pendingNote, self.noteDirty, self.noteProfile = nil, nil, nil
     self.context:RemoveEvent("PLAYER_REGEN_ENABLED")
     self.lastResult, self.lastAt = nil, nil
 end

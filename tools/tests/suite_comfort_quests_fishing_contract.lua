@@ -213,4 +213,22 @@ assert(not next(routed), "combat must release the override through the secure st
 e:Emit(m, "PLAYER_REGEN_DISABLED")
 e:Combat(false); e:Emit(m, "PLAYER_REGEN_ENABLED")
 m.active = false; m:Disable(); assert(not Macro(m.button) and not Macro(m.lure), "disable clears both secure actions")
+do
+    e:Load("MSUF_Suite_QualityOfLife/SharedItems.lua")
+    local muted, writes = {}, 0
+    MuteSoundFile = function(id) assert(not muted[id]); muted[id], writes = true, writes + 1 end
+    UnmuteSoundFile = function(id) assert(muted[id]); muted[id], writes = nil, writes + 1 end
+    local config = { applyVolumes = false, mutedFileIDs = "11", muteGroup1 = true, muteGroup1IDs = "11,12",
+        muteGroup2 = true, muteGroup2IDs = "12,13", muteGroup3IDs = "14" }
+    local sounds = e:Start("soundProfiles", config)
+    assert(writes == 3 and muted[11] and muted[12] and muted[13] and not muted[14])
+    config.muteGroup1 = false
+    sounds:Refresh()
+    assert(writes == 3, "turning off a group unmuted a shared ID")
+    config.muteGroup2 = false
+    sounds:Refresh()
+    assert(writes == 5 and muted[11] and not muted[12] and not muted[13])
+    sounds:Disable()
+    assert(writes == 6 and not next(muted), "disable left sound files muted")
+end
 print("comfort quests/fishing: passive reward prices, unknown data, secrets, hardware actions and audio teardown passed")

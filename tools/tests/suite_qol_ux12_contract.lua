@@ -152,6 +152,23 @@ do
 end
 
 local forever = F.Suite.Client.isForever
+
+-- The inventory stores CVar ownership as one row. Highlighting extends it only on Retail.
+do
+    local actual = F.Suite.SuiteCatalog.dailyComfort.cvars
+    local expected = {
+        showTutorials = true, chatMouseScroll = true, chatClassColorOverride = true, mapFade = true,
+        worldMapShowPlayerCoords = true, worldMapShowCursorCoords = true, whisperMode = true,
+        doNotFlashLowHealthWarning = true, overrideScreenFlash = true,
+        Sound_EnableMusic = true, Sound_EnableAmbience = true, Sound_EnableDialog = true, Sound_EnableErrorSpeech = true,
+    }
+    if not forever then
+        expected.findYourselfAnywhere, expected.findYourselfModeCircle = true, true
+        expected.findYourselfModeOutline, expected.findYourselfModeIcon = true, true
+    end
+    for key in pairs(expected) do assert(actual[key] == true, "missing dailyComfort CVar: " .. key) end
+    for key in pairs(actual) do assert(expected[key], "unexpected dailyComfort CVar: " .. key) end
+end
 if not forever then
     local oldClass, oldPlayer, oldName = UnitClass, UnitIsPlayer, UnitFullName
     local player = false
@@ -238,12 +255,17 @@ do
     local function Swipe(frame, path) frame.swipe = path end
     view.gcd.SetSwipeTexture, view.cast.SetSwipeTexture = Swipe, Swipe
     local diameter, last, masks = view.ring.width, 0, {}
+    c.contrastRing = true
+    local previousInner
     for level = 1, 10 do
         c.ringThickness, c.dotThickness, c.castThickness, c.gcdThickness = level, level, 11 - level, level
         preview.DrawCursorPreview(stage, c, {}, bounds)
         local uv = view.ring.texCoords
         assert(view.ring.width == diameter and uv[1] == (level - 1) / 16 and uv[2] == level / 16)
         assert(view.dot.width == c.dotSize and view.dot.texture and view.dot.texture == view.gcd.swipe)
+        assert(view.outer.width > diameter and view.inner.width < diameter and view.inner.width > 0)
+        assert(not previousInner or view.inner.width < previousInner, "inner edge did not follow ring thickness")
+        previousInner = view.inner.width
         assert(view.cast.swipe and view.cast.swipe ~= view.gcd.swipe and not masks[view.gcd.swipe])
         masks[view.gcd.swipe] = true
         assert(view.gcd.width > last and view.gcd.width < math.huge, "invalid outside GCD at " .. level)

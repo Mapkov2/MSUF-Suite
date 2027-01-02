@@ -45,5 +45,6 @@ Tooltips.Module("gatheringTooltips", {
 B.Section("gatheringTooltips", "gathering_tooltips", "Gathering skill", {
     B.Bool("worldTooltips", "Show gathering skill on world objects", true),
     B.Bool("minimapTooltips", "Show gathering skill on minimap nodes", true),
+    B.Bool("lockboxSkill", "Show lockpicking skill on lockboxes", false),
     B.Bool("skillColors", "Color gathering information by skill margin", true),
 })

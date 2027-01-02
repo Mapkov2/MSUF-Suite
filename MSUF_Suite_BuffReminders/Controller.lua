@@ -580,7 +580,7 @@ local function RefreshSpells(self)
         return
     end
     self:Compile()
-    if NS.Client.isForever then R.SyncSpecialEvents(self, OnEvent) end
+    if NS.Client.isForever or self.config.recuperate then R.SyncSpecialEvents(self, OnEvent) end
     self:Update("all")
 end
 local function QueueSpells(self)

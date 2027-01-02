@@ -21265,7 +21265,7 @@
     {
       "category": "labels",
       "item": "[\"Put the saved note into profile exports (the string then contains your note)\"]",
-      "replacement": "[\"Include the saved note in exports\"]",
+      "replacement": "[\"Include saved notes in exports\"]",
       "owners": [
         "forever:groupFinderDoubleClick.exportNote",
         "retail:groupFinderDoubleClick.exportNote"
@@ -23573,7 +23573,7 @@
     {
       "category": "locale",
       "item": "Put the saved note into profile exports (the string then contains your note)",
-      "replacement": "Include the saved note in exports",
+      "replacement": "Include saved notes in exports",
       "basis": "moved",
       "evidence": "Catalog replacement for forever:groupFinderDoubleClick.exportNote. The matching catalog entries verify every affected owner.",
       "reason": "The English catalog caption follows the owner-specific rename.",
@@ -26067,6 +26067,14 @@
       "evidence": "MSUF_Suite/Core/Catalog and Core/AddonConflicts.lua; tools/tests/suite_addon_conflicts_contract.lua",
       "reason": "The list keeps every entry and adds ArcUI, which own the same Blizzard frames. A part switched off there leaves the module available.",
       "date": "2026-12-31"
+    },
+    {
+      "category": "module_traits",
+      "item": "[\"retail:dailyComfort\",\"cvars\",[[\"Sound_EnableAmbience\",true],[\"Sound_EnableDialog\",true],[\"Sound_EnableErrorSpeech\",true],[\"Sound_EnableMusic\",true],[\"chatClassColorOverride\",true],[\"chatMouseScroll\",true],[\"doNotFlashLowHealthWarning\",true],[\"mapFade\",true],[\"overrideScreenFlash\",true],[\"showTutorials\",true],[\"whisperMode\",true],[\"worldMapShowCursorCoords\",true],[\"worldMapShowPlayerCoords\",true]]]",
+      "basis": "moved",
+      "evidence": "MSUF_Suite/Core/Catalog/QualityOfLifeDetails.lua and tools/tests/suite_qol_ux12_contract.lua verify the dailyComfort CVar set on both clients.",
+      "reason": "Retail keeps all 13 previous CVars and adds findYourselfAnywhere, findYourselfModeCircle, findYourselfModeOutline and findYourselfModeIcon for optional character highlighting. Forever retains the original set.",
+      "date": "2027-01-02"
     }
   ]
 }

@@ -14,7 +14,7 @@ local TEXT = {
     showNames = true, font = true, fontSize = true, fontOutline = true, fontRendering = true,
     fontShadow = true, fontShadowOpacity = true, fontShadowDistance = true,
 }
-local VISIBILITY = { hideAfter = true, pauseInCombat = true }
+local VISIBILITY = { excludedSpells = true, hideAfter = true, pauseInCombat = true }
 
 local function GroupRules(sections)
     local groups = { appearance = {}, layout = {}, text = {}, visibility = {}, instances = {} }

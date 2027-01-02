@@ -682,6 +682,7 @@ function H.New(root, client, options)
     G.InCombatLockdown = function() return W.combat end
     G.IsAnyBagOpen = function() return W.bagOpen == true end
     G.CursorHasItem = function() return W.cursorItem == true end
+    G.IsShiftKeyDown = function() return W.modifiers.shift == true end
     G.IsModifiedClick = function() return next(W.modifiers) ~= nil end
     G.SlashCmdList = {}
     G.issecretvalue = function(value) return rawequal(value, W.secret) end

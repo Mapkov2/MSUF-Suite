@@ -337,7 +337,7 @@ end
 local function Cast(self, _, _, _, spellID)
     if self.contextVisible == false then return end
     if S.Finite(spellID) then
-        if spellID <= 0 then return end
+        if spellID <= 0 or self.excluded and self.excluded[spellID] then return end
         -- Cache valid public spell metadata across repeated casts; cleared on SPELLS_CHANGED and Disable.
         local name, icon = spellNames[spellID], spellIcons[spellID]
         if not name or not icon then
@@ -415,6 +415,8 @@ function M:Enable()
 end
 
 function M:Refresh()
+    local filter = self.config.excludedSpells
+    self.excluded = filter and filter ~= "" and S.QoLParseIDs(filter, 200) or nil
     if self.config.displayPreset ~= ICONS_ONLY then
         for index = #self.history, 1, -1 do
             if self.history[index].private then RecycleEntry(self, index) end
@@ -430,6 +432,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    self.excluded = nil
     ClearSpellCache()
     WatchGloss(self, false)
     HidePrivateIcons(self)

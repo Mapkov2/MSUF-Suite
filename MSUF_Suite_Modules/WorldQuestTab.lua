@@ -51,7 +51,38 @@ local function ReadRow(id, before, now)
     return row
 end
 
+-- Store IDs only, once per visit. Never acknowledge a partially loaded list.
+local function LeaveMap(self)
+    local seen = self.visit
+    self.visit, self.lastVisit = nil, nil
+    if not seen or not self.mapID then return end
+    local visits = self.visits
+    if not visits then
+        visits = { order = {} }
+        self.visits = visits
+    end
+    if not visits[self.mapID] then
+        local order = visits.order
+        if #order >= 32 then visits[table.remove(order, 1)] = nil end
+        order[#order + 1] = self.mapID
+    end
+    visits[self.mapID] = seen
+end
+
+local function Race(id)
+    local tag = C_QuestLog.GetQuestTagInfo(id)
+    if not Readable(tag) then return false end
+    local kind = Field(tag, "worldQuestType")
+    return Finite(kind) and kind == Enum.QuestTagType.DragonRiderRacing
+end
+
 local function Collect(self, mapID)
+    local config = self.config
+    local marking = config and config.markNewQuests
+    if mapID ~= self.mapID then
+        LeaveMap(self)
+        self.lastVisit = marking and mapID and self.visits and self.visits[mapID]
+    end
     local rows, byID = {}, {}
     local previous = mapID == self.mapID and self.byID or nil
     if not previous then self.requested = {} end
@@ -62,6 +93,7 @@ local function Collect(self, mapID)
     self.zone = Readable(zone) and Text(Field(zone, "name")) or nil
     local quests = C_TaskQuest.GetQuestsOnMap(mapID)
     if not Readable(quests) then return end
+    local seen = marking and #quests > 0 and #quests <= 512 and {} or nil
     local now = GetTime()
     for i = 1, #quests do
         local entry = quests[i]
@@ -69,9 +101,16 @@ local function Collect(self, mapID)
         if Finite(id) and id > 0 and byID[id] == nil then
             local row = ReadRow(id, previous and previous[id], now)
             byID[id] = row or false
-            if row then rows[#rows + 1] = row end
+            if seen and (row or self.lastVisit and self.lastVisit[id]) then seen[id] = true end
+            if row and not (config and config.hideRaces and Race(id)) then
+                row.fresh = self.lastVisit and not self.lastVisit[id]
+                rows[#rows + 1] = row
+            end
+        elseif not Finite(id) or id <= 0 then
+            seen = nil
         end
     end
+    if seen then self.visit = seen end
     table.sort(rows, Earlier)
 end
 
@@ -158,6 +197,7 @@ local function MapUpdated(self, count)
 end
 
 local function Closed(self)
+    LeaveMap(self)
     for i = 1, #QUEST_EVENTS do self.context:RemoveEvent(QUEST_EVENTS[i]) end
     if self.updateTimer then self.updateTimer:Cancel() self.updateTimer = nil end
     if self.watchedMap then
@@ -174,6 +214,7 @@ local function RowDetail(row, time)
     if not reward then reward = S.Text("Quest rewards are loading.") end
     if reward == "" then reward = S.Text("Reward information unavailable") end
     row.label = time and S.Text("%s · %s remaining", true):format(row.name, S.ClockText(time, true)) or row.name
+    if row.fresh then row.label = S.Text("New · %s", true):format(row.label) end
     row.detail, row.search = reward, row.name .. " " .. (row.rewardSearch or "")
 end
 
@@ -201,7 +242,7 @@ end
 
 local function Refresh(self)
     if not Available() or not MapShown(self.map) then return end
-    self.mapID = nil
+    self.byID = nil
     Queue(self, true)
 end
 
@@ -322,11 +363,13 @@ end
 
 function M:Refresh()
     if Tools.IsOpen(self) then Tools.Close(self) end
+    if not self.config.markNewQuests then self.visits = nil end
 end
 
 function M:Disable()
     NS.CombatGate.Cancel("worldQuestTab:resume")
     Hide(self)
+    self.visits = nil
 end
 
 S.Install(ID, M)

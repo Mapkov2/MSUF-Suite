@@ -185,6 +185,7 @@ A.Words = {
     groupBuff = "group buffs cast party raid",
     otherClassBuffs = "raid overview coverage buffs from other classes",
     autoFood = "food well fed eat", autoFlask = "flask phial", autoRune = "augment rune", autoWeapon = "oil weapon stone",
+    recuperate = "recuperate heal recovery health regenerate gesundung erholen erholung",
     autoRoguePoisons = "poison deadly instant", petPassiveWarning = "pet passive hunter warlock",
     foreverPetHappiness = "hunter unhappy happiness feed pet",
     demonChoiceWarning = "warlock demon imp voidwalker felhunter felguard", mapPotion = "potion map dungeon raid",

@@ -517,7 +517,7 @@ textRules.sidebarTravel.enableKey = "sidebarPanel"
 textRules.sidebarTravel.hidden = NS.Client.isForever -- no dungeon portals there (Chat Sidebar.lua)
 textRules.sidebarGear.enableKey = "sidebarPanel"
 textRules.historyConversations.enableKey = "historyWhispers"
-for _, key in ipairs({ "spamPhrases", "spamRepeatSeconds", "spamChannels" }) do
+for _, key in ipairs({ "spamRepeatSeconds", "spamChannels" }) do
     textRules[key].enableKey = "spamFilter"
 end
 textRules.copyButtonX.enableKey = "copyMessages"
@@ -554,3 +554,34 @@ for _, key in ipairs({ "highlightWords", "highlightOwnName", "highlightColor" })
 end
 textRules.font.defaultLabel = "MSUF global font (default)"
 textRules.tabFont.defaultLabel = "MSUF global font (default)"
+
+-- The editor runs the same literal matcher against a private sample before activation.
+local PHRASE_LIMIT, MESSAGE_LIMIT = 32, 2048
+local function FoldLetter(letter)
+    return "[" .. letter:lower() .. letter:upper() .. "]"
+end
+
+function NS.CompileChatPhrases(source)
+    local phrases, seen = {}, {}
+    for entry in source:gmatch("[^;\r\n]+") do
+        local phrase = entry:match("^%s*(.-)%s*$")
+        local key = phrase:lower()
+        if phrase ~= "" and #phrase <= MESSAGE_LIMIT and not seen[key] then
+            -- Escape pattern punctuation first and fold only ASCII letters.
+            -- The incoming text stays untouched, including multibyte letters.
+            local pattern = phrase:gsub("([%%%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("[A-Za-z]", FoldLetter)
+            phrases[#phrases + 1] = pattern
+            seen[key] = true
+            if #phrases == PHRASE_LIMIT then break end
+        end
+    end
+    return phrases
+end
+
+function NS.TestChatPhrases(source, sample)
+    if #sample > MESSAGE_LIMIT then return end
+    for _, pattern in ipairs(NS.CompileChatPhrases(source)) do
+        local first, last = sample:find(pattern)
+        if first then return sample:sub(first, last) end
+    end
+end

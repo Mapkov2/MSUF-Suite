@@ -91,7 +91,15 @@ function M:Refresh()
     SyncEvents(self)
     Restore()
     Apply()
-    SyncMuted(S.QoLParseIDs(self.config.mutedFileIDs, MAX_MUTED))
+    local wanted = S.QoLParseIDs(self.config.mutedFileIDs, MAX_MUTED)
+    for i = 1, 3 do
+        local key = "muteGroup" .. i
+        if self.config[key] then
+            local ids = S.QoLParseIDs(self.config[key .. "IDs"], MAX_MUTED)
+            for id in pairs(ids) do wanted[id] = true end
+        end
+    end
+    SyncMuted(wanted)
 end
 function M:Disable()
     if NS.CombatGate then NS.CombatGate.Cancel("qol:sound-profiles") end

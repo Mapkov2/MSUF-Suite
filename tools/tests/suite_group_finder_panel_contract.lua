@@ -1016,6 +1016,42 @@ do
     e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
     e:Flush()
     Check(not one.history.shown, "result ID reuse cannot mark a different party")
+    do
+        local now, at, callback = 60
+        local oldTime, after, cancel = GetTime, m.context.After, m.context.Cancel
+        GetTime = function() return now end
+        function m.context:After(delay, fn) at, callback = now + delay, fn end
+        function m.context:Cancel(fn)
+            assert(fn == callback)
+            at, callback = nil, nil
+        end
+        local function Advance(seconds)
+            now = now + seconds
+            if at and at <= now then
+                local fire = callback
+                at, callback = nil, nil
+                fire(m)
+                e:Flush()
+            end
+        end
+        local savedInfo = listings[1].info
+        m.config.listingAge = true
+        listings[1].info = Guard({ partyGUID = "age-test", age = 179, isDelisted = false })
+        e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+        m:Refresh(); e:Flush()
+        Check(one.age and one.age.shown and one.age.text == "2m" and at == now + 1,
+            "visible listing does not share the next minute deadline")
+        local beforeReads = reads
+        Advance(1)
+        Check(one.age.text == "3m" and beforeReads == reads, "age repaint re-read listing data")
+        listings[1].info = Guard({ partyGUID = "age-test", age = secret, isDelisted = false })
+        e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1); e:Flush()
+        Check(not one.age.shown and not at, "unreadable age kept the last timer or label")
+        listings[1].info, m.config.listingAge = savedInfo, false
+        e:Emit(m, "LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+        m:Refresh(); e:Flush()
+        GetTime, m.context.After, m.context.Cancel = oldTime, after, cancel
+    end
     C_LFGList.GetSearchResultMemberCounts = countMembers
     m.config.history, m.config.statistics, m.config.filters, m.config.listingMarks = false, true, true, true
     m:Refresh()

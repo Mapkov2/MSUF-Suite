@@ -186,6 +186,13 @@ local function Hosted(env, row, spec)
     local rule = id and P.catalog[id] and P.catalog[id].rules[key]
     if not rule then return 0 end
     local y = Grid(env, row, id, { Named(id, rule) }, 0)
+    if id == "autoUprank" and key == "exceptSpellIDs" then
+        y = Buttons(env, row, y - 4, { { "Review placed spell ranks", function()
+            local owner = S.instances.autoUprank
+            if owner and owner.active then owner:ReviewRanks() end
+        end, function() return not P.Combat() and S.instances.autoUprank and S.instances.autoUprank.active == true end,
+            "autoUprank.review" } })
+    end
     if id == "keyAudit" and key == "onlyIssues" and P.OwnedTools[id] then
         y = Buttons(env, row, y - 4, { { P.OwnedTools[id], function()
             if S.instances[id] and S.instances[id].active then S.instances[id]:Open() end

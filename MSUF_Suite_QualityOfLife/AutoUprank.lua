@@ -163,6 +163,7 @@ local function ReplaceSlot(self, slot, old, spell)
     self.placing = false
     if ActionSpell(slot) ~= spell then return false end
     self.observed[slot], self.eligible[slot] = spell, spell
+    self.reviewRows = nil
     return true
 end
 
@@ -256,22 +257,39 @@ Flush = function(self)
         self.rescan = false
         ObserveAll(self)
     end
-    for spell in pairs(self.pending) do
-        Upgrade(self, spell)
+    local notify
+    for spell, automatic in pairs(self.pending) do
+        if automatic and not self.config.reviewRanksOnly then
+            Upgrade(self, spell)
+        elseif self.config.report and not notify and Highest(spell) then
+            local name = S.PublicText(C_Spell.GetSpellName(spell))
+            for slot in pairs(self.observed) do
+                local old = ActionSpell(slot)
+                if old and old ~= spell and not Excepted(self, old, spell) and name
+                    and S.PublicText(C_Spell.GetSpellName(old)) == name and LowRank(old) == true then
+                    notify = true
+                    break
+                end
+            end
+        end
         self.pending[spell] = nil
     end
+    if notify then NS.Print(S.Text("New spell rank available. Choose Review placed spell ranks in Action Bars.")) end
     if self.plan and not RunPlan(self) then Wait(self, true) end
 end
 
 local function Learned(self, _, spell, _, guildPerk)
     if not self.active or not S.Finite(spell) or spell <= 0 or spell ~= math.floor(spell)
         or not S.Public(guildPerk) or guildPerk == true then return end
-    self.pending[spell] = true
+    self.reviewRows = nil
+    if self.config.reviewRanksOnly and not self.config.report then return end
+    self.pending[spell] = not self.config.reviewRanksOnly
     self.job:Request()
 end
 
 local function ActionChanged(self, _, slot)
     if self.placing or not S.Finite(slot) then return end
+    if self.reviewRows then self.reviewRows = nil end
     if slot == 0 then
         CancelPlan(self)
         for cached in pairs(self.observed) do Observe(self, cached) end
@@ -284,12 +302,84 @@ local function ActionChanged(self, _, slot)
     end
 end
 
+local function Rank(spell)
+    local text = S.PublicText(C_Spell.GetSpellSubtext(spell))
+    return text and text ~= "" and text or "#" .. spell
+end
+
+local function Before(a, b) return a.slot < b.slot end
+local function ClearReview(self)
+    self.reviewRows = nil
+end
+
+local function ReviewRows(self)
+    -- The list calls this on each search edit. Slot and spell changes invalidate it.
+    if self.reviewRows then return self.reviewRows end
+    local rows, best = {}, {}
+    if Blocked() then return rows end
+    ObserveAll(self, best)
+    for slot in pairs(self.observed) do
+        local old = ActionSpell(slot)
+        local name = old and S.PublicText(C_Spell.GetSpellName(old))
+        local spell = name and best[name]
+        if spell and spell ~= old and not Excepted(self, old, spell) and LowRank(old) == true then
+            rows[#rows + 1] = {
+                key = slot .. ":" .. old .. ":" .. spell, slot = slot, old = old, spell = spell,
+                label = S.Text("Slot %d · %s"):format(slot, name),
+                detail = Rank(old) .. " → " .. Rank(spell) .. "  (" .. old .. " → " .. spell .. ")",
+            }
+        end
+    end
+    table.sort(rows, Before)
+    self.reviewRows = rows
+    return rows
+end
+
+local function Current(self, row)
+    return self.active and row and not Blocked() and ActionSpell(row.slot) == row.old and not Excepted(self, row.old, row.spell)
+end
+
+local function PlaceSelected(self, row)
+    if not Current(self, row) or not Highest(row.spell) or LowRank(row.old) ~= true then return end
+    ReplaceSlot(self, row.slot, row.old, row.spell)
+    ClearReview(self)
+    S.ToolListWindow.Refresh(self)
+end
+
+local function Protect(self, row)
+    if not Current(self, row) then return end
+    local text = self.config.exceptSpellIDs or ""
+    local value = text == "" and tostring(row.old) or text .. "," .. row.old
+    if #value > 600 then
+        NS.Print(S.Text("The protected spell list is full."))
+        return
+    end
+    if S.Set("autoUprank", "exceptSpellIDs", value) then
+        ClearReview(self)
+        S.ToolListWindow.Refresh(self)
+    end
+end
+
+function M:ReviewRanks()
+    if not self.active or Blocked() or not self.job then return end
+    return S.ToolListWindow.Open(self, {
+        title = "Review placed spell ranks", rows = ReviewRows, onHide = ClearReview,
+        help = "Update only the selected slot, or protect its current rank on every bar.",
+        noMatches = "No unprotected lower spell ranks found.",
+        actions = {
+            { label = "Update this slot", enabled = Current, run = PlaceSelected },
+            { label = "Keep this rank", enabled = Current, run = Protect },
+        },
+    })
+end
+
 -- Public: the "Update placed spell ranks now" action of the options page.
 -- Snapshots the placed lower ranks whose highest rank is already learned
 -- and updates them now, or once combat has ended and the cursor is empty.
 -- Exceptions and replaceLowerRanks apply as for automatic updates; macros
 -- are never touched. Returns false while the helper is not running.
 function M:UpdatePlacedRanks()
+    if self.config.reviewRanksOnly then return self:ReviewRanks() end
     if not self.active or not self.job then return false end
     self.plan, self.ranks, self.planKept = BuildPlan(self)
     self.planCount = 0
@@ -312,10 +402,16 @@ end
 
 -- Settings edits re-read the exception list; pending work checks it again.
 function M:Refresh()
+    ClearReview(self)
     self.except = ParseExceptions(self.config.exceptSpellIDs)
+    if self.config.reviewRanksOnly then
+        self.plan, self.ranks = nil, nil
+        wipe(self.pending)
+    end
 end
 
 function M:Disable()
+    if S.ToolListWindow then S.ToolListWindow.Close(self) end
     self.placing = false
     Wait(self, false)
     self.context:RemoveEvent("LEARNED_SPELL_IN_SKILL_LINE")

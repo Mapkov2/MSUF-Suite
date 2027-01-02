@@ -11,6 +11,7 @@ B.Section("dailyComfort", "daily_moments", "Screenshots and logout", {
     Bool("screenshotLevel", "Take a screenshot on level-up"),
     Bool("screenshotAchievement", "Take a screenshot on earning an achievement"),
     Bool("screenshotBoss", "Take a screenshot on defeating a boss"),
+    Number("screenshotDelay", "Screenshot delay (seconds)", .75, .1, 5, .05),
 })
 if NS.Client.isForever then
     B.Add("dailyComfort", Bool("restedLogout", "Warn when logging out outside a rest area"),
@@ -77,6 +78,7 @@ B.Section("flightTimer", "flight_route", "Flight Route Timer", {
     Bool("hideDisplay", "Hide the flight timer"),
     Choice("displayStyle", "Layout", 1, { "Card", "Timer bar", "Modern RPG", "Blizzard Classic" }),
     Bool("showStops", "Show intermediate flight stops", true),
+    Choice("arrivalClock", "Arrival time in route preview", 1, { "Off", "Local time", "Realm time" }),
     Bool("routePreview", "Flight route preview in the taxi tooltip", true), Bool("classColor", "Use class color"),
     Number("width", "Width", 340, 180, 700), Number("fontSize", "Font size", 12, 8, 24),
     B.Font("font", "Font"),
@@ -430,5 +432,31 @@ do
     rules.opacity.requiresChoice, rules.accent.requiresChoice = suiteLook, suiteLook
     for _, key in ipairs({ "font", "fontSize", "fontOutline", "fontRendering", "fontShadow" }) do
         rules[key].enableKey = "suiteFont"
+    end
+end
+
+do
+    local excluded = B.Tooltip(B.String("excludedSpells", "Hide spells from the action tracker", "", 600),
+        "Enter spell IDs separated by commas. Only readable spell IDs can be filtered.")
+    excluded.ids = true
+    B.Add("actionTracker", excluded, "action_tracker", "Recent actions")
+    B.Add("autoUprank", Bool("reviewRanksOnly", "Review learned ranks before replacing them", false), "auto_uprank", "New spell ranks")
+    for _, setting in ipairs({
+        { "logAlways", "Always log these instance IDs" },
+        { "logNever", "Never log these instance IDs" },
+    }) do
+        local rule = B.Tooltip(B.String(setting[1], setting[2], "", 600),
+            "Enter dungeon or raid instance IDs separated by commas. Never takes priority. Remove an ID to use the difficulty setting.")
+        rule.ids = true
+        B.Add("combatLog", rule, "log_other", "Other instances")
+    end
+    if not NS.Client.isForever then
+        local vars = NS.SuiteCatalog.dailyComfort.cvars
+        vars.findYourselfAnywhere, vars.findYourselfModeCircle = true, true
+        vars.findYourselfModeOutline, vars.findYourselfModeIcon = true, true
+        B.Add("dailyComfort", Choice("selfHighlight", "Highlight my character", 1, {
+            "Use game setting", "Off", "Circle", "Outline", "Circle and outline", "Icon", "Circle and icon",
+            "Outline and icon", "Circle, outline and icon",
+        }), "daily_cvars", "Map, screen and sound")
     end
 end

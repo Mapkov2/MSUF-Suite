@@ -47,7 +47,7 @@ local function LoggingState()
 end
 
 local function Decision(config)
-    local _, instanceType, difficulty = GetInstanceInfo()
+    local _, instanceType, difficulty, _, _, _, _, instanceID = GetInstanceInfo()
     if not Public(instanceType) then return nil end
     if instanceType == "none" then return false end
     if instanceType == "pvp" or instanceType == "arena" then return config.pvp == true end
@@ -59,6 +59,11 @@ local function Decision(config)
             return config.delve == true
         end
         return config.scenario == true
+    end
+    if (M.logNever or M.logAlways) and (instanceType == "party" or instanceType == "raid") then
+        if not Public(instanceID) or type(instanceID) ~= "number" or instanceID <= 0 then return nil end
+        if M.logNever and M.logNever[instanceID] then return false end
+        if M.logAlways and M.logAlways[instanceID] then return true end
     end
     if not Public(difficulty) or type(difficulty) ~= "number" then return nil end
     local key = instanceType == "party" and dungeon[difficulty]
@@ -145,12 +150,20 @@ local function Evaluate(self)
     end
 end
 
+local function ReadOverrides(self)
+    local c = self.config
+    self.logAlways = c.logAlways and c.logAlways ~= "" and S.QoLParseIDs(c.logAlways, 200) or nil
+    self.logNever = c.logNever and c.logNever ~= "" and S.QoLParseIDs(c.logNever, 200) or nil
+end
+
 function M:Refresh()
+    ReadOverrides(self)
     -- An unreadable refresh cannot confirm the old stop under the new settings.
     if Evaluate(self) == UNREADABLE then CancelStop(self) end
 end
 
 function M:Enable()
+    ReadOverrides(self)
     self.stopJob = self.context:Coalesce(STOP_DELAY, DelayedStop)
     -- A /reload keeps the log running: inside selected content it is still the one the Suite started. A log met by any
     -- later start (a setting, another profile) is the player's.
@@ -162,6 +175,7 @@ function M:Enable()
 end
 
 function M:Disable()
+    self.logNever, self.logAlways = nil, nil
     CancelStop(self)
     StopOwned(self)
     self.manualStop, self.seenOn = nil, nil

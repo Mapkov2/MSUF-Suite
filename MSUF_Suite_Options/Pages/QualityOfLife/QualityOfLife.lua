@@ -368,6 +368,39 @@ end
 -- The settings rows of a feature: its tool actions, the rule grids of its sections, the
 -- Edit Mode entry and the feature's own extra buttons. Returns the next y. preview: the feature's preview,
 -- whose fields replace the rows of preview.inFields (QoLPreviewFields.lua).
+local function SoundGroupLabels(ctx, entries)
+    for _, entry in ipairs(entries) do
+        local key, label = entry.rule.key, entry.stateLabel
+        if label and key:match("^muteGroup%d$") then
+            local fallback = Tr(entry.rule.label)
+            P.M.TrackRefresh(ctx, function()
+                local name = P.Get("soundProfiles", key .. "Name")
+                if name and name ~= "" then
+                    label:SetText(Tr("Mute %s"):format((name:gsub("|", "||"))))
+                else
+                    label:SetText(fallback)
+                end
+            end)
+        end
+    end
+end
+
+local function InstanceHint(frame, y, width)
+    local S = P.S
+    local label = P.Text(frame, "", 16, y, width, P.T.colors.muted)
+    local function Update()
+        local name, kind, _, _, _, _, _, id = GetInstanceInfo()
+        if S.Public(kind) and (kind == "party" or kind == "raid") and S.Finite(id) and id > 0 then
+            label:SetText(Tr("Current instance: %s (ID %d)"):format(S.PublicText(name) or "–", id))
+        else
+            label:SetText(Tr("Enter a dungeon or raid to see its instance ID here."))
+        end
+    end
+    frame:HookScript("OnShow", Update)
+    Update()
+    return y - 32
+end
+
 local function BuildSettingRows(ctx, details, group, sectionId, y, width, sections, keywords, preview)
     y = P.BuildNewToolActions(ctx, details, group.id, sectionId, y, width - 32)
     for _, section in ipairs(sections) do
@@ -376,6 +409,7 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
             local subtitle = P.Text(details, section.source[1].sectionTitle, 16, y, width - 32, P.T.colors.text, "editorSection")
             y = y - math.max(14, math.ceil(subtitle:GetStringHeight() or 14)) - 6
         end
+        if group.id == "combatLog" and section.key == "log_other" then y = InstanceHint(details, y, width - 32) end
         if #section.rules > 0 then
             local _, entries
             local rules = group.id == "xpBar" and P.XPBarTextOptions.BarRules(section.rules)
@@ -391,6 +425,7 @@ local function BuildSettingRows(ctx, details, group, sectionId, y, width, sectio
             else
                 y, entries = P.RuleGrid(ctx, details, page, group.id, rules, y, width - 32, nil, sectionId, nil, built, true)
             end
+            if group.id == "soundProfiles" and section.key == "sound_files" then SoundGroupLabels(ctx, entries) end
             RegisterFeatureRuleSearch(group, sectionId, entries, keywords)
         end
         y = y - 12

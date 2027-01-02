@@ -332,7 +332,50 @@ end
 
 local GUILD_TIP = function() return OPTION_TOOLTIP_GUILDMEMBER_ALERT end
 local SYSTEM_TIP = function() return Tr("Uses Blizzard yellow for system messages, including guild login messages.") end
+function A.OverlayRowSpec(key, spec)
+    if key == "spamPhrases" then spec.editor = "testPhrases" end
+end
+
+local function TestPhrases(env, row)
+    local y = RuleControl(env, row, "spamPhrases")
+    local frame = row.frame
+    local result = P.Text(frame, "", 16, y - 70, env.controlWidth, P.T.colors.accent)
+    P.Text(frame, "Test blocked phrases with a sample message", 16, y - 6, env.controlWidth)
+    local box = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    box:SetPoint("TOPLEFT", 20, y - 32)
+    box:SetSize(env.controlWidth - 8, 26)
+    box:SetAutoFocus(false)
+    box:SetMaxBytes(2048)
+    P.StyleMenuControl(box)
+    local function Test()
+        if P.Combat() then return end
+        local text = P.S.PublicText(box:GetText())
+        if not text or text == "" then
+            result:SetText("")
+            return
+        end
+        local match = P.Suite.TestChatPhrases(P.Get(ID, "spamPhrases") or "", text)
+        result:SetText(match and Tr("Matched phrase: %s"):format((match:gsub("|", "||"))) or Tr("No matching phrase"))
+    end
+    box:SetScript("OnEnterPressed", function()
+        Test()
+        box:ClearFocus()
+    end)
+    box:SetScript("OnEscapePressed", function()
+        box:SetText("")
+        box:ClearFocus()
+    end)
+    box:SetScript("OnTextChanged", Test)
+    box:SetScript("OnHide", function()
+        box:SetText("")
+        result:SetText("")
+    end)
+    M.TrackRefresh(env.ctx, function() if box:IsVisible() then Test() end end)
+    return y - 106
+end
+
 A.Editors = {
+    testPhrases = TestPhrases,
     timeToggle = function(env, row) return RuleControl(env, row, "allTimestamps") end,
     chatComfort = ForeignRow, chatMessenger = ForeignRow, keywordAlerts = ForeignRow, guildChatPrivacy = ForeignRow,
     timestampRow = HostRow("Timestamp"), guildMemberAlertRow = HostRow("GuildMemberAlert", GUILD_TIP),

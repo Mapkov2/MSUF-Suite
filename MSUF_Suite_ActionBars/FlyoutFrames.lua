@@ -221,6 +221,11 @@ local function PaintCount(button, entry)
         local count = C_Item.GetItemCount(entry.item, false, true)
         if AB.M.config.flyoutStackCounts ~= false then button.count:SetText(count) else button.count:SetText("") end
         empty = Public(count) and count == 0
+    elseif entry.spell and NS.Client.isForever and AB.M.config.flyoutSpellCounts then
+        local consumable = C_Spell.IsConsumableSpell(entry.spell)
+        local count = Public(consumable) and consumable and C_Spell.GetSpellCastCount(entry.spell)
+        button.count:SetText(Finite(count) and count or "")
+        empty = Finite(count) and count == 0
     else
         button.count:SetText("")
     end
@@ -296,11 +301,12 @@ local function Shown(box)
     Fit(box)
     for index = 1, box.count or 0 do S.Dispatch(Paint, box.entries[index]) end
     local combat = NS.InCombat()
-    AB.Flyouts.WatchOpen(box.flyoutID, box.hasItemCounts, combat)
+    local counts = box.hasItemCounts or (box.hasSpells and NS.Client.isForever and AB.M.config.flyoutSpellCounts)
+    AB.Flyouts.WatchOpen(box.flyoutID, counts, combat)
     if not combat then
         -- This open measured the flyout at its actual launcher.
         box.atLauncher = true
-        openCountBox = box.hasItemCounts and box or nil
+        openCountBox = counts and box or nil
         AB.FlyoutEdit.FlyoutOpened(box)
     else
         -- A combat open kept the previously drawn size; re-measure if still open after combat.
@@ -320,7 +326,9 @@ function Frames.RefreshBagCounts()
     for position = 1, box.count do
         local button = box.entries[position]
         local entry = button.entry
-        if entry.item and entry.kind ~= "toy" then PaintCount(button, entry) end
+        if entry.item and entry.kind ~= "toy" or entry.spell and NS.Client.isForever and AB.M.config.flyoutSpellCounts then
+            PaintCount(button, entry)
+        end
     end
 end
 
@@ -583,8 +591,10 @@ function Frames.Apply(id, entries, holders)
     local box = boxes[id] or AddBox(id)
     local oldCount = box.count
     local hasItemCounts = false
+    box.hasSpells = false
     for index, entry in ipairs(entries) do
         if entry.item and entry.kind ~= "toy" then hasItemCounts = true end
+        if entry.spell then box.hasSpells = true end
         Assign(box.entries[index] or NewEntry(box, index), entry)
     end
     for index = #entries + 1, #box.entries do Assign(box.entries[index], nil) end

@@ -591,7 +591,7 @@ local function SetLook(name, choice, shape)
 end
 local function ResolveLooks()
     local c = M.config
-    local shape, art = P.PlayerAuraSkins.ShapeRows(true), NS.ShapeArt
+    local shape, art = P.PlayerAuraSkins.ShapeRows(true, c), NS.ShapeArt
     -- A border texture draws the border in place of a skin, as on the cooldown icons.
     local textured = art and art.BorderLook(c.borderTexture, c.borderSize, shape or "RECTANGLE")
     SetLook("BuffFrame", textured and "CUSTOM" or c.buffSkin, shape)

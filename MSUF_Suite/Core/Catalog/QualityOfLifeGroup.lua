@@ -73,13 +73,19 @@ B.Section("groupFinderDoubleClick", "group_finder_double_click", "Group Finder d
         "Hold Shift while double-clicking to open the application dialog instead."),
     B.Tooltip(Bool("showNote", "Show a saved note beside the dialog"),
         "Shows your saved note beside Blizzard's application dialog."),
+    B.String("noteName1", "Name of template 1", "", 24),
     B.String("note", "Saved application note", "", 63),
-    B.Tooltip(B.Bool("exportNote", "Include the saved note in exports", false), "The export string then contains your note."),
+    B.String("noteName2", "Name of template 2", "", 24),
+    B.String("note2", "Application note 2", "", 63),
+    B.String("noteName3", "Name of template 3", "", 24),
+    B.String("note3", "Application note 3", "", 63),
+    B.Tooltip(B.Bool("exportNote", "Include saved notes in exports", false), "Includes all three templates and their names."),
 })
 -- A typed note is the player's own text; ProfileIO exports it only when the
 -- player chose to. The choice itself stays with this profile.
 local groupFinder = NS.SuiteCatalog.groupFinderDoubleClick
 groupFinder.rules.note.personal, groupFinder.rules.exportNote.personal = true, true
+for _, key in ipairs({ "note2", "note3", "noteName1", "noteName2", "noteName3" }) do groupFinder.rules[key].personal = true end
 groupFinder.personalExport = "exportNote"
 
 B.Module("groupFinderApplicantSort", {

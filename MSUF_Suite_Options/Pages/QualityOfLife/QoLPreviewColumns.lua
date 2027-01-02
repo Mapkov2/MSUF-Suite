@@ -270,12 +270,13 @@ P.EditorTargets.QoLCombinedValues = ResolvePair
 -- Keep each set of controls alive so search, undo and layout changes all
 -- reach the same widget. The settings tabs never write to the profile.
 local CURSOR_PANELS = {
-    { "ring", "Ring", "look ringShape size ringThickness ringOpacity" },
+    { "ring", "Ring", "look ringShape size ringThickness ringOpacity contrastRing" },
     { "gcd", "Global cooldown", "showGCD gcdDetached gcdStyle gcdThickness gcdCursorSize gcdCursorOpacity" },
     { "dot", "Center dot", "showDot dotSize dotStyle dotThickness dotOpacity" },
     { "cast", "Casts", "showCast castStyle castSize castThickness castOpacity castSpark castEdgeScale" },
     { "trail", "Mouse trail", "showTrail trailStyle trailWidth trailDuration trailDotSize trailDotSpacing trailOpacity" },
-    { "visibility", "Visibility", "opacity combatOnly zone cameraHoldOnly ringWhen gcdWhen castWhen" },
+    { "click", "Click pulse", "clickPulse pulseWorld pulseLeft pulseRight" },
+    { "visibility", "Visibility", "opacity combatOnly zone cameraHoldOnly idleDelay ringWhen gcdWhen castWhen" },
 }
 
 local function FreeCircle(ui, frame, bottom, width, page, section, register, reveal, footer)
@@ -351,6 +352,8 @@ function Cursor.BuildSettings(ui, column, y, width, page, section, register, foo
             prior:SetHeight(height)
             tabs[key]:SetHeight(height)
             y = y - math.max(step, height + 6)
+        elseif i == #CURSOR_PANELS then
+            y = y - math.max(step, tabs[key]:GetHeight() + 6)
         end
     end
     y = y - 4

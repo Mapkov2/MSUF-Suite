@@ -1382,6 +1382,62 @@ eventFrame.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
 assert(eventFrame.events.READY_CHECK and not module.readyCheck.label.shown and not ReadyNotePending(),
     "combat end replayed the old warning or did not rearm the next check")
 module:Disable()
+do
+    -- Exercise the real notice, event registration and scheduler. Secret
+    -- health is passed through to the label without arithmetic or tests.
+    local function CheckRecovery()
+        local oldKnown, oldHealth, oldClient = knownSpell, UnitHealthPercent, NS.Client.isForever
+        local oldUsable, oldCooldown = C_Spell.IsSpellUsable, C_Spell.GetSpellCooldown
+        local oldPublicField, oldNumber, oldText = S.PublicField, S.Finite, S.PublicText
+        S.PublicField = function(t, k) if S.Public(t) and t and S.Public(t[k]) then return t[k] end end
+        S.Finite = function(v) return S.Public(v) and type(v) == "number" and v == v end
+        S.PublicText = function(v) return S.Public(v) and type(v) == "string" and v or nil end
+        local api = private.BuffReminders
+        local secret, cooldown, reads = Secrets.New("number"), { duration = 0 }, 0
+        rawset(secret, "secret", true)
+        NS.Client.isForever = false
+        knownSpell = function(id) return id == 1231411 end
+        C_Spell.IsSpellUsable = function(id) assert(id == 1231411); return true end
+        C_Spell.GetSpellCooldown = function(id) assert(id == 1231411); return cooldown end
+        UnitHealthPercent = function(unit, unmodified, curve)
+            assert(unit == "player" and not unmodified and not combat)
+            assert(curve.kind == Enum.LuaCurveType.Step and curve[1][2] == 1
+                and curve[2][1] == .65 and curve[2][2] == 0)
+            reads = reads + 1
+            return secret
+        end
+        module.active, module.config.recuperate, module.config.recuperatePercent = true, true, 65
+        api.SyncSpecialEvents(module, function() end)
+        api.SpecialText(module, true)
+        local state = assert(module.notices.recuperate)
+        assert(state.label.shown and rawequal(state.label.alpha, secret) and reads == 1)
+        assert(eventFrame.events.UNIT_HEALTH == "player" and eventFrame.events.UNIT_MAXHEALTH == "player")
+        cooldown = { startTime = now, duration = 1.5 }
+        local waits = #scheduled
+        eventFrame.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN")
+        eventFrame.OnEvent(eventFrame, "SPELL_UPDATE_USABLE")
+        assert(not state.label.shown and #scheduled == waits + 1, "GCD work was not coalesced")
+        local wake = scheduled[waits + 1]
+        now, cooldown, wake.fired = wake.due, { duration = 0 }, true
+        wake.callback()
+        assert(state.label.shown and reads == 2, "no recovery reminder after a silent cooldown expiry")
+        cooldown = { duration = secret }
+        eventFrame.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN")
+        assert(not state.label.shown and not state.due, "hidden cooldown treated as ready")
+        cooldown = { startTime = now, duration = 2 }
+        eventFrame.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN")
+        assert(state.due)
+        module.listen.suspended = true
+        api.SyncSpecialEvents(module, function() end)
+        assert(not state.due and not state.label.shown and not eventFrame.events.UNIT_HEALTH
+            and not eventFrame.events.SPELL_UPDATE_USABLE and not eventFrame.events.SPELL_UPDATE_COOLDOWN)
+        module.config.recuperate, module.config.recuperatePercent, module.listen.suspended = nil, nil, false
+        knownSpell, UnitHealthPercent, NS.Client.isForever = oldKnown, oldHealth, oldClient
+        C_Spell.IsSpellUsable, C_Spell.GetSpellCooldown = oldUsable, oldCooldown
+        S.PublicField, S.Finite, S.PublicText = oldPublicField, oldNumber, oldText
+    end
+    CheckRecovery()
+end
 C_CurveUtil, CurveConstants, UnitPowerPercent, Enum.LuaCurveType = oldCurve, oldConstants, oldPowerPercent, oldTypes
 UnitPower = function() return 10 end
 assert(not eventFrame.events.READY_CHECK and not eventFrame.events.CHALLENGE_MODE_START, "disable leaked preparation events")

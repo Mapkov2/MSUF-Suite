@@ -122,13 +122,15 @@ P.ActionBarsHomesData = {
             ["Text"] = "specialKeybind specialKeybindSize specialCooldownSize",
         },
         keyAudit = { ["Review"] = "keyAudit:onlyIssues" },
-        autoUprank = { ["New spell ranks"] = "autoUprank:replaceLowerRanks autoUprank:report autoUprank:exceptSpellIDs" },
+        autoUprank = { ["New spell ranks"] = "autoUprank:reviewRanksOnly autoUprank:replaceLowerRanks "
+            .. "autoUprank:report autoUprank:exceptSpellIDs" },
     },
 }
 -- The parts one client lacks (registry client): Auto-uprank is WoW Forever's (the last home), the rotation
 -- recommendation Retail's (the last part of Highlights).
 local data = P.ActionBarsHomesData
 if P.Suite.Client.isForever then
+    data.rules.flyouts.Flyouts = data.rules.flyouts.Flyouts .. " flyoutSpellCounts"
     table.remove(data.homes[4].parts)
     data.rules.assist = nil
 else

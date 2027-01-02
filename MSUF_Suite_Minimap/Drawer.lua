@@ -316,9 +316,13 @@ function S.MinimapButtonLayoutMenu(anchor)
 end
 
 local CloseCheck
-local openedByHover = false
+local openedByHover, pinned = false, false
 local function ClosePanel()
     if M.context then M.context:Cancel(CloseCheck) end
+    if pinned then
+        pinned = false
+        toggle.pin:Hide()
+    end
     if panel then panel:Hide() end
 end
 local function PointerInside()
@@ -337,7 +341,7 @@ local function PointerInside()
 end
 -- Keep the panel alive through the mouse-down so an addon button gets OnClick.
 local function ClickAway()
-    if not PointerInside() then ClosePanel() end
+    if not pinned and not PointerInside() then ClosePanel() end
 end
 -- An open drawer closes on its own after the pointer left it: shortly when it
 -- opened on mouseover, after the chosen seconds otherwise (0: stays open).
@@ -347,11 +351,11 @@ local function CloseDelay(c)
 end
 local function ArmClose()
     if not M.context then return end
-    local delay = M.active and CloseDelay(M.config) or 0
+    local delay = not pinned and M.active and CloseDelay(M.config) or 0
     if delay > 0 then M.context:After(delay, CloseCheck) else M.context:Cancel(CloseCheck) end
 end
 function CloseCheck()
-    if not panel or not panel:IsShown() then return end
+    if pinned or not panel or not panel:IsShown() then return end
     if PointerInside() then ArmClose() else ClosePanel() end
 end
 local function TogglePanel(self, button)
@@ -360,6 +364,12 @@ local function TogglePanel(self, button)
         return
     end
     if not M.active then return end
+    if button == "LeftButton" and IsShiftKeyDown() then
+        pinned, openedByHover = not pinned, false
+        toggle.pin:SetShown(pinned)
+        if panel:IsShown() then ArmClose() else panel:Show() end
+        return
+    end
     if panel:IsShown() then
         ClosePanel()
         return
@@ -372,7 +382,7 @@ function MM.ToggleDrawer()
     if not M.active or not toggle or not MM.CollectsButtons() then return false end
     -- A single button sits on the row by itself; there is no drawer to open.
     if #visible == 0 or #visible == 1 and not M.config.drawerList then return false end
-    TogglePanel(toggle, "LeftButton")
+    TogglePanel(toggle, "Binding")
     return true
 end
 local function PointerEntered()
@@ -387,6 +397,7 @@ local function ShowTip(self)
     MM.ScaleTooltip(self)
     GameTooltip:SetText(S.BlizzardText("ADDONS", "Addon buttons"))
     GameTooltip:AddLine(S.Text("Click to show or hide the collected buttons."), 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine(S.Text("Shift-click to pin or unpin the drawer."), .85, .85, .85, true)
     GameTooltip:AddLine(S.Text("Right-click to detach single buttons or collect them again."), 0.8, 0.8, 0.8, true)
     GameTooltip:Show()
 end
@@ -416,6 +427,11 @@ local function EnsureDrawer()
     toggle.highlight:SetAllPoints(toggle)
     toggle.highlight:SetBlendMode("ADD")
     toggle.highlight:SetAlpha(0.2)
+    toggle.pin = S.CreateTexture(toggle, nil, "OVERLAY")
+    toggle.pin:SetSize(12, 12)
+    toggle.pin:SetPoint("TOPRIGHT", 3, 3)
+    toggle.pin:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    toggle.pin:Hide()
     toggle:SetScript("OnClick", TogglePanel)
     toggle:SetScript("OnEnter", ToggleEnter)
     toggle:SetScript("OnLeave", ToggleLeave)
@@ -445,6 +461,10 @@ local function EnsureDrawer()
         ArmClose()
     end)
     panel:SetScript("OnHide", function()
+        if pinned and not panel:IsShown() then
+            pinned = false
+            toggle.pin:Hide()
+        end
         if M.context then
             MM.Unlisten("GLOBAL_MOUSE_DOWN", "drawer")
             M.context:Cancel(CloseCheck)
