@@ -4,6 +4,7 @@ local IN_COMBAT = { inCombat = true }
 local M = {}
 local Native = P.NativeExperienceBar
 local Tracked = P.ExperienceTrack
+local Pet = P.PetExperienceBar
 local Text, BarLayout = P.ExperienceBarText, NS.ExperienceBarLayout
 local Optimizer = P.ExperienceOptimizer
 local SessionReady
@@ -633,6 +634,7 @@ end
 
 local function Render(self)
     Layout(self)
+    Pet.Refresh(self)
     local level, current, maximum = XP()
     if level and self.trackEvents and not self.trackEvents.PLAYER_XP_UPDATE then Track(self, level, current, maximum) end
     PaintProgressValues(self, level, current, maximum)
@@ -716,6 +718,7 @@ function M:Refresh()
 end
 
 function M:Disable()
+    Pet.Disable(self)
     self.sessionAttempts = 0
     self.sessionJob:Cancel()
     Native.Sync(self, false)
@@ -728,6 +731,11 @@ function M:Disable()
     end
 end
 
+-- Edit Mode may end just as combat defers the regular refresh.
+function M:HideEditPreview()
+    if self.petSample then self.petXP.host:Hide() end
+end
+
 function M:RegisterMovers()
     S.RegisterOwnedMover(ID, "experience", {
         label = "Experience bar", order = 630, getFrame = function() return self.host end,
@@ -737,6 +745,7 @@ function M:RegisterMovers()
         historyKeys = { "width", "height", "scale" },
         sizeKeys = { "width", "height", "scale" },
     })
+    Pet.RegisterMover(self)
 end
 
 -- The menu sample shares the renderer without reading XP, tracking sessions or changing the live bar.
@@ -769,6 +778,7 @@ function S.DrawExperienceBarPreview(parent, config, sample, viewport)
     elseif view.questStripShown then
         Optimizer.Paint(view)
     end
+    Pet.Preview(view, sample)
     local dx, dy = 0, 0
     if viewport then
         local width, height

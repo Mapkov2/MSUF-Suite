@@ -345,6 +345,12 @@ end
 -- Instance section names ("Pet bar", "Window 2", "Essential cooldowns") are
 -- not page sections; they become words of the page row instead.
 local function ModuleRows(rows, page, spec, instanceTitles, checkpoint)
+    -- Character's editor owns every movable reputation bar setting except the module switch.
+    -- Generic color and section rows have no setting key, so deduplication cannot remove them.
+    if spec.id == "reputationBar" then
+        rows[#rows + 1] = RuleRow(page, spec, spec.rules.enabled)
+        return
+    end
     local seenRules, seenSections = {}, {}
     local config = Suite.Suite.Config(spec.id)
     local controls = spec.getControls and spec.getControls(config, checkpoint) or spec.controls

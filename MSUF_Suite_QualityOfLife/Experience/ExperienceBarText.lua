@@ -341,5 +341,10 @@ function Text.PreviewBounds(view)
             left, right, bottom, top = min(left, x), max(right, x + w), min(bottom, y), max(top, y + h)
         end
     end
+    if view.config.showPetXP and view.petXP then
+        local x = (width - view.config.petWidth) / 2
+        left, right = min(left, x), max(right, width - x)
+        bottom = min(bottom, -padding - view.petXP.offset - view.config.petHeight)
+    end
     return right - left, top - bottom, width / 2 - (left + right) / 2, (height - padding) / 2 - (bottom + top) / 2
 end

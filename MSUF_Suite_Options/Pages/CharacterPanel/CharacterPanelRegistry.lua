@@ -58,7 +58,9 @@ function P.CharacterPanelFlagRows(registry)
             for _, record in ipairs(group.records) do
                 local store = type(record[1]) == "string" and record[1]:match("^(%a+):")
                 if store and EDITORS[store] and not record.editor and not record.hidden and not record.geometry then
-                    record.editor = EDITORS[store]
+                    local rule = store == "reputationBar" and P.catalog[store].rules[record[1]:sub(#store + 2)]
+                    if rule and rule.color then record.color = true
+                    else record.editor = EDITORS[store] end
                 end
             end
         end

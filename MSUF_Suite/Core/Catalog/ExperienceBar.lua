@@ -10,6 +10,17 @@ B.Add(ID, B.Number("panelOpacity", "Panel opacity (%)", 94, 0, 100), SECTION, TI
 B.Add(ID, B.Texture("panelTexture", "Panel texture"), SECTION, TITLE)
 local framed = { key = "displayStyle", values = { [1] = true } }
 local rules = NS.SuiteCatalog[ID].rules
+B.Section(ID, SECTION, TITLE, {
+    B.Bool("showPetXP", "Pet XP bar", false),
+    B.Bool("petText", "Current XP", true),
+    B.Color("petColor", "Bar color", "9970c8"),
+    B.Number("petWidth", "Bar width", 240, 80, 800, 5),
+    B.Number("petHeight", "Bar height", 16, 8, 40),
+    B.Choice("petPoint", "Anchor on screen", 2, NS.AnchorLabels),
+    B.FrameAnchor("petFrameAnchor"),
+    B.Number("petX", "Horizontal position", 0, -4000, 4000),
+    B.Number("petY", "Vertical position", -64, -3000, 3000),
+})
 B.SurfaceGradient(ID, SECTION, TITLE, { requiresChoice = framed })
 rules.panelOpacity.requiresChoice, rules.panelTexture.requiresChoice = framed, framed
 

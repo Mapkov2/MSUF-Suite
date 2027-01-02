@@ -244,8 +244,7 @@ ns.Public = function(value)
     return true
 end
 local function Noop() end
-local build = setmetatable({}, { __index = function() return function() return {} end end })
-ns.CatalogBuild = { ForAddon = function() return build end }
+assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", ns)
 ns.ResolveFont = function(key) return key == "Alternate" and "Alternate.ttf" or nil end
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterTabs.lua"))("MSUF_Suite", ns)
 assert(loadfile(root .. "/MSUF_Suite/Core/CharacterBindings.lua"))("MSUF_Suite", ns)
@@ -253,9 +252,6 @@ ns.Host.CharacterTabs = ns.CharacterTabs
 assert(loadfile(root .. "/MSUF_Suite/Core/InventoryRules.lua"))("MSUF_Suite", ns.Host)
 assert(loadfile(root .. "/MSUF_Suite/Core/Catalog/CharacterPanel.lua"))("MSUF_Suite", ns)
 do
-    local defaults = {}
-    assert(loadfile(root .. "/MSUF_Suite/Core/SuiteCatalog.lua"))("MSUF_Suite", defaults)
-    ns.PrefixedTextArgs = defaults.PrefixedTextArgs
     function suite.SetStyledFont(font, path, size, outline, rendering, shadow, opacity, distance)
         suite.SetFont(font, path, size)
         font.style = { outline, rendering, shadow, opacity, distance }
@@ -1954,4 +1950,107 @@ for _, forever in ipairs({ false, true }) do
     suite.ReadableValues = prevReadable
 end
 
-print("Character Panel appearance: native, hosted fallback, Inspect, Currency, preview and warm paint passed")
+-- Exercise the movable bar independently of the small bars inside the report.
+do
+    local bar, events, cfg, panel = nil, {}, {}, { reputationColorFriendly = "33cc66" }
+    local rules = ns.SuiteCatalog.reputationBar.rules
+    for _, key in ipairs({ "barColor", "backgroundColor", "borderColor", "textColor" }) do
+        assert(rules[key].inlineColorPage == "suite_hud", "HUD RuleRows would omit " .. key)
+    end
+    for key, rule in pairs(rules) do cfg[key] = rule.default end
+    cfg.enabled, cfg.factionID = true, 69
+    local faction, progress = { name = "Darnassus", reaction = 5 }, 25
+    C_Reputation = { GetFactionDataByID = function(id) assert(id == 69) return faction end }
+    UIParent.GetSize = function() return 1600, 900 end
+    methods.AddRoleset = Noop
+    methods.SetStatusBarTexture = function(self, path)
+        self.fill = suite.CreateTexture(self)
+        self.fill:SetTexture(path)
+    end
+    methods.GetStatusBarTexture = function(self) return self.fill end
+    methods.SetStatusBarColor, methods.SetVertexColor = methods.SetColorTexture, methods.SetColorTexture
+    suite.CreateFontString = function(parent, _, _, template)
+        local label = Create("FontString", nil, parent)
+        label:SetFontObject(template)
+        return label
+    end
+    suite.Install = function(id, module) assert(id == "reputationBar") bar = module end
+    suite.Config = function(id) return id == "reputationBar" and cfg or panel end
+    suite.ReadFactionReputation = function() return "standing", "Friendly", progress, 100 end
+    suite.RGB = function(hex)
+        return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5), 16) / 255
+    end
+    suite.ResolveFont = ns.ResolveFont
+    suite.ResolveTexture = function(key, fallback) return key ~= "" and key or fallback end
+    local host = ns.Host
+    host.Finite, host.CharacterHeader, host.PrefixedTextArgs = ns.Finite, ns.CharacterHeader, ns.PrefixedTextArgs
+    host.MSUFMedia, host.ResolveTexture = { barTexture = "Default" }, suite.ResolveTexture
+    host.Safety = { IsForbidden = Noop, IsTooltipOwned = Noop, HideOwnedTooltip = Noop }
+    local family = "square"
+    host.Shape.Family, host.Shape.Size, host.Shape.Lean = function() return family end, function() return 2 end, Noop
+    host.HostBridge = { HasBarShapeMedia = function() return true end, ApplyBarShapeSlice = Noop }
+    host.AppearancePrimitives = { IsCombatLocked = Noop, Safety = { CanCreateRegions = function() return true end } }
+    methods.CreateMaskTexture = methods.CreateTexture
+    methods.AddMaskTexture = function(self, mask) assert(not self.mask) self.mask = mask Write() end
+    methods.RemoveMaskTexture = function(self, mask) assert(self.mask == mask) self.mask = nil Write() end
+    assert(loadfile(root .. "/MSUF_Suite/Core/ShapeArt.lua"))("MSUF_Suite", host)
+    ns.UpdateTrackedReputation, ns.Skin.Acquire = Noop, Noop
+    assert(loadfile(root .. "/MSUF_Suite/Core/GlowBorder.lua"))("MSUF_Suite", host)
+    local surfaces = {}
+    local env = { _G = { MSUFSuite = { Suite = surfaces } } }
+    setfenv(assert(loadfile(root .. "/MSUF_Suite_Modules/Surfaces.lua")), setmetatable(env, { __index = _G }))("MSUF_Suite_Modules", {})
+    suite.PlaceEdges, suite.PixelUnit = surfaces.PlaceEdges, function() return 1 end
+    assert(loadfile(path .. "ReputationBar.lua"))("MSUF_Suite_CharacterPanel", ns)
+    bar.config, bar.active = cfg, true
+    bar.context = { Event = function(_, event, callback) events[event] = callback end,
+        RemoveEvent = function(_, event) events[event] = nil end }
+    bar:Enable()
+    local frame = bar.host
+    assert(frame.width == 320 and frame.height == 20 and frame.fill.art == "MSUF Lucent" and frame.color[2] == .8)
+    assert(not bar.edges and not bar.segments and bar.percentText.text == "25%")
+    local xp = Create("Frame")
+    xp.GetRect = function() return 600, 170, 400, 18 end
+    xp:Show()
+    suite.ExperienceBarPlacement = function() return xp, 2, 2 end
+    cfg.width, cfg.height, cfg.barTexture, cfg.barColor = 410, 32, "Stone", "ff6600"
+    cfg.backgroundTexture, cfg.trackOpacity, cfg.borderSize, cfg.showSegments = "Paper", 35, 2, true
+    cfg.font, cfg.fontSize, cfg.outline, cfg.fontShadow = "Alternate", 16, 4, true
+    bar:Refresh()
+    assert(frame.width == 410 and frame.height == 32 and frame.point[5] == 126, "custom size did not follow XP")
+    assert(frame.fill.art == "Stone" and frame.color[2] == .4 and bar.background.art == "Paper" and bar.background.color[4] == .35)
+    assert(bar.edges[1].height == 2 and #bar.segments == 19 and bar.segments[19]:IsShown())
+    assert(bar.nameText.fontPath == "Alternate.ttf" and bar.nameText.fontSize == 16
+        and bar.percentText.style[1] == "THICKOUTLINE" and bar.nameText.style[3])
+    local before, objects = writes, frames
+    for i = 1, 100 do events.UPDATE_FACTION(bar) end
+    assert(writes == before and frames == objects, "unchanged faction updates repainted the bar")
+    progress = 50
+    events.UPDATE_FACTION(bar)
+    assert(writes == before + 2 and frame.value == .5 and bar.percentText.text == "50%", "gain did more than value and text")
+    cfg.showPercent, cfg.showSegments, cfg.borderSize = false, false, 0
+    cfg.barColor, cfg.barTexture, cfg.backgroundTexture = "", "", ""
+    bar:Refresh()
+    assert(not bar.percentText:IsShown() and not bar.edges[1]:IsShown() and not bar.segments[1]:IsShown())
+    assert(frame.color[2] == .8 and frame.fill.art == "MSUF Lucent" and not bar.background.hudTextured)
+    before, progress = writes, 80
+    events.UPDATE_FACTION(bar)
+    assert(writes == before + 1 and frame.value == .8, "hidden percentage still updated")
+    events.PLAYER_REGEN_DISABLED(bar)
+    assert(not events.UPDATE_FACTION and not frame.mouseEnabled)
+    cfg.showPercent, cfg.showName, cfg.manualPosition, cfg.y = true, false, true, 77
+    events.PLAYER_REGEN_ENABLED(bar)
+    assert(bar.percentText:IsShown() and bar.percentText.text == "80%" and not bar.nameText:IsShown())
+    assert(frame.point[5] == 77 and frames == objects, "manual placement or region reuse failed")
+    family, cfg.borderSize = "rounded", 2
+    bar:Refresh()
+    cfg.showSegments = true
+    bar:Refresh()
+    assert(bar.background.mask and bar.segments[1].mask == bar.background.mask and bar.segments[19].mask == bar.background.mask,
+        "late dividers were not clipped to the whole track")
+    assert(host.ShapeArt.BarRim(frame):IsShown() and not bar.edges[1]:IsShown())
+    family = "square"
+    bar:Refresh()
+    assert(not bar.segments[1].mask and bar.edges[1]:IsShown() and not host.ShapeArt.BarRim(frame):IsShown())
+end
+
+print("Character Panel appearance: native, hosted fallback, Inspect, Currency, reputation bar, preview and warm paint passed")

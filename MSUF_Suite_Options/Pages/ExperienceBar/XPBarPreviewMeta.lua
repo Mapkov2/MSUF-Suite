@@ -16,6 +16,9 @@ local function Handles()
             resize = { width = "width", height = "height" }, layer = "layer", grow = "@point", limits = "catalog",
             step = { width = 5 }, note = "grip deltas divide by the host's scale in the stage (HUDIndicatorPreview HostUnit); "
                 .. "scale stays a control; layer -1 = Auto (the layer popup)" },
+        petXP = { part = "petXP", move = { x = "petX", y = "petY" }, screen = true,
+            resize = { width = "petWidth", height = "petHeight" }, grow = "@petPoint", limits = "catalog",
+            step = { width = 5 } },
         panel = { part = "background" }, fill = { part = "fill" },
         rested = { part = "rested" }, segments = { part = "divisions" },
         questXPStrip = { part = "questXP" }, edges = { part = "outline",

@@ -397,6 +397,11 @@ local function AttachCharacterPanelAdapter(adapter)
     end
     adapter.shortGlobalLabel = "Whole window"
     P.CharacterPanelFlagRows(P.EditorRegistry.Get("characterPanel"))
+    function adapter.HostColor(key)
+        local name = key:match("^reputationBar:(.+)$")
+        local rule = name and P.catalog.reputationBar.rules[name]
+        if rule and rule.color then return P.RuleColorTarget("reputationBar", rule) end
+    end
     adapter.Overlays, adapter.Editors = { keyBindings = P.CharacterPanelBindings.Overlay }, Editors()
     for id, build in pairs(P.CharacterPanelEditors.For(P.EditorRegistry.Modules().characterPanel)) do
         adapter.Editors[id] = build

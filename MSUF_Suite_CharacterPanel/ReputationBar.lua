@@ -8,8 +8,9 @@ local IN_COMBAT = { inCombat = true }
 local LINK_LABEL = "Attach to XP bar"
 local TITLE = Text("Reputation bar")
 local PROGRESS, REWARD = Text("Progress"), Text("Reward available")
-local WIDTH, HEIGHT, GAP = 320, 20, 10
-local min, max = math.min, math.max
+local GAP, SEGMENT_COUNT = 10, 20
+local OUTLINES = { "OUTLINE", "", "OUTLINE", "THICKOUTLINE" }
+local min, max, floor = math.min, math.max, math.floor
 
 local function HideTooltip(frame)
     NS.Host.Safety.HideOwnedTooltip(frame)
@@ -33,24 +34,20 @@ local function Create(self)
     local bar = S.CreateFrame("StatusBar", nil, UIParent)
     bar:AddRoleset("statusBars")
     bar:Hide()
-    bar:SetSize(WIDTH, HEIGHT)
     bar:SetFrameStrata("MEDIUM")
     bar:SetClampedToScreen(true)
-    bar:SetStatusBarTexture(S.ResolveTexture("MSUF Lucent", NS.Host.MSUFMedia.barTexture))
     bar:SetMinMaxValues(0, 1)
     local background = S.CreateTexture(bar, nil, "BACKGROUND")
     background:SetAllPoints()
-    background:SetColorTexture(.06, .08, .10, .94)
     local name = S.CreateFontString(bar, nil, "OVERLAY", "GameFontHighlightSmall")
     name:SetPoint("LEFT", 7, 0)
-    name:SetPoint("RIGHT", -57, 0)
     name:SetJustifyH("LEFT")
     name:SetWordWrap(false)
     name:SetMaxLines(1)
     name:SetText(TITLE)
     local percent = S.CreateFontString(bar, nil, "OVERLAY", "GameFontHighlightSmall")
     percent:SetPoint("RIGHT", -7, 0)
-    percent:SetWidth(44)
+    percent:SetWordWrap(false)
     percent:SetJustifyH("RIGHT")
     bar:SetScript("OnEnter", Tooltip)
     bar:SetScript("OnLeave", HideTooltip)
@@ -93,14 +90,14 @@ local function XPBounds()
     return NativeXPBounds()
 end
 
-local function AutoPosition(width, screenWidth, screenHeight, defaultY)
+local function AutoPosition(width, height, screenWidth, screenHeight, defaultY)
     local left, bottom, right, top = XPBounds()
     if not left then return 0, defaultY, width end
     local x = (left + right) / 2
-    if bottom - HEIGHT >= 2 * GAP then
-        return x - screenWidth / 2, bottom - HEIGHT - GAP, width
+    if bottom - height >= 2 * GAP then
+        return x - screenWidth / 2, bottom - height - GAP, width
     end
-    if top + HEIGHT <= screenHeight - 2 * GAP then
+    if top + height <= screenHeight - 2 * GAP then
         return x - screenWidth / 2, max(GAP, top + GAP), width
     end
 
@@ -109,26 +106,122 @@ local function AutoPosition(width, screenWidth, screenHeight, defaultY)
     if max(leftRoom, rightRoom) >= 120 then
         width = min(width, max(leftRoom, rightRoom))
         x = leftRoom >= rightRoom and (left - GAP - width / 2) or (right + GAP + width / 2)
-        return x - screenWidth / 2, (bottom + top - HEIGHT) / 2, width
+        return x - screenWidth / 2, (bottom + top - height) / 2, width
     end
-    return x - screenWidth / 2, bottom - HEIGHT - GAP, width
+    return x - screenWidth / 2, bottom - height - GAP, width
 end
 
-local function Layout(self)
+local function StyleText(self, width, height)
+    local c, name, percent = self.config, self.nameText, self.percentText
+    name:SetShown(c.showName)
+    percent:SetShown(c.showPercent)
+    if not (c.showName or c.showPercent) then return end
+    local font = S.ResolveFont(c.font) or S.GlobalFontPath()
+    local size = c.fontSize > 0 and c.fontSize or max(8, min(11, height - 2))
+    local space = width - 14
+    -- Reserve room for 100% and a gap even with a large font on a narrow bar.
+    if c.showPercent then size = min(size, max(8, floor(space / (c.showName and 6 or 4)))) end
+    local right = c.showPercent and c.showName and size * 4 or space
+    local outline = OUTLINES[c.outline]
+    local r, g, b = S.RGB(c.textColor)
+    if c.showName then
+        name:SetWidth(max(1, c.showPercent and space - right - 6 or space))
+        S.SetStyledFont(name, font, size, NS.Host.PrefixedTextArgs(c, "font", outline))
+        name:SetTextColor(r, g, b)
+    end
+    if c.showPercent then
+        percent:SetWidth(max(1, right))
+        S.SetStyledFont(percent, font, size, NS.Host.PrefixedTextArgs(c, "font", outline))
+        percent:SetTextColor(r, g, b)
+    end
+end
+
+local function StyleBorder(self, pixel, height)
+    local c, host = self.config, self.host
+    local enabled = c.borderSize > 0
+    if not enabled and not self.borderEnabled then return end
+    self.borderEnabled = enabled
+    local rim = self.shaped and NS.Host.ShapeArt.BarRim(host)
+    local r, g, b = S.RGB(c.borderColor)
+    if rim then
+        if enabled then rim:SetVertexColor(r, g, b) end
+        rim:SetShown(enabled)
+    end
+    if enabled and not rim and not self.edges then
+        self.edges = {}
+        for i = 1, 4 do self.edges[i] = S.CreateTexture(host, nil, "OVERLAY", nil, -1) end
+    end
+    if self.edges then
+        local thickness = min(c.borderSize * pixel, (height - 2) / 2)
+        S.PlaceEdges(self.edges, host, rim and 0 or thickness, r, g, b)
+    end
+    NS.Host.PaintGlowBorder(self, host, host, enabled, true)
+end
+
+local function StyleSegments(self, pixel, width, height)
+    local c, lines = self.config, self.segments
+    if not c.showSegments then
+        if self.segmentsShown then
+            for i = 1, #lines do lines[i]:Hide() end
+            self.segmentsShown = nil
+        end
+        return
+    end
+    if not lines then
+        lines = {}
+        self.segments = lines
+        for i = 1, SEGMENT_COUNT - 1 do lines[i] = S.CreateTexture(self.host, nil, "OVERLAY", nil, -2) end
+    end
+    local mask = self.shaped and NS.Host.ShapeArt.BarTrackMask(self.host) or nil
+    local previous = self.segmentMask
+    self.segmentMask = mask
+    local r, g, b = S.RGB(c.textColor)
+    for i, line in ipairs(lines) do
+        if previous ~= mask then
+            if previous then line:RemoveMaskTexture(previous) end
+            if mask then line:AddMaskTexture(mask) end
+        end
+        local x = floor(width * i / SEGMENT_COUNT / pixel + .5) * pixel
+        line:ClearAllPoints()
+        line:SetPoint("LEFT", self.host, "LEFT", x, 0)
+        line:SetSize(pixel, height)
+        line:SetColorTexture(r, g, b, .34)
+        if not self.segmentsShown then line:Show() end
+    end
+    self.segmentsShown = true
+end
+
+local function Layout(self, positionOnly)
+    local c, host = self.config, self.host
     local screenWidth, screenHeight = UIParent:GetSize()
-    local width = max(1, min(WIDTH, screenWidth - 2 * GAP))
-    local x, y = self.config.x, self.config.y
-    if not self.config.manualPosition then x, y, width = AutoPosition(width, screenWidth, screenHeight, y) end
+    local width = max(1, min(c.width, screenWidth - 2 * GAP))
+    local height = c.height
+    local x, y = c.x, c.y
+    if not c.manualPosition then x, y, width = AutoPosition(width, height, screenWidth, screenHeight, y) end
     local xLimit = max(0, (screenWidth - width) / 2 - GAP)
-    local host = self.host
-    host:SetWidth(width)
+    local resized = self.width ~= width or self.height ~= height
+    if resized then
+        self.width, self.height = width, height
+        host:SetSize(width, height)
+    end
     host:ClearAllPoints()
     host:SetPoint("BOTTOM", UIParent, "BOTTOM", max(-xLimit, min(xLimit, x)),
-        max(GAP, min(screenHeight - HEIGHT - GAP, y)))
+        max(GAP, min(screenHeight - height - GAP, y)))
+    if positionOnly == true and not resized then return end
+    local Shape, Art = NS.Host.Shape, NS.Host.ShapeArt
+    local material = Art.BarMaterial(Shape.Family("hud"), Shape.Size("hud"), Shape.Lean("hud"))
+    if material or self.shaped then
+        self.shaped = material ~= nil
+        Art.ShapeBar(host, material, self.fill, self.background)
+    end
+    local pixel = (c.showSegments or c.borderSize > 0) and S.PixelUnit() or 1
+    StyleText(self, width, height)
+    StyleBorder(self, pixel, height)
+    StyleSegments(self, pixel, width, height)
 end
 
 function S.SyncReputationBarPlacement()
-    if M.active and M.host and not M.paused and not M.config.manualPosition then Layout(M) end
+    if M.active and M.host and not M.paused and not M.config.manualPosition then Layout(M, true) end
 end
 
 local function Read(id)
@@ -144,8 +237,13 @@ local function Read(id)
     return name, reaction, standing
 end
 
-local function PaintColor(self)
-    local r, g, b = unpack(self.palette[self.reaction or 0])
+-- The picker needs the inherited standing color even while an override is active.
+function S.ReputationBarColor()
+    local color = M.palette[M.reaction or 0]
+    if color then return unpack(color) end
+end
+
+local function PaintColor(self, r, g, b)
     if self.red == r and self.green == g and self.blue == b then return end
     self.host:SetStatusBarColor(r, g, b)
     self.red, self.green, self.blue = r, g, b
@@ -162,30 +260,41 @@ local function Paint(self)
     if self.reaction ~= reaction or self.colorDirty then
         self.reaction = reaction
         self.colorDirty = nil
-        PaintColor(self)
+        if self.barColor == "" then PaintColor(self, S.ReputationBarColor()) end
     end
-    if self.current ~= current or self.maximum ~= maximum or self.capped ~= capped then
+    local progressChanged = self.current ~= current or self.maximum ~= maximum or self.capped ~= capped
+    if progressChanged or self.percentDirty then
         local fraction = maximum and current / maximum or 0
-        host:SetValue(fraction)
-        self.percentText:SetText(maximum and ("%.0f%%"):format(fraction * 100) or "")
+        if progressChanged then host:SetValue(fraction) end
+        if self.showPercent then self.percentText:SetText(maximum and ("%.0f%%"):format(fraction * 100) or "") end
+        self.percentDirty = nil
     end
-    local changed = self.name ~= name or self.standing ~= standing or self.current ~= current
-        or self.maximum ~= maximum or self.capped ~= capped or self.pending ~= pending
+    local changed = progressChanged or self.name ~= name or self.standing ~= standing or self.pending ~= pending
     self.name, self.standing = name, standing
     self.current, self.maximum, self.capped, self.pending = current, maximum, capped, pending
     if changed and NS.Host.Safety.IsTooltipOwned(host) then Tooltip(host) end
 end
 
 local function Refresh(self)
+    local c = self.config
     self.colorDirty = Header.UpdateReputationColors(self.palette, S.Config("characterPanel"), Header.PickerColor("accentBright"))
-    Layout(self)
-    -- STYLE > Shapes (HUD): the bar in the family's bar material; a bar never shaped skips it while square.
-    local Shape, Art = NS.Host.Shape, NS.Host.ShapeArt
-    local material = Art.BarMaterial(Shape.Family("hud"), Shape.Size("hud"), Shape.Lean("hud"))
-    if material or self.shaped then
-        self.shaped = material ~= nil
-        Art.ShapeBar(self.host, material, self.host:GetStatusBarTexture(), self.background)
+    if self.showPercent ~= c.showPercent then self.showPercent, self.percentDirty = c.showPercent, c.showPercent end
+    local path = S.ResolveTexture(c.barTexture) or S.ResolveTexture("MSUF Lucent", NS.Host.MSUFMedia.barTexture)
+    if not self.fill then
+        self.host:SetStatusBarTexture(path)
+        self.fill = self.host:GetStatusBarTexture()
+    elseif self.texture ~= path then
+        -- Keep the region the HUD shape masked, including when reverting to the default.
+        self.fill:SetTexture(path)
     end
+    self.texture = path
+    if self.barColor ~= c.barColor then
+        self.barColor = c.barColor
+        if c.barColor == "" then self.colorDirty = true else PaintColor(self, S.RGB(c.barColor)) end
+    end
+    local r, g, b = S.RGB(c.backgroundColor)
+    NS.Host.PaintHUDBackground(self.background, NS.Host.HUDBackgroundPath(c.backgroundTexture), r, g, b, c.trackOpacity / 100)
+    Layout(self)
     Paint(self)
     NS.UpdateTrackedReputation(self.config.factionID > 0 and self.config.factionID or nil)
 end

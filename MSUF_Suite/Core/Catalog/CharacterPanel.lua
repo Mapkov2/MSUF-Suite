@@ -327,6 +327,39 @@ Build.Section("reputationBar", "reputation_bar", "Reputation bar", {
     Build.Bool("manualPosition", "Use a custom position", false),
 }, { hidden = true })
 
+-- The movable bar inherits standing colors until the player picks its own fill.
+local function TrackedColor()
+    if NS.Suite.ReputationBarColor then
+        local r, g, b = NS.Suite.ReputationBarColor()
+        if r then return r, g, b end
+    end
+    local hex = NS.Suite.Config(ID).reputationBarColor
+    if hex and hex ~= "" then return NS.RGB(hex) end
+    return Header.PickerColor("accentBright")
+end
+Build.Section("reputationBar", "reputation_bar", "Reputation bar", {
+    Build.Number("width", "Bar width", 320, 80, 1200, 5),
+    Build.Number("height", "Bar height", 20, 8, 80),
+    Build.Texture("barTexture", "Bar texture"),
+    Build.Color("barColor", "Bar color", "", TrackedColor),
+    Build.Bool("showSegments", "Divisions", false),
+    Build.Texture("backgroundTexture", "Background texture"),
+    Build.Color("backgroundColor", "Track color", "0f141a"),
+    Build.Number("trackOpacity", "Track opacity (%)", 94, 0, 100),
+    Build.Tooltip(Build.Number("borderSize", "Border thickness", 0, 0, 4),
+        "0 hides the border. Rounded and angled bars use a fixed border thickness."),
+    Build.Color("borderColor", "Border color", "000000"),
+    Build.Bool("showName", "Show name", true),
+    Build.Bool("showPercent", "Percentage", true),
+    Build.Font("font", "Font"),
+    Build.Tooltip(Build.Number("fontSize", "Font size", 0, 0, 40), "0 = automatic."),
+    Build.Color("textColor", "Text color", "ffffff"),
+    Build.Choice("outline", "Text outline", 1, { "Automatic", "None", "Outline", "Thick outline" }),
+}, { inlineColorPage = "suite_hud" })
+Build.AddTextStyle(function(rule)
+    Build.Add("reputationBar", rule, "reputation_bar", "Reputation bar")
+end, "font", nil, false)
+
 local tabOrder = Build.String("tabOrder", "Tab order", "", 256)
 local customTabs = Build.String("customTabs", "Custom tabs", "", CustomTabs.MaxBytes)
 customTabs.hidden = true

@@ -26,6 +26,8 @@ P.XPBarHomesData = {
             sections = { "+When it shows", "+Fading" } },
         { key = "bar", label = "Bar", sub = "Texture, color, rested XP, lines", parts = { "fill", "rested", "divisions" },
             sections = { "+Texture", "+Color", "+On the bar" } },
+        { key = "petXP", label = "Pet XP bar", sub = "Move in Edit Mode", switch = "petXP", parts = { "petXP" },
+            sections = { "+What it shows", "+Color", "+Size and place" } },
         -- The background has no switch of its own: the row's switch is the border's (outline thickness 0 = off).
         { key = "background", label = "Background", sub = "Border, color", switch = "outline", parts = { "background", "outline" },
             sections = { "+Bar background", "+Panel", "+Border", "+Color" } },
@@ -48,6 +50,7 @@ P.XPBarHomesData = {
             ["Size and place"] = "scale",
         },
         anchor = { ["Size and place"] = "point" },
+        petXP = { ["What it shows"] = "petText", ["Color"] = "petColor", ["Size and place"] = "petPoint" },
         animation = { ["When it shows"] = "showOnGain", ["Fading"] = "displaySeconds fadeIn fadeOut" },
         visibility = { ["When it shows"] = "hideAtMax" },
         fill = { ["Texture"] = "barTexture", ["Color"] = "customFill" },

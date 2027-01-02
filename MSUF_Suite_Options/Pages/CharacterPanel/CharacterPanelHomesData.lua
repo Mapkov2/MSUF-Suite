@@ -31,7 +31,7 @@ P.CharacterPanelHomesData = {
         { key = "currency", label = "Currency", sub = "Icons, caps, sort, search", switch = "currency", parts = { "currency" },
             sections = { "+What it shows", "+Sort and search" } },
         { key = "reputationBar", label = "Reputation bar", sub = "A faction's bar on your screen", switch = "reputationBar",
-            parts = { "reputationBar" }, sections = { "+Reputation bar" } },
+            parts = { "reputationBar" }, sections = { "+Reputation bar", "+Bar", "Background", "Border", "Text", "Size and place" } },
         { key = "details", label = "Character details", sub = "Blizzard's window: gear details", switch = "characterDetails",
             parts = { "characterDetails" }, sections = { "+Character details" } },
         { key = "stats", label = "Character stats", sub = "Blizzard's stats: diminishing returns", switch = "characterStats",
@@ -56,7 +56,16 @@ P.CharacterPanelHomesData = {
             ["What it shows"] = "currencyIcons currencyCaps currencyHideZero currencyShowInactive tabVisible.currency",
             ["Sort and search"] = "currencySort currencySearch",
         },
-        reputationBar = { ["Reputation bar"] = "reputationBar:manualPosition reputationBar:factionID" },
+        reputationBar = {
+            ["Reputation bar"] = "reputationBar:factionID",
+            ["Bar"] = "reputationBar:barTexture reputationBar:barColor reputationBar:showSegments",
+            ["Background"] = "reputationBar:backgroundTexture reputationBar:backgroundColor reputationBar:trackOpacity",
+            ["Border"] = "reputationBar:borderSize reputationBar:borderColor",
+            ["Text"] = "reputationBar:showName reputationBar:showPercent reputationBar:font reputationBar:fontSize "
+                .. "reputationBar:textColor reputationBar:outline reputationBar:fontRendering reputationBar:fontShadow "
+                .. "reputationBar:fontShadowOpacity reputationBar:fontShadowDistance",
+            ["Size and place"] = "reputationBar:width reputationBar:height reputationBar:manualPosition",
+        },
         characterDetails = { ["Character details"] = "skin:characterDetails.expanded skin:characterDetails.styleEQoL "
             .. "skin:characterDetails.inlineGear skin:characterDetails.showItemLevel skin:characterDetails.showEnchants "
             .. "skin:characterDetails.showGems skin:characterDetails.showUpgradeTrack skin:characterDetails.showDurability "

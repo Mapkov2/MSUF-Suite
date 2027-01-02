@@ -332,7 +332,7 @@ local SECTIONS = {
         { title = "Content", keys = "text labels icons dataOptions" },
     },
     xpBar = {
-        { title = "Bar", keys = "whole whenShown bar background" },
+        { title = "Bar", keys = "whole whenShown bar petXP background" },
         { title = "Progress", keys = "level xp percent questXP" },
         { title = "Session", keys = "session rate eta levelTime" },
     },

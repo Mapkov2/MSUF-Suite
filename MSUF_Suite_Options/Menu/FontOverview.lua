@@ -6,6 +6,7 @@ if not M.RegisterFontOverviewProvider then return end
 local Text = {}
 Text.__index, Text.guard = Text, P.ProfileGuard
 local extra = {
+    reputationBar = "outline",
     bags = "itemLevelSize itemCountSize keystoneDungeonSize keystoneLevelSize equipmentSetNameSize upgradeTextSize "
         .. "qualityColor itemLevelColor itemCountColor keystoneDungeonColor keystoneLevelColor equipmentSetNameColor upgradeTextColor",
     lootRolls = "nameSize remainingSize resultSize detailsSize nameQuality nameColor remainingColor resultColor detailsColor countColor participantColor",
@@ -398,6 +399,10 @@ function Text:sample()
         if c[prefix .. "ClassColor"] then self.r, self.g, self.b = PlayerClassRGB() else color = c[prefix .. "Color"] end
     elseif id == "chat" then
         outline, rendering, shadow, opacity, distance, color = ChatSample(self, c)
+    elseif id == "reputationBar" then
+        outline = XP_OUTLINE[c.outline] or "OUTLINE"
+        if self.size == 0 then self.size = math.max(8, math.min(11, c.height - 2)) end
+        color = c.textColor
     elseif id == "xpBar" then
         outline = XP_OUTLINE[c[prefix .. "Outline"]] or (prefix == "levelText" or prefix == "xpText"
             or prefix == "percentText") and "OUTLINE" or ""

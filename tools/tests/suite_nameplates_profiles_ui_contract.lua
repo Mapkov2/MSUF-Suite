@@ -1146,6 +1146,19 @@ local function CheckFontList(host, flavor)
                 "the pulse inherited the bar font: " .. name)
         end
     end
+    do
+        local rep = ui.byId["reputationBar.font"]
+        if rep and not rep.unavailable then
+            local saved = P.Get("reputationBar", "outline")
+            for mode, expected in ipairs({ "OUTLINE", "", "OUTLINE", "THICKOUTLINE" }) do
+                P.Set("reputationBar", "outline", mode)
+                rep:sample()
+                assert(rep.flags == P.S.FontFlags(expected, P.Get("reputationBar", "fontRendering")),
+                    "reputation preview outline mismatch for mode " .. mode)
+            end
+            P.Set("reputationBar", "outline", saved)
+        end
+    end
     local xp = ui.byId["xpBar.xpTextFont"]
     if not xp.unavailable then
         assert(P.SetMany("xpBar", { look = 4, separateTextColor = false }))
