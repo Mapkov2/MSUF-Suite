@@ -859,7 +859,15 @@ W.SettingsRows = function(ctx, parent, spec)
             assert(grid or ctx.key == "suite_skin" and row.id and row.id:find("skin:", 1, true),
                 tostring(ctx.key) .. " has a loose color row: " .. tostring(row.id))
         end
-        local widget = Bind(ctx, Widget(row.kind), row.get, row.set, row, row.label)
+        local widget
+        if row.kind == "segment" then
+            local values = type(row.values) == "function" and row.values() or row.values
+            widget = W.Segment(parent, row.label, values, row.width or spec.width)
+            M.BindSegment(ctx, widget, row.get, row.set, row)
+        else
+            widget = Widget(row.kind)
+        end
+        Bind(ctx, widget, row.get, row.set, row, row.label)
         widget.rowKind, widget.row = row.kind, row
         widget.parent = parent
         if row.kind == "slider" then
@@ -1159,6 +1167,10 @@ do (function()
         { "combatPetStatus", "warning", "pet_status" },
         { "combatMovementCue", "combat", "movement_cue" },
         { "burningRushCue", "combat", "burning_rush_cue" },
+        { "battlegroundTimers", "timers", "battleground_timers" },
+        { "igniteTracker", "cue", "ignite_tracker" },
+        { "powershiftPreview", "cue", "powershift_preview" },
+        { "totemSets", "sets", "totem_sets" },
         { "skyriding", "flight", "flight_hud" },
     }
     for i = #targets, 1, -1 do
@@ -3811,7 +3823,7 @@ local function ChipColors(mod, chip)
     return colors
 end
 -- A color setting is reachable: its search hit opens its part, whose ::: lists it.
-local function ColorReachable(mod, key)
+local function ColorReachable(mod, key, sourceKey)
     if not mod.nav.Reveal(key, { quiet = true }) then return false end
     if optionsNS.EditorHomes.Of(mod) then
         local control, picker = HomesColorControl(mod, key)
@@ -3821,7 +3833,7 @@ local function ColorReachable(mod, key)
         local greyed = control.greyed
         if greyed and not (type(control.reason) == "string" and control.reason ~= "") then return false end
         control.greyed = nil
-        local listed = ChipColors(mod, control)["msufsuite." .. mod.id .. "." .. key] == true
+        local listed = ChipColors(mod, control)[sourceKey or "msufsuite." .. mod.id .. "." .. key] == true
         control.greyed = greyed
         return listed
     end
@@ -4283,6 +4295,8 @@ for _, id in ipairs(Suite.SuiteOrder) do
             -- A registry's dropped setting (its reason and proof in the registry: a text that never
             -- shows on that plate kind) has no control on purpose.
             assert(shortcutColors["msufsuite." .. id .. "." .. template]
+                or id == "reputationBar" and ColorReachable(optionsNS.EditorRegistry.Modules().characterPanel,
+                    "reputationBar:" .. rule.key, "msufsuite.reputationBar." .. rule.key)
                 or mod and (mod.registry.Dropped(rule.key) or ColorReachable(mod, shared or rule.key)),
                 "Suite accordion dots omit " .. id .. "." .. rule.key)
         end
@@ -4574,7 +4588,7 @@ local qolFeaturesByCategory = {
         "navigationHUD_navigation_hud", "navigation_navigation_basics",
         "waypointLists_saved_waypoints",
         "waypoints_waypoint_command",  "glimmer_glimmer_objects", "dungeonPortals_dungeon_portals",
-        "foreverWorldMap_forever_world_map",
+        "foreverWorldMap_forever_world_map", "foreverTracking_forever_tracking",
     },
     interface = {
         "bonusRollConfirm_bonus_roll", "mailReceipts_mailReceipts",
@@ -4590,6 +4604,8 @@ local qolFeaturesByCategory = {
         "combatMovementCue_movement_cue", "combatPetStatus_pet_status", "cursorEffects_cursor_effects",
         "battleRes_battle_res", "groupBloodlust_bloodlust_lockout", "groupDeathAlert_group_death_alert",
         "innervateCue_innervate_cue", "enemyCastStack_dungeon_casts",
+        "igniteTracker_ignite_tracker", "powershiftPreview_powershift_preview",
+        "totemSets_totem_sets", "battlegroundTimers_battleground_timers",
     },
 }
 local qolRows = assert(qolPage.qualityOfLifeFeatureRows

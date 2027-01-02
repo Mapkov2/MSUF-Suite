@@ -3613,8 +3613,10 @@ msufsuite.cooldownManager.multiDotRaid	multidot enable disable raids boss encoun
 msufsuite.cooldownManager.multiDotStyle	multidot layout appearance list icons bars rows
 msufsuite.cooldownManager.multiDotLabels	multidot numbering order alphabet abc 123 identification
 msufsuite.cooldownManager.multiDotPlates	multidot nameplates show hide next expiring timer marker
+msufsuite.cooldownManager.multiDotLabelGlow	multidot dots nameplate glow pulse number letter label marker expiring refresh pandemic
 msufsuite.cooldownManager.multiDotWarning	multidot expiry countdown alert threshold remaining seconds
 msufsuite.cooldownManager.multiDotPandemic	multidot dot refresh highlight renew pandemic border
+msufsuite.cooldownManager.multiDotRefreshOnly	multidot dots refresh only pandemic expiring expiration renew soon enemies list filter
 msufsuite.cooldownManager.multiDotSize	multidot scale icons larger smaller bars height
 msufsuite.cooldownManager.multiDotBarWidth	multidot longer shorter duration bars width
 msufsuite.cooldownManager.multiDotGap	multidot distance between rows columns enemies
@@ -3723,6 +3725,10 @@ msufsuite.cooldownManager.ess_hideSolo	solo alone lone single party team less pl
 msufsuite.cooldownManager.ess_hideWorld	outdoors world open field landscape overworld land wilds exterior free area dungeon outside zones instances dungeons raids bar
 msufsuite.cooldownManager.ess_hideFlying	flight mode hovering airborne gliding aloft air soaring takeoff time skyriding dragonriding mid aerial flying icons bar
 msufsuite.cooldownManager.ess_hideDead	ghost form fallen down knocked out deceased passed spirit spectre corpse downed icons dead cooldown character bar
+msufsuite.cooldownManager.ess_hideRaid	raiding big large 40 players man lfr raids party only away
+msufsuite.cooldownManager.ess_hideParty	dungeon five 5 small mythic plus teammates members only away
+msufsuite.cooldownManager.ess_hideNoTarget	nothing selected selection untargeted nobody targeted idle only empty unselected
+msufsuite.cooldownManager.ess_hideNoEnemy	hostile attackable mob boss friendly npc foe opponent only ally
 msufsuite.cooldownManager.ess_hiddenAlpha	transparency see through dim dimmed fainter faded faint translucent transparent level less visible half ghost amount opacity fade percent strength alpha bar spell hides
 msufsuite.cooldownManager.ess_fadeTime	dissolve vanish long slow quick linger afterglow dissolving time out gentle transition fast cross speed ease gradual slide bar fade seconds
 msufsuite.cooldownManager.ess_hoverShow	hover hovered pointer over cursor roll mouse icon hovering bar icons reveal
@@ -4841,13 +4847,22 @@ suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	skyriding drag
 suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	experience xp bar panel gradient end tint fade color colour
 msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,msufsuite.nameplates.friendlyNpcHoverPatternEnabled	hover mouseover pattern texture overlay show hide enable
 msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled	hover mouseover marker indicator symbol show hide enable
+msufsuite.skin.theme.dropdownRadius	glass corners square menu round pulldown rounding radius right angle
+msufsuite.skin.theme.dropdownBorder	dropdown outline menu edge border size rim width remove border
+msufsuite.skin.theme.dropdownOpacity	menu opacity pulldown transparency see through alpha dim fill
+msufsuite.skin.theme.dropdownGlassStrength	glass intensity dropdown shading gloss gradient strength
+msufsuite.skin.theme.dropdownDirection	dropdown gradient orientation horizontal vertical glass direction
+msufsuite.skin.theme.dropdownTextureOpacity	menu pattern opacity backdrop strength texture transparency
+msufsuite.skin.theme.dropdownColorSource	dropdown tint custom menu color inherit popup shared palette
+msufsuite.skin.color.dropdown	dropdown color menu tint pulldown colour glass background independent
+msufsuite.groupFinderTools.hideDeclined	rejected declined invite application hide filter party finder refused rejected groups
 msufsuite.actionbars.cooldownFontShadowDistance,msufsuite.actionbars.countFontShadowDistance,msufsuite.actionbars.keybindFontShadowDistance,msufsuite.actionbars.macroFontShadowDistance,msufsuite.afkScreen.fontShadowDistance	drop shadow shift position spacing
 msufsuite.battleRes.countShadowDistance,msufsuite.battleRes.fontShadowDistance,msufsuite.battleRes.maximumShadowDistance,msufsuite.battleRes.titleShadowDistance,msufsuite.buffReminders.countFontShadowDistance	drop shadow shift position spacing
 msufsuite.buffReminders.noticeFontShadowDistance,msufsuite.buffReminders.readyCheckFontShadowDistance,msufsuite.castEnhancements.fontShadowDistance,msufsuite.characterExtras.summaryShadowDistance,msufsuite.characterPanel.headerClassShadowDistance	drop shadow shift position spacing
 msufsuite.characterPanel.headerGuildShadowDistance,msufsuite.characterPanel.headerItemLevelShadowDistance,msufsuite.characterPanel.headerLevelShadowDistance,msufsuite.characterPanel.headerNameShadowDistance	drop shadow shift position spacing
 msufsuite.characterPanel.headerSpecializationShadowDistance,msufsuite.characterPanel.headerZoneShadowDistance,msufsuite.chat.bubbleCreatureShadowDistance,msufsuite.chat.bubbleEmoteShadowDistance,msufsuite.chat.bubbleNearbyShadowDistance	drop shadow shift position spacing
 msufsuite.chat.bubblePartyShadowDistance,msufsuite.chat.bubbleRaidShadowDistance,msufsuite.chat.bubbleShadowDistance,msufsuite.chat.bubbleYellShadowDistance,msufsuite.chat.tabShadowDistance,msufsuite.chatMessenger.fontShadowDistance	drop shadow shift position spacing
-msufsuite.combatMovementCue.fontShadowDistance,msufsuite.combatPetStatus.fontShadowDistance,msufsuite.combatStatsHUD.fontShadowDistance,msufsuite.combatStatsHUD.fpsShadowDistance,msufsuite.cooldownManager.assistIconKeyFontShadowDistance	drop shadow shift position spacing
+msufsuite.combatMovementCue.fontShadowDistance,msufsuite.combatPetStatus.fontShadowDistance,msufsuite.combatStatsHUD.fontShadowDistance,msufsuite.combatStatsHUD.fpsShadowDistance,msufsuite.cooldownManager.assistIconKeyFontShadowDistance,msufsuite.battlegroundTimers.fontShadowDistance,msufsuite.igniteTracker.fontShadowDistance,msufsuite.powershiftPreview.fontShadowDistance	drop shadow shift position spacing
 msufsuite.cooldownManager.barNameFontShadowDistance,msufsuite.cooldownManager.cdFontShadowDistance,msufsuite.cooldownManager.keybindFontShadowDistance,msufsuite.cooldownManager.pulseCountFontShadowDistance	drop shadow shift position spacing
 msufsuite.cooldownManager.pulseNameFontShadowDistance,msufsuite.cooldownManager.stackFontShadowDistance,msufsuite.damageMeter.detailsShadowDistance,msufsuite.damageMeter.headerShadowDistance,msufsuite.damageMeter.namesShadowDistance	drop shadow shift position spacing
 msufsuite.damageMeter.timerShadowDistance,msufsuite.damageMeter.valuesShadowDistance,msufsuite.durabilityAlert.fontShadowDistance,msufsuite.floatingCombatText.fontShadowDistance,msufsuite.groupBloodlust.fontShadowDistance	drop shadow shift position spacing
@@ -4862,7 +4877,7 @@ suite_tooltips|suite_tooltips_healthText_text|Shadow distance	drop shadow shift 
 suite_tooltips|suite_tooltips_powerText_text|Shadow distance	drop shadow shift position spacing
 msufsuite.xpBar.xpTextShadowDistance	drop shadow shift position spacing
 msufsuite.afkScreen.font,msufsuite.buffReminders.noticeFont,msufsuite.buffReminders.readyCheckFont,msufsuite.castEnhancements.font,msufsuite.characterExtras.summaryFont,msufsuite.chatMessenger.font,msufsuite.combatMovementCue.font	lettering glyphs type style writing alphabet
-msufsuite.combatPetStatus.font,msufsuite.combatStatsHUD.font,msufsuite.combatStatsHUD.fpsFont,msufsuite.cooldownManager.assistIconKeyFont,msufsuite.cooldownManager.barNameFont,msufsuite.cooldownManager.cdFont,msufsuite.cooldownManager.keybindFont	lettering glyphs type style writing alphabet
+msufsuite.combatPetStatus.font,msufsuite.combatStatsHUD.font,msufsuite.combatStatsHUD.fpsFont,msufsuite.cooldownManager.assistIconKeyFont,msufsuite.cooldownManager.barNameFont,msufsuite.cooldownManager.cdFont,msufsuite.cooldownManager.keybindFont,msufsuite.battlegroundTimers.font,msufsuite.igniteTracker.font,msufsuite.powershiftPreview.font	lettering glyphs type style writing alphabet
 msufsuite.cooldownManager.pulseCountFont,msufsuite.cooldownManager.pulseNameFont,msufsuite.cooldownManager.stackFont,msufsuite.durabilityAlert.font,msufsuite.enemyCastStack.font,msufsuite.groupBloodlust.font,msufsuite.groupDeathAlert.font	lettering glyphs type style writing alphabet
 msufsuite.loadoutReminder.detailFont,msufsuite.loadoutReminder.font,msufsuite.lootToastFilter.font,msufsuite.lootToastFilter.suiteFont,msufsuite.mythicKeyShare.font,msufsuite.navigationHUD.font,msufsuite.popupAttention.qualityFont,msufsuite.procAlerts.font	lettering glyphs type style writing alphabet
 suite_tooltips|suite_tooltips_powerText_text|Font	lettering glyphs type style writing alphabet
@@ -4875,7 +4890,7 @@ msufsuite.battleRes.countShadowOpacity,msufsuite.battleRes.fontShadowOpacity,msu
 msufsuite.buffReminders.readyCheckFontShadowOpacity,msufsuite.castEnhancements.fontShadowOpacity,msufsuite.characterExtras.summaryShadowOpacity,msufsuite.characterPanel.headerClassShadowOpacity,msufsuite.characterPanel.headerGuildShadowOpacity	shadow visibility intensity dim faint see through
 msufsuite.characterPanel.headerItemLevelShadowOpacity,msufsuite.characterPanel.headerLevelShadowOpacity,msufsuite.characterPanel.headerNameShadowOpacity,msufsuite.characterPanel.headerSpecializationShadowOpacity	shadow visibility intensity dim faint see through
 msufsuite.characterPanel.headerZoneShadowOpacity,msufsuite.chat.bubbleCreatureShadowOpacity,msufsuite.chat.bubbleEmoteShadowOpacity,msufsuite.chat.bubbleNearbyShadowOpacity,msufsuite.chat.bubblePartyShadowOpacity,msufsuite.chat.bubbleRaidShadowOpacity	shadow visibility intensity dim faint see through
-msufsuite.chat.bubbleShadowOpacity,msufsuite.chat.bubbleYellShadowOpacity,msufsuite.chat.tabShadowOpacity,msufsuite.chatMessenger.fontShadowOpacity,msufsuite.combatMovementCue.fontShadowOpacity,msufsuite.combatPetStatus.fontShadowOpacity	shadow visibility intensity dim faint see through
+msufsuite.chat.bubbleShadowOpacity,msufsuite.chat.bubbleYellShadowOpacity,msufsuite.chat.tabShadowOpacity,msufsuite.chatMessenger.fontShadowOpacity,msufsuite.combatMovementCue.fontShadowOpacity,msufsuite.combatPetStatus.fontShadowOpacity,msufsuite.battlegroundTimers.fontShadowOpacity,msufsuite.igniteTracker.fontShadowOpacity,msufsuite.powershiftPreview.fontShadowOpacity	shadow visibility intensity dim faint see through
 msufsuite.combatStatsHUD.fontShadowOpacity,msufsuite.combatStatsHUD.fpsShadowOpacity,msufsuite.cooldownManager.assistIconKeyFontShadowOpacity,msufsuite.cooldownManager.barNameFontShadowOpacity,msufsuite.cooldownManager.cdFontShadowOpacity	shadow visibility intensity dim faint see through
 msufsuite.cooldownManager.keybindFontShadowOpacity,msufsuite.cooldownManager.pulseCountFontShadowOpacity,msufsuite.cooldownManager.pulseNameFontShadowOpacity,msufsuite.cooldownManager.stackFontShadowOpacity,msufsuite.damageMeter.detailsShadowOpacity	shadow visibility intensity dim faint see through
 msufsuite.damageMeter.headerShadowOpacity,msufsuite.damageMeter.namesShadowOpacity,msufsuite.damageMeter.timerShadowOpacity,msufsuite.damageMeter.valuesShadowOpacity,msufsuite.durabilityAlert.fontShadowOpacity	shadow visibility intensity dim faint see through
@@ -4893,7 +4908,7 @@ msufsuite.afkScreen.fontOutline,msufsuite.battleRes.countOutline,msufsuite.battl
 msufsuite.buffReminders.readyCheckFontOutline,msufsuite.castEnhancements.fontOutline,msufsuite.characterExtras.summaryOutline,msufsuite.characterPanel.headerClassOutline,msufsuite.characterPanel.headerGuildOutline	thin thick edge dark border contour
 msufsuite.characterPanel.headerItemLevelOutline,msufsuite.characterPanel.headerLevelOutline,msufsuite.characterPanel.headerNameOutline,msufsuite.characterPanel.headerSpecializationOutline,msufsuite.characterPanel.headerZoneOutline	thin thick edge dark border contour
 msufsuite.chat.bubbleCreatureOutline,msufsuite.chat.bubbleEmoteOutline,msufsuite.chat.bubbleNearbyOutline,msufsuite.chat.bubbleOutline,msufsuite.chat.bubblePartyOutline,msufsuite.chat.bubbleRaidOutline,msufsuite.chat.bubbleYellOutline	thin thick edge dark border contour
-msufsuite.chat.tabOutline,msufsuite.chatMessenger.fontOutline,msufsuite.combatMovementCue.fontOutline,msufsuite.combatPetStatus.fontOutline,msufsuite.combatStatsHUD.fontOutline,msufsuite.combatStatsHUD.fpsOutline	thin thick edge dark border contour
+msufsuite.chat.tabOutline,msufsuite.chatMessenger.fontOutline,msufsuite.combatMovementCue.fontOutline,msufsuite.combatPetStatus.fontOutline,msufsuite.combatStatsHUD.fontOutline,msufsuite.combatStatsHUD.fpsOutline,msufsuite.battlegroundTimers.fontOutline,msufsuite.igniteTracker.fontOutline,msufsuite.powershiftPreview.fontOutline	thin thick edge dark border contour
 msufsuite.cooldownManager.assistIconKeyFontOutline,msufsuite.cooldownManager.barNameFontOutline,msufsuite.cooldownManager.cdFontOutline,msufsuite.cooldownManager.keybindFontOutline,msufsuite.cooldownManager.pulseCountFontOutline	thin thick edge dark border contour
 msufsuite.cooldownManager.pulseNameFontOutline,msufsuite.cooldownManager.stackFontOutline,msufsuite.durabilityAlert.fontOutline,msufsuite.floatingCombatText.fontOutline,msufsuite.groupBloodlust.fontOutline,msufsuite.groupDeathAlert.fontOutline	thin thick edge dark border contour
 msufsuite.loadoutReminder.detailOutline,msufsuite.loadoutReminder.fontOutline,msufsuite.lootToastFilter.fontOutline,msufsuite.mythicKeyShare.fontOutline,msufsuite.nameplates.enemyLabelTextOutline,msufsuite.nameplates.enemyPowerTextOutline	thin thick edge dark border contour
@@ -4908,7 +4923,7 @@ msufsuite.battleRes.fontRendering,msufsuite.battleRes.maximumRendering,msufsuite
 msufsuite.castEnhancements.fontRendering,msufsuite.characterExtras.summaryRendering,msufsuite.characterPanel.headerClassRendering,msufsuite.characterPanel.headerGuildRendering,msufsuite.characterPanel.headerItemLevelRendering	crisp clear blurry jagged monochrome edges
 msufsuite.characterPanel.headerLevelRendering,msufsuite.characterPanel.headerNameRendering,msufsuite.characterPanel.headerSpecializationRendering,msufsuite.characterPanel.headerZoneRendering,msufsuite.chat.bubbleCreatureRendering	crisp clear blurry jagged monochrome edges
 msufsuite.chat.bubbleEmoteRendering,msufsuite.chat.bubbleNearbyRendering,msufsuite.chat.bubblePartyRendering,msufsuite.chat.bubbleRaidRendering,msufsuite.chat.bubbleRendering,msufsuite.chat.bubbleYellRendering,msufsuite.chat.tabRendering	crisp clear blurry jagged monochrome edges
-msufsuite.chatMessenger.fontRendering,msufsuite.combatMovementCue.fontRendering,msufsuite.combatPetStatus.fontRendering,msufsuite.combatStatsHUD.fontRendering,msufsuite.combatStatsHUD.fpsRendering,msufsuite.cooldownManager.assistIconKeyFontRendering	crisp clear blurry jagged monochrome edges
+msufsuite.chatMessenger.fontRendering,msufsuite.combatMovementCue.fontRendering,msufsuite.combatPetStatus.fontRendering,msufsuite.combatStatsHUD.fontRendering,msufsuite.combatStatsHUD.fpsRendering,msufsuite.cooldownManager.assistIconKeyFontRendering,msufsuite.battlegroundTimers.fontRendering,msufsuite.igniteTracker.fontRendering,msufsuite.powershiftPreview.fontRendering	crisp clear blurry jagged monochrome edges
 msufsuite.cooldownManager.barNameFontRendering,msufsuite.cooldownManager.cdFontRendering,msufsuite.cooldownManager.keybindFontRendering,msufsuite.cooldownManager.pulseCountFontRendering,msufsuite.cooldownManager.pulseNameFontRendering	crisp clear blurry jagged monochrome edges
 msufsuite.cooldownManager.stackFontRendering,msufsuite.durabilityAlert.fontRendering,msufsuite.floatingCombatText.fontRendering,msufsuite.groupBloodlust.fontRendering,msufsuite.groupDeathAlert.fontRendering,msufsuite.loadoutReminder.detailRendering	crisp clear blurry jagged monochrome edges
 msufsuite.loadoutReminder.fontRendering,msufsuite.lootToastFilter.fontRendering,msufsuite.mythicKeyShare.fontRendering,msufsuite.nameplates.enemyAuraTextRendering,msufsuite.nameplates.enemyCastTextRendering,msufsuite.nameplates.enemyLabelTextRendering	crisp clear blurry jagged monochrome edges
@@ -4924,7 +4939,7 @@ msufsuite.battleRes.maximumShadow,msufsuite.battleRes.titleShadow,msufsuite.buff
 msufsuite.characterExtras.summaryShadow,msufsuite.characterPanel.headerClassShadow,msufsuite.characterPanel.headerGuildShadow,msufsuite.characterPanel.headerItemLevelShadow,msufsuite.characterPanel.headerLevelShadow	dark backing behind letters on off
 msufsuite.characterPanel.headerNameShadow,msufsuite.characterPanel.headerSpecializationShadow,msufsuite.characterPanel.headerZoneShadow,msufsuite.chat.bubbleCreatureShadow,msufsuite.chat.bubbleEmoteShadow,msufsuite.chat.bubbleNearbyShadow	dark backing behind letters on off
 msufsuite.chat.bubblePartyShadow,msufsuite.chat.bubbleRaidShadow,msufsuite.chat.bubbleShadow,msufsuite.chat.bubbleYellShadow,msufsuite.chat.tabShadow,msufsuite.chatMessenger.fontShadow,msufsuite.combatMovementCue.fontShadow	dark backing behind letters on off
-msufsuite.combatPetStatus.fontShadow,msufsuite.combatStatsHUD.fontShadow,msufsuite.combatStatsHUD.fpsShadow,msufsuite.cooldownManager.assistIconKeyFontShadow,msufsuite.cooldownManager.barNameFontShadow,msufsuite.cooldownManager.cdFontShadow	dark backing behind letters on off
+msufsuite.combatPetStatus.fontShadow,msufsuite.combatStatsHUD.fontShadow,msufsuite.combatStatsHUD.fpsShadow,msufsuite.cooldownManager.assistIconKeyFontShadow,msufsuite.cooldownManager.barNameFontShadow,msufsuite.cooldownManager.cdFontShadow,msufsuite.battlegroundTimers.fontShadow,msufsuite.igniteTracker.fontShadow,msufsuite.powershiftPreview.fontShadow	dark backing behind letters on off
 msufsuite.cooldownManager.keybindFontShadow,msufsuite.cooldownManager.pulseCountFontShadow,msufsuite.cooldownManager.pulseNameFontShadow,msufsuite.cooldownManager.stackFontShadow,msufsuite.durabilityAlert.fontShadow,msufsuite.floatingCombatText.fontShadow	dark backing behind letters on off
 msufsuite.groupBloodlust.fontShadow,msufsuite.groupDeathAlert.fontShadow,msufsuite.loadoutReminder.detailShadow,msufsuite.loadoutReminder.fontShadow,msufsuite.lootToastFilter.fontShadow,msufsuite.mythicKeyShare.fontShadow	dark backing behind letters on off
 msufsuite.nameplates.enemyAuraTextShadow,msufsuite.nameplates.enemyLabelTextShadow,msufsuite.nameplates.enemyPowerTextShadow,msufsuite.nameplates.friendlyAuraTextShadow,msufsuite.nameplates.friendlyLabelTextShadow	dark backing behind letters on off
@@ -5013,6 +5028,74 @@ msufsuite.nameplates.enemyLevelTextColorEnabled,msufsuite.nameplates.friendlyCas
 msufsuite.nameplates.friendlyLevelTextColorEnabled,msufsuite.nameplates.friendlyNpcCastTargetColorEnabled,msufsuite.nameplates.friendlyNpcCastTextColorEnabled,msufsuite.nameplates.friendlyNpcCastTimeColorEnabled	own colour switch tint manual
 msufsuite.nameplates.friendlyNpcHealthTextColorEnabled,msufsuite.nameplates.friendlyNpcLevelTextColorEnabled,msufsuite.nameplates.neutralCastTargetColorEnabled,msufsuite.nameplates.neutralCastTextColorEnabled	own colour switch tint manual
 msufsuite.nameplates.neutralCastTimeColorEnabled,msufsuite.nameplates.neutralHealthTextColorEnabled,msufsuite.nameplates.neutralLevelTextColorEnabled	own colour switch tint manual
+msufsuite.xpBar.showPetXP	pet xp experience bar hunter companion leveling progress
+msufsuite.xpBar.petWidth	pet xp width wider narrow
+msufsuite.xpBar.petHeight	pet xp height thicker thinner
+msufsuite.xpBar.petPoint	pet xp anchor placement screen
+msufsuite.xpBar.petX	pet xp horizontal position left right
+msufsuite.xpBar.petY	pet xp vertical position up down
+msufsuite.xpBar.petColor	pet xp color colour fill tint
+msufsuite.xpBar.petText	pet xp text numbers show hide
+msufsuite.reputationBar.width	rep reputation bar faction width wider narrow length resize
+msufsuite.reputationBar.height	rep reputation bar faction height taller thickness thinner resize
+msufsuite.reputationBar.barTexture	rep reputation bar faction texture skin material fill pattern foreground
+msufsuite.reputationBar.barColor	rep reputation bar faction color colour tint rank standing fill
+msufsuite.reputationBar.showSegments	rep reputation bar faction tick marks divisions segments lines
+msufsuite.reputationBar.backgroundTexture	rep reputation bar faction background texture skin pattern track
+msufsuite.reputationBar.backgroundColor	rep reputation bar faction background color colour tint track
+msufsuite.reputationBar.trackOpacity	rep reputation bar faction background opacity alpha transparency track
+msufsuite.reputationBar.borderSize	rep reputation bar faction border width thickness outline edge
+msufsuite.reputationBar.borderColor	rep reputation bar faction border color colour outline edge
+msufsuite.reputationBar.showName	rep reputation bar faction show hide faction name label
+msufsuite.reputationBar.showPercent	rep reputation bar faction percentage percent progress number show hide
+msufsuite.reputationBar.font	rep reputation bar faction font typeface lettering text
+msufsuite.reputationBar.fontSize	rep reputation bar faction font size text larger smaller
+msufsuite.reputationBar.textColor	rep reputation bar faction text color colour font tint
+msufsuite.reputationBar.outline	rep reputation bar faction font outline stroke text
+msufsuite.reputationBar.fontRendering	rep reputation bar faction font rendering sharp smooth pixel
+msufsuite.reputationBar.fontShadow	rep reputation bar faction font text drop shadow
+msufsuite.reputationBar.fontShadowOpacity	rep reputation bar faction font shadow opacity transparency
+msufsuite.reputationBar.fontShadowDistance	rep reputation bar faction font shadow distance offset
+msufsuite.nameplates.auraEnemyDebuffAnchor	nameplate aura enemy hostile debuff harmful anchor attach position move
+msufsuite.nameplates.auraEnemyDebuffGrowth	nameplate aura enemy hostile debuff harmful growth direction expand
+msufsuite.nameplates.auraEnemyDebuffPerRow	nameplate aura enemy hostile debuff harmful icon count per row wrap limit
+msufsuite.nameplates.auraEnemyDebuffGap	nameplate aura enemy hostile debuff harmful spacing gap distance padding
+msufsuite.nameplates.auraEnemyBuffAnchor	nameplate aura enemy hostile buff helpful anchor attach position move
+msufsuite.nameplates.auraEnemyBuffGrowth	nameplate aura enemy hostile buff helpful growth direction expand
+msufsuite.nameplates.auraEnemyBuffPerRow	nameplate aura enemy hostile buff helpful icon count per row wrap limit
+msufsuite.nameplates.auraEnemyBuffGap	nameplate aura enemy hostile buff helpful spacing gap distance padding
+msufsuite.nameplates.auraEnemyControlAnchor	nameplate aura enemy hostile cc control stun anchor attach position move
+msufsuite.nameplates.auraEnemyControlGrowth	nameplate aura enemy hostile cc control stun growth direction expand
+msufsuite.nameplates.auraEnemyControlPerRow	nameplate aura enemy hostile cc control stun icon count per row wrap limit
+msufsuite.nameplates.auraEnemyControlGap	nameplate aura enemy hostile cc control stun spacing gap distance padding
+msufsuite.nameplates.auraNeutralDebuffAnchor	nameplate aura neutral debuff harmful anchor attach position move
+msufsuite.nameplates.auraNeutralDebuffGrowth	nameplate aura neutral debuff harmful growth direction expand
+msufsuite.nameplates.auraNeutralDebuffPerRow	nameplate aura neutral debuff harmful icon count per row wrap limit
+msufsuite.nameplates.auraNeutralDebuffGap	nameplate aura neutral debuff harmful spacing gap distance padding
+msufsuite.nameplates.auraNeutralBuffAnchor	nameplate aura neutral buff helpful anchor attach position move
+msufsuite.nameplates.auraNeutralBuffGrowth	nameplate aura neutral buff helpful growth direction expand
+msufsuite.nameplates.auraNeutralBuffPerRow	nameplate aura neutral buff helpful icon count per row wrap limit
+msufsuite.nameplates.auraNeutralBuffGap	nameplate aura neutral buff helpful spacing gap distance padding
+msufsuite.nameplates.auraNeutralControlAnchor	nameplate aura neutral cc control stun anchor attach position move
+msufsuite.nameplates.auraNeutralControlGrowth	nameplate aura neutral cc control stun growth direction expand
+msufsuite.nameplates.auraNeutralControlPerRow	nameplate aura neutral cc control stun icon count per row wrap limit
+msufsuite.nameplates.auraNeutralControlGap	nameplate aura neutral cc control stun spacing gap distance padding
+msufsuite.nameplates.auraFriendlyDebuffAnchor	nameplate aura friendly ally debuff harmful anchor attach position move
+msufsuite.nameplates.auraFriendlyDebuffGrowth	nameplate aura friendly ally debuff harmful growth direction expand
+msufsuite.nameplates.auraFriendlyDebuffPerRow	nameplate aura friendly ally debuff harmful icon count per row wrap limit
+msufsuite.nameplates.auraFriendlyDebuffGap	nameplate aura friendly ally debuff harmful spacing gap distance padding
+msufsuite.nameplates.auraFriendlyBuffAnchor	nameplate aura friendly ally buff helpful anchor attach position move
+msufsuite.nameplates.auraFriendlyBuffGrowth	nameplate aura friendly ally buff helpful growth direction expand
+msufsuite.nameplates.auraFriendlyBuffPerRow	nameplate aura friendly ally buff helpful icon count per row wrap limit
+msufsuite.nameplates.auraFriendlyBuffGap	nameplate aura friendly ally buff helpful spacing gap distance padding
+msufsuite.nameplates.auraFriendlyControlAnchor	nameplate aura friendly ally cc control stun anchor attach position move
+msufsuite.nameplates.auraFriendlyControlGrowth	nameplate aura friendly ally cc control stun growth direction expand
+msufsuite.nameplates.auraFriendlyControlPerRow	nameplate aura friendly ally cc control stun icon count per row wrap limit
+msufsuite.nameplates.auraFriendlyControlGap	nameplate aura friendly ally cc control stun spacing gap distance padding
+msufsuite.nameplates.auraFriendlyNpcDebuffAnchor	nameplate aura friendly npc debuff harmful anchor attach position move
+msufsuite.nameplates.auraFriendlyNpcDebuffGrowth	nameplate aura friendly npc debuff harmful growth direction expand
+msufsuite.nameplates.auraFriendlyNpcDebuffPerRow	nameplate aura friendly npc debuff harmful icon count per row wrap limit
+msufsuite.nameplates.auraFriendlyNpcDebuffGap	nameplate aura friendly npc debuff harmful spacing gap distance padding
 msufsuite.actionTracker.excludedSpells	blacklist ignore omit ability suppress spam skip cast history filter never record spell id
 msufsuite.actionbars.flyoutSpellCounts	many left casts spell charges reagents supplies materials remaining uses quantity
 msufsuite.cursorEffects.idleDelay	stationary idle mouse stops vanish automatically fade after inactivity pointer disappears timeout
@@ -5051,3 +5134,62 @@ msufsuite.soundProfiles.muteGroup3Name	rename group audio set label sound title 
 msufsuite.soundProfiles.muteGroup1IDs	sound list file id soundfile files add noise group contents numbers audio ids
 msufsuite.soundProfiles.muteGroup2IDs	sound list file id soundfile files add noise group contents numbers audio ids
 msufsuite.soundProfiles.muteGroup3IDs	sound list file id soundfile files add noise group contents numbers audio ids
+msufsuite.foreverTracking.enabled	herbs minerals treasure minimap humanoids relog login hunter remember restore gathering
+msufsuite.battlegroundTimers.enabled	alterac arathi tower flag graveyard capture pvp bunker countdown bases
+msufsuite.igniteTracker.enabled	fire mage rolling burn dot crit damage tick
+msufsuite.powershiftPreview.enabled	furor feral cat druid energy shift shapeshift wolfshead mana
+msufsuite.powershiftPreview.combatOnly	hide fight outside
+msufsuite.totemSets.enabled	totem bar call elements ancestors spirits shaman drop
+msufsuite.totemSets.buttonSize	icon bigger smaller width
+msufsuite.totemSets.spacing	gap distance padding apart
+msufsuite.foreverWorldMap.unexplored	fog reveal undiscovered hidden discover exploration
+msufsuite.foreverWorldMap.unexploredBrightness	dark tint shade fog lighter darker
+msufsuite.actionbars.spellCosts	mana rage energy price resource expensive
+msufsuite.actionbars.spellCostSize	number text bigger smaller font
+msufsuite.actionbars.spellCostColor	tint shade number hue
+msufsuite.battlegroundTimers.scale	size bigger smaller zoom larger percent big small
+msufsuite.igniteTracker.scale	size bigger smaller zoom larger percent big small
+msufsuite.powershiftPreview.scale	size bigger smaller zoom larger percent big small
+msufsuite.totemSets.scale	size bigger smaller zoom larger percent big small
+msufsuite.battlegroundTimers.look	skin theme appearance design colors
+msufsuite.igniteTracker.look	skin theme appearance design colors
+msufsuite.powershiftPreview.look	skin theme appearance design colors
+menu2.gameplay.suite.battle.res.action.colors.enabled,menu2.gameplay.suite.battleground.timers.action.colors.enabled,menu2.gameplay.suite.combat.movement.cue.action.colors.enabled,menu2.gameplay.suite.combat.pet.status.action.colors.enabled,menu2.gameplay.suite.group.bloodlust.action.colors.enabled,menu2.gameplay.suite.group.death.alert.action.colors.enabled,menu2.suite.quality.of.life.suite.character.extras.action.colors.enabled,menu2.suite.quality.of.life.suite.durability.alert.action.colors.enabled,menu2.suite.quality.of.life.suite.loadout.reminder.action.colors.enabled,menu2.suite.quality.of.life.suite.loot.rolls.action.colors.enabled,menu2.suite.quality.of.life.suite.loot.window.action.colors.enabled,menu2.suite.quality.of.life.suite.mythic.key.share.action.colors.enabled,menu2.suite.quality.of.life.suite.popup.attention.action.colors.enabled	colors palette tint swatches customize
+menu2.gameplay.suite.battleground.timers.action.edit	move resize position edit mode unlock
+msufsuite.dataTexts.bar1ColorMemoryUnit,msufsuite.dataTexts.bar2ColorMemoryUnit,msufsuite.dataTexts.bar3ColorMemoryUnit	separate memory unit color megabytes kilobytes
+msufsuite.dataTexts.bar1Font,msufsuite.dataTexts.bar2Font,msufsuite.dataTexts.bar3Font	font face typeface lettering
+msufsuite.dataTexts.bar1FontRendering,msufsuite.dataTexts.bar2FontRendering,msufsuite.dataTexts.bar3FontRendering	font rendering smoothing crisp sharp slug
+msufsuite.dataTexts.bar1FontShadow,msufsuite.dataTexts.bar2FontShadow,msufsuite.dataTexts.bar3FontShadow	text shadow drop shade
+msufsuite.dataTexts.bar1FontShadowDistance,msufsuite.dataTexts.bar2FontShadowDistance,msufsuite.dataTexts.bar3FontShadowDistance	text shadow offset distance shift
+msufsuite.dataTexts.bar1FontShadowOpacity,msufsuite.dataTexts.bar2FontShadowOpacity,msufsuite.dataTexts.bar3FontShadowOpacity	text shadow opacity transparency alpha
+msufsuite.dataTexts.bar1FontSize,msufsuite.dataTexts.bar2FontSize,msufsuite.dataTexts.bar3FontSize	font size bigger smaller text scale
+msufsuite.dataTexts.bar1MemoryUnitColor,msufsuite.dataTexts.bar2MemoryUnitColor,msufsuite.dataTexts.bar3MemoryUnitColor	memory unit tint megabytes kilobytes
+msufsuite.dataTexts.bar1TextAlign,msufsuite.dataTexts.bar2TextAlign,msufsuite.dataTexts.bar3TextAlign	align text left right center
+msufsuite.dataTexts.bar1TextOutline,msufsuite.dataTexts.bar2TextOutline,msufsuite.dataTexts.bar3TextOutline	text outline stroke edge border
+msufsuite.dataTexts.bar1ValueClassColor,msufsuite.dataTexts.bar2ValueClassColor,msufsuite.dataTexts.bar3ValueClassColor	number class color player value
+msufsuite.dataTexts.bar1ValueColor,msufsuite.dataTexts.bar2ValueColor,msufsuite.dataTexts.bar3ValueColor	number color tint value
+msufsuite.dataTexts.bar1WarningColor,msufsuite.dataTexts.bar2WarningColor,msufsuite.dataTexts.bar3WarningColor	warning threshold alert color
+msufsuite.nameplates.enemyCastOutlineColor,msufsuite.nameplates.friendlyCastOutlineColor,msufsuite.nameplates.friendlyNpcCastOutlineColor,msufsuite.nameplates.neutralCastOutlineColor	cast bar border tint spell outline
+msufsuite.nameplates.enemyCastOutlineSize,msufsuite.nameplates.friendlyCastOutlineSize,msufsuite.nameplates.friendlyNpcCastOutlineSize,msufsuite.nameplates.neutralCastOutlineSize	cast bar border thickness stroke width
+msufsuite.nameplates.enemyCastStyleOverride,msufsuite.nameplates.friendlyCastStyleOverride,msufsuite.nameplates.friendlyNpcCastStyleOverride,msufsuite.nameplates.neutralCastStyleOverride	cast bar own font independent spell text
+msufsuite.nameplates.enemyGlowLines,msufsuite.nameplates.friendlyGlowLines,msufsuite.nameplates.friendlyNpcGlowLines,msufsuite.nameplates.neutralGlowLines	glow line count outline sparks
+msufsuite.nameplates.enemyGlowSpeed,msufsuite.nameplates.friendlyGlowSpeed,msufsuite.nameplates.friendlyNpcGlowSpeed,msufsuite.nameplates.neutralGlowSpeed	glow speed pulse rate animation
+msufsuite.nameplates.enemyGlowStyle,msufsuite.nameplates.friendlyGlowStyle,msufsuite.nameplates.friendlyNpcGlowStyle,msufsuite.nameplates.neutralGlowStyle	glow style outline effect type
+msufsuite.nameplates.enemyGlowThickness,msufsuite.nameplates.friendlyGlowThickness,msufsuite.nameplates.friendlyNpcGlowThickness,msufsuite.nameplates.neutralGlowThickness	glow thickness width outline
+msufsuite.nameplates.enemyHealthTextFont,msufsuite.nameplates.friendlyHealthTextFont,msufsuite.nameplates.friendlyNpcHealthTextFont,msufsuite.nameplates.neutralHealthTextFont	health hp font face typeface lettering
+msufsuite.nameplates.enemyHealthTextOutline,msufsuite.nameplates.friendlyHealthTextOutline,msufsuite.nameplates.friendlyNpcHealthTextOutline,msufsuite.nameplates.neutralHealthTextOutline	health hp text outline stroke edge border
+msufsuite.nameplates.enemyHealthTextRendering,msufsuite.nameplates.friendlyHealthTextRendering,msufsuite.nameplates.friendlyNpcHealthTextRendering,msufsuite.nameplates.neutralHealthTextRendering	health hp font rendering smoothing crisp sharp slug
+msufsuite.nameplates.enemyHealthTextShadow,msufsuite.nameplates.friendlyHealthTextShadow,msufsuite.nameplates.friendlyNpcHealthTextShadow,msufsuite.nameplates.neutralHealthTextShadow	health hp text shadow drop shade
+msufsuite.nameplates.enemyHealthTextShadowDistance,msufsuite.nameplates.friendlyHealthTextShadowDistance,msufsuite.nameplates.friendlyNpcHealthTextShadowDistance,msufsuite.nameplates.neutralHealthTextShadowDistance	health hp text shadow offset distance shift
+msufsuite.nameplates.enemyHealthTextShadowOpacity,msufsuite.nameplates.friendlyHealthTextShadowOpacity,msufsuite.nameplates.friendlyNpcHealthTextShadowOpacity,msufsuite.nameplates.neutralHealthTextShadowOpacity	health hp text shadow opacity transparency alpha
+msufsuite.nameplates.enemyHealthTextStyleOverride,msufsuite.nameplates.friendlyHealthTextStyleOverride,msufsuite.nameplates.friendlyNpcHealthTextStyleOverride,msufsuite.nameplates.neutralHealthTextStyleOverride	custom health text style separate font
+msufsuite.nameplates.enemyHideRealm	realm server names hide suffix
+msufsuite.nameplates.enemyIdentityIconRight,msufsuite.nameplates.friendlyIdentityIconRight	class icon player symbol right side name
+msufsuite.nameplates.enemyMouseoverGlowLines,msufsuite.nameplates.friendlyMouseoverGlowLines,msufsuite.nameplates.friendlyNpcMouseoverGlowLines,msufsuite.nameplates.neutralMouseoverGlowLines	mouseover hover glow line count outline sparks
+msufsuite.nameplates.enemyMouseoverGlowSpeed,msufsuite.nameplates.friendlyMouseoverGlowSpeed,msufsuite.nameplates.friendlyNpcMouseoverGlowSpeed,msufsuite.nameplates.neutralMouseoverGlowSpeed	mouseover hover glow speed pulse rate animation
+msufsuite.nameplates.enemyMouseoverGlowStyle,msufsuite.nameplates.friendlyMouseoverGlowStyle,msufsuite.nameplates.friendlyNpcMouseoverGlowStyle,msufsuite.nameplates.neutralMouseoverGlowStyle	mouseover hover glow style outline effect type
+msufsuite.nameplates.enemyMouseoverGlowThickness,msufsuite.nameplates.friendlyMouseoverGlowThickness,msufsuite.nameplates.friendlyNpcMouseoverGlowThickness,msufsuite.nameplates.neutralMouseoverGlowThickness	mouseover hover glow thickness width outline
+msufsuite.nameplates.enemyNameplateMarkerX,msufsuite.nameplates.friendlyNameplateMarkerX	marker horizontal position offset left right
+msufsuite.nameplates.enemyNameShorteningOverride,msufsuite.nameplates.friendlyNameShorteningOverride,msufsuite.nameplates.friendlyNpcNameShorteningOverride,msufsuite.nameplates.neutralNameShorteningOverride	own name shortening abbreviate truncate
+msufsuite.nameplates.enemyNameStyleOverride,msufsuite.nameplates.friendlyNameStyleOverride,msufsuite.nameplates.friendlyNpcNameStyleOverride,msufsuite.nameplates.neutralNameStyleOverride	custom name text style separate font
+msufsuite.battlegroundTimers.textColor,msufsuite.igniteTracker.textColor,msufsuite.powershiftPreview.textColor	text color font tint

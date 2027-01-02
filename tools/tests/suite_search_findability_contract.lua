@@ -454,6 +454,8 @@ Expect("pet bar", "suite_actionbars", "Pet bar", 1)
 Expect("stance bar", "suite_actionbars", "Stance bar", 1)
 Expect("sound when ready", "suite_cooldownManager", "Sound when ready", 1)
 Expect("Say the name when ready", "suite_cooldownManager", "Say the name when ready", 1)
+Expect("Spoken text (Enter)", "suite_cooldownManager", "Spoken text (Enter)", 1)
+Expect("Detach", "suite_cooldownManager", "Detach", 1)
 Expect("Copy to all specs", "suite_cooldownManager", "Copy to all specs", 1)
 -- "When to show" is the exact name of several settings (Damage meter windows, Minimap texts): every
 -- exact hit ranks before any partial hit. Buff Reminders' dropdown is "Where to show" (UX12 SO-34).

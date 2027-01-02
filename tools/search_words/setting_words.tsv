@@ -3138,6 +3138,9 @@ msufsuite.combatPetStatus.anyClass	pet-less, no pet class, mage, rogue, class wa
 msufsuite.combatPetStatus.sound	audio, sfx, beep, alarm, ding, chime, noise, alert tone, buzz
 msufsuite.combatPetStatus.scale	size, bigger, smaller, grow, shrink, zoom, magnify, larger, percent
 msufsuite.combatPetStatus.look	look, skin, theme, appearance, design, visuals, variant, layout
+msufsuite.battlegroundTimers.look	look, skin, theme, appearance, design, visuals, variant, layout
+msufsuite.igniteTracker.look	look, skin, theme, appearance, design, visuals, variant, layout
+msufsuite.powershiftPreview.look	look, skin, theme, appearance, design, visuals, variant, layout
 msufsuite.playerAuras.enabled	buff layout, debuff layout, aura grid, icon grid, buffs and debuffs, buff rows, player buffs, buff placement
 msufsuite.playerAuras.iconWidth	wider, narrower, stretch, slim, buff size, aura width, buff box, buff squish
 msufsuite.playerAuras.iconHeight	taller, shorter, buff size, tall, squash, buff box, aura height, stretch vertical
@@ -6591,8 +6594,10 @@ msufsuite.cooldownManager.multiDotRaid	raid instances, raid bosses
 msufsuite.cooldownManager.multiDotStyle	display style, list, bars, icons
 msufsuite.cooldownManager.multiDotLabels	enemy labels, numbers, letters
 msufsuite.cooldownManager.multiDotPlates	nameplate labels, earliest dot
+msufsuite.cooldownManager.multiDotLabelGlow	nameplate glow, expiring dot, enemy number, enemy letter, pandemic
 msufsuite.cooldownManager.multiDotWarning	warning seconds, time left
 msufsuite.cooldownManager.multiDotPandemic	pandemic window, refresh
+msufsuite.cooldownManager.multiDotRefreshOnly	only expiring dots, pandemic window, refresh only, hide healthy dots, multidot list
 msufsuite.cooldownManager.multiDotSize	icon size, row height
 msufsuite.cooldownManager.multiDotBarWidth	bar width, list width
 msufsuite.cooldownManager.multiDotGap	spacing, gap
@@ -6687,6 +6692,10 @@ msufsuite.cooldownManager.ess_hideSolo	solo, alone, no party, no group, single, 
 msufsuite.cooldownManager.ess_hideWorld	dungeon only, raid only, open world, overworld, no instance, outdoors
 msufsuite.cooldownManager.ess_hideFlying	skyriding, dragonriding, air, flight, soaring, flying mount
 msufsuite.cooldownManager.ess_hideDead	ghost, corpse, spirit, release, graveyard
+msufsuite.cooldownManager.ess_hideRaid	raid, raiding, big group, 40 players, party only, no raid, lfr
+msufsuite.cooldownManager.ess_hideParty	dungeon group, five man, 5 man, small group, raid only, mythic plus
+msufsuite.cooldownManager.ess_hideNoTarget	nothing selected, no selection, untargeted, nobody targeted, idle, only with target
+msufsuite.cooldownManager.ess_hideNoEnemy	friendly target, hostile, attackable, mob, boss, only with enemy, no enemy
 msufsuite.cooldownManager.ess_hiddenAlpha	faded, see-through, transparency, ghost, dim, alpha
 msufsuite.cooldownManager.ess_fadeTime	fade speed, transition, fade length, how fast, smooth out, fade duration
 msufsuite.cooldownManager.ess_iconShape	square, round, circle, rounded, corners, diamond
@@ -7756,6 +7765,17 @@ suite_hud|suite_qualityOfLife_skyriding_flight_hud|Gradient color	skyriding drag
 suite_hud|suite_qualityOfLife_xpBar_xp_bar|Gradient color	experience xp bar panel gradient end tint fade color colour
 msufsuite.nameplates.enemyHoverPatternEnabled,msufsuite.nameplates.neutralHoverPatternEnabled,msufsuite.nameplates.friendlyHoverPatternEnabled,msufsuite.nameplates.friendlyNpcHoverPatternEnabled	hover mouseover pattern texture overlay show hide enable
 msufsuite.nameplates.enemyMouseoverMarkerEnabled,msufsuite.nameplates.neutralMouseoverMarkerEnabled,msufsuite.nameplates.friendlyMouseoverMarkerEnabled,msufsuite.nameplates.friendlyNpcMouseoverMarkerEnabled	hover mouseover marker indicator symbol show hide enable
+msufsuite.skin.theme.dropdownRadius	glass corners, square menu, round, pulldown rounding, radius, right angle
+msufsuite.skin.theme.dropdownBorder	dropdown outline, menu edge, border size, rim width, remove border
+msufsuite.skin.theme.dropdownOpacity	menu opacity, pulldown transparency, see through, alpha, dim fill
+msufsuite.skin.theme.dropdownGlassStrength	glass intensity, dropdown shading, gloss, gradient strength
+msufsuite.skin.theme.dropdownDirection	dropdown gradient orientation, horizontal, vertical, glass direction
+msufsuite.skin.theme.dropdownTextureOpacity	menu pattern opacity, backdrop strength, texture transparency
+msufsuite.skin.theme.dropdownColorSource	dropdown tint, custom menu color, inherit popup, shared palette
+msufsuite.skin.color.dropdown	dropdown color, menu tint, pulldown colour, glass background, independent
+msufsuite.groupFinderTools.hideDeclined	declined, rejected, rejection, hide, application, group finder, lfg, mythic plus
+suite_cooldownManager|suite_cooldownManager_spells|Spoken text (Enter)	custom voice, tts, say, phrase, announce, callout, text to speech
+suite_cooldownManager|suite_cooldownManager_spells|Detach	split icon, move to new bar, single icon, separate, independent
 msufsuite.actionbars.cooldownFontShadowDistance	shadow offset, distance, gap, placement
 msufsuite.actionbars.countFontShadowDistance	shadow offset, distance, gap, placement
 msufsuite.actionbars.keybindFontShadowDistance	shadow offset, distance, gap, placement
@@ -7788,6 +7808,9 @@ msufsuite.chat.tabShadowDistance	shadow offset, distance, gap, placement
 msufsuite.chatMessenger.fontShadowDistance	shadow offset, distance, gap, placement
 msufsuite.combatMovementCue.fontShadowDistance	shadow offset, distance, gap, placement
 msufsuite.combatPetStatus.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.battlegroundTimers.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.igniteTracker.fontShadowDistance	shadow offset, distance, gap, placement
+msufsuite.powershiftPreview.fontShadowDistance	shadow offset, distance, gap, placement
 msufsuite.combatStatsHUD.fontShadowDistance	shadow offset, distance, gap, placement
 msufsuite.combatStatsHUD.fpsShadowDistance	shadow offset, distance, gap, placement
 msufsuite.cooldownManager.assistIconKeyFontShadowDistance	shadow offset, distance, gap, placement
@@ -7851,6 +7874,9 @@ msufsuite.characterExtras.summaryFont	typeface, lettering, typography, font face
 msufsuite.chatMessenger.font	typeface, lettering, typography, font face, text style
 msufsuite.combatMovementCue.font	typeface, lettering, typography, font face, text style
 msufsuite.combatPetStatus.font	typeface, lettering, typography, font face, text style
+msufsuite.battlegroundTimers.font	typeface, lettering, typography, font face, text style
+msufsuite.igniteTracker.font	typeface, lettering, typography, font face, text style
+msufsuite.powershiftPreview.font	typeface, lettering, typography, font face, text style
 msufsuite.combatStatsHUD.font	typeface, lettering, typography, font face, text style
 msufsuite.combatStatsHUD.fpsFont	typeface, lettering, typography, font face, text style
 msufsuite.cooldownManager.assistIconKeyFont	typeface, lettering, typography, font face, text style
@@ -7909,6 +7935,9 @@ msufsuite.chat.tabShadowOpacity	shadow strength, transparency, fade, darkness
 msufsuite.chatMessenger.fontShadowOpacity	shadow strength, transparency, fade, darkness
 msufsuite.combatMovementCue.fontShadowOpacity	shadow strength, transparency, fade, darkness
 msufsuite.combatPetStatus.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.battlegroundTimers.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.igniteTracker.fontShadowOpacity	shadow strength, transparency, fade, darkness
+msufsuite.powershiftPreview.fontShadowOpacity	shadow strength, transparency, fade, darkness
 msufsuite.combatStatsHUD.fontShadowOpacity	shadow strength, transparency, fade, darkness
 msufsuite.combatStatsHUD.fpsShadowOpacity	shadow strength, transparency, fade, darkness
 msufsuite.cooldownManager.assistIconKeyFontShadowOpacity	shadow strength, transparency, fade, darkness
@@ -7992,6 +8021,9 @@ msufsuite.chat.tabOutline	stroke, letter border, outline, glyph edge
 msufsuite.chatMessenger.fontOutline	stroke, letter border, outline, glyph edge
 msufsuite.combatMovementCue.fontOutline	stroke, letter border, outline, glyph edge
 msufsuite.combatPetStatus.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.battlegroundTimers.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.igniteTracker.fontOutline	stroke, letter border, outline, glyph edge
+msufsuite.powershiftPreview.fontOutline	stroke, letter border, outline, glyph edge
 msufsuite.combatStatsHUD.fontOutline	stroke, letter border, outline, glyph edge
 msufsuite.combatStatsHUD.fpsOutline	stroke, letter border, outline, glyph edge
 msufsuite.cooldownManager.assistIconKeyFontOutline	stroke, letter border, outline, glyph edge
@@ -8064,6 +8096,9 @@ msufsuite.chat.tabRendering	antialiasing, smoothing, sharp, pixelated, slug
 msufsuite.chatMessenger.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
 msufsuite.combatMovementCue.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
 msufsuite.combatPetStatus.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.battlegroundTimers.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.igniteTracker.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
+msufsuite.powershiftPreview.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
 msufsuite.combatStatsHUD.fontRendering	antialiasing, smoothing, sharp, pixelated, slug
 msufsuite.combatStatsHUD.fpsRendering	antialiasing, smoothing, sharp, pixelated, slug
 msufsuite.cooldownManager.assistIconKeyFontRendering	antialiasing, smoothing, sharp, pixelated, slug
@@ -8146,6 +8181,9 @@ msufsuite.chat.tabShadow	drop shadow, depth, letter shade, text effects
 msufsuite.chatMessenger.fontShadow	drop shadow, depth, letter shade, text effects
 msufsuite.combatMovementCue.fontShadow	drop shadow, depth, letter shade, text effects
 msufsuite.combatPetStatus.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.battlegroundTimers.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.igniteTracker.fontShadow	drop shadow, depth, letter shade, text effects
+msufsuite.powershiftPreview.fontShadow	drop shadow, depth, letter shade, text effects
 msufsuite.combatStatsHUD.fontShadow	drop shadow, depth, letter shade, text effects
 msufsuite.combatStatsHUD.fpsShadow	drop shadow, depth, letter shade, text effects
 msufsuite.cooldownManager.assistIconKeyFontShadow	drop shadow, depth, letter shade, text effects
@@ -8323,3 +8361,28 @@ msufsuite.nameplates.neutralCastTextColorEnabled	color override, enable custom t
 msufsuite.nameplates.neutralCastTimeColorEnabled	color override, enable custom text color
 msufsuite.nameplates.neutralHealthTextColorEnabled	color override, enable custom text color
 msufsuite.nameplates.neutralLevelTextColorEnabled	color override, enable custom text color
+msufsuite.xpBar.showPetXP	pet xp, pet experience bar, hunter pet, pet leveling
+msufsuite.xpBar.petWidth	pet xp bar width
+msufsuite.xpBar.petHeight	pet xp bar height
+msufsuite.xpBar.petPoint	pet xp bar anchor
+msufsuite.xpBar.petX	pet xp horizontal position
+msufsuite.xpBar.petY	pet xp vertical position
+msufsuite.xpBar.petColor	pet xp bar color
+msufsuite.xpBar.petText	pet xp text
+msufsuite.foreverTracking.enabled	find herbs, find minerals, find treasure, minimap tracking, track humanoids, relog
+msufsuite.battlegroundTimers.enabled	av, ab, alterac, arathi, tower timer, base timer, flag, graveyard, capture timer, pvp timer
+msufsuite.igniteTracker.enabled	fire mage, rolling ignite, burn, dot, crit, munching
+msufsuite.powershiftPreview.enabled	furor, cat druid, feral, wolfshead, energy after shift, shapeshift
+msufsuite.powershiftPreview.combatOnly	hide out of combat, fights only
+msufsuite.totemSets.enabled	totem bar, call of the elements, call of the ancestors, call of the spirits, totem timers, totems
+msufsuite.totemSets.buttonSize	icon size, bigger, smaller
+msufsuite.totemSets.spacing	gap, distance, padding
+msufsuite.foreverWorldMap.unexplored	fog of war, reveal map, undiscovered, hidden areas, mapster, leatrix
+msufsuite.foreverWorldMap.unexploredBrightness	dark, tint, shade, fog
+msufsuite.actionbars.spellCosts	mana cost, rage cost, energy cost, price, resource
+msufsuite.actionbars.spellCostSize	number size, text size, bigger
+msufsuite.actionbars.spellCostColor	text tint, number color
+msufsuite.battlegroundTimers.scale	size, bigger, smaller, zoom, larger, percent
+msufsuite.igniteTracker.scale	size, bigger, smaller, zoom, larger, percent
+msufsuite.powershiftPreview.scale	size, bigger, smaller, zoom, larger, percent
+msufsuite.totemSets.scale	size, bigger, smaller, zoom, larger, percent
