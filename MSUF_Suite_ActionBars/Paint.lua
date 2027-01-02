@@ -126,7 +126,7 @@ end
 ------------------------------------------------------------------ paint parts
 local function Usable(rec, usable, noMana)
     -- Range masks usability. Consume payloads now and resolve unknown state at the range edge.
-    if usable == nil and rec.outOfRange and AB.style.rangeIcon then
+    if usable == nil and rec.outOfRange and AB.style.rangeIcon and not AB.showCosts then
         Tint(rec)
         return
     end
@@ -612,6 +612,7 @@ local function Clear(rec)
     SetGlow(rec, false)
     ReleaseRange(rec)
     if rec.keyRange then rec.outOfRange = nil AB.RangeKey(rec) end
+    if rec.costText then AB.SpellCosts.Paint(rec) end
 end
 
 local function ProfessionQuality(rec)
@@ -653,6 +654,7 @@ local function Paint(rec, slotPaint)
     GlowCheck(rec)
     RouteSpell(rec)
     UpdateAssist(rec)
+    if AB.showCosts then AB.SpellCosts.Paint(rec) end
 end
 
 -- The cooldown route can change even when the icon does not.

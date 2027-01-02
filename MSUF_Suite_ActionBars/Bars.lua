@@ -96,6 +96,13 @@ function S.ActionBarPreviewTint(index, ordinal)
     return rec.outOfRange and "rangeColor" or rec.usable and AB.TINT_KEYS[rec.usable] or nil
 end
 
+-- The cost a bar's button shows now; nothing while costs are off.
+function S.ActionBarPreviewCost(index, ordinal)
+    local bar = M.active and AB.showCosts and AB.bars[index]
+    local rec = bar and bar.buttons[ordinal]
+    return rec and rec.costValue or ""
+end
+
 -- Reads the existing marker and direction for the Flyouts tab only.
 function S.ActionBarPreviewFlyout(index)
     local bar = M.active and AB.bars[index]

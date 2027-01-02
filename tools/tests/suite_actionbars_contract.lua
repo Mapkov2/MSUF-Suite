@@ -620,7 +620,7 @@ GameFontHighlightSmall={GetFont=function() return "Fonts\\FRIZQT__.TTF",12,"" en
 RAID_CLASS_COLORS={WARRIOR={r=.78,g=.61,b=.43}}
 UnitClass=function() return "Warrior","WARRIOR" end
 C_ClassColor={GetClassColor=function() return {r=.78,g=.61,b=.43} end}
-Enum={LuaCurveType={Step=1}}
+Enum={LuaCurveType={Step=1},PowerType={Mana=0,ComboPoints=4}}
 -- SpellConstantsDocumentation.lua: the global cooldown's start recovery category.
 Constants={SpellCooldownConsts={GLOBAL_RECOVERY_CATEGORY=133}}
 local secretEval=false
@@ -1064,7 +1064,7 @@ C_SpecializationInfo={
     GetActiveSpecGroup=function() return specGroup end,
 }
 local RUNTIME={"Bootstrap","Bars","Decorations","Blizzard","Paging","VirtualActions","SnapshotNative","Snapshots","Visibility",
-    "HoverHide","Bindings","KeyAudit","Style","Masque","RangeText","MediaBorder","ExtraButtons","VirtualPaint","Paint","NativeButtons",
+    "HoverHide","Bindings","KeyAudit","Style","Masque","RangeText","SpellCosts","MediaBorder","ExtraButtons","VirtualPaint","Paint","NativeButtons",
     "Flush","Events","FlyoutSources","FlyoutFrames","Flyouts","FlyoutAPI","FlyoutEdit","Controller"}
 for _,file in ipairs(RUNTIME) do
     assert(loadfile((file=="Paint" and os.getenv("MSUF_ACTIONBARS_PAINT_SOURCE"))
@@ -1151,6 +1151,62 @@ local function Event(name,...)
 end
 local function Bar(index) return assert(AB.bars[index],"bar "..index) end
 local function Button(index,i) return assert(Bar(index).buttons[i],"button "..index..":"..i) end
+
+-- A proc can replace a child, change its level or revoke access without a
+-- style pass. No stale maximum, protected read or redundant level write.
+do
+    local function CheckDecorationLayers()
+        local button, host = NewFrame("Frame"), NewFrame("Frame")
+        local rec, writes = { button = button, edgeHost = host }, 0
+        function host:SetFrameLevel(value)
+            writes = writes + 1
+            Frame.SetFrameLevel(self, value)
+        end
+        local function Check(level, expectedWrites)
+            AB.RaiseDecoration(rec)
+            assert(host:GetFrameLevel() == level + 5 and rec.edgeLevel == level + 5,
+                "proc decoration lost its highest accessible layer")
+            assert(writes == expectedWrites, "proc decoration rewrote an unchanged level")
+        end
+        button:SetFrameLevel(7)
+        Check(7, 1)
+        local children = { "cooldown", "chargeCooldown", "SpellActivationAlert",
+            "AssistedCombatHighlightFrame", "AssistedCombatRotationFrame" }
+        for i, key in ipairs(children) do
+            local child = NewFrame("Frame", nil, button)
+            button[key] = child
+            child:SetFrameLevel(10 + i)
+            Check(10 + i, 1 + i)
+            Check(10 + i, 1 + i)
+        end
+        local rotation, allowed = button.AssistedCombatRotationFrame, false
+        function rotation:CanBeAccessedInContext() return allowed end
+        function rotation:GetFrameLevel()
+            assert(allowed == true, "read the level of a restricted child")
+            return Frame.GetFrameLevel(self)
+        end
+        Check(14, 7)
+        allowed = true
+        rotation:SetFrameLevel(21)
+        Check(21, 8)
+        allowed = Secret()
+        Check(14, 9)
+        button.AssistedCombatRotationFrame = Secret()
+        button.AssistedCombatHighlightFrame = nil
+        Check(13, 10)
+        button.SpellActivationAlert = NewFrame("Frame", nil, button)
+        Check(12, 11)
+        button.cooldown:SetFrameLevel(30)
+        Check(30, 12)
+        button.cooldown:SetFrameLevel(8)
+        Check(12, 13)
+        rec.edgeHost = nil
+        button.chargeCooldown:SetFrameLevel(50)
+        AB.RaiseDecoration(rec)
+        assert(writes == 13, "an unstyled button changed the decoration")
+    end
+    CheckDecorationLayers()
+end
 
 if arg[3] == "interaction" then
     return {
@@ -4104,11 +4160,25 @@ do
     actions[145]=nil
     assert(S.Set("actionbars","bar6Visibility",6));Event("ACTIONBAR_SLOT_CHANGED",145);now=now+1;RunTimers()
 end
+-- A capped action-bar mark cannot take the timer from a full pass
+-- that was last painted earlier, even when both arrive in reverse order.
+do
+    now=now+1;AllCooldowns();RunDue()
+    local first=now
+    now=first+.07;Event("ACTIONBAR_UPDATE_COOLDOWN");RunDue()
+    now=first+.08;Event("ACTIONBAR_UPDATE_COOLDOWN");AllCooldowns();RunDue()
+    local reads=calls.duration
+    now=first+.101;RunDue()
+    assert(calls.duration>reads,"a later action-bar deadline delayed a full cooldown pass")
+    RunTimers()
+end
 -- The cap's trailing flush has its own flag: a page change while it waits
 -- (a form swap in combat) still repaints bar 1 on the next frame.
 actions[73]={kind="spell",id=3073,texture=373}
 now=now+1;Event("ACTIONBAR_UPDATE_COOLDOWN");RunDue()
-Event("ACTIONBAR_UPDATE_COOLDOWN");RunDue()
+Event("ACTIONBAR_UPDATE_COOLDOWN")
+assert(#timers == 1 and timers[1].at > now, "capped event queued an empty next-frame pass")
+RunDue()
 assert(#timers==1 and timers[1].at>now,"the cap arms one trailing flush")
 local keyReads=bindingReads
 combat=true
@@ -5017,6 +5087,20 @@ assert(S.ActionBarsBindingForSpell(2110)=="" and S.ActionBarsBindingForSpell(207
     "the Moonkin opt-out drops page 10's keys and keeps the other form pages'")
 c.disableMoonkinPaging=false
 assert(S.ActionBarsBindingForSpell(2110)=="2","page 10 lost bar 1's key after the Moonkin opt-out")
+do
+    local class, paging = UnitClass, c.bar1Paging
+    UnitClass = function() return "Mage", "MAGE" end
+    assert(S.ActionBarsBindingForSpell(2075)=="" and S.ActionBarsBindingForSpell(2110)=="",
+        "old slots on unreachable form pages acquired main bar keys")
+    assert(S.ActionBarsBindingForItem(2300, false, { [75] = 2300 })=="", "unreachable item got a form key")
+    assert(S.Set("actionbars", "bar1Paging", "[help] 7"))
+    RunTimers()
+    assert(S.ActionBarsBindingForSpell(2075)=="3" and S.ActionBarsBindingForSpell(2110)=="",
+        "explicit paging must retain only the requested page")
+    UnitClass = class
+    assert(S.Set("actionbars", "bar1Paging", paging))
+    RunTimers()
+end
 -- Labels that follow the page (the cooldown manager's "Keep key labels
 -- stable across action pages and forms" off): each button answers for the
 -- slot it presses now. Bar 1 in cat form (page 7, slots 73-84) presses slot

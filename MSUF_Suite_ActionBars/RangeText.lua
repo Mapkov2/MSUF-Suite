@@ -56,5 +56,7 @@ function AB.TintWithKey(rec, nativePaint)
 end
 
 function AB.ConfigureRangeTint()
-    AB.Painter.SetTint(AB.style.rangeKey and AB.TintWithKey or AB.TintIcon)
+    local tint = AB.style.rangeKey and AB.TintWithKey or AB.TintIcon
+    if AB.showCosts then AB.SpellCosts.BaseTint, tint = tint, AB.SpellCosts.Tint end
+    AB.Painter.SetTint(tint)
 end

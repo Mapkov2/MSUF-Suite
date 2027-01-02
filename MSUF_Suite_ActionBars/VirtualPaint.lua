@@ -381,6 +381,7 @@ function Virtual.Paint(rec)
         AB.SetQuality(rec, quality)
         painter.GlowCheck(rec)
         painter.RouteSpell(rec)
+        if AB.showCosts then AB.SpellCosts.Paint(rec) end
     else
         painter.Clear(rec)
         rec.outOfRange = nil

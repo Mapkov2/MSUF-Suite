@@ -85,6 +85,9 @@ function AB.BuildStyle()
     style.mr, style.mg, style.mb = S.RGB(config.macroColor)
     style.cr, style.cg, style.cb = S.RGB(config.countColor)
     style.dr, style.dg, style.db = S.RGB(config.cooldownColor)
+    style.pr, style.pg, style.pb = S.RGB(config.spellCostColor)
+    AB.showCosts = config.spellCosts
+    if AB.showCosts then AB.SpellCosts.Drop() end
     style.wr, style.wg, style.wb = S.RGB(config.swipeColor)
     style.swipeAlpha = config.swipeAlpha / 100
     style.highlight, style.pushed = config.highlightStyle, config.pushedStyle
@@ -374,6 +377,18 @@ local function StyleTexts(rec, size, border, fontScale)
         AnchorText(count, rec, "Count", "BOTTOMRIGHT", -1 - border, 2 + border)
         Text(count, config[keys.CountSize], style.cr, style.cg, style.cb,
             rec.nativeCountAlpha ~= 0 and rec.countShown ~= false, "count")
+    end
+    local cost = rec.costText
+    if AB.showCosts and not cost and rec.bar.index <= AB.ENUM.BAR.LAST_ACTION then
+        cost = S.CreateFontString(button, nil, "OVERLAY")
+        rec.costText = cost
+    end
+    if cost then
+        cost:ClearAllPoints()
+        cost:SetPoint("TOPLEFT", button, "TOPLEFT", 1 + border, -2 - border)
+        Text(cost, config.spellCostSize, style.pr, style.pg, style.pb, AB.showCosts, "count")
+        rec.costShort = nil
+        AB.SpellCosts.Color(rec)
     end
     local name = button.Name
     if name then

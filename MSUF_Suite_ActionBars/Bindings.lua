@@ -132,6 +132,15 @@ local function CustomPagesKey(main, config, current, slots, match)
     end
     return text
 end
+local function CanPageTo(main, slot)
+    local pages = main.customPages
+    if pages then
+        local page = math.ceil(slot / 12)
+        for i = 1, #pages do if pages[i] == page then return true end end
+    end
+    return not M.config.disableFormPaging and (slot < MOONKIN_FIRST or not M.config.disableMoonkinPaging)
+        and S.HasFormPages()
+end
 local function IndependentMatch(rec, spell, match)
     if spell then return AB.Painter.ButtonSpell(rec) == spell end
     local action = rec.virtualAction
@@ -158,10 +167,9 @@ local function BindingFor(current, slots, match, spell)
         local text = CustomPagesKey(main, M.config, current, slots, match)
         if text ~= "" then return text end
     end
-    if main and not current and not M.config.disableFormPaging then
-        -- With the Moonkin opt-out bar 1 never reaches page 10.
-        for slot = FORM_FIRST, M.config.disableMoonkinPaging and MOONKIN_FIRST - 1 or FORM_LAST do
-            if slots[slot] == match then
+    if main and not current and (main.customPages or not M.config.disableFormPaging) then
+        for slot = FORM_FIRST, FORM_LAST do
+            if slots[slot] == match and CanPageTo(main, slot) then
                 local text = AB.BindingText(main.buttons[(slot - FORM_FIRST) % 12 + 1])
                 if text ~= "" then return text end
             end

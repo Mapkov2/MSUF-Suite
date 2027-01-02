@@ -322,6 +322,10 @@ local function FinishRegen()
 end
 
 local function RegenEnabled()
+    if AB.showCosts then
+        AB.SpellCosts.Drop()
+        Mark("icon")
+    end
     if NS.IsCombatLocked() then return end
     if NS.InCombat() and NS.CombatGate then
         NS.CombatGate.RunOrDefer("actionbars:regen", FinishRegen, true)
@@ -376,6 +380,11 @@ end
 -- VirtualActions registers the spec event after the dispatcher and so replaces
 -- this entry (one callback per event); its handler runs this refresh itself.
 AB.RefreshSpellAnswers = RefreshSpellAnswers
+-- Forms, learned spells and the level also change what a spell costs.
+local function RefreshSpells()
+    if AB.showCosts then AB.SpellCosts.Drop() end
+    RefreshSpellAnswers()
+end
 
 local EVENTS = {
     ADDON_LOADED = function()
@@ -403,9 +412,9 @@ local EVENTS = {
     STOP_AUTOREPEAT_SPELL = function() Mark("state") end,
     TRADE_SKILL_SHOW = function() Mark("state") end,
     TRADE_SKILL_CLOSE = function() Mark("state") end,
-    UPDATE_SHAPESHIFT_FORM = RefreshSpellAnswers,
+    UPDATE_SHAPESHIFT_FORM = RefreshSpells,
     SPELL_UPDATE_ICON = RefreshSpellAnswers,
-    SPELLS_CHANGED = RefreshSpellAnswers,
+    SPELLS_CHANGED = RefreshSpells,
     PLAYER_SPECIALIZATION_CHANGED = RefreshSpellAnswers,
     COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED = RefreshSpellAnswers,
     UPDATE_SUMMONPETS_ACTION = function()
@@ -413,7 +422,9 @@ local EVENTS = {
         Mark("icon")
     end,
     BAG_UPDATE_DELAYED = function() Mark("count") end,
+    PLAYER_LEVEL_UP = RefreshSpells,
     PLAYER_EQUIPMENT_CHANGED = function()
+        if AB.showCosts then AB.SpellCosts.Drop() end
         NewChargeEpoch()
         AB.MarkAll()
     end,

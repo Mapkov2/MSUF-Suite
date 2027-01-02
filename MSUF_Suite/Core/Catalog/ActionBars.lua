@@ -341,6 +341,10 @@ B.Section(id, "cooldowns", "Cooldowns and states", {
     Color("noPowerColor", "Not enough resources color", "8080ff"),
     Color("unusableColor", "Unusable color", "666666"),
     Bool("hideEmptyCharges", "Hide the charge count at zero", false),
+    B.Tooltip(Bool("spellCosts", "Show spell costs", false),
+        "Shows what a spell costs in the button's top left corner. The number turns red while you are short of the resource."),
+    Number("spellCostSize", "Spell cost size", 11, 6, 30),
+    Color("spellCostColor", "Spell cost color", "ffffff"),
 })
 local TEXTS = { "keybind", "macro", "count", "cooldown" }
 local textRules = {

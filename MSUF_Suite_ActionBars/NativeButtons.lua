@@ -100,7 +100,7 @@ end
 
 local function PaintNativeUsable(rec, usable, noMana)
     rec.tint = nil
-    if rec.outOfRange then
+    if rec.outOfRange and not AB.showCosts then
         Painter.Tint(rec, true)
     else
         -- Custom usability colors: Blizzard's payload says which one, so
@@ -161,7 +161,7 @@ local function NativeUsableHook(button, _, usable, noMana)
     -- Blizzard just painted the icon. The preview and cooldown painter
     -- must discard their answers even on a faded bar.
     rec.usable, rec.feedbackNeutral = nil, nil
-    if not rec.bar.paintDormant and (rec.outOfRange or AB.style.customTints) then
+    if not rec.bar.paintDormant and (rec.outOfRange or AB.style.customTints or AB.showCosts) then
         Dispatch(PaintNativeUsable, rec, usable, noMana)
     end
 end
@@ -211,7 +211,7 @@ end
 local function NativeColor(rec)
     local tinted = rec.tint ~= nil
     AcquireRange(rec)
-    if M.config.rangeColoring or tinted or AB.style.customTints or rec.keyRange == true then
+    if M.config.rangeColoring or tinted or AB.style.customTints or rec.keyRange == true or AB.showCosts then
         rec.tint = nil
         Usable(rec)
     end
@@ -268,6 +268,7 @@ local function RefreshNativeButton(rec)
     else
         SetGlow(rec, false)
     end
+    if AB.showCosts then AB.SpellCosts.Paint(rec) end
 end
 
 function AB.RefreshNativeBar(bar)
@@ -277,7 +278,7 @@ function AB.RefreshNativeBar(bar)
 end
 
 function AB.RefreshNative()
-    AB.nativeSlotEffects = M.config.hideEmptyCharges or M.config.procGlow == PROC_PIXEL
+    AB.nativeSlotEffects = M.config.hideEmptyCharges or M.config.procGlow == PROC_PIXEL or AB.showCosts
     for index = 1, 8 do
         AB.RefreshNativeBar(AB.bars[index])
     end

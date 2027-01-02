@@ -46,6 +46,29 @@ end
 local function Option(widget, page)
     for _, choice in ipairs(widget.values()) do if choice.value == page then return choice end end
 end
+-- Merged choices write exactly the keys present after the label.
+do
+    assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsRegistryData.lua"))("MSUF_Suite_Options", P)
+    local bits, choices = { all = 1 }
+    for i = 1, 12 do bits["bar" .. i] = 2 ^ i end
+    for _, build in ipairs(P.ActionBarsRegistryData) do
+        for _, row in ipairs(build(bits, 8191)) do
+            if row[1] == "bar1" then
+                for i = 2, #row do
+                    if row[i][1] == "disableFormPaging" then choices = row[i].choices end
+                end
+            end
+        end
+    end
+    local forever = arg[2] == "Forever"
+    assert(choices and #choices == (forever and 2 or 3), "Moonkin paging offered without a bonus page")
+    assert(choices[1][2] == false and choices[#choices][2] == true and choices[#choices][3] == nil)
+    if forever then
+        assert(choices[1][3] == nil, "Forever must preserve the Retail Moonkin preference")
+    else
+        assert(choices[1][3] == false and choices[2][2] == false and choices[2][3] == true, "Retail lost Moonkin paging")
+    end
+end
 assert(loadfile(root .. "/MSUF_Suite_Options/Pages/ActionBars/ActionBarsPaging.lua"))("MSUF_Suite_Options", P)
 P.ActionBarPagingPage.Editor({}, {}, function() return selected end, 410)
 local trigger, target = widgets["paging.trigger"], widgets["paging.destination"]

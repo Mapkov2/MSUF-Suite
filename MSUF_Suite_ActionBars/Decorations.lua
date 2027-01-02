@@ -121,18 +121,29 @@ end
 local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local RING = "Interface\\AddOns\\MSUF_Suite_Modules\\Media\\Minimap\\Halo"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
-local ABOVE = { "cooldown", "chargeCooldown", "SpellActivationAlert", "AssistedCombatHighlightFrame", "AssistedCombatRotationFrame" }
+-- Observe the five native layers in order on every proc. Pooled alerts and
+-- the two assisted-combat layers may appear or become restricted mid-fight.
+local highest, kind = math.max, type
 function AB.RaiseDecoration(rec)
     local host, button = rec.edgeHost, rec.button
     if not host then return end
     local level = button:GetFrameLevel()
-    for _, key in ipairs(ABOVE) do
-        local child = button[key]
-        if CanAccessFrame(child) then level = math.max(level, child:GetFrameLevel()) end
-    end
-    if rec.edgeLevel ~= level + 5 then
-        rec.edgeLevel = level + 5
-        host:SetFrameLevel(level + 5)
+    local cooldown, charge, alert, highlight, rotation = level, level, level, level, level
+    local child = button.cooldown
+    if CanAccessFrame(child) then cooldown = child:GetFrameLevel() end
+    child = button.chargeCooldown
+    if CanAccessFrame(child) then charge = child:GetFrameLevel() end
+    child = button.SpellActivationAlert
+    if CanAccessFrame(child) then alert = child:GetFrameLevel() end
+    -- CanAccessFrame only accepts tables. Never index one before checking access.
+    child = button.AssistedCombatHighlightFrame
+    if kind(child) == "table" and CanAccessFrame(child) then highlight = child:GetFrameLevel() end
+    child = button.AssistedCombatRotationFrame
+    if kind(child) == "table" and CanAccessFrame(child) then rotation = child:GetFrameLevel() end
+    local target = highest(level, cooldown, charge, alert, highlight, rotation) + 5
+    if rec.edgeLevel ~= target then
+        rec.edgeLevel = target
+        host:SetFrameLevel(target)
     end
 end
 function AB.DecorationHost(rec)

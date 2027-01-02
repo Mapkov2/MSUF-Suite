@@ -43,7 +43,7 @@ local scheduled, throttled = false, false
 local retryParked = false
 local sharedDue
 local last = { cooldown = 0, actionbarCooldown = 0, usable = 0, unreported = 0 }
--- Only a capped pass can prove that this kind awaits the trailing timer.
+-- The deadline of a capped mark waiting for the shared trailing timer.
 local waiting = {}
 -- Slots ACTION_USABLE_CHANGED has named: the client tracks their usability.
 local reported = {}
@@ -260,6 +260,7 @@ local function PaintSlot(slot)
             if AB.nativeSlotEffects and Visible(rec.bar) then
                 if M.config.hideEmptyCharges then NativeCount(rec) end
                 if M.config.procGlow == PROC_PIXEL then GlowCheck(rec) end
+                if AB.showCosts then AB.SpellCosts.Paint(rec) end
             end
         elseif (refillBars[rec.bar] ~= false or scheduled) and Visible(rec.bar) then
             Paint(rec, true)
@@ -301,6 +302,12 @@ local function IconWalk()
         if M.config.procGlow == PROC_PIXEL then WalkNative(GlowCheck) end
         AB.procRoutesStale = nil
     end
+    -- A button with a new spell painted its cost in Icon already.
+    if AB.showCosts then
+        if AB.costsStale then Walk(AB.SpellCosts.Paint) end
+        WalkNative(AB.SpellCosts.Paint)
+        AB.costsStale = nil
+    end
     for index = 1, 10 do
         local bar = AB.bars[index]
         if bar and not bar.native and Visible(bar) then Refill(bar) end
@@ -313,6 +320,7 @@ end
 local function NativeFullWalk()
     WalkNative(NativeColor)
     if M.config.procGlow == PROC_PIXEL then WalkNative(GlowCheck) end
+    if AB.showCosts then WalkNative(AB.SpellCosts.Paint) end
     if AB.flyoutMarkers then AB.Flyouts.RefreshMarkers() end
 end
 
@@ -394,18 +402,30 @@ Flush = function()
     local now = GetTime()
     local nativeFull = dirty.full
     if nativeFull then ExpandFull() end
-    PaintDirty()
+    if next(dirtySlots) or next(dirtyBars) or next(refillBars) then PaintDirty() end
     WalkDirty(now)
     if nativeFull then Run(dirty, "full", true, NativeFullWalk) end
-    FlushProtected()
+    if protected.grid or protected.routing or next(gridBars) then FlushProtected() end
     retryParked = Settle()
 end
 
 local function Mark(kind)
+    if scheduled then dirty[kind] = true return end
     local due = waiting[kind]
-    -- Only an equally early shared wake can replace this kind's next frame.
-    if due and dirty[kind] and throttled and sharedDue <= due and not scheduled and GetTime() < due then return end
+    if due and dirty[kind] and throttled and sharedDue <= due and GetTime() < due then return end
     dirty[kind] = true
+    -- WalkDirty gives the full cooldown pass first choice of the shared
+    -- timer. Never reserve a later deadline ahead of that pass.
+    if (kind == "actionbarCooldown" or kind == "cooldown") and not throttled and not retryParked then
+        local now, previous = GetTime(), last[kind]
+        local deadline = previous + CAP
+        if deadline > now and (last.cooldown >= previous or last.cooldown + CAP <= now)
+            and (not (protected.grid or protected.routing or next(gridBars)) or NS.IsCombatLocked()) then
+            waiting[kind] = deadline
+            Throttle(deadline - now, deadline)
+            return
+        end
+    end
     Schedule()
 end
 AB.Mark = Mark

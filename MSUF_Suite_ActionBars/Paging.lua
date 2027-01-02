@@ -180,10 +180,10 @@ function AB.PageDriver(config)
     if not SkyridingOptOut(config) then driver = driver .. "[bonusbar:5] 11; " end
     local custom = MainCustom(config)
     if custom then
-        if custom.final then return driver .. custom.driver end
+        if custom.final then return driver .. custom.driver, custom.pages end
         driver = driver .. custom.driver .. "; "
     end
-    return driver .. "1"
+    return driver .. "1", custom and custom.pages
 end
 
 -- The special states can fall back to Blizzard's numeric page. Keep their
@@ -225,7 +225,8 @@ local function ApplyMainPaging(config)
     if mirrorChanged then header:SetAttribute("mirror", mirror) end
     local reservedChanged = ApplyReservations(header, config)
     local state = header:GetAttribute("state-page")
-    local driver = AB.PageDriver(config)
+    local driver, customPages = AB.PageDriver(config)
+    bar.customPages = customPages
     local restarting = not bar.pageDriver
     local driverChanged = bar.pageDriver ~= driver
     if driverChanged then

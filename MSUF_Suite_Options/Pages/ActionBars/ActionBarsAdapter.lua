@@ -581,7 +581,7 @@ Adapter.RowShown = P.MergedRows.RowShown(ID)
 
 ------------------------------------------------------------------ hooks
 -- Hosted parts switch with their own module's rule (the list switch).
-local SHARED_SWITCH = { cooldownText = "cooldownNumbers", flyouts = "flyoutArrow" }
+local SHARED_SWITCH = { cooldownText = "cooldownNumbers", cost = "spellCosts", flyouts = "flyoutArrow" }
 local HOSTED_SWITCH = { keyAudit = "keyAudit", autoUprank = "autoUprank" }
 local function HostedRule(part)
     local id = HOSTED_SWITCH[part and part.key or ""]

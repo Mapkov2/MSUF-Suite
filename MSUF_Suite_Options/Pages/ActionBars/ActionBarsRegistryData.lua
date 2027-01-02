@@ -98,10 +98,11 @@ local function SharedVisibilityValues(id, keys, choice)
     end
     return changes and values or nil
 end
--- Bar 1 in forms (the keys: keep its page in every form, keep it in Moonkin Form): the second switch only
--- counts while the first is off, as the catalog's disabledBy says.
-local FORM_CHOICES = { { "Switch pages with the form", false, false }, { "Keep its page in Moonkin Form", false, true },
-    { "Keep its page in every form", true } }
+-- Forever has no Moonkin bonus page. Leave the saved Retail preference untouched.
+local FORM_CHOICES = P.Suite.Client.isForever
+    and { { "Switch pages with the form", false }, { "Keep its page in every form", true } }
+    or { { "Switch pages with the form", false, false }, { "Keep its page in Moonkin Form", false, true },
+        { "Keep its page in every form", true } }
 -- One group row of settings that share scope, section and flags.
 local function Family(id, scope, section, flags, ...)
     local row = { id }
@@ -365,6 +366,16 @@ Data[#Data + 1] = function(BITS, ALL)
         },
         { "shown",
             { "hideEmptyCharges", SH, "cooldowns", basics = true },
+        },
+        { "cost", "Spell costs", "texts", SH, presence = "spellCosts" },
+        { "colors",
+            { "spellCostColor", SH, "cooldowns", basics = true },
+        },
+        { "text",
+            { "spellCostSize", SH, "cooldowns", basics = true },
+        },
+        { "shown",
+            { "spellCosts", SH, "cooldowns", basics = true, presence = true },
         },
         { "cooldownText", "Countdown", "texts", ALL, presence = "cooldownNumbers", handles = "cooldown" },
         { "size",

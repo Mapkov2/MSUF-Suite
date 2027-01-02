@@ -25,6 +25,7 @@ KeyAudit.lua
 Style.lua
 Masque.lua
 RangeText.lua
+SpellCosts.lua
 MediaBorder.lua
 ExtraButtons.lua
 VirtualPaint.lua
