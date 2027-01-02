@@ -38,6 +38,7 @@ local Run, Settle, ResetUnits = S.NewUnitRunner()
 -- Layout requests of runtime paths (Layout.Request) and the item entries
 -- bag cooldowns refresh: both tables keep their identity (wiped in place).
 local layoutRequests, bagEntries = C.Layout.dirty, C.Index.bags
+local Index, Effects = C.Index, C.Effects
 -- The plan (and its generation) each bar was last synced with.
 local seenPlan, seenGen = {}, {}
 local scheduled = false
@@ -378,10 +379,10 @@ local function FlushStructure()
 end
 
 -- Cooldown state of marked entries, usability of visible icons, effects.
-local function FlushEntries()
-    if dirty.cooldowns then
-        dirty.cooldowns = false
-        Run(dirty, "cooldowns", true, MarkPlans)
+local function FlushEntries(flags)
+    if flags.cooldowns then
+        flags.cooldowns = false
+        Run(flags, "cooldowns", true, MarkPlans)
     end
     if next(behavior) then
         for slot in pairs(behavior) do
@@ -391,8 +392,8 @@ local function FlushEntries()
     end
     -- A capped bag cooldown refresh (Events.lua OnBag) marks the item and
     -- equipment entries as Mark would: "item" never replaces a pending mark.
-    if dirty.bags then
-        dirty.bags = false
+    if flags.bags then
+        flags.bags = false
         for i = 1, #bagEntries do
             local entry = bagEntries[i]
             if marked[entry] == nil then
@@ -401,25 +402,26 @@ local function FlushEntries()
         end
     end
     if next(marked) then
-        local timeQueries = C.Index.hasSharedTimeSpells and C.Time.BeginQueries()
+        local timeQueries = Index.hasSharedTimeSpells and C.Time.BeginQueries()
         for entry, reason in pairs(marked) do
             marked[entry] = nil
             if entry.icon and entry.slot then Run(marked, entry, reason, EntryUnit, entry, reason) end
         end
         if timeQueries then C.Time.EndQueries() end
     end
-    local batch = dirty.usable
+    local batch = flags.usable
     if batch then
-        dirty.usable = false
-        if batch == true or not C.Index.mixedUsable then
-            Run(dirty, "usable", true, usableUnit)
-        else
-            Run(dirty, "usable", true, usableUnit, batch)
-        end
+        flags.usable = false
+        local full = batch == true or not Index.mixedUsable
+        local list = full and Index.usable or batch
+        if usableUnit == UsableUnit and not usableQueries.used and not flags.virtual and list.directCount == #list then
+            Run(flags, "usable", true, Effects.DirectUsable, list)
+        elseif full then Run(flags, "usable", true, usableUnit)
+        else Run(flags, "usable", true, usableUnit, batch) end
     end
-    if dirty.virtual then
-        dirty.virtual = false
-        Run(dirty, "virtual", true, C.ActionUsableGlows.Virtual, usableSpells)
+    if flags.virtual then
+        flags.virtual = false
+        Run(flags, "virtual", true, C.ActionUsableGlows.Virtual, usableSpells)
     end
     if usableQueries.used then
         usableQueries.used = false
@@ -436,9 +438,9 @@ local function FlushEntries()
             wipe(usableItems.noPower)
         end
     end
-    if dirty.effects then
-        dirty.effects = false
-        Run(dirty, "effects", true, EffectsUnit)
+    if flags.effects then
+        flags.effects = false
+        Run(flags, "effects", true, EffectsUnit)
     end
 end
 
@@ -506,11 +508,10 @@ FlushNow = function()
     end
     local flags = dirty
     if flags.catalog or flags.resolve or flags.index or flags.events then FlushData() end
-    if next(sync) ~= nil or next(style) ~= nil then FlushStructure() end
-    FlushEntries()
+    if next(sync) or next(style) then FlushStructure() end
+    FlushEntries(flags)
     if flags.keybinds or flags.keysLater or flags.alerts then FlushTextsAndSounds() end
-    local placement = flags.layout or flags.visibility or next(laid) ~= nil or next(visible) ~= nil
-        or next(layoutRequests) ~= nil
+    local placement = flags.layout or flags.visibility or next(laid) or next(visible) or next(layoutRequests)
     if placement then FlushPlacement() end
     scheduled = false
     if Settle() then return end

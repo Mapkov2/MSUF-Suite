@@ -79,7 +79,7 @@ local function PrepareRules(entry, view)
     local rules = entry.cooldownRules
     if not rules or rules.owner ~= entry then rules = { owner = entry } end
     local ov = entry.ov
-    rules.view, rules.usableSpell = view, nil
+    rules.view, rules.directView = view, nil
     local showGCD = ov.showGCD
     if showGCD == nil then showGCD = C.state.showGCD end
     entry.indexedShowGCD, entry.indexedGCDChoices = showGCD == true, ov
@@ -137,7 +137,7 @@ local function AddCooldown(entry, view)
         rules = PrepareRules(entry, view)
     end
     -- Compile the source only. The actual spell and its answers stay live.
-    rules.usableSpell = not item and not category and view and (view.usable or rules.readyResources)
+    rules.directView = not item and not category and view and (view.usable or rules.readyResources) and view or nil
     if not item and not category then Push(Index.spells, entry) end
     if entry.indexedShowGCD then Push(Index.gcd, entry) end
     if entry.charges then Push(Index.charged, entry) end

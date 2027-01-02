@@ -5471,6 +5471,36 @@ end
         local growth = collectgarbage("count") - base
         collectgarbage("restart")
         assert(growth < 2, "Multi-DoT allocated records for settled plate churn: "..growth.." KiB")
+        -- Multi-plate burst churn reuses pooled records and skips attackable/death
+        -- queries on idle dungeon/raid plates before combat checks pass.
+        local burst, attackCalls, deadCalls = {}, 0, 0
+        local origAttack, origDead = UnitCanAttack, UnitIsDeadOrGhost
+        rawset(_G, "UnitCanAttack", function(...) attackCalls = attackCalls + 1 return origAttack(...) end)
+        rawset(_G, "UnitIsDeadOrGhost", function(...) deadCalls = deadCalls + 1 return origDead(...) end)
+        for i = 3, 8 do
+            local token = Plate(i)
+            fighting[token] = false
+            burst[#burst + 1] = token
+        end
+        local function BurstVisit()
+            for j = 1, #burst do T.Event(nil, "NAME_PLATE_UNIT_ADDED", burst[j]) end
+            Drain()
+            for j = 1, #burst do T.Event(nil, "NAME_PLATE_UNIT_REMOVED", burst[j]) end
+            Drain()
+        end
+        BurstVisit()
+        assert(attackCalls == 0 and deadCalls == 0,
+            "idle dungeon plates queried attackable/death before combat check")
+        rawset(_G, "UnitCanAttack", origAttack)
+        rawset(_G, "UnitIsDeadOrGhost", origDead)
+        for _ = 1, 4 do BurstVisit() end
+        collectgarbage("collect")
+        collectgarbage("stop")
+        local burstBase = collectgarbage("count")
+        for _ = 1, 32 do BurstVisit() end
+        local burstGrowth = collectgarbage("count") - burstBase
+        collectgarbage("restart")
+        assert(burstGrowth < 2, "Multi-DoT allocated records on multi-plate churn: "..burstGrowth.." KiB")
         -- Removal can also precede the queued check or the delayed retry.
         T.Event(nil,"NAME_PLATE_UNIT_ADDED",unit)
         T.Event(nil,"NAME_PLATE_UNIT_REMOVED",unit)
@@ -5755,7 +5785,12 @@ end
         Frames(21)
         assert(not T.pending and #containers==before+40 and Count()==0,"prepare at most one pair per enemy")
         local board=R[V.Frame()].kids[1]
-        local built, sizes=tally.made, Calls(V.Frame(),"SetSize")
+        local built, sizes = tally.made, Calls(V.Frame(),"SetSize")
+        local root, show, shows = V.Frame(), Methods.Show, 0
+        function Methods:Show()
+            if self == root then shows = shows + 1 end
+            return show(self)
+        end
         Plate(1)
         C.state.inCombat,COMBAT,ACCESS,AURAS_SECRET=true,true,false,true
         T.Combat()
@@ -5767,6 +5802,8 @@ end
         local size=Args(V.Frame(),"SetSize")
         assert(size[1]<=800 and size[2]<=600 and Args(board,"SetScale")[1]<1,"fit a wide twenty-enemy pull on screen")
         assert(Calls(V.Frame(),"SetSize")==sizes+1,"one layout for the whole burst")
+        Methods.Show = show
+        assert(shows == 1 and root:IsShown(), "root:Show must run once per visible burst, got " .. shows)
         for i=1,20 do
             local dot, plate=R[containers[before+2*i-1]],R[containers[before+2*i]]
             assert(dot.unit=="nameplate"..i and plate.unit==dot.unit and dot.slots.dot6.cand.includeSpellIDs[15407])

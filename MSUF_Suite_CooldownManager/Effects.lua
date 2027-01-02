@@ -7,7 +7,7 @@ local C = P.CDM
 local K, bars, views = C.Const, C.bars, C.views
 local KIND = K.KIND
 local USABLE, USABLE_TINT = S.USABLE, S.USABLE_TINT
-local DEFAULT_USABLE = USABLE and USABLE.USABLE
+local DEFAULT_USABLE, NO_POWER, UNUSABLE = USABLE and USABLE.USABLE, USABLE and USABLE.NO_POWER, USABLE and USABLE.UNUSABLE
 local Effects = {}
 C.Effects = Effects
 local Public = S.Public
@@ -337,11 +337,20 @@ function Effects.Tint(entry)
 end
 local Tint = Effects.Tint
 
--- Only the broadcast defers hidden icons. Bars catch up through Visibility.Paint.
+-- A non-charge spell has no ready feedback while cooling. Never defer a
+-- tint, a visibility/glow consumer, a preview, or an unknown charge state.
+local function CanWait(entry, icon, view, preview)
+    local ov = entry.ov
+    return entry.charges == false and not preview and icon.tint == DEFAULT_USABLE
+        and icon.tintGen == (view.behaviorGen or 0) and not (ov and (ov.usableOnly or ov.actionUsableGlow))
+end
 function Effects.UsableShown(entry)
-    if not entry.icon then return false end
-    local bar = bars[entry.slot]
+    local bar = entry.icon and bars[entry.slot]
     if not bar or bar.hidden == true then return false end
+    if entry.usablePending == "cooling" and entry.cooling then
+        local view = views[entry.slot]
+        if view and not view.usable and CanWait(entry, entry.icon, view, C.state.preview) then return false end
+    end
     if not entry.outOfRange then return true end
     local view, rules = views[entry.slot], entry.cooldownRules
     if not view then return false end
@@ -349,7 +358,7 @@ function Effects.UsableShown(entry)
     return K.Pick(entry.ov or EMPTY, view, "readyResources")
 end
 
-function Effects.Usable(entry, queries, shownOnly)
+function Effects.Usable(entry, queries, shownOnly, ending)
     local slot, icon = entry.slot, entry.icon
     if shownOnly then
         local bar = bars[slot]
@@ -357,7 +366,7 @@ function Effects.Usable(entry, queries, shownOnly)
     end
     local view, rules = views[slot], entry.cooldownRules
     local id, reader, resourceRule = entry.spell, IsUsable, rules and rules.readyResources
-    if not (rules and rules.usableSpell and rules.view == view) then
+    if not (view and rules and rules.directView == view) then
         if not view then resourceRule, reader = nil, nil
         else
             if not rules then
@@ -388,6 +397,10 @@ function Effects.Usable(entry, queries, shownOnly)
             -- A capped icon catches up before layout reveals it. Always consume a same-pass answer above.
             entry.usablePending, entry.resourcesAvailable = true, previous
             return
+        elseif shownOnly and not tint and entry.cooling and rules and rules.directView == view
+            and CanWait(entry, icon, view, C.state.preview) then
+            entry.usablePending, entry.resourcesAvailable = "cooling", previous
+            return
         else
             usable, noPower = reader(id)
             if queries then
@@ -401,7 +414,7 @@ function Effects.Usable(entry, queries, shownOnly)
             if tint and issecret(usable) then usable = nil end
         end
         if noPower == false then entry.resourcesAvailable = true end
-        if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, shownOnly) end
+        if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, shownOnly, ending) end
         if tint and usable == false then
             code = noPower and USABLE.NO_POWER or USABLE.UNUSABLE
         end
@@ -416,35 +429,35 @@ end
 -- current spell, bar and rules. Let Usable handle caps, rebinds and secrets
 -- before a read, so there is never a second query for the same answer.
 function Effects.DirectUsable(list)
-    local preview, fallback = C.state.preview, Effects.Usable
+    local preview, fallback, default = C.state.preview, Effects.Usable, DEFAULT_USABLE
+    local liveBars, liveViews, scrub = bars, views, Scrub
     for i = 1, #list do
         local entry = list[i]
         if entry.hidden and not entry.resourceMode and not preview then
             entry.usablePending = true
         else
             local slot, icon = entry.slot, entry.icon
-            local bar = bars[slot]
+            local bar = liveBars[slot]
             if icon and bar and bar.hidden ~= true then
-                local view, rules, id = views[slot], entry.cooldownRules, entry.spell
-                if not (rules and rules.usableSpell and rules.view == view)
-                    or icon.layShown == false or issecret(id) or not id then
+                local rules, id = entry.cooldownRules, entry.spell
+                local view = rules and rules.directView
+                if not view or view ~= liveViews[slot] or icon.layShown == false or issecret(id) or not id then
                     fallback(entry, nil, true)
+                elseif entry.cooling and not view.usable and CanWait(entry, icon, view, preview) then
+                    entry.usablePending = "cooling"
                 elseif not entry.outOfRange or rules.readyResources then
-                    local previous, tint, ready = entry.resourcesAvailable, view.usable, rules.readyResources
-                    entry.resourcesAvailable = nil
                     local usable, noPower = IsUsable(id)
-                    if Scrub then usable, noPower = Scrub(usable, noPower)
-                    else
+                    if scrub then usable, noPower = scrub(usable, noPower) else
                         if issecret(noPower) then noPower = nil end
-                        if tint and issecret(usable) then usable = nil end
+                        if not view.usable or issecret(usable) then usable = nil end
                     end
-                    if noPower == false then entry.resourcesAvailable = true end
+                    local code, previous = default, entry.resourcesAvailable
+                    if usable == false and view.usable then code = noPower and NO_POWER or UNUSABLE end
+                    if noPower ~= false then entry.resourcesAvailable = nil else entry.resourcesAvailable = true end
                     if entry.resourceMode and entry.resourceLow ~= noPower then C.Time.Resources(entry, noPower, true) end
-                    local code = DEFAULT_USABLE
-                    if tint and usable == false then code = noPower and USABLE.NO_POWER or USABLE.UNUSABLE end
                     entry.usableCode = code
                     if icon.tint ~= code or icon.tintGen ~= (view.behaviorGen or 0) then Tint(entry) end
-                    if ready and previous ~= entry.resourcesAvailable then Effects.RefreshReady(entry) end
+                    if rules.readyResources and previous ~= entry.resourcesAvailable then Effects.RefreshReady(entry) end
                     entry.usablePending = nil
                 end
             end
@@ -461,10 +474,7 @@ end
 
 local function Drop(spell)
     local count = (rangeRefs[spell] or 1) - 1
-    if count > 0 then
-        rangeRefs[spell] = count
-        return
-    end
+    if count > 0 then rangeRefs[spell] = count return end
     rangeRefs[spell] = nil
     EnableRangeCheck(spell, false)
 end
@@ -500,11 +510,7 @@ function Effects.Range(entry, inRange)
     if entry.outOfRange == out then return end
     local wasOut = entry.outOfRange
     entry.outOfRange = out
-    if wasOut and not out then
-        Effects.Usable(entry)
-    else
-        Tint(entry)
-    end
+    if wasOut and not out then Effects.Usable(entry) else Tint(entry) end
 end
 
 -- Target changes: re-read the held check without touching references.
@@ -514,11 +520,7 @@ function Effects.ReadRange(entry)
     local before = entry.outOfRange
     Seed(entry, spell)
     if before ~= entry.outOfRange then
-        if before and not entry.outOfRange then
-            Effects.Usable(entry)
-        else
-            Tint(entry)
-        end
+        if before and not entry.outOfRange then Effects.Usable(entry) else Tint(entry) end
     end
 end
 
@@ -633,13 +635,14 @@ function Effects.Proc(entry, on)
 end
 
 -- Rebinds and show catch-up share the same synchronous query domain.
-local function SeedUsable(entry, queries)
+local function SeedUsable(entry, queries, ending)
     if queries then
         queries.used = true
         queries = entry.src == "i" and queries.items or queries.spells
     end
-    Effects.Usable(entry, queries)
+    Effects.Usable(entry, queries, nil, ending)
 end
+Effects.SeedUsable = SeedUsable
 -- Changed icon, spell, choices or bar behavior: bind proc, range and usable state.
 local function Bind(entry, icon, view, queries)
     icon.fxEntry, icon.fxOv, icon.fxGen, icon.fxSpell = entry, entry.ov, view.behaviorGen, entry.spell
@@ -757,11 +760,7 @@ end
 local function UnparkGlow(icon)
     local glow, gate = icon.parkedGlow, icon.effectGate
     icon.parkedGlow = nil
-    if gate then
-        glow:SetParent(gate)
-    else
-        icon.effectGate = icon.parkedGate
-    end
+    if gate then glow:SetParent(gate) else icon.effectGate = icon.parkedGate end
     icon.parkedGate = nil
     glow:SetFrameLevel(icon:GetFrameLevel() + K.LEVEL.glow)
     icon.glow, fxIcons[icon] = glow, true
@@ -773,9 +772,7 @@ function Effects.ParkOwnedGlow(icon)
     HideGlow(icon)
     ParkGlow(icon, icon.glow)
 end
-function Effects.ResumeOwnedGlow(icon)
-    if icon.parkedGlow then UnparkGlow(icon) end
-end
+function Effects.ResumeOwnedGlow(icon) if icon.parkedGlow then UnparkGlow(icon) end end
 
 -- Refresh shape-dependent memos and prepare hidden glows before combat.
 function Effects.Reshaped(icon, view)

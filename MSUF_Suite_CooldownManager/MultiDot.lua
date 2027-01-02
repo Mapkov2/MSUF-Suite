@@ -11,7 +11,8 @@ C.MultiDot = T
 local units, dirty, slots, delayed = {}, {}, {}, {}
 local count, serial, showing = 0, 0, false
 local plan, watching, encounter, below, empty, retry
-local first, last, spare, draining
+local first, last, draining
+local spares, spareN, SPARE_MAX = {}, 0, 24
 local Queue, Resume, Recheck, belowKey, emptyKey
 local armed, pendingFill
 local selected, practice, refreshTarget, focusSerial
@@ -53,21 +54,29 @@ local function Watch(on)
     watching = on
     C.Events.MultiDotWatch(on, on and plan.practice)
 end
+local function Recycle(r)
+    if spareN < SPARE_MAX then
+        C.wipe(r)
+        spareN = spareN + 1
+        spares[spareN] = r
+    end
+end
 local function Reset()
     if watching then Watch(false) end
     if showing then Clear() end
     C.wipe(units)
     C.wipe(dirty)
     C.wipe(delayed)
-    first, last, count, serial, spare = nil, nil, 0, 0, nil
+    C.wipe(spares)
+    first, last, count, serial, spareN = nil, nil, 0, 0, 0
     below, empty, retry, pendingFill = nil, nil, nil, nil
     selected, practice, refreshTarget, focusSerial = nil, nil, nil, nil
 end
 local function Mark(unit)
     local r = units[unit]
     if not r then
-        if spare then
-            r, spare = spare, nil
+        if spareN > 0 then
+            r, spares[spareN], spareN = spares[spareN], nil, spareN - 1
             r.unit = unit
         else
             r = { unit = unit }
@@ -82,7 +91,7 @@ local function MissingAnchor(r)
     return r.slot and not r.bar and (plan.mark or plan.timer)
 end
 function T.Event(_, event, unit)
-    if not watching or not Token(unit) then return end
+    if not watching or not Public(unit) or type(unit) ~= "string" or not S.NameplateUnit[unit] then return end
     local r = units[unit]
     if plan.practice and (event == "NAME_PLATE_UNIT_ADDED" or event == "NAME_PLATE_UNIT_REMOVED")
         and (unit == selected or not selected and event == "NAME_PLATE_UNIT_ADDED") then
@@ -92,23 +101,24 @@ function T.Event(_, event, unit)
     -- A snapshot queued earlier in this frame has no assigned ID yet.
     if r and (event == "NAME_PLATE_UNIT_REMOVED" or event == "NAME_PLATE_UNIT_ADDED" and r.id) then
         units[unit] = nil
+        if delayed[unit] == r then delayed[unit] = nil end
         if unit == selected then Queue(true) end
         if r.live then
             Drop(r)
             if count == 0 then Clear() end
             Queue(true)
         end
-        -- Keep at most one detached record. A queued check, delayed retry or
-        -- practice target still owns the old identity even after removal.
-        if not spare and not draining and not r.dirty and r ~= practice and delayed[unit] ~= r then
-            C.wipe(r)
-            spare = r
+        -- Pool detached records once no queued check, delayed retry or
+        -- practice target still owns the old identity.
+        if not draining and not r.dirty and r ~= practice then
+            Recycle(r)
         end
     end
     if event ~= "NAME_PLATE_UNIT_REMOVED" then
         -- Threat changes only wake an idle plate. Flags and removal cover
         -- the end of a binding without polling every combat unit.
-        if event == "UNIT_THREAT_LIST_UPDATE" and r and r.live and not r.idle and not MissingAnchor(r) then return end
+        if event == "UNIT_THREAT_LIST_UPDATE" and r and r.live and not r.idle
+            and not (r.slot and not r.bar and (plan.mark or plan.timer)) then return end
         Mark(unit)
         if event == "NAME_PLATE_UNIT_ADDED" then
             delayed[unit] = units[unit]
@@ -144,11 +154,24 @@ local function NPC(unit)
     return true
 end
 local function Fighting(r, unit)
-    if not Attackable(unit) then return false end
+    if not plan.practice then
+        -- In dungeons and raids only combat units qualify; reject idle plates
+        -- before the heavier attackable and death checks.
+        local combat = UnitAffectingCombat(unit)
+        if not Public(combat) or combat ~= true then return false end
+        local attack = UnitCanAttack("player", unit)
+        if not Public(attack) or not attack then return false end
+        local dead = UnitIsDeadOrGhost(unit)
+        return Public(dead) and dead == false
+    end
+    local attack = UnitCanAttack("player", unit)
+    if not Public(attack) or not attack then return false end
+    local dead = UnitIsDeadOrGhost(unit)
+    if not Public(dead) or dead ~= false then return false end
     local combat = UnitAffectingCombat(unit)
     if not Public(combat) then return false end
     if combat == true then return true end
-    if combat == false and plan.practice and C.state.inCombat and (practice or unit == selected) and NPC(unit) then
+    if combat == false and C.state.inCombat and (practice or unit == selected) and NPC(unit) then
         r.idle = true
         return practice ~= nil
     end
@@ -180,22 +203,27 @@ function T.Target()
     Queue(true)
 end
 -- Waitlisted enemies and a single boss never need a health-bar lookup.
-local function HealthBar(r)
-    if not (plan.mark or plan.timer) or not Safe(r.plate) then return end
-    local uf = r.plate.UnitFrame
-    if not Safe(uf) then return end
+local function HealthBar(r, checkedPlate)
+    if not (plan.mark or plan.timer) then return end
+    local plate, isForbidden = checkedPlate or r.plate, NS.Safety.IsForbidden
+    if not checkedPlate and not (Public(plate) and plate and not isForbidden(plate)) then return end
+    local uf = plate.UnitFrame
+    if not (Public(uf) and uf and not isForbidden(uf)) then return end
     local bars = uf.HealthBarsContainer
-    local bar = Safe(bars) and bars.healthBar
-    if Safe(bar) and V.CanAnchor(bar) then return bar end
+    local bar = Public(bars) and bars and not isForbidden(bars) and bars.healthBar
+    if Public(bar) and bar and not isForbidden(bar) and V.CanAnchor(bar) then return bar end
     bar = uf.healthBar
-    if Safe(bar) and V.CanAnchor(bar) then return bar end
+    if Public(bar) and bar and not isForbidden(bar) and V.CanAnchor(bar) then return bar end
 end
 local function Check(r)
     local unit = r.unit
     r.dirty = nil
-    if units[unit] ~= r then return false end
+    if units[unit] ~= r then
+        if r ~= practice and delayed[unit] ~= r then Recycle(r) end
+        return false
+    end
     local plate = C_NamePlate.GetNamePlateForUnit(unit)
-    local token = Safe(plate) and plate.unitToken
+    local token = Public(plate) and plate and not NS.Safety.IsForbidden(plate) and plate.unitToken
     r.idle = nil
     if not Public(token) or token ~= unit or not Fighting(r, unit) then
         if not r.live then return false end
@@ -209,7 +237,7 @@ local function Check(r)
     end
     if r.live then
         if not r.slot then return false end
-        local bar = HealthBar(r)
+        local bar = HealthBar(r, plate)
         if r.bar == bar then return false end
         V.Unbind(r.slot)
         slots[r.slot], r.slot, r.warning, r.bar = nil, nil, nil, nil
@@ -371,8 +399,10 @@ local retryKey = C.NewWake(function()
     retry = nil
     if plan.practice then T.Target() end
     for unit, r in pairs(delayed) do
-        if units[unit] == r and (not r.live or MissingAnchor(r) or not C.state.inCombat) then Mark(unit) end
         delayed[unit] = nil
+        if units[unit] == r then
+            if not r.live or MissingAnchor(r) or not C.state.inCombat then Mark(unit) end
+        end
     end
 end)
 Recheck = function()

@@ -9,7 +9,7 @@ C.MultiDotDisplay = V
 -- Slots own all aura decisions. The backing art and the public enemy label
 -- are siblings of the container, never observers of its private children.
 local FILTER, NONE = "HARMFUL|PLAYER|INCLUDE_NAME_PLATE_ONLY", { maxDuration = 0 }
-local pool, root, board, counter, plan, span = {}, nil, nil, nil, nil, 0
+local pool, root, board, counter, plan, span, rootShown, editing = {}, nil, nil, nil, nil, 0, false, nil
 local function Layer(parent)
     local f = S.CreateFrame("Frame", nil, parent)
     f:EnableMouse(false)
@@ -488,6 +488,7 @@ function V.Begin(p)
     end
     counter:SetShown(p.header > 0)
     root:Hide()
+    rootShown = false
     plan, span = p, 0
     V.Place()
     return true
@@ -606,13 +607,18 @@ function V.Bind(i, unit, id, bar)
     if plan.hasAlerts then C.Alerts.Hush(rec) end
     if rec.loops then for _, anim in ipairs(rec.loops) do anim:Play() end end
     rec.frame:SetUnit(unit)
+    col.bound = true
     rec.frame:SetEnabled(true)
     col.holder:Show()
     if bar and plan.mark then
         col.number:SetText(title)
         Anchor(col.tag, bar, true)
+        col.tagged = true
+    elseif col.tagged then
+        col.tag:Hide()
+        col.tag:ClearAllPoints()
+        col.tagged = nil
     end
-    col.bound = true
 end
 function V.Warn(i, unit, bar)
     local col = pool[i]
@@ -630,15 +636,18 @@ function V.Unbind(i)
     local rec = col.dots
     rec.unit = nil
     if rec.loops then for _, anim in ipairs(rec.loops) do anim:Stop() end end
-    col.holder:Hide()
+    if col.bound or editing then col.holder:Hide() end
     if col.bound then rec.frame:SetEnabled(false) end
     if col.warning then
         col.warn:Hide()
         col.warn:ClearAllPoints()
         col.timer.frame:SetEnabled(false)
     end
-    if col.tag then col.tag:Hide() col.tag:ClearAllPoints() end
-    col.bound, col.warning = nil, nil
+    if col.tagged then
+        col.tag:Hide()
+        col.tag:ClearAllPoints()
+    end
+    col.bound, col.warning, col.tagged = nil, nil, nil
 end
 local function SizeBoard()
     local w, h = D.Bounds(plan, span)
@@ -656,7 +665,13 @@ local function SizeBoard()
     root:SetSize(w * scale, h * scale)
 end
 function V.Count(n, shown, last)
-    if shown == 0 then root:Hide() return end
+    if shown == 0 then
+        if rootShown then
+            rootShown = false
+            root:Hide()
+        end
+        return
+    end
     -- Reserve the whole burst once. The limited bind queue can then fill it
     -- without shifting the first enemies on each subsequent frame.
     last = math.max(last, math.min(n, plan.limit))
@@ -668,11 +683,13 @@ function V.Count(n, shown, last)
         counter:SetText(D.Count(n, shown))
         plan.total, plan.displayed = n, shown
     end
-    root:Show()
+    if not rootShown then
+        rootShown = true
+        root:Show()
+    end
 end
 -- Edit Mode only paints the public backing art. It never simulates or
 -- interrogates a native aura slot, even if a pull interrupts the preview.
-local editing
 local function Sample(cell, seconds)
     if not cell or cell.off then return end
     local look = cell.look
@@ -701,7 +718,10 @@ local function Sample(cell, seconds)
 end
 function V.Hide()
     if not root then return end
-    root:Hide()
+    if rootShown then
+        rootShown = false
+        root:Hide()
+    end
     if editing then
         for i = 1, editing do
             local col = pool[i]

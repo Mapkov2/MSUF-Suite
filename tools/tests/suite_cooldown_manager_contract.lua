@@ -1643,6 +1643,156 @@ do
         end
         Replay(false)
         Replay(true)
+        -- Cooling resource-only icons on a non-tinting bar defer usability reads
+        -- until cooldown end, while tinted bars keep reading while cooling.
+        do
+            local view, savedUsable, savedCD = C.views[e21.slot], C.views[e21.slot].usable, cdState[201]
+            local savedCharges, savedFull = e21.charges, e21.fullyCharged
+            for _, direct in ipairs({ false, true }) do
+                fast.directCount = direct and #fast or nil
+                view.usable = false
+                usable.low, cdState[201] = nil, nil
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+                ordinary(e21)
+                cdState[201] = { start = now, length = 8 }
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+                assert(e21.cooling == true, "cooling defer fixture did not enter cooldown")
+                local reads = usable.calls[201] or 0
+                e21.charges, e21.fullyCharged, usable.low = true, false, 201
+                Sweep(fast)
+                assert(usable.calls[201] == reads + 1 and e21.resourceLow, "partial charge missed resource loss")
+                e21.fullyCharged, usable.low = true, nil
+                Sweep(fast)
+                assert(usable.calls[201] == reads + 2 and e21.resourcesAvailable, "full charge missed ready resources")
+                e21.charges, e21.fullyCharged = nil, savedFull
+                Sweep(fast)
+                assert(usable.calls[201] == reads + 3, "unknown charge state deferred")
+                e21.charges = false
+                local before = usable.calls[201] or 0
+                Sweep(fast)
+                assert((usable.calls[201] or 0) == before and e21.usablePending == "cooling"
+                    and not C.Effects.UsableShown(e21),
+                    "cooling non-tinted resource icon still queried usability")
+                usable.low = 201
+                Sweep(fast)
+                assert((usable.calls[201] or 0) == before, "repeated cooling broadcast queried usability")
+                cdState[201] = nil
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+                assert((usable.calls[201] or 0) == before + 1 and not e21.cooling
+                    and e21.usablePending == nil and e21.resourceLow == true
+                    and e21.resourcesAvailable == nil,
+                    "cooldown end missed deferred low-resource catch-up")
+                cdState[201] = { start = now, length = 8 }
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+                Sweep(fast)
+                assert((usable.calls[201] or 0) == before + 1 and e21.usablePending == "cooling")
+                usable.low = nil
+                cdState[201] = nil
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+                assert((usable.calls[201] or 0) == before + 2 and e21.usablePending == nil
+                    and e21.resourceLow == false and e21.resourcesAvailable == true,
+                    "cooldown end missed deferred ready-resource catch-up")
+                view.usable = true
+                cdState[201] = { start = now, length = 8 }
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+                Sweep(fast)
+                assert((usable.calls[201] or 0) == before + 3 and C.Effects.UsableShown(e21),
+                    "tinted bar skipped usability read while cooling")
+                cdState[201] = nil
+                Fire("SPELL_UPDATE_COOLDOWN", 201); C.Flush.Now()
+            end
+            view.usable, cdState[201], usable.low = savedUsable, savedCD, nil
+            e21.charges, e21.fullyCharged = savedCharges, savedFull
+            fast.directCount = #fast
+        end
+        -- Active multi-icon tint bar (single bar + two bars): keeps all live
+        -- reads, tint/secret/range/cap/hidden edges, and SettingsChanged fallback.
+        do
+            local viewUti, viewEss = C.views[e22.slot], C.views.ess
+            local savedEssUsable = viewEss and viewEss.usable
+            local savedHiddenEss = C.bars.ess and C.bars.ess.hidden
+            local six = {}
+            for i = 1, 6 do
+                local t = {}
+                for k, v in pairs(e22) do t[k] = v end
+                t.ov = setmetatable({}, { __index = e22.ov })
+                t.icon = setmetatable({
+                    tex = { vc = { 1, 1, 1 }, SetVertexColor = function(self, r, g, b) self.vc = { r, g, b } end },
+                }, { __index = e22.icon })
+                t.cooldownRules = nil
+                t.spell, t.base, t.override, t.tooltip = 800 + i, 800 + i, nil, nil
+                t.linked = {}
+                six[i] = t
+            end
+            C.plans = { uti = { kind = plans.uti.kind, entries = six } }
+            C.Index.Rebuild()
+            C.plans = plans
+            local rebuilt = C.Index.usable
+            assert(rebuilt.directCount == 6, "six unique spells did not take the direct path")
+            Sweep(rebuilt)
+            local cost = 0
+            debug.sethook(function()
+                local path = debug.getinfo(2, "S").source:gsub("\\", "/")
+                if path:find("/MSUF_Suite_CooldownManager/", 1, true) then cost = cost + 1 end
+            end, "", 1)
+            Sweep(rebuilt)
+            debug.sethook()
+            assert(cost > 0 and cost <= 532, "six warm spell tints cost " .. cost .. " instructions")
+            local function SumReads()
+                local total = 0
+                for i = 1, 6 do total = total + (usable.calls[800 + i] or 0) end
+                return total
+            end
+            local baseReads, baseVisits = SumReads(), visits
+            usable[802], usable.low, usable[804] = false, 803, SECRET_BOOL
+            six[5].outOfRange = true
+            Sweep(rebuilt)
+            assert(SumReads() == baseReads + 5 and visits == baseVisits,
+                "6-icon tint sweep misread live spells or fell back unexpectedly")
+            assert(six[1].icon.tint == 1 and six[1].resourcesAvailable == true
+                and six[2].icon.tint == 3 and six[2].resourcesAvailable == true
+                and six[3].icon.tint == 2 and six[3].resourcesAvailable == nil
+                and six[4].icon.tint == 1 and six[4].resourcesAvailable == true,
+                "6-icon tint sweep lost tint, no-power, or secret state")
+            -- A single hidden/capped icon mid-bar still sweeps the remaining icons.
+            six[5].outOfRange = nil
+            six[2].hidden, six[4].icon.layShown = true, false
+            usable[802], usable.low, usable[804], usable[806] = nil, nil, nil, false
+            local midReads = SumReads()
+            Sweep(rebuilt)
+            assert(SumReads() == midReads + 4 and six[2].usablePending == true
+                and six[4].usablePending == true and six[6].icon.tint == 3,
+                "hidden or capped icon mid-bar broke remaining tint icons")
+            six[2].hidden, six[4].icon.layShown, usable[806] = false, cap, nil
+            -- SettingsChanged forces stale plans back to the general reader.
+            C.plans = { uti = { kind = plans.uti.kind, entries = six } }
+            C.Index.SettingsChanged(e22.slot, viewUti)
+            C.Flush.dirty.index = false
+            C.plans = plans
+            local fallbackVisits = visits
+            Sweep(rebuilt)
+            assert(visits == fallbackVisits + 6, "invalidated 6-icon plan skipped Effects.Usable fallback")
+            -- Two visible tinted bars (ess + uti) sweep both bars, and hiding one skips only it.
+            if viewEss and C.bars.ess then
+                viewEss.usable = true
+                for i = 4, 6 do six[i].slot = "ess" end
+                C.plans = {
+                    uti = { kind = plans.uti.kind, entries = { six[1], six[2], six[3] } },
+                    ess = { kind = plans.uti.kind, entries = { six[4], six[5], six[6] } },
+                }
+                C.Index.Rebuild()
+                C.plans = plans
+                local twoBar = C.Index.usable
+                assert(twoBar.directCount == 6, "two bars with distinct spells left the direct path")
+                local twoReads = SumReads()
+                Sweep(twoBar)
+                assert(SumReads() == twoReads + 6, "two-bar tint sweep missed icons on second bar")
+                C.bars.ess.hidden = true
+                Sweep(twoBar)
+                assert(SumReads() == twoReads + 9, "hidden second bar was still queried")
+                C.bars.ess.hidden, viewEss.usable = savedHiddenEss, savedEssUsable
+            end
+        end
         C.Effects.Usable, e21.ov = ordinary, old
         C.Index.Rebuild()
         ordinary(e21)

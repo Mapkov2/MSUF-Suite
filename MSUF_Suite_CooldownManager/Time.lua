@@ -648,14 +648,14 @@ local function Edge(entry, cooling, was, view)
     end
 end
 -- A known shortage ending can play the ready sound, never the screen pulse.
-function Time.Resources(entry, low, notify)
+function Time.Resources(entry, low, notify, ending)
     local previous, icon = entry.resourceLow, entry.icon
     entry.resourceLow = low
     if not icon or icon.sim then return end
-    if not entry.cooling and not (icon.chargeAlphaCurve and entry.charges and not C.state.preview) then
+    if (ending or not entry.cooling) and not (icon.chargeAlphaCurve and entry.charges and not C.state.preview) then
         Plain(icon, low and icon.lowDesat or 0, low and icon.lowAlpha or icon.readyAlpha)
     end
-    if icon.hideReady then C.Effects.Regate(entry, true) end
+    if icon.hideReady and not ending then C.Effects.Regate(entry, true) end
     if notify and previous == true and low == false and not entry.cooling and not C.state.preview then
         C.Alerts.Ready(entry, true)
     end
@@ -680,8 +680,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         Curves(icon, entry, view, usableQueries)
     end
     if reason == "full" then C.Icons.Apply(entry) end
-    local full = entry.fullyCharged
-    local cooling, empty
+    local full, cooling, empty = entry.fullyCharged
     if entry.equipSlot or src == "i" or src == "e" then
         cooling, empty = ItemState(entry, icon, reason)
     else
@@ -705,8 +704,9 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
         cooling = entry.cooling -- A public bag count can change independently of the timer.
     end
     empty = empty and icon.checkStock or false
+    local was, wasHidden, primaryChanged = entry.cooling, entry.hidden
+    if was and not cooling and entry.usablePending == "cooling" then C.Effects.SeedUsable(entry, usableQueries, true) end
     local hide = icon.hideReady and not cooling and (not entry.resourceMode or entry.resourcesAvailable)
-    local was, primaryChanged = entry.cooling
     if icon.mainRule then
         local main = icon.primary
         icon.primary = nil
@@ -722,7 +722,7 @@ function Time.Refresh(entry, reason, usableQueries, timeReads)
     entry.empty = empty
     local hidden = (hide or empty or icon.gate and entry.gated) and not C.state.preview or false
     -- An uninitialized entry starts visible.
-    local changed = entry.hidden ~= hidden and (entry.hidden ~= nil or hidden)
+    local changed = wasHidden ~= hidden and (wasHidden ~= nil or hidden)
     entry.hidden = hidden
     if was ~= cooling or changed or primaryChanged then
         if was ~= cooling then Edge(entry, cooling, was, view) end
