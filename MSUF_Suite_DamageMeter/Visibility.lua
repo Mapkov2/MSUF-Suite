@@ -331,12 +331,12 @@ local function VisibilityChanged(frame)
         D.lateJob:Clear()
         if D.threatJob then D.threatJob:Clear() end
     else
-        D.RefreshSessionIdentities()
+        local overallDamage = D.RefreshSessionIdentities()
         if M.lateDue then
             M.lateDue = false
             D.lateJob:Request()
         end
-        D.PaintDirty()
+        D.PaintDirty(overallDamage)
         D.SyncClock()
     end
 end
@@ -375,11 +375,7 @@ function M:OnEditModeChanged()
         self.editClosedWindow = nil
     end
     D.HideTip()
-    D.EvaluateVisibility()
-    for i = 1, D.MAX do
-        local win = D.windows[i]
-        if win and win.shown then D.ApplyHover(win) end
-    end
+    local overallDamage = D.EvaluateVisibility(nil, nil, true)
     D.MarkAll()
-    D.PaintDirty()
+    D.PaintDirty(overallDamage)
 end

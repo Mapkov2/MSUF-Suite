@@ -192,6 +192,24 @@ elseif selected == "hidden" or selected == "faded" then
         win.hover = false
         D.ApplyHover(win)
         assert(not f.Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"), "fading the last viewer kept data events")
+        local beforeEdit = Fetches()
+        S.SetEditMode(true)
+        assert(Fetches() == beforeEdit + 2 and not win.faded and not win.dirty and M.forced,
+            "revealing two lists in Edit Mode must read each once")
+        S.SetEditMode(false)
+        assert(win.faded and not f.Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"))
+        -- The HUD may reveal a faded window during the combat edge itself.
+        win.hover = true
+        f.SetCombat(true)
+        local beforeStart = Fetches()
+        f.Event("PLAYER_REGEN_DISABLED")
+        assert(Fetches() == beforeStart + 1 and not win.faded and not win.dirty and f.Registered("DAMAGE_METER_COMBAT_SESSION_UPDATED"),
+            "combat reveal must read one fresh list and resume session events")
+        win.hover = false
+        D.ApplyHover(win)
+        f.SetCombat(false)
+        f.Event("PLAYER_REGEN_ENABLED")
+        f.RunAfters(.5)
         local party = {
             player = { name = "Me", class = "MAGE", guid = "Player-1", spec = 135932, total = 500, pps = 5 },
             party1 = { name = "Tank-Realm", class = "WARRIOR", guid = "Player-Tank", spec = 132355, total = 1000, pps = 10 },
@@ -201,9 +219,12 @@ elseif selected == "hidden" or selected == "faded" then
         f.SetRoster({ party.party1, party.player })
         f.SetZone("party")
         Settings({ enabled = false })
-        Settings({ enabled = true, combatDetails = true })
+        Settings({ enabled = true, combatDetails = true, w1Session = 2 })
+        local beforeHover = Fetches()
         win.hover = true
         D.ApplyHover(win)
+        assert(Fetches() == beforeHover + 1 and win.sessionType == D.OVERALL and win.count == 2,
+            "party reveal fetched Overall damage twice")
         local secretRow = { sourceGUID = f.Secret("guid"), classFilename = "WARRIOR", specIconID = 132355 }
         assert(D.Identity(secretRow, win) == "Player-Tank", "first party hover reveal did not seed readable identities")
         f.SetCombat(true)
@@ -225,6 +246,16 @@ elseif selected == "hidden" or selected == "faded" then
             local handler = probe and probe:GetScript(visible and "OnShow" or "OnHide")
             if handler then handler(probe) end
         end
+        f.SetZone("party")
+        Settings({ combatDetails = true, w1Session = 2 })
+        ParentVisible(false)
+        D.ClearIdentities()
+        local beforeShow = Fetches()
+        ParentVisible(true)
+        assert(Fetches() == beforeShow + 2 and win.sessionType == D.OVERALL,
+            "showing the UI read Overall damage twice or skipped healing")
+        f.SetZone("none")
+        Settings({ w1Session = 1 })
         f.SetCombat(true)
         f.Event("PLAYER_REGEN_DISABLED")
         ParentVisible(false)

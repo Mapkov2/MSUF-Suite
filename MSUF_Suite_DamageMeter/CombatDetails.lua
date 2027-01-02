@@ -325,7 +325,6 @@ local function ReadParty()
         local unit = partyUnits[i]
         local guid, class = UnitGUID(unit), UnitClassBase(unit)
         if not Public(class) then return false end
-        local known = Public(guid) and type(guid) == "string"
         if class == nil then
             local exists = UnitExists(unit)
             if not Public(exists) then return false end
@@ -336,6 +335,7 @@ local function ReadParty()
             end
         end
         if type(class) == "string" then
+            local known = Public(guid) and type(guid) == "string"
             if known then rosterGUIDs[guid] = class else rosterReady = false end
             -- A classmate without a readable GUID still rules out a unique match.
             rosterClasses[class] = rosterClasses[class] == nil and known and guid or false
@@ -377,7 +377,15 @@ end
 local function ReadIdentities(session)
     D.ClearIdentities()
     if not (M.prepareParty or (M.anyShown and M.dataVisible)) or not ReadParty() then return end
-    session = session or C_DamageMeter.GetCombatSessionFromType(D.OVERALL, D.TYPE.DamageDone)
+    if not session then
+        -- A duplicate class or unreadable GUID cannot identify a secret row.
+        local candidate
+        for _, guid in pairs(rosterClasses) do
+            if guid then candidate = true break end
+        end
+        if not candidate then return end
+        session = C_DamageMeter.GetCombatSessionFromType(D.OVERALL, D.TYPE.DamageDone)
+    end
     if not Public(session) then return end
     local sources = session and session.combatSources
     ApplySources(sources, D.Count(sources))
@@ -400,9 +408,10 @@ function D.SeedIdentities(fillMissing, recheck)
     end
     if not missing and not recheck then return end
     local session = C_DamageMeter.GetCombatSessionFromType(D.OVERALL, D.TYPE.DamageDone)
-    local sources = Public(session) and session and session.combatSources
+    if not Public(session) or not session then return end
+    local sources = session.combatSources
     local count = D.Count(sources)
-    if count == 0 then return end
+    if count == 0 then return session end
     if not missing then
         -- A complete, watched party only needs the source check. Never add a new match here.
         ApplySources(sources, count, true, recheck)
@@ -412,7 +421,7 @@ function D.SeedIdentities(fillMissing, recheck)
     for i = 1, count do
         local guid, class = sources[i].sourceGUID, sources[i].classFilename
         if not Public(class) or type(class) ~= "string" then unclear = true end
-        if not Public(guid) then locked = true
+        if NS.IsSecret(guid) then locked = true
         elseif not rosterReady and type(guid) == "string" and not rosterGUIDs[guid] then refreshRoster = true end
     end
     if not locked and not unclear then return ReadIdentities(session) end
@@ -436,6 +445,13 @@ function D.RefreshSessionIdentities(recheck)
     if not M.config.combatDetails then return D.ClearIdentities() end
     if M.dataVisible or M.prepareParty then return D.SeedIdentities(true, recheck)
     elseif recheck then D.ClearIdentities() end
+end
+
+-- Only the immediate paint may borrow the raw list read for party identities.
+-- A filtered window still applies its own filter in FetchSession.
+function D.PartySnapshot(win, session)
+    if win.meterType == D.TYPE.DamageDone and not win.sessionID and win.sessionType == D.OVERALL
+        and not M.inCombat and not NS.IsCombatLocked() then return session end
 end
 
 function D.GroupIdentity(source, win)

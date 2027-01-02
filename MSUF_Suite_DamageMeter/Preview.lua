@@ -453,10 +453,10 @@ function S.DamageMeterPreview(which)
         end
     end
     D.HideTip()
-    D.EvaluateVisibility()
+    local overallDamage = D.EvaluateVisibility(nil, nil, true)
     Advance()
     D.MarkAll()
-    D.PaintDirty()
+    D.PaintDirty(overallDamage)
     return true
 end
 

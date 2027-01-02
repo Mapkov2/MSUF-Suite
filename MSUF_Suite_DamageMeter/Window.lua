@@ -414,7 +414,7 @@ function D.SetTimerText(win, seconds)
     end
 end
 
-function D.SetShown(win, show)
+function D.SetShown(win, show, paintAll)
     if show then
         if win.styleGen ~= M.styleGen then D.StyleWindow(win) end
         if win.entrance and (M.forced or win.previewed) then D.StopEntrance(win) end
@@ -426,7 +426,11 @@ function D.SetShown(win, show)
             D.SyncWatch()
             win.frame:Show()
         end
-        D.ApplyHover(win, nil, opening)
+        -- On combat edges and refresh the caller paints every list immediately.
+        -- Update the watch now, leaving the first data read to that single batch.
+        local faded = win.faded
+        D.ApplyHover(win, paintAll, opening)
+        if paintAll and faded ~= win.faded then D.SyncWatch() end
     elseif win.shown then
         D.StopEntrance(win)
         win.shown, win.hover = false, false
@@ -564,7 +568,7 @@ function D.Paint(win, session, reuseSession, snapshots)
     if M.sessionMuted and win.meterType ~= D.THREAT then D.ResumeSessionUpdates() end
     win.dirty = false
     if (win.ownSpells or win.bd.own) and D.ShowOwnSpells(win) or win.bd.open then
-        D.RefreshBreakdown(win)
+        D.RefreshBreakdown(win, nil, not reuseSession and session)
         return
     end
     if reuseSession then win.session = session else win.session = D.FetchSession(win, session, snapshots) end
@@ -615,19 +619,21 @@ function D.ApplyHover(win, deferred, opening)
             win.filteredCache, win.targetCache = nil, nil
             D.InvalidateTargets()
         end
+        local session
         if not deferred then
             local resumeIdentities = not fade and not M.dataVisible
             D.SyncWatch()
             D.UpdateEvents()
             if resumeIdentities and M.dataVisible and M.config.combatDetails then
-                D.SeedIdentities(true)
+                local overallDamage = D.SeedIdentities(true)
+                if overallDamage then session = D.PartySnapshot(win, overallDamage) end
                 M.partySeeded = true
             end
         end
         -- Faded windows skip painting; catch up once they are revealed.
         if not deferred and not fade and win.shown and win.dirty then
             D.PrepareRows(win)
-            D.Paint(win)
+            D.Paint(win, session)
         end
         if not deferred and not fade and win.shown then D.UpdateTimers() end
         if not deferred and fade and not D.HasDirtyVisible() then D.CancelPaint() end

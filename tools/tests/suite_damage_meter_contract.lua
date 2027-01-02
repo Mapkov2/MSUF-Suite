@@ -850,6 +850,27 @@ do
         Mixed(nil, "0")
         Mixed(math.huge, "0")
         Mixed(0/0, "0")
+        M.style.numberFormat = D.VALUE_FORMAT.RATE
+        for _, rate in ipairs({15000, Secret("speed"), 15000}) do
+            source.amountPerSecond = rate
+            D.PaintSource(row, source, 1, session, win)
+            if IsSecret(rate) then
+                assert(Label(row.valueText.text) == "abbr:speed" and not row.mA and not row.mF)
+            else
+                assert(row.valueText.text == "15K" and row.mA == rate, "public rate lost its own memo")
+            end
+        end
+        -- A restricted rate must replace a cached public value. Returning
+        -- to that same public rate must write again, even in a pooled row.
+        for _, kind in ipairs({D.TYPE.Dps, D.TYPE.Hps, D.TYPE.DamageDone, D.TYPE.HealingDone}) do
+            M.style.numberFormat = D.perSecond[kind] and D.VALUE_FORMAT.PRIMARY or D.VALUE_FORMAT.RATE
+            D.SetValueText(row, kind, 100000, 15000, 200000, false)
+            local plain = row.valueText.text
+            D.SetValueText(row, kind, source.totalAmount, Secret("speed"), session.totalAmount, false)
+            assert(Label(row.valueText.text) == "abbr:speed" and not row.mF and not row.mA)
+            D.SetValueText(row, kind, 100000, 15000, 200000, false)
+            assert(row.valueText.text == plain and plain ~= nil)
+        end
         M.style.numberFormat = fmt
     end
     local client=Suite.Client
@@ -1419,12 +1440,21 @@ Row(win,1).scripts.OnClick(Row(win,1),"LeftButton")
 assert(win.bd.open and win.bdRows[1].nameText.text=="Spell133"
     and win.panel.targetsTab.shown and win.panel.spellsTab.shown,
     "clicked damage breakdown hid abilities or its target tab")
-win.panel.targetsTab.scripts.OnClick(win.panel.targetsTab)
+do
+    local reads = api.source
+    win.panel.targetsTab.scripts.OnClick(win.panel.targetsTab)
+    D.RefreshBreakdown(win)
+    assert(api.source==reads and not win.bd.source, "damage targets fetched unused player spells")
+end
 assert(win.bd.open and win.panel.title.text=="Tank"
     and win.bdRows[1].nameText.text=="Boss" and win.bdRows[1].valueText.text=="1.6K 80%"
     and win.bdRows[2].nameText.text=="Add" and win.bdRows[2].valueText.text=="400 20%",
     "target tab did not show target percentages")
-win.panel.spellsTab.scripts.OnClick(win.panel.spellsTab)
+do
+    local reads=api.source
+    win.panel.spellsTab.scripts.OnClick(win.panel.spellsTab)
+    assert(api.source==reads+1 and win.bd.source,"return to abilities did not fetch current spells")
+end
 assert(win.bd.open and win.bdRows[1].nameText.text=="Spell133",
     "abilities tab did not restore the spell breakdown")
 win.panel.scripts.OnClick(win.panel,"LeftButton")
@@ -1452,6 +1482,18 @@ win.session.combatSources[1].classFilename=""
 D.InvalidateTargets()
 assert(D.TargetGroups(win,win.session.combatSources[1])~=nil,
     "a source without a class lost its native enemy target data")
+do
+    local get=C_DamageMeter.GetCombatSessionSourceFromType
+    local count=0
+    C_DamageMeter.GetCombatSessionSourceFromType=function(_,_,guid,creature)
+        count=count+1
+        if guid and not creature then return {combatSpells={{}}} end
+        return {combatSpells={}}
+    end
+    assert(#D.EnemySource(win,nil,77).combatSpells==0 and count==1,"creature-only fallback repeated the same read")
+    assert(#D.EnemySource(win,"Creature-77",77).combatSpells==1 and count==4,"mixed identity lost a distinct fallback")
+    C_DamageMeter.GetCombatSessionSourceFromType=get
+end
 win.session.combatSources[1].classFilename=className
 api.secret=true
 D.InvalidateTargets()
@@ -1499,6 +1541,15 @@ assert(M.tip.title.text=="Tank - "..D.TypeName(2) and M.tip.rows[1].nameText.tex
     and M.tip.rows[5].nameText.text=="Healer" and api.source==targetSources+1,
     "healing recipients were not aggregated from one native source read")
 Row(win,1).scripts.OnLeave(Row(win,1))
+do
+    D.OpenBreakdown(win,1)
+    local reads=api.source
+    D.SetBreakdownView(win,"targets")
+    assert(api.source==reads+1 and win.bdRows[1].nameText.text=="Me","healing targets need the source")
+    D.SetBreakdownView(win,"spells")
+    assert(api.source==reads+1 and win.bdRows[1].nameText.text=="Spell2061 - Me","healing lost the spell list")
+    D.CloseBreakdown(win)
+end
 api.secret=true
 assert(D.TargetGroups(win,win.session.combatSources[1],Detail(2))==nil,
     "secret healing recipients were aggregated")
@@ -1901,14 +1952,39 @@ do
             return Fetches()-start
         end
         D.ClearIdentities()
+        local start=Fetches()
+        M:Refresh()
+        assert(Fetches()==start+1 and D.HasIdentities() and damage.count==#api.roster,
+            "refresh read the same Overall party list twice")
+        api.empty=true
+        assert(Late()==1 and damage.count==0,"an empty Overall list was fetched twice or left old rows")
+        api.empty=false
+        D.ClearIdentities()
         assert(Late()==1 and D.HasIdentities() and damage.session and damage.count==#api.roster,
             "party identity refresh fetched Overall damage twice")
         local previous=damage.session
         assert(Late()==1 and damage.session~=previous,"a later refresh reused an old session")
+        do
+            D.OpenBreakdown(damage,1)
+            D.SetBreakdownView(damage,"targets")
+            D.InvalidateTargets()
+            local session=damage.session
+            assert(Late()==2 and damage.session~=session and damage.bd.listSource==damage.session.combatSources[1],
+                "expected one party Overall and one inverse enemy session, not a second Overall")
+            D.CloseBreakdown(damage)
+        end
         S.Set("damageMeter","w1Session",1)
         assert(Late()==2 and api.lastSession==D.CURRENT,"Current consumed the party Overall snapshot")
         S.SetMany("damageMeter",{w1Session=2,w1Type=3})
         assert(Late()==2,"healing consumed Overall damage")
+        do
+            local base=UnitClassBase
+            UnitClassBase=function(unit) return unit=="party1" and "MAGE" or base(unit) end
+            D.ClearIdentities()
+            assert(Late()==1 and not D.HasIdentities(),"roster without a unique class requested Overall")
+            UnitClassBase=base
+            assert(Late()==2 and D.HasIdentities(),"new unique class did not restore Overall verification")
+        end
         inside,instanceType=false,"none"
         D.ClearIdentities()
         S.SetMany("damageMeter",{windowCount=2,combatDetails=details,w1Type=1,w1Session=1})
@@ -2071,7 +2147,7 @@ do
         local repeats, cost = Walks(function()
             for _=1,20 do Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0) end
         end)
-        assert(repeats==0 and cost<=48*20 and damage.dirty and not win2.dirty and not M.sessionMuted,
+        assert(repeats==0 and cost<=25*20 and damage.dirty and not win2.dirty and not M.sessionMuted,
             "a unique pending listener repeated work or silenced its quiet peer: "..cost.." instructions")
     end
     Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",2,0)

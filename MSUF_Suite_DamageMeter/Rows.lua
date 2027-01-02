@@ -1,9 +1,6 @@
 local _, P = ...
 local S = P.Suite
--- Pooled bar rows. Styling (fonts, anchors, textures) runs only when the
--- style generation changes; painting writes content, memoizes plain values
--- and hands secret values straight to C sinks (StatusBar, FontString,
--- AbbreviateNumbers). Secrets are never compared, stored as memo or used as keys.
+-- Pooled rows only memoize plain content. Secrets go straight to native sinks.
 local D = P.DamageMeter
 local M = D.M
 local Public, Finite, Num = S.Public, S.Finite, D.Num
@@ -414,9 +411,7 @@ function D.UnitIcon(row, spec, class, iconStyle)
     D.SetIconShown(row, true)
 end
 
--- Precomputed descending bar fill ratios for 12.2 untagged combat secrets:
--- C_DamageMeter returns entries already sorted by amount, so rank preserves the
--- visual meter silhouette with zero secret touches and memoized C-sink writes.
+-- Native rows are sorted. When 12.2 denies the amount sink, use a descending rank fill.
 local RANK_FILL = {}
 for i = 1, 40 do
     local ratio = 0.88 ^ (i - 1)
@@ -559,15 +554,17 @@ local function SetCustomValueText(row, meterType, total, rate, denominator, styl
     row.valueText:SetFormattedText(plan.pattern, plan.args(totalText, rateText, percentText))
 end
 
--- DPS/HPS lead with the rate. Keep guards and formatters paired with the
--- values, including the reversed second value. Interrupts and dispels are counts.
+-- DPS/HPS lead with the rate. Interrupts and dispels are counts.
 function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPercent, secretTotal, palette)
     local style = palette or M.style
     local fmt = style.numberFormat
-    if secretTotal == nil then secretTotal = IsSecret(total) end
-    -- Same finite check as Suite.Finite, after the caller or this row classified the value.
-    if not secretTotal and (type(total) ~= "number" or total - total ~= 0) then total = 0 end
     local secretRate = IsSecret(perSecond)
+    if secretRate and (fmt == RATE_ONLY or fmt == PRIMARY_ONLY and perSecondType[meterType]) and not countOnly[meterType] then
+        row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
+        return row.valueText:SetText((row.menuStyle or D).AbbreviateRate(perSecond, true))
+    end
+    if secretTotal == nil then secretTotal = IsSecret(total) end
+    if not secretTotal and (type(total) ~= "number" or total - total ~= 0) then total = 0 end
     if not secretRate and (type(perSecond) ~= "number" or perSecond - perSecond ~= 0) then perSecond = 0 end
     if fmt == COLUMNS then
         if row.columns then return PaintValueColumns(row, meterType, total, perSecond, denominator, secretTotal, secretRate, style.percent) end
@@ -602,8 +599,7 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     else text:SetText(first) end
 end
 
--- Both regular fill paths clear full. Invalidate the previous meter's text
--- once when a pooled row switches to a death, even with its time hidden.
+-- Clear pooled text once when switching to a death, even with the time hidden.
 local function PaintDeathRow(row, win, source, showValues)
     if not row.full then
         row.full, row.mMax, row.mVal, row.mA = true, nil, nil, nil
@@ -699,16 +695,19 @@ function D.PaintSource(row, source, index, session, win, secretMax, palette, max
     if not style.showValues then return end
     if secretTotal and not perSecondType[meterType] then
         local fmt = style.numberFormat
-        if fmt == PRIMARY_ONLY or (separators[fmt] and not countOnly[meterType]) then
-            local numbers = row.menuStyle or D
-            -- A restricted total rules out both a cached string and a percentage.
+        if fmt == PRIMARY_ONLY then
             row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
-            local first = numbers.AbbreviateInteger(total, true)
-            if fmt == PRIMARY_ONLY then row.valueText:SetText(first) return end
-            local rate = source.amountPerSecond
+            return row.valueText:SetText((row.menuStyle or D).AbbreviateInteger(total, true))
+        end
+        local separator = separators[fmt]
+        if (separator or fmt == RATE_ONLY) and not countOnly[meterType] then
+            local rate, numbers = source.amountPerSecond, row.menuStyle or D
             local secret = IsSecret(rate)
+            if not secret and not separator then return SetValueText(row, meterType, total, rate, nil, false, true, style) end
             if not secret and (type(rate) ~= "number" or rate - rate ~= 0) then rate = 0 end
-            row.valueText:SetFormattedText(separators[fmt], first, numbers.AbbreviateRate(rate, secret))
+            row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
+            if not separator then return row.valueText:SetText(numbers.AbbreviateRate(rate, true)) end
+            row.valueText:SetFormattedText(separator, numbers.AbbreviateInteger(total, true), numbers.AbbreviateRate(rate, secret))
             return
         end
     end

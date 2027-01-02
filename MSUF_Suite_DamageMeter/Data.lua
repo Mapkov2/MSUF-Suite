@@ -594,25 +594,22 @@ local function EnemySession(win)
     return type(session) == "table" and Public(session) and session or nil
 end
 
-local function EnemySource(win, guid, creature)
-    local function Fetch(sourceGUID, sourceCreatureID)
-        if win.sessionID then
-            return C_DamageMeter.GetCombatSessionSourceFromID(win.sessionID, TYPE.EnemyDamageTaken, sourceGUID,
-                sourceCreatureID)
-        end
-        return C_DamageMeter.GetCombatSessionSourceFromType(win.sessionType, TYPE.EnemyDamageTaken, sourceGUID,
-            sourceCreatureID)
+local function FetchEnemy(win, guid, creature)
+    if win.sessionID then
+        return C_DamageMeter.GetCombatSessionSourceFromID(win.sessionID, TYPE.EnemyDamageTaken, guid, creature)
     end
+    return C_DamageMeter.GetCombatSessionSourceFromType(win.sessionType, TYPE.EnemyDamageTaken, guid, creature)
+end
+
+local function EnemySource(win, guid, creature)
     -- The enemy view is keyed by creature ID on some clients. Prefer that
     -- lookup, then fall back to the exact identity used by Blizzard's UI.
-    if creature then
-        local detail = Fetch(nil, creature)
-        if type(detail) == "table" and D.Count(detail.combatSpells) > 0 then return detail end
-    end
-    local detail = Fetch(guid, creature)
+    if not guid or not creature then return FetchEnemy(win, guid, creature) end
+    local detail = FetchEnemy(win, nil, creature)
     if type(detail) == "table" and D.Count(detail.combatSpells) > 0 then return detail end
-    if guid and creature then return Fetch(guid, nil) end
-    return detail
+    detail = FetchEnemy(win, guid, creature)
+    if type(detail) == "table" and D.Count(detail.combatSpells) > 0 then return detail end
+    return FetchEnemy(win, guid, nil)
 end
 
 D.TargetIndex, D.TargetPlayer = TargetIndex, TargetPlayer

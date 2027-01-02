@@ -116,9 +116,7 @@ end
 
 local snapshots = {}
 local function PaintBatch(c, scheduled, overallDamage)
-    -- A batch may contain several windows showing the same meter/session.
-    -- Reuse that one API snapshot only within this paint pass; session data
-    -- can change before the next event, and breakdowns fetch their own source.
+    -- Snapshots belong to this paint pass only. Breakdowns fetch their own source.
     local batch
     -- Pinned target filters cannot consume live data during combat.
     local shared = c.windowCount > 1 and (not M.inCombat or M.forced) and snapshots or nil
@@ -133,9 +131,7 @@ local function PaintBatch(c, scheduled, overallDamage)
             if i > 1 and not win.bd.open then
                 session, reuse = D.SnapshotForWindow(paintWindows, i, win, batch, shared)
             end
-            -- A party recheck just read this exact raw list in the same pass.
-            if overallDamage and not reuse and win.meterType == D.TYPE.DamageDone and not win.sessionID
-                and win.sessionType == D.OVERALL and not M.inCombat and not NS.IsCombatLocked() then session = overallDamage end
+            if overallDamage and not reuse and not session then session = D.PartySnapshot(win, overallDamage) end
             -- Only a successfully rendered window can lend a snapshot.
             local painted = S.Dispatch(NS.Finish, D.Paint, win, session, reuse, shared)
             if painted and not win.bd.open then win.paintBatch = batch end
@@ -253,9 +249,11 @@ SessionUpdated = function(frame, event, meterType, sessionID)
     if not M.inCombat and not M.inEncounter then
         if not M.active or not frame.callbacks[event] or IsSecret(sessionID) then return end
         D.InvalidateTargets()
-        if not heard or not heard[sessionID] then return end
-    elseif not heard or IsSecret(sessionID) or not heard[sessionID] or not M.active or not frame.callbacks[event] then return end
+        if not heard then return end
+    elseif not heard or IsSecret(sessionID) then return end
     local receiver = heard[sessionID]
+    if not receiver or receiver ~= true and receiver.dirty and paintJob.pending then return end
+    if not M.active or not frame.callbacks[event] then return end
     if receiver ~= true then
         receiver.dirty = true
     else
@@ -341,7 +339,7 @@ local function CombatStart(_, event)
     if M.overlays then watch = D.CombatMeters(true) or watch end
     if watch then D.SyncWatch() end
     D.HideTip()
-    D.EvaluateVisibility()
+    D.EvaluateVisibility(nil, nil, true)
     D.MarkAll()
     D.PaintDirty()
 end
@@ -377,9 +375,9 @@ local function CombatEnd(self, event)
     local refreshed = D.FlushWrites()
     flushingPicks = false
     if not refreshed then
-        D.EvaluateVisibility()
+        local overallDamage = D.EvaluateVisibility(nil, nil, true)
         D.MarkAll()
-        D.PaintDirty()
+        D.PaintDirty(overallDamage)
     end
     D.RequestLateRepaint()
 end
@@ -581,7 +579,7 @@ function D.UpdateEvents()
 end
 
 -- Edit Mode and preview can force windows. Mouseover keeps windows shown and fades them.
-function D.EvaluateVisibility(refreshParty, targetChanged)
+function D.EvaluateVisibility(refreshParty, targetChanged, paintAll)
     local c, any, pulls, hadData, wasPreparing, journal = M.config, false, false, M.dataVisible, M.prepareParty
     if M.preview ~= true and M.preview and M.preview > c.windowCount then M.preview = false end
     M.forced = M.preview == true or (S.editMode == true and not M.inCombat)
@@ -602,7 +600,7 @@ function D.EvaluateVisibility(refreshParty, targetChanged)
         if win then
             win.pullShown = prepareCombat and c.combatDetails and (not show or D.THREAT ~= nil) and not win.ownSpells
             win.previewed, pulls = previewed, pulls or win.pullShown
-            D.SetShown(win, show)
+            D.SetShown(win, show, paintAll)
             D.ApplyMouse(win)
             if (show or prepareCombat) and not M.forced and not M.inCombat and M.available then
                 if win.styleGen ~= M.styleGen then D.StyleWindow(win) end
@@ -619,14 +617,16 @@ function D.EvaluateVisibility(refreshParty, targetChanged)
     M.anyShown, M.pullWindows = any, pulls
     if any and not wasShown and not M.inEncounter and not M.load.boss then M.inEncounter = D.EncounterActive() end
     D.UpdateEvents()
+    local overallDamage
     local opened, refresh = M.dataVisible and not hadData, refreshParty and not M.partySeeded
     if not M.prepareParty and (not any and not D.BossHidden() or refresh and not M.meterShown and not M.inCombat) then D.ClearIdentities()
-    elseif refresh then D.RefreshSessionIdentities()
-    elseif (opened or any and not wasShown) and not M.partySeeded then D.SeedIdentities(true)
-    elseif M.prepareParty and not (wasPreparing or M.partySeeded) then D.SeedIdentities(targetChanged and M.load.hasTarget) end
+    elseif refresh then overallDamage = D.RefreshSessionIdentities()
+    elseif (opened or any and not wasShown) and not M.partySeeded then overallDamage = D.SeedIdentities(true)
+    elseif M.prepareParty and not (wasPreparing or M.partySeeded) then overallDamage = D.SeedIdentities(targetChanged and M.load.hasTarget) end
     if not D.HasDirtyVisible() then D.CancelPaint() end
     D.UpdateTimer()
     D.SyncClock()
+    return overallDamage
 end
 
 function M:Enable()
@@ -695,10 +695,10 @@ function M:Refresh()
     end
     SyncHistoryAnchor(D.windows[1] and D.windows[1].header)
     D.HideTip()
-    D.EvaluateVisibility(not flushingPicks or not D.HasIdentities())
+    local overallDamage = D.EvaluateVisibility(not flushingPicks or not D.HasIdentities(), nil, true)
     D.StyleTimer()
     D.MarkAll()
-    D.PaintDirty()
+    D.PaintDirty(overallDamage)
 end
 
 -- Frames are kept and reused by the next Enable.

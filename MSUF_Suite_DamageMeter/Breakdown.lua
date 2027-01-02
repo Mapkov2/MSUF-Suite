@@ -236,11 +236,11 @@ end
 
 -- A panel opened during combat holds a secret-bearing session snapshot. Once
 -- the restriction lifts, get a fresh native session before aggregating targets.
-local function RefreshTargetSession(win)
+local function RefreshTargetSession(win, raw)
     local bd = win.bd
     if M.inCombat or NS.IsCombatLocked() or bd.targetRevision == M.targetRevision then return end
     bd.targetRevision = M.targetRevision
-    local session = D.FetchSession(win)
+    local session = D.FetchSession(win, raw)
     if not session or D.IsSample(session) then return end
     win.session, bd.listSource = session, nil
     local sources = session.combatSources
@@ -357,7 +357,7 @@ local function Unmark(rows)
 end
 
 -- Refetch with the stored plain identity (the window paint path while open).
-function D.RefreshBreakdown(win, opening)
+function D.RefreshBreakdown(win, opening, raw)
     local bd = win.bd
     if bd.recap then D.RefreshRecap(win) return end
     if bd.blocked then
@@ -367,7 +367,12 @@ function D.RefreshBreakdown(win, opening)
         return
     end
     if bd.view == "targets" then
-        RefreshTargetSession(win)
+        RefreshTargetSession(win, raw)
+        -- Damage targets use the inverse enemy list. Only healing targets read player spells.
+        if not D.healingTypes[win.meterType] or M.inCombat or NS.IsCombatLocked() then
+            bd.source = nil
+            return D.RenderBreakdown(win)
+        end
     elseif win.meterType == D.TYPE.EnemyDamageTaken and not opening and not bd.own then
         bd.duration = win.sessionID and win.pinDuration or D.Duration(win.sessionType)
     end
@@ -621,12 +626,9 @@ function D.SetBreakdownView(win, view)
     if not win.bd.open or win.bd.blocked or not D.targetTypes[win.meterType] then return end
     if win.bd.view == view and view ~= "targets" then return end
     win.bd.view, win.bd.offset = view, 0
-    if view == "targets" then
-        win.bd.targetRevision = nil
-        D.RefreshBreakdown(win)
-    else
-        D.RenderBreakdown(win)
-    end
+    if view == "targets" then win.bd.targetRevision = nil end
+    if view == "targets" or not win.bd.source then D.RefreshBreakdown(win)
+    else D.RenderBreakdown(win) end
 end
 
 function D.BreakdownBack(region, button)
