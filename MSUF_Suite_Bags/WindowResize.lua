@@ -78,7 +78,7 @@ end
 
 local function Layout(width, height)
     local view, g, c = P.InventoryView, P.InventoryView.geometry, Resize.config
-    local columns = math.floor((width - (g.panel and g.rail + 32 or g.sidebar + 12)) / 40)
+    local columns = math.floor((width - g.fixedWidth) / 40)
     local rows = math.floor((height - g.top - g.bottom) / 40)
     if width == Resize.startWidth then columns = Resize.startColumns end
     columns = math.max(8, math.min(20, columns))
@@ -227,7 +227,7 @@ Finish = function(_, button)
         return
     end
     local g = view.geometry
-    local width = g.panel and g.rail + c.inventoryColumns * 40 + 32 or math.max(620, g.sidebar + c.inventoryColumns * 40 + 12)
+    local width = P.BagPresentation.Width(g, c.inventoryColumns)
     width = math.min(width, Resize.maxW)
     local height = math.min(math.max(g.minimum, c.inventoryRows) * 40 + g.top + g.bottom, Resize.maxH)
     view.frame:SetSize(width, height)

@@ -20,9 +20,9 @@ local STREAM = {
 
 local function S_MONEY(amount) return _G.MSUFSuite.Suite.MoneyText(amount) end
 
-local function World(unprotected)
+local function World(unprotected, isSecret)
     if forever then KEYRING_CONTAINER = KEYRING end
-    local W = H.New(root, { client = client, catalogPresentation = true, unprotectedBags = unprotected,
+    local W = H.New(root, { client = client, catalogPresentation = true, unprotectedBags = unprotected, isSecret = isSecret,
         config = { inventoryView = 3, showUpgradeMarker = true, category_myArmorSlot = true, showGoldHistory = true,
             showSessionGold = true, showItemLevel = true, showBindBadge = true } })
     if forever then
@@ -217,6 +217,240 @@ do
         if frame == W.P.InventoryView.events then listening = true end
     end
     assert(listening, "closed bag lost pickup observer")
+end
+
+-- Closed-bag combat end with pickup totals: Recent needs current stack counts,
+-- not a visual reread of every occupied slot's quest table. Opening afterwards
+-- still rebuilds the slot cache, including loot, stack and quest changes.
+local function OccupiedCarried(W)
+    local n = 0
+    for bag = 0, 5 do
+        for slot = 1, W.sizes[bag] or 0 do
+            if W.Item(bag, slot) then n = n + 1 end
+        end
+    end
+    return n
+end
+
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.CloseBags()
+    W.Settle()
+    W.EnterCombat()
+    W.Put(1, 11, 950, 3)
+    W.LeaveCombat()
+    W.Frame()
+    W.Fire("PLAYER_ENTERING_WORLD")
+    W.Settle()
+    local recent = W.P.InventoryIndex.Recent()
+    assert(recent.gains[950] and recent.gains[950].added == 3, "world entry swallowed combat loot")
+end
+
+-- The first bag may have been counted before a move into a later bag.
+-- Restart on the content event even if the native combat flag lingers.
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.CloseBags()
+    W.Settle()
+    W.EnterCombat()
+    W.Put(1, 11, 950, 3)
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.Frame()
+    W.items[1][12], W.items[0][1] = W.items[0][1], nil
+    W.Fire("BAG_UPDATE", 0)
+    W.Fire("BAG_UPDATE", 1)
+    W.Fire("BAG_UPDATE_DELAYED")
+    W.fighting = false
+    W.Settle()
+    local gains = W.P.InventoryIndex.Recent().gains
+    assert(gains[950] and gains[950].added == 3 and not gains[101], "move during combat exit counted an extra stack")
+end
+
+local function RecentGains(W)
+    local recent = W.P.InventoryIndex.Recent()
+    return recent and recent.gains
+end
+
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.CloseBags()
+    W.Settle()
+    W.EnterCombat()
+    W.Settle()
+    assert(W.P.BagsIdle.paused, "recent counts kept closed bags awake in combat")
+    local lines = BagsLines(function()
+        W.Put(1, 11, 950, 3)
+        W.Put(0, 2, 102, 9, { quest = true })
+        Fight(W)
+        W.Settle()
+    end)
+    assert(lines == 0, "closed bags with pickup totals ran " .. lines .. " lines in combat")
+
+    W.calls.info, W.calls.quest = 0, 0
+    local slots, sync, summedSlots = W.P.SlotCache, W.P.SlotCache.Sync, 0
+    slots.Sync = function(bag, countsOnly, totals)
+        local size, summed = sync(bag, countsOnly, totals)
+        if summed then
+            assert(countsOnly and totals, "a visual scan accumulated pickup totals")
+            summedSlots = summedSlots + size
+        end
+        return size, summed
+    end
+    W.combat = false
+    W.Fire("PLAYER_REGEN_ENABLED")
+    W.Frame() -- UnitAffectingCombat can outlast lockdown and the regen tick.
+    W.fighting = false
+    W.Settle()
+    slots.Sync = sync
+    local occupied = OccupiedCarried(W)
+    assert(summedSlots >= occupied, "closed pickup totals made a second pass over the bag cache")
+    assert(W.calls.quest == 0, "closed combat-end totals read quest info: " .. W.calls.quest)
+    assert(W.calls.info == occupied, "closed combat-end totals reread " .. W.calls.info
+        .. " item tables, occupied " .. occupied)
+    local gains = RecentGains(W)
+    assert(gains and gains[950] and gains[950].added == 3, "combat loot was not counted after combat")
+    assert(gains[102] and gains[102].added == 4, "a grown stack was not counted after combat")
+
+    W.calls.info, W.calls.quest = 0, 0
+    W.Put(0, 3, 101, 2)
+    W.BagChanged(0)
+    W.Settle()
+    gains = RecentGains(W)
+    assert(gains[101] and gains[101].added == 2, "a closed pickup after combat was not counted")
+    assert(W.calls.quest == 0, "a closed pickup after combat read quest info: " .. W.calls.quest)
+
+    -- A slot event between counting and first display supersedes the
+    -- cached item. Other slots need only their missing quest metadata.
+    W.Put(0, 4, 104, 7, { locked = true, quest = true })
+    W.Fire("ITEM_LOCK_CHANGED", 0, 4)
+    local _, unknownQuest, countedVersion = W.P.SlotCache.Get(0, 2)
+    assert(unknownQuest == nil, "pickup count published a stale quest marker")
+    W.calls.info, W.calls.quest = 0, 0
+    W.P.SlotCache.Sync(0)
+    local _, nowQuest, displayVersion = W.P.SlotCache.Get(0, 2)
+    assert(nowQuest and displayVersion ~= countedVersion, "quest metadata reused the incomplete slot version")
+    local changed, marked = W.P.SlotCache.Get(0, 4)
+    assert(changed.stackCount == 7 and changed.isLocked and marked, "slot change lost before quest refresh")
+    assert(W.calls.info == 1 and W.calls.quest == W.sizes[0], "display reread unchanged item tables")
+    W.P.SlotCache.Sync(0)
+    assert(W.calls.info == 1 and W.calls.quest == W.sizes[0], "display did not settle the quest refresh")
+
+    W.calls.info, W.calls.quest = 0, 0
+    W.OpenBags()
+    W.Settle()
+    assert(Shows(W, 950) and Shows(W, 102), "opening after combat missed loot or the changed stack")
+    local updated, quest = W.P.SlotCache.Get(0, 2)
+    assert(updated.itemID == 102 and updated.stackCount == 9 and quest, "opening kept a stale quest slot")
+    assert(W.calls.quest > 0, "opening after combat skipped the visual quest reread")
+    AssertClean(W, "closed combat-end totals")
+end
+
+do
+    local secret = {}
+    local W = World(true, function(v) return rawequal(v, secret) end)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.Settle()
+    local slots, info = W.P.SlotCache, C_Container.GetContainerItemInfo
+    slots.Sync(0)
+    W.Fire("ITEM_LOCK_CHANGED", 0, 3)
+    W.calls.quest = 0
+    slots.Sync(0, true)
+    slots.Sync(0)
+    assert(W.calls.quest == 1, "one slot event forced a quest scan of the entire bag")
+
+    W.EnterCombat()
+    W.Settle()
+    W.Put(0, 2, 950, 4, { quest = true })
+    C_Container.GetContainerItemInfo = function(bag, slot)
+        if bag == 0 and slot == 2 then return secret end
+        return info(bag, slot)
+    end
+    W.LeaveCombat()
+    W.Settle()
+    assert(slots.dirtySlots[2] and slots.Get(0, 2) == nil, "unreadable slot was cached as current")
+    C_Container.GetContainerItemInfo = info
+    W.OpenBags()
+    W.Settle()
+    local found, quest = slots.Get(0, 2)
+    assert(found and found.itemID == 950 and quest and Shows(W, 950), "unreadable slot did not recover on open")
+    W.CloseBags()
+    W.Settle()
+    slots.MarkBag(0)
+    slots.Sync(0, true)
+    W.Put(0, 2, 102, 5)
+    W.Fire("UNIT_QUEST_LOG_CHANGED", "player")
+    slots.Sync(0)
+    found, quest = slots.Get(0, 2)
+    assert(found.itemID == 102 and not quest, "quest event did not supersede the counts-only sync")
+    AssertClean(W, "closed counts and late metadata")
+end
+
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.CloseBags()
+    W.Settle()
+    W.EnterCombat()
+    W.Settle()
+    W.calls.info, W.calls.quest = 0, 0
+    W.LeaveCombat()
+    W.Settle()
+    assert(W.calls.quest == 0, "an unchanged closed combat end still read quest info")
+    assert(not RecentGains(W) or not RecentGains(W)[950], "an unchanged combat end invented a pickup")
+    W.EnterCombat()
+    W.Settle()
+    assert(W.P.BagsIdle.paused and W.P.SlotCache.paused, "re-entering combat left closed bags awake")
+    W.LeaveCombat()
+    W.Settle()
+    W.OpenBags()
+    W.Settle()
+    assert(Shows(W, 101), "re-entering combat hid the unchanged inventory")
+    AssertClean(W, "unchanged combat end")
+end
+
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.OpenBags()
+    W.Settle()
+    W.EnterCombat()
+    W.Settle()
+    assert(not W.P.BagsIdle.paused, "an open bag was paused")
+    W.Put(1, 11, 950, 3)
+    W.BagChanged(1)
+    W.LeaveCombat()
+    W.Settle()
+    local gains = RecentGains(W)
+    assert(Shows(W, 950) and gains and gains[950] and gains[950].added == 3,
+        "combat loot in an open bag was missing after combat")
+    W.EnterCombat()
+    W.Settle()
+    W.LeaveCombat()
+    W.Settle()
+    assert(Shows(W, 950), "re-entering combat lost the open bag contents")
+    AssertClean(W, "open combat-end totals")
+end
+
+do
+    local W = World(true)
+    assert(W.S.SetMany("bags", { showRecent = true, showRecentGains = true }))
+    W.CloseBags()
+    W.Settle()
+    W.sizes[1] = 22
+    W.EnterCombat()
+    W.Put(1, 21, 950, 1)
+    W.LeaveCombat()
+    W.Settle()
+    local gains = RecentGains(W)
+    assert(gains and gains[950] and gains[950].added == 1, "a slot in a resized bag was missed after combat")
+    W.OpenBags()
+    W.Settle()
+    assert(Shows(W, 950), "opening missed loot from a resized bag")
+    AssertClean(W, "resized bag combat end")
 end
 
 for _, unprotected in ipairs({ true, false }) do

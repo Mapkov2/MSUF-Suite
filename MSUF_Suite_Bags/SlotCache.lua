@@ -13,7 +13,8 @@ local SlotCache = { info = {}, quest = {}, questInfo = {}, version = {}, sizes =
     KEY = 1000 }
 P.SlotCache = SlotCache
 local KEY = SlotCache.KEY
-local RECHECK = "recheck"
+local RECHECK, QUESTS = "recheck", "quests"
+local items, versions, dirtySlots = SlotCache.info, SlotCache.version, SlotCache.dirtySlots
 local client = P.NS and P.NS.Client
 local KEYRING_BAG = client and client.isForever and KEYRING_CONTAINER or nil
 local Finite, Public = S.Finite, S.Public
@@ -43,30 +44,62 @@ local function QuestState(quest)
     return objective == true or nil, readable and quest or nil
 end
 
-local function Read(bag, slot)
-    local key = bag * KEY + slot
-    local info = C_Container.GetContainerItemInfo(bag, slot)
-    bindings[key] = nil
-    SlotCache.version[key] = (SlotCache.version[key] or 0) + 1
-    if not Public(info) then
-        -- Unreadable now: nothing is kept and the next pass reads it again.
-        SlotCache.info[key], SlotCache.quest[key], SlotCache.dirtySlots[key] = nil, nil, true
-        KeepQuest(key)
-        return
-    end
-    SlotCache.info[key], SlotCache.dirtySlots[key] = info or false, nil
-    if not info then
-        SlotCache.quest[key] = nil
-        KeepQuest(key)
-        return
-    end
+local function ReadQuest(bag, slot, key)
     local quest, values = QuestState(C_Container.GetContainerItemQuestInfo(bag, slot))
     SlotCache.quest[key] = quest
     KeepQuest(key, values)
 end
 
+local quests, marked = SlotCache.quest, SlotCache.questInfo
+local HasSecret = P.NS and P.NS.HasSecretValues
+-- A full scan can sum the freshly read stacks in slot order. Finish the bag
+-- even on failure, but stop appending to the scratch table at the first
+-- unreadable value, just like a separate count after Sync.
+local function Read(bag, first, countsOnly, last, recheck, totals)
+    local base = bag * KEY
+    local summed = totals and true
+    for slot = first, last or first do
+        local key = base + slot
+        local skip = false
+        if recheck and items[key] == false then
+            local occupied = C_Container.HasContainerItem(bag, slot)
+            skip = Public(occupied) and occupied == false
+        end
+        if skip then
+            dirtySlots[key] = nil
+        else
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            bindings[key] = nil
+            versions[key] = (versions[key] or 0) + 1
+            if Public(info) then
+                items[key], dirtySlots[key] = info or false, nil
+                if summed and info then
+                    local id, amount = info.itemID, info.stackCount
+                    if HasSecret then
+                        if HasSecret(id, amount) or type(id) ~= "number" or id - id ~= 0
+                            or type(amount) ~= "number" or amount - amount ~= 0 then summed = false end
+                    elseif not Finite(id) or not Finite(amount) then
+                        summed = false
+                    end
+                    if summed then totals[id] = (totals[id] or 0) + amount end
+                end
+            else
+                items[key], dirtySlots[key] = nil, true
+                info, summed = nil, false
+            end
+            if not info or countsOnly then
+                quests[key] = nil
+                if marked[key] then marked[key] = nil end
+            else
+                ReadQuest(bag, slot, key)
+            end
+        end
+    end
+    return summed
+end
+
 -- Brings one container up to date and returns its slot count.
-function SlotCache.Sync(bag)
+function SlotCache.Sync(bag, countsOnly, totals)
     if not Finite(bag) then return 0 end
     if SlotCache.paused then
         -- A native OnShow can read before the visibility hook runs. A
@@ -89,31 +122,39 @@ function SlotCache.Sync(bag)
     local base = bag * KEY
     local known = SlotCache.sizes[bag]
     local dirty = SlotCache.dirtyBags[bag]
-    if dirty or known ~= size then
-        if dirty == RECHECK then
+    -- Closed pickup totals already refreshed the item records. Complete
+    -- their quest metadata on first display, unless a newer event dirtied
+    -- the bag or changed its size. Slot invalidations still take precedence.
+    if dirty == QUESTS and known == size then
+        if not countsOnly then
             for slot = 1, size do
-                -- The native item-info table is local to Blizzard: reread
-                -- occupied slots, including same-ID stack/instance changes.
                 local key = base + slot
-                if SlotCache.info[key] == false then
-                    local occupied = C_Container.HasContainerItem(bag, slot)
-                    if Public(occupied) and occupied == false then
-                        SlotCache.dirtySlots[key] = nil
-                    else
-                        Read(bag, slot)
-                    end
-                else
+                if dirtySlots[key] then
                     Read(bag, slot)
+                elseif items[key] then
+                    ReadQuest(bag, slot, key)
+                    -- InventoryIndex reuses rows by slot version, including their quest marker.
+                    versions[key] = versions[key] + 1
                 end
             end
-        else
-            for slot = 1, size do Read(bag, slot) end
+            SlotCache.dirtyBags[bag] = nil
+            return size
         end
+    elseif dirty or known ~= size then
+        local summed = Read(bag, 1, countsOnly, size, dirty == RECHECK, totals)
         for slot = size + 1, known or 0 do Forget(base + slot) end
-        SlotCache.sizes[bag], SlotCache.dirtyBags[bag] = size, nil
-    elseif next(SlotCache.dirtySlots) then
+        SlotCache.sizes[bag], SlotCache.dirtyBags[bag] = size, countsOnly and QUESTS or nil
+        if totals then return size, summed end
+        return size
+    end
+    if next(dirtySlots) then
+        -- A single lock event should not turn a clean bag into a full
+        -- quest refresh. Only defer when the bag already owes that pass.
+        local deferQuest = countsOnly and dirty == QUESTS
         for slot = 1, size do
-            if SlotCache.dirtySlots[base + slot] then Read(bag, slot) end
+            if dirtySlots[base + slot] then
+                Read(bag, slot, deferQuest)
+            end
         end
     end
     return size
@@ -123,8 +164,8 @@ end
 -- nil for a starter or unknown), and read version.
 function SlotCache.Get(bag, slot)
     local key = bag * KEY + slot
-    local info = SlotCache.info[key]
-    return info or nil, SlotCache.quest[key], SlotCache.version[key] or 0
+    local info = items[key]
+    return info or nil, SlotCache.quest[key], versions[key] or 0
 end
 
 function SlotCache.MarkBag(bag)

@@ -14,6 +14,7 @@ local function BagShown()
     end
     return false
 end
+Idle.BagShown = BagShown
 
 local function OrganizedBankShown()
     return BankFrame.BankPanel:IsVisible() and M.config.bankView ~= NS.BagsBankView.TABS
@@ -92,6 +93,7 @@ end
 local function WindowOpened()
     if not M.active then return end
     Idle.Wake()
+    if P.InventoryView.FlushDeferredRecent then P.InventoryView.FlushDeferredRecent() end
     SyncSlotEvents()
     SyncEquipment()
 end

@@ -515,14 +515,27 @@ InventoryView.RegisterEvents = RegisterEvents
 
 -- CombatIdle pauses the optional closed-window observer for a fight.
 -- A protected handback registered by Release owns its own combat-end event.
+function InventoryView.FlushDeferredRecent()
+    if Recent and InventoryView.active and InventoryView.recentCountsActive then
+        Recent.FlushDeferred(M.config)
+    end
+end
+
 function InventoryView.Pause()
+    if Recent then Recent.CancelDeferred() end
     if InventoryView.active then InventoryView.events:UnregisterAllEvents() end
 end
 
 function InventoryView.Resume(event)
     if not InventoryView.active then return end
     RegisterEvents(event)
-    if InventoryView.recentCountsActive then Recent.Event(M.config, "PLAYER_REGEN_ENABLED") end
+    if InventoryView.recentCountsActive then
+        if event == "PLAYER_REGEN_ENABLED" and not (InventoryView.frame and InventoryView.frame:IsVisible()) then
+            Recent.ScheduleCombatEnd(M.config, event)
+        else
+            Recent.Event(M.config, event or "PLAYER_REGEN_ENABLED")
+        end
+    end
     if InventoryView.frame:IsVisible() then
         Index.InvalidateBags(InventoryView.index)
         P.InventoryDetails.Invalidate()

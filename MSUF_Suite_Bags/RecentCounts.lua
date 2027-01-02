@@ -8,8 +8,14 @@ P.BagRecentCounts = Recent
 -- unchanged. This extra read path is only active for the opt-in Recent modes.
 local current, scratch, seeded = {}, {}, false
 local transferUntil
+local pendingActive, pendingBag, pendingConfig, timerArmed = false, 0, nil, false
+
+function Recent.CancelDeferred()
+    pendingActive, pendingConfig = false, nil
+end
 
 function Recent.Reset()
+    pendingActive, pendingConfig = false, nil
     seeded, transferUntil = false, nil
 end
 
@@ -27,28 +33,45 @@ local function ReadWornSlots()
     end
 end
 
-local function Totals(out)
-    for id in pairs(out) do out[id] = nil end
-    if not wornSlots then ReadWornSlots() end
-    local last = Enum.BagIndex.ReagentBag
-    for bag = 0, last do
-        local count = Slots.Sync(bag)
-        for slot = 1, count do
-            local item = Slots.Get(bag, slot)
-            if Slots.dirtySlots[bag * Slots.KEY + slot] then return false end
+local function SumBag(out, bag, countsOnly)
+    local items, dirtySlots, finite = Slots.info, Slots.dirtySlots, S.Finite
+    local count, summed = Slots.Sync(bag, countsOnly, countsOnly and out or nil)
+    if summed == false then return false end
+    if not summed then
+        local base = bag * Slots.KEY
+        for key = base + 1, base + count do
+            if dirtySlots[key] then return false end
+            local item = items[key]
             if item then
                 local id, amount = item.itemID, item.stackCount
-                if not S.Finite(id) or not S.Finite(amount) then return false end
+                if not finite(id) or not finite(amount) then return false end
                 out[id] = (out[id] or 0) + amount
             end
         end
     end
+    return true
+end
+
+local function SumWorn(out)
+    if not wornSlots then ReadWornSlots() end
     for i = 1, #wornSlots do
         local id = GetInventoryItemID("player", wornSlots[i])
         if not S.Public(id) then return false end
         if id then out[id] = (out[id] or 0) + 1 end
     end
     return true
+end
+
+local function Totals(out)
+    for id in pairs(out) do out[id] = nil end
+    local last = Enum.BagIndex.ReagentBag
+    -- Closed bags only need stack totals. A visual Sync would reread every
+    -- occupied slot's quest table after CombatIdle paused the cache.
+    local countsOnly = not P.BagsIdle.BagShown()
+    for bag = 0, last do
+        if not SumBag(out, bag, countsOnly) then return false end
+    end
+    return SumWorn(out)
 end
 
 local function Active(config)
@@ -65,21 +88,7 @@ local function Shown(frame)
     return S.Public(shown) and shown == true
 end
 
-function Recent.Event(config, event, first, second)
-    if not Active(config) or NS.InCombat(event) then return end
-    if event == "MAIL_INBOX_UPDATE" then
-        if Shown(MailFrame) then transferUntil = GetTime() + 1 end
-        return
-    elseif event == "TRADE_ACCEPT_UPDATE" then
-        transferUntil = S.Public(first) and S.Public(second) and (first == 1 or first == true)
-            and (second == 1 or second == true) and GetTime() + 1 or nil
-        return
-    end
-    if not Totals(scratch) then
-        Recent.Reset()
-        return
-    end
-    local gainEvent = event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED"
+local function FinishTotals(gainEvent)
     if seeded and gainEvent and not (Shown(BankFrame) or Shown(GuildBankFrame)) then
         local recent = Index.Recent()
         local transfer = Shown(MailFrame) or Shown(TradeFrame) or transferUntil and GetTime() <= transferUntil
@@ -91,4 +100,84 @@ function Recent.Event(config, event, first, second)
         end
     end
     current, scratch, seeded = scratch, current, true
+end
+
+local function StepDeferred()
+    timerArmed = false
+    if not pendingActive then return end
+    local config = pendingConfig
+    if not config or not Active(config) or NS.IsCombatLocked() then
+        pendingActive, pendingConfig = false, nil
+        return
+    end
+    local last = Enum.BagIndex.ReagentBag
+    if P.BagsIdle.BagShown() then
+        pendingActive, pendingConfig = false, nil
+        Recent.Event(config, "PLAYER_REGEN_ENABLED")
+        return
+    end
+    if pendingBag <= last then
+        if not SumBag(scratch, pendingBag, true) then
+            Recent.Reset()
+            return
+        end
+        pendingBag = pendingBag + 1
+        if pendingBag <= last then
+            timerArmed = true
+            C_Timer.After(0, StepDeferred)
+            return
+        end
+    end
+    pendingActive, pendingConfig = false, nil
+    if not SumWorn(scratch) then
+        Recent.Reset()
+        return
+    end
+    FinishTotals(true)
+end
+
+function Recent.ScheduleCombatEnd(config, event)
+    if not Active(config) or NS.InCombat(event) then return end
+    for id in pairs(scratch) do scratch[id] = nil end
+    pendingActive, pendingConfig, pendingBag = true, config, 0
+    if not timerArmed then
+        timerArmed = true
+        C_Timer.After(0, StepDeferred)
+    end
+end
+
+function Recent.FlushDeferred(config)
+    if not pendingActive then return end
+    pendingActive, pendingConfig = false, nil
+    if config and Active(config) and not NS.IsCombatLocked() then
+        Recent.Event(config, "PLAYER_REGEN_ENABLED")
+    end
+end
+
+function Recent.Event(config, event, first, second)
+    if not Active(config) then return end
+    if NS.InCombat(event) then
+        -- A move can straddle two partial counts while the old unit flag
+        -- lingers after regen. Restart the pending sweep from the first bag.
+        if pendingActive and event == "BAG_UPDATE_DELAYED" and not NS.IsCombatLocked() then
+            for id in pairs(scratch) do scratch[id] = nil end
+            pendingBag = 0
+        end
+        return
+    end
+    if event == "MAIL_INBOX_UPDATE" then
+        if Shown(MailFrame) then transferUntil = GetTime() + 1 end
+        return
+    elseif event == "TRADE_ACCEPT_UPDATE" then
+        transferUntil = S.Public(first) and S.Public(second) and (first == 1 or first == true)
+            and (second == 1 or second == true) and GetTime() + 1 or nil
+        return
+    end
+    local owed = pendingActive
+    pendingActive, pendingConfig = false, nil
+    if not Totals(scratch) then
+        Recent.Reset()
+        return
+    end
+    FinishTotals(owed or event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED")
 end

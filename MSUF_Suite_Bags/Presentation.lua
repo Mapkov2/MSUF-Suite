@@ -68,6 +68,12 @@ function Presentation.Scale(c, companion)
         Presentation.MoneyTop(ContainerFrameCombinedBags), drawer and drawer:IsShown(), companion, otherHeight)
 end
 
+function Presentation.Width(g, columns)
+    local width = g.fixedWidth + columns * Presentation.CELL
+    if not g.panel and width < 620 then return 620, (620 - width) * .5 end
+    return width, 0
+end
+
 -- Pure rectangles in frame units, shared by the renderer and menu sample.
 -- The native root includes the whole rail, so its clamp and mover bounds do too.
 function Presentation.Measure(out, c, width, available, money, lines, drawer)
@@ -95,8 +101,11 @@ function Presentation.Measure(out, c, width, available, money, lines, drawer)
     out.panel, out.rail, out.top, out.bottom = panel, rail, top, bottom
     local oneBag = ONE_BAG[c.inventoryView]
     out.sidebarShown, out.hideTabs = sidebarShown, oneBag or panel and rail == 0
-    out.columns, out.sidebar, out.rows = columns, sidebar, rows
-    out.width = panel and rail + columns * 40 + 32 or max(620, sidebar + columns * 40 + 12)
+    -- Split spare space at the window minimum without feeding it back into grip sizing.
+    out.fixedWidth = panel and rail + 32 or sidebar + 12
+    local measured, offset = Presentation.Width(out, columns)
+    out.width = measured
+    out.columns, out.sidebar, out.rows = columns, sidebar + offset, rows
     out.height = height
     out.compact = not panel and c.compactGroups and not oneBag
     return out
@@ -104,7 +113,7 @@ end
 
 -- Corner sizing uses complete cells and the same rectangles as live/preview.
 function Presentation.Resize(out, c, g, width, height)
-    local columns = max(8, min(20, floor((width - (g.panel and g.rail + 32 or g.sidebar + 12)) / 40 + .5)))
+    local columns = max(8, min(20, floor((width - g.fixedWidth) / Presentation.CELL + .5)))
     local rows = max(4, min(16, floor((height - g.top - g.bottom) / 40 + .5)))
     rows = max(rows, g.minimum)
     -- Persist the setting's limits; display only what the viewport can hold.
@@ -112,7 +121,7 @@ function Presentation.Resize(out, c, g, width, height)
     local visibleRows = min(rows, g.capacity)
     out.columns, out.rows = columns, rows
     out.visibleColumns, out.visibleRows = visibleColumns, visibleRows
-    out.width = g.panel and g.rail + visibleColumns * 40 + 32 or max(620, g.sidebar + visibleColumns * 40 + 12)
+    out.width = Presentation.Width(g, visibleColumns)
     out.height = visibleRows * 40 + g.top + g.bottom
     return out
 end

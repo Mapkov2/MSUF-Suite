@@ -39,6 +39,24 @@ do
     W.OpenBags()
     W.Settle()
     local V = W.P.InventoryView
+    local presentation, NS = W.P.BagPresentation, W.P.NS
+    local config = { inventoryView = 5, inventoryRows = 6, windowPresentation = NS.BagsPresentation.WINDOW }
+    local function Measure(columns)
+        config.inventoryColumns = columns
+        return W.S.BagsPreviewGeometry({}, config, 1600, 900, 24)
+    end
+    for _, columns in ipairs({ 8, 12, 14, 15, 20 }) do
+        local g = Measure(columns)
+        assert(g.sidebar * 2 + columns * 40 == g.width, "compact bag grid is off-center at " .. columns .. " columns")
+        local resized = presentation.Resize({}, config, g, 624, g.height)
+        assert(resized.columns == 15 and resized.width == 624, "centering changed the grip's column calculation")
+    end
+    config.inventoryView = NS.BagsView.CATEGORIES
+    local categories = Measure(8)
+    assert(categories.sidebar - 178 == categories.width - categories.sidebar - 8 * 40 - 12, "category rail lost its inset")
+    config.windowPresentation = NS.BagsPresentation.PANEL
+    local panel = Measure(8)
+    assert(panel.sidebar == panel.rail + 16 and panel.width == panel.rail + 8 * 40 + 32, "panel grid moved")
     assert(V.maxScroll > 0 and V.next:IsEnabled(), "fixture needs a second page")
     Click(W, V.next)
     local page = V.scroll
