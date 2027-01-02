@@ -3,6 +3,34 @@
 -- profile store or in the installer's own window.
 local root = assert(arg[1], "repository root required")
 local H = dofile(root .. "/tools/tests/suite_installer_harness.lua")
+-- Loading the ready-to-use profile strings should allocate only registration
+-- entries. Compile first so the measurement excludes the file parser.
+do
+    local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    local addon, chunks, presets = "MSUF_Suite_Presets", {}, { Client = { isForever = true } }
+    local function CheckProfileLines(path)
+        for line in io.lines(path) do
+            if #line > 160 then
+                assert(line:match("^Suite%.%w+ = %[%[MS%w+:[%w+/=:]+%]%]$"), "unexpected long line in " .. path)
+            end
+        end
+    end
+    CheckProfileLines(root .. "/MSUF_Suite/Core/DarkRaidDungeonLists.lua")
+    for _, file in ipairs(support.TocFiles(root, addon)) do
+        if file:match("Factory%.lua$") then
+            local path = root .. "/" .. addon .. "/" .. file
+            CheckProfileLines(path)
+            chunks[#chunks + 1] = assert(loadfile(path))
+        end
+    end
+    collectgarbage("stop")
+    local before = collectgarbage("count")
+    for _, chunk in ipairs(chunks) do chunk(addon, presets) end
+    local delta = collectgarbage("count") - before
+    collectgarbage("restart")
+    assert(presets.ModernDarkFramesCompact and presets.WayfarerModuleCompact and presets.BlizzardSkinCompact)
+    assert(delta < 16, ("installer profile registration allocated %.1f KiB"):format(delta))
+end
 
 -- A skin profile can outlive its MSUF twin: a rename or delete while the skin
 -- addon was disabled never reached the skin store. The factory install takes

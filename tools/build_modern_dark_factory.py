@@ -9,7 +9,6 @@ import os
 import re
 import shutil
 import subprocess
-import textwrap
 from pathlib import Path
 
 from build_forever_factory_preview import decode, encode
@@ -422,10 +421,11 @@ def skin():
 
 
 def assignment(name, value):
-    chunks = textwrap.wrap(value, 128)
-    groups = [chunks[i:i + 32] for i in range(0, len(chunks), 32)]
-    blocks = ["(\n        " + " ..\n        ".join("[[" + line + "]]" for line in group) + "\n    )" for group in groups]
-    return name + " =\n    " + " ..\n    ".join(blocks) + "\n"
+    # A compact profile is base64 with a format prefix. One literal avoids
+    # constructing thousands of fragments when the installer first loads.
+    if not re.fullmatch(r"[a-zA-Z0-9+/=:]+", value):
+        raise ValueError(f"Invalid compact profile for {name}")
+    return f"{name} = [[{value}]]\n"
 
 
 def write(path, text, check):
