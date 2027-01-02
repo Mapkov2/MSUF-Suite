@@ -201,6 +201,35 @@ local function NativePoints(button, region, container)
     end
 end
 
+-- Restore a single captured region before returning the row to Blizzard's grid.
+local function Put(region, setter, values)
+    if values then region[setter](region, unpack(values, 1, values.n)) end
+end
+local function RestoreRegion(region, state)
+    state.timerOf = nil
+    if NS.Safety.IsForbidden(region) then return end
+    local points = state.points
+    if state.nativeContainer then
+        points = NS.Safety.CanAnchor(region)
+            and (NativePoints(state.nativeButton, region, state.nativeContainer) or points)
+        if points and NS.Safety.IsForbidden(points[1][2]) then points = nil end
+    end
+    if points and not state.reanchored then
+        local clear = region.ClearAllPointsBase or region.ClearAllPoints
+        local set = region.SetPointBase or region.SetPoint
+        clear(region)
+        for _, point in ipairs(points) do set(region, unpack(point, 1, point.n)) end
+    end
+    Put(region, "SetSize", state.size)
+    Put(region, "SetScale", state.scale)
+    Put(region, "SetAlpha", state.alpha)
+    Put(region, "SetTexCoord", state.coords)
+    Put(region, "SetFont", state.font)
+    Put(region, "SetTextColor", state.color)
+    Put(region, "SetShadowColor", state.shadow)
+    Put(region, "SetShadowOffset", state.shadowOffset)
+end
+
 local function AnchorNative(button, region, container)
     region = Drawable(region)
     local points = region and NS.Safety.CanAnchor(region) and NativePoints(button, region, container)
@@ -372,6 +401,7 @@ P.PlayerAuraSkins = {
     PaintLook = PaintLook,
     SetLayers = SetLayers,
     NativePoints = NativePoints,
+    RestoreRegion = RestoreRegion,
     RestoreGrid = RestoreGrid,
     Yield = function(on)
         yielded = on == true

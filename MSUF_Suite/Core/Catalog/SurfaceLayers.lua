@@ -16,11 +16,11 @@ end
 -- Most modules have one persistent UIParent host. Its children retain
 -- their internal order, even while the host is hidden between appearances.
 for _, id in ipairs({
-    "actionTracker", "announcements", "battleRes", "burningRushCue",
+    "actionTracker", "announcements", "battlegroundTimers", "battleRes", "burningRushCue",
     "combatMovementCue", "combatPetStatus", "combatStatsHUD", "cursorEffects",
     "durabilityAlert", "enemyCastStack", "flightTimer", "glimmer", "groupBloodlust",
-    "innervateCue", "loadoutReminder", "lootRolls", "lootToastFilter", "objectives",
-    "procAlerts", "questProgress", "reputationBar", "selfCombatText", "skyriding", "targetDistance",
+    "igniteTracker", "innervateCue", "loadoutReminder", "lootRolls", "lootToastFilter", "objectives",
+    "powershiftPreview", "procAlerts", "questProgress", "reputationBar", "selfCombatText", "skyriding", "targetDistance",
 }) do
     Add(id, "surfaceLayer", nil, "host")
 end

@@ -613,7 +613,7 @@ Run("disable-forbidden-saved-icon")
 local function Grid122(self, buttons)
     local count, first = 0, nil
     for _, button in ipairs(buttons) do
-        if button.hasValidInfo then
+        if button.hasValidInfo or button.isExample or button.isAuraAnchor then
             count = count + 1
             if self.layoutAuras[count] ~= button then
                 self.layoutAuras[count], first = button, first or count
@@ -621,11 +621,14 @@ local function Grid122(self, buttons)
         end
     end
     for index = #self.layoutAuras, count + 1, -1 do self.layoutAuras[index] = nil end
+    local resize = self.isLayoutDirty or self.layoutNumEnabledAuras ~= count
+    if not first and not resize then return end
     if self.isLayoutDirty then first = 1 end
-    self.isLayoutDirty = false
-    if not first then return end
+    self.isLayoutDirty, self.layoutNumEnabledAuras = false, count
     local horizontal, right, up = self.isHorizontal, self.addIconsToRight, self.addIconsToTop
     local width, height = horizontal and 30 or 60, horizontal and 40 or 30
+    if resize then self:GetParent():UpdateSize(width, height, self.iconStride, self.iconPadding, self.iconScale, horizontal, count) end
+    if not first then return end
     local corner = (up and "BOTTOM" or "TOP") .. (right and "LEFT" or "RIGHT")
     local edge = horizontal and (up and "BOTTOM" or "TOP") or right and "LEFT" or "RIGHT"
     local opposite = ({ TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" })[edge]
@@ -647,7 +650,7 @@ end
 
 -- Debuffs that appear while the layout is on get Blizzard's cells when the row goes back to Blizzard.
 -- A slot the layout cannot read (unreadable) sends the row back at once, without a disable.
-local function RunRetail122(scenario, sides, cells, act, unreadable)
+local function RunRetail122(scenario, sides, cells, act, unreadable, anchors)
     local mode = arg[2]
     arg[2] = "harness"
     local H = assert(loadfile(root .. "/tools/tests/suite_player_auras_contract.lua"))()
@@ -660,14 +663,27 @@ local function RunRetail122(scenario, sides, cells, act, unreadable)
         frame.auraFrames[index] = H.Button(false)
         frame.auraFrames[index].GetParent = function() return container end
     end
+    if anchors then
+        -- DebuffFrame: private aura anchors follow the shown debuffs, hidden debuffs get no cell.
+        frame.PrivateAuraAnchors, frame.doNotAnchorDisabledFrames = {}, true
+        for index = 1, anchors do
+            local anchor = H.Button(true)
+            anchor.isAuraAnchor, anchor.GetParent = true, function() return container end
+            frame.PrivateAuraAnchors[index], frame.auraFrames[4 + index] = anchor, anchor
+        end
+    end
     container.layoutAuras, container.isLayoutDirty = {}, true
     container.isHorizontal, container.addIconsToRight, container.addIconsToTop = unpack(sides)
     container.iconStride, container.iconPadding, container.iconScale = 2, 5, 1.2
+    function container:GetParent() return frame end
+    function frame:UpdateSize() self:SetSize(304, 40) end
     container.UpdateGridLayout = Grid122
     for setter, key in pairs({ SetIsHorizontal = "isHorizontal", SetAddIconsToRight = "addIconsToRight",
-        SetAddIconsToTop = "addIconsToTop" }) do
+        SetAddIconsToTop = "addIconsToTop", SetIconStride = "iconStride", SetIconPadding = "iconPadding",
+        SetIconScale = "iconScale" }) do
         container[setter] = function(self, value) self[key], self.isLayoutDirty = value, true end
     end
+    function container:InvalidateLayout() self.isLayoutDirty = true end
     function frame:ShouldShowAura() return true end
     function frame:IsEditing() return false end
     function frame:UpdateGridLayout()
@@ -678,8 +694,8 @@ local function RunRetail122(scenario, sides, cells, act, unreadable)
     end
     function frame:UpdateAuraButtons()
         for index, button in ipairs(self.auraFrames) do
-            button.hasValidInfo = index <= #self.auraInfo
-            button:SetShown(button.hasValidInfo)
+            if not button.isAuraAnchor then button.hasValidInfo = index <= #self.auraInfo end
+            button:SetShown(button.hasValidInfo or button.isAuraAnchor)
         end
         self:UpdateGridLayout()
     end
@@ -690,7 +706,7 @@ local function RunRetail122(scenario, sides, cells, act, unreadable)
     frame.auraInfo = { {}, {}, {} }
     frame:UpdateAuraButtons()
     Check((frame.auraFrames[1].width == 52) == not unreadable, scenario .. ": the layout did not take the new debuffs")
-    act(module, frame, container)
+    act(module, frame, container, H)
     local corner, edge, opposite, width, height = unpack(cells)
     local own = container.points[1]
     Check(#container.points == 1 and own[1] == corner and own[2] == frame,
@@ -707,7 +723,7 @@ local function RunRetail122(scenario, sides, cells, act, unreadable)
             scenario .. ": the timer of shown debuff " .. index .. " did not get its native anchor back")
     end
     Check(#frame.auraFrames[4].points == 0, scenario .. ": an unused debuff slot was anchored")
-    Check(#container.layoutAuras == 3 and container.isLayoutDirty == false and container.currentGridLayoutInfo == nil,
+    Check(#container.layoutAuras == 3 + (anchors or 0) and container.isLayoutDirty == false and container.currentGridLayoutInfo == nil,
         scenario .. ": Suite wrote Blizzard's layout state")
 end
 
@@ -717,6 +733,79 @@ RunRetail122("12.2 off, left and down", { true, false, false }, LEFT_DOWN, Off)
 RunRetail122("12.2 off, up then right", { false, true, true },
     { "BOTTOMLEFT", "LEFT", "RIGHT", 60, 30, { 0, 0 }, { 0, 35 }, { 65, 0 } }, Off)
 RunRetail122("12.2 rollback", { true, false, false }, LEFT_DOWN, function() end, true)
+-- A stable debuff grid only needs its container reanchored. Count native and Suite writes together.
+RunRetail122("12.2 unchanged cells", { true, false, false }, LEFT_DOWN, function(module, frame, container, H)
+    local function Expect(label, expected, act)
+        local counts, setters = {}, {}
+        for index, button in ipairs(frame.auraFrames) do
+            local set = button.SetPoint
+            counts[index], setters[index] = 0, set
+            button.SetPoint = function(...)
+                counts[index] = counts[index] + 1
+                return set(...)
+            end
+        end
+        act()
+        for index, button in ipairs(frame.auraFrames) do button.SetPoint = setters[index] end
+        local found = table.concat(counts, " ")
+        Check(found == expected, label .. ": button anchor writes " .. found .. ", expected " .. expected)
+        for slot, button in ipairs(container.layoutAuras) do
+            local at = button.points[1]
+            Check(#button.points == 1 and at[2] == container and at[4] == -56 * (slot - 1) and at[5] == 0
+                and button.width == 52 and button.height == 26 and button.scale == 1,
+                label .. ": cell " .. slot .. " lost its Suite place")
+        end
+    end
+    local function Update() frame:UpdateAuraButtons() end
+    Expect("aura refresh", "0 0 0 0 0 0", Update)
+    frame.auraInfo = { {}, {} }
+    Expect("debuff lost", "1 1 0 0 2 2", Update)
+    frame.auraInfo = {}
+    Expect("private only", "0 0 0 0 2 2", Update)
+    Expect("unchanged private anchors", "0 0 0 0 0 0", Update)
+    frame.auraInfo = { {} }
+    Expect("first debuff", "2 0 0 0 2 2", Update)
+    frame.auraInfo = { {}, {} }
+    Expect("second debuff", "1 2 0 0 2 2", Update)
+    frame.auraInfo = { {}, {}, {} }
+    Expect("debuff gained", "1 1 2 0 2 2", Update)
+    local pool = frame.auraFrames
+    pool[1], pool[2] = pool[2], pool[1]
+    Expect("same count, different pool order", "2 2 2 0 2 2", Update)
+    for setter, value in pairs({ SetIconStride = 2, SetIconPadding = 5, SetIconScale = 1.2 }) do
+        container[setter](container, value)
+        Expect(setter, "2 2 2 0 2 2", Update)
+    end
+    container:InvalidateLayout()
+    Expect("InvalidateLayout", "2 2 2 0 2 2", Update)
+    Expect("refresh after a full grid", "0 0 0 0 0 0", Update)
+    container:SetAddIconsToRight(true)
+    Update()
+    Expect("turned stable grid", "0 0 0 0 0 0", Update)
+    Check(container.points[1][1] == "TOPRIGHT", "unchanged cells lost the Suite container offset")
+    H.SetCombat(true)
+    local protected = frame.IsProtected
+    frame.IsProtected = function() return true end
+    Update()
+    Check(container.points[1][1] == "TOPLEFT", "protected container was moved during combat")
+    H.SetCombat(false)
+    frame.IsProtected = protected
+    Expect("after protected grid", "1 1 1 1 1 1", Update)
+    container:SetAddIconsToRight(false)
+    Update()
+    -- A timer that could not be read is tried again on the next refresh, although Blizzard writes nothing then.
+    module:Disable()
+    local timer = frame.auraFrames[1].Duration
+    local color = timer.GetTextColor
+    timer.GetTextColor = function() end
+    module:Enable()
+    Update()
+    Check(timer.points[1][2] ~= frame.auraFrames[1], "the unreadable timer was moved")
+    timer.GetTextColor = color
+    Update()
+    Check(timer.points[1][2] == frame.auraFrames[1], "a readable timer was not taken over on the next refresh")
+    module:Disable()
+end, nil, 2)
 RunRetail122("12.2 turned in Edit Mode", { true, false, false },
     { "BOTTOMRIGHT", "BOTTOM", "TOP", 30, 40, { 0, 0 }, { -35, 0 }, { 0, 45 } }, function(module, frame, container)
         container:SetAddIconsToTop(true)

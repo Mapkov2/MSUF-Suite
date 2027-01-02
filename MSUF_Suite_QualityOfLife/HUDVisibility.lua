@@ -162,7 +162,9 @@ local function DimLevel(c, event, taxi)
     local target = UnitExists("target")
     local clear = S.Public(target) and target == false
     if c.onTaxi or c.dimMounted and clear and not combat then
-        if event ~= "PLAYER_CONTROL_LOST" and event ~= "UNIT_FLAGS" then taxi = UnitOnTaxi("player") end
+        if event ~= "PLAYER_CONTROL_LOST" and event ~= "PLAYER_CONTROL_GAINED" and event ~= "UNIT_FLAGS" then
+            taxi = UnitOnTaxi("player")
+        end
         if S.Public(taxi) and taxi == true then
             if c.onTaxi then return c.opacity end
         elseif S.Public(taxi) and c.dimMounted and clear and not combat then
@@ -204,13 +206,18 @@ local function RefreshVisibility(self, event)
     local c = self.config
     if not self.scopes then return end
     local taxi
-    -- Control can be lost before the taxi flag changes.
-    if (event == "PLAYER_CONTROL_LOST" or event == "UNIT_FLAGS") and (c.onTaxi or c.dimMounted) then
+    -- Control can change before the taxi flag on both takeoff and landing.
+    if (c.onTaxi or c.dimMounted) and (event == "PLAYER_CONTROL_LOST" or event == "PLAYER_CONTROL_GAINED" or event == "UNIT_FLAGS") then
         taxi = UnitOnTaxi("player")
-        local flying = S.Public(taxi) and taxi == true
-        if event == "UNIT_FLAGS" and not flying then return end
-        Listen(self, "UNIT_FLAGS", not flying, RefreshVisibility, "player")
-    elseif event == "PLAYER_CONTROL_GAINED" or event == "PLAYER_ENTERING_WORLD" then
+        if event ~= "UNIT_FLAGS" then self.expectedTaxi = event == "PLAYER_CONTROL_LOST" end
+        if S.Public(taxi) and (taxi == true) == self.expectedTaxi then
+            self.expectedTaxi = nil
+        elseif event == "UNIT_FLAGS" then
+            return
+        end
+        Listen(self, "UNIT_FLAGS", self.expectedTaxi ~= nil, RefreshVisibility, "player")
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        self.expectedTaxi = nil
         Listen(self, "UNIT_FLAGS")
     end
     if event == "PLAYER_ENTERING_WORLD" and c.healthAlert and self.warning then PaintHealth(self) end
@@ -238,7 +245,10 @@ function Module:Refresh()
         dataTexts = c.dataTexts or nil, procAlerts = c.procAlerts or nil }
     ConfigureAlerts(self, c)
     Listen(self, "PLAYER_MOUNT_DISPLAY_CHANGED", c.dimMounted, RefreshVisibility)
-    if not c.onTaxi and not c.dimMounted then Listen(self, "UNIT_FLAGS") end
+    if not c.onTaxi and not c.dimMounted then
+        self.expectedTaxi = nil
+        Listen(self, "UNIT_FLAGS")
+    end
     Listen(self, "GROUP_ROSTER_UPDATE", c.compactRaid and (c.healthAlert or c.priorityDebuffs), AlertScale)
     Listen(self, "UNIT_HEALTH", c.healthAlert, PaintHealth, "player")
     Listen(self, "UNIT_MAXHEALTH", c.healthAlert, PaintHealth, "player")
@@ -266,7 +276,7 @@ function Module:Disable()
     NS.Client.CancelAuraBuild(self)
     if self.container then self.container:SetEnabled(false) end
     if self.anchor then self.anchor:Hide() end
-    self.dimmed, self.scopes = nil, nil
+    self.dimmed, self.scopes, self.expectedTaxi = nil, nil, nil
     for event in pairs(self.listening) do self.listening[event] = nil end
     self.motion = nil
     NS.SetHealthMotionFactor(1)

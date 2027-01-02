@@ -10,9 +10,21 @@ local GROUPS = {
         sections = { "forever_flight_points" },
         aliases = { "flight paths", "flight masters", "undiscovered flight points", "flugpunkte", "flugmeister" } },
     { id = "foreverWorldMap", title = "World map information (Forever)", switch = "enabled",
-        sections = { "forever_world_map" }, aliases = { "zone levels", "travel markers", "world map" } },
+        sections = { "forever_world_map" },
+        aliases = { "zone levels", "travel markers", "world map", "unexplored", "fog of war", "map reveal", "unerforscht" } },
     { id = "foreverPartyMap", title = "Party members on the world map (Forever)", switch = "enabled",
         sections = { "forever_party_map" }, aliases = { "party map", "group marker", "gruppenmitglieder", "weltkarte" } },
+    { id = "foreverTracking", title = "Keep tracking on (Forever)", switch = "enabled",
+        sections = { "forever_tracking" }, aliases = { "find herbs", "find minerals", "minimap tracking", "suche nach" } },
+    { id = "battlegroundTimers", title = "Battleground timers (Forever)", switch = "enabled",
+        sections = { "battleground_timers" },
+        aliases = { "alterac valley", "arathi basin", "base timer", "tower timer", "schlachtfeld", "basen", "türme" } },
+    { id = "igniteTracker", title = "Ignite tracker (Forever Mage)", switch = "enabled",
+        sections = { "ignite_tracker" }, aliases = { "ignite", "entzünden" } },
+    { id = "powershiftPreview", title = "Powershift preview (Forever Druid)", switch = "enabled",
+        sections = { "powershift_preview" }, aliases = { "powershift", "furor", "cat form", "katzengestalt" } },
+    { id = "totemSets", title = "Totem sets (Forever Shaman)", switch = "enabled",
+        sections = { "totem_sets" }, aliases = { "totem bar", "call of the elements", "ruf der elemente", "totemleiste" } },
     { id = "gatheringTooltips", title = "Gathering tooltips (Forever)", switch = "enabled",
         sections = { "gathering_tooltips" }, aliases = { "herbalism", "mining", "gathering skill" } },
     { id = "auctionPriceTooltip", title = "Auction house price comparison", switch = "enabled",
@@ -222,7 +234,7 @@ return {
     { id = "travel", title = "Travel", subgroups = {
         Subgroup("travel", "Map and travel",
             "navigationHUD navigation mapLandingShortcuts skyriding waypoints flightTimer glimmer waypointLists "
-                .. "dungeonPortals foreverFlightPoints foreverWorldMap foreverPartyMap"),
+                .. "dungeonPortals foreverFlightPoints foreverWorldMap foreverPartyMap foreverTracking"),
     } },
     { id = "interface", title = "Interface", subgroups = {
         Subgroup("interface", "Interface", "dailyComfort soundProfiles"),
@@ -237,8 +249,8 @@ local function GameplayGroups()
 return {
     Subgroup("combatInformation", "Combat information",
         "actionTracker selfCombatText floatingCombatText combatStatsHUD targetDistance targetDotEstimate castEnhancements"),
-    Subgroup("combatCues", "Combat cues", "burningRushCue combatMovementCue combatPetStatus cursorEffects procAlerts"),
-    Subgroup("groupCombat", "Group combat", "battleRes groupBloodlust groupDeathAlert innervateCue enemyCastStack"),
+    Subgroup("combatCues", "Combat cues", "burningRushCue igniteTracker powershiftPreview totemSets combatMovementCue combatPetStatus cursorEffects procAlerts"),
+    Subgroup("groupCombat", "Group combat", "battleRes groupBloodlust groupDeathAlert innervateCue enemyCastStack battlegroundTimers"),
 }
 end
 V.LegacyCategories = {

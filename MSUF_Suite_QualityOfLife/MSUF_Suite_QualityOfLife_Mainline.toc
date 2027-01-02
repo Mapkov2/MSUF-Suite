@@ -39,8 +39,14 @@ Forever\ForeverMapPins.xml
 Forever\ForeverMapLabels.lua
 Forever\ForeverMapLocations.lua
 Forever\ForeverMapLayer.lua
+Forever\ForeverMapRevealData.lua
+Forever\ForeverMapReveal.lua
 Forever\ForeverWorldMap.lua
 Forever\ForeverPartyMap.lua
+Forever\ForeverTracking.lua
+Forever\ForeverBattlegroundTimers.lua
+Forever\ForeverClassCues.lua
+Forever\ForeverTotemSets.lua
 Merchant\MerchantWatch.lua
 Inventory\InventoryProtection.lua
 Merchant\Merchant.lua
@@ -150,6 +156,7 @@ Experience\ExperienceTrack.lua
 Experience\ExperienceBarText.lua
 Experience\ExperienceOptimizer.lua
 Experience\ExperienceBarShape.lua
+Experience\PetExperienceBar.lua
 Experience\ExperienceBar.lua
 Experience\ExperienceBarSlot.lua
 ActionTracker.lua

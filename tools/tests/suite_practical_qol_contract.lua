@@ -529,6 +529,54 @@ local function ExperienceBarVisualHide()
     assert(not visual:IsShown() and host:GetAlpha() == 0, "XP bar fadeOut finish did not hide visual container")
 end
 
+local function HUDTaxi(forever)
+    local env = inventory.New(root, forever)
+    local oldTaxi, oldExists, oldMounted = UnitOnTaxi, UnitExists, IsMounted
+    local flying, target, reads, paints = false, false, 0, 0
+    UnitOnTaxi = function(unit) assert(unit == "player"); reads = reads + 1; return flying end
+    UnitExists = function(unit) assert(unit == "target"); return target end
+    IsMounted = function() return false end
+    env.NS.Client.CancelAuraBuild = function() end
+    env.NS.SetHealthMotionFactor = function() end
+    env.NS.Dispatch = function(fn) fn() end
+    env:Load("MSUF_Suite/Core/HUDVisibility.lua", true)
+    env:Load("MSUF_Suite_QualityOfLife/HUDVisibility.lua")
+    local hub = env.NS.HUDVisibility
+    hub.Register("actionBars", function() paints = paints + 1 end)
+    local config = { mode = 4, actionBars = true, onTaxi = true, opacity = 25, delay = 0 }
+    local m = env:Start("hudVisibility", config)
+    local function Event(event, taxi, alpha, watch)
+        flying = taxi
+        local before = reads
+        env:Emit(m, event, "player")
+        assert(hub.Factor("actionBars") == alpha, event .. " left the wrong HUD opacity")
+        assert((m.context.events.UNIT_FLAGS ~= nil) == watch, event .. " left the wrong taxi watch")
+        assert(reads == before + 1, event .. " must sample the taxi flag exactly once")
+    end
+    Event("PLAYER_CONTROL_LOST", false, 1, true)
+    Event("UNIT_FLAGS", false, 1, true)
+    Event("UNIT_FLAGS", true, .25, false)
+    Event("PLAYER_CONTROL_GAINED", false, 1, false)
+    for _, mode in ipairs({ 4, 3 }) do
+        config.mode, target = mode, mode == 3
+        Event("PLAYER_CONTROL_LOST", true, .25, false)
+        Event("PLAYER_CONTROL_GAINED", true, .25, true)
+        local before = paints
+        Event("UNIT_FLAGS", true, .25, true)
+        Event("UNIT_FLAGS", env.secret, .25, true)
+        assert(paints == before, "unrelated flags repainted the HUD")
+        Event("UNIT_FLAGS", false, 1, false)
+        assert(paints == before + 1, "late landing must restore the HUD once")
+    end
+    Event("PLAYER_CONTROL_LOST", true, .25, false)
+    Event("PLAYER_CONTROL_GAINED", true, .25, true)
+    config.onTaxi = false
+    m:Refresh()
+    assert(not m.context.events.UNIT_FLAGS and hub.Factor("actionBars") == 1, "disabled taxi rule kept watching")
+    m:Disable()
+    UnitOnTaxi, UnitExists, IsMounted = oldTaxi, oldExists, oldMounted
+end
+
 local function ProcAlertsHUDDormancy()
     local env = inventory.New(root, false)
     dofile(root .. "/tools/tests/suite_test_support.lua").QoLStyleFixture(root, env.S)
@@ -855,6 +903,126 @@ local function MerchantRefresh(forever)
         tostring(failed), tostring(cached), tostring(previewed)))
 end
 
+local function ActionTrackerSetup(forever)
+    local env = inventory.New(root, forever)
+    local S = env.S
+    local support = dofile(root .. "/tools/tests/suite_test_support.lua")
+    support.QoLStyleFixture(root, S)
+    support.QoLSquareShapes(S)
+    env.NS.AnchorPoints = support.AnchorPoints(root)
+    UIParent = S.CreateFrame("Frame")
+    local methods = getmetatable(UIParent).__index
+    methods.SetScale, methods.SetTexCoord = function() end, function() end
+    GetTime = function() return env.now end
+    local names, icons = { "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight" }, {}
+    for i = 1, #names do icons[i] = 100 + i end
+    C_Spell = {
+        GetSpellName = function(id) return names[id] end,
+        GetSpellTexture = function(id)
+            if not S.Public(id) then return env.secret end
+            return icons[id]
+        end,
+        GetSpellInfo = function() return { name = "Sample", iconID = 777 } end,
+    }
+    env:Load("MSUF_Suite_QualityOfLife/ActionTracker.lua")
+    local m = env:Start("actionTracker", { rows = 5, rowHeight = 24, rowGap = 2, width = 140,
+        fontSize = 12, panelOpacity = 90, scale = 100, hideAfter = 0, displayPreset = 1, showNames = true,
+        point = 1, x = 0, y = 0 })
+    env.combat = true
+    local function Cast(id) env:Emit(m, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, id) end
+    return env, m, Cast, names, icons
+end
+
+local function ActionTrackerRows(forever)
+    local parent, spells, time = UIParent, C_Spell, GetTime
+    local env, m, cast, names, icons = ActionTrackerSetup(forever)
+    local rows, S = m.rows, env.S
+    m.config.excludedSpells = "2, 3, 3"
+    m:Refresh()
+    cast(2)
+    cast(3)
+    assert(#m.history == 0, "an excluded spell consumed a history row")
+    m.config.excludedSpells = ""
+    m:Refresh()
+    assert(not m.excluded, "clearing the spell list kept the filter")
+    for _ = 1, 8 do cast(1) end
+    assert(m.host:IsShown() and rows[5].frame:IsShown() and not rows[6].frame:IsShown())
+    local writes = { Show = 0, Hide = 0, SetTexture = 0, SetText = 0 }
+    local function Count(object, method)
+        local fn = object[method]
+        object[method] = function(self, ...)
+            writes[method] = writes[method] + 1
+            return fn(self, ...)
+        end
+    end
+    for _, row in ipairs(rows) do
+        Count(row.frame, "Show")
+        Count(row.frame, "Hide")
+        Count(row.icon, "SetTexture")
+        Count(row.name, "SetText")
+    end
+    local oldest = m.history[8]
+    cast(1)
+    assert(m.history[1] == oldest and #m.history == 8, "a repeated action must still advance history")
+    assert(writes.Show + writes.Hide + writes.SetTexture + writes.SetText == 0, "an unchanged action rewrote the rows")
+    names[1] = "Renamed"
+    env:Emit(m, "SPELLS_CHANGED")
+    cast(1)
+    assert(writes.SetText == 1 and writes.SetTexture == 0 and rows[1].name.text == names[1] and rows[2].name.text == "One")
+    icons[1] = 501
+    env:Emit(m, "SPELL_UPDATE_ICON", 1)
+    cast(1)
+    assert(writes.SetTexture == 1 and rows[1].icon.texture == 501 and rows[2].icon.texture == 101)
+    assert(writes.Show + writes.Hide == 0, "a cast toggled an unchanged number of rows")
+    local set, failed = rows[1].icon.SetTexture, false
+    rows[1].icon.SetTexture = function(icon, value)
+        if not failed then failed = true return false end
+        return set(icon, value)
+    end
+    cast(2)
+    assert(failed and rows[1].icon.texture == 501)
+    cast(2)
+    assert(rows[1].icon.texture == icons[2], "a failed texture assignment was cached")
+    rows[1].icon.SetTexture = set
+    S.SetActionTrackerSessionHidden(true)
+    cast(2)
+    assert(not m.host:IsShown())
+    S.SetActionTrackerSessionHidden(false)
+    assert(m.host:IsShown() and rows[1].name.text == names[2])
+    m.config.displayPreset = 2
+    m:Refresh()
+    cast(env.secret)
+    assert(rows[1].private and rows[1].icon.texture == nil and rows[1].name.text == "")
+    cast(2)
+    assert(not rows[1].private and rows[1].icon.texture == icons[2] and rows[2].private,
+        "an identical public icon did not return after a private cast")
+    m.config.displayPreset, m.config.rows = 1, 2
+    m:Refresh()
+    assert(not rows[2].private and rows[2].name.text == names[2] and not rows[3].frame:IsShown())
+    m.config.rows = 8
+    m:Refresh()
+    assert(#m.history == 7 and rows[7].frame:IsShown() and not rows[8].frame:IsShown())
+    S.editMode = true
+    m:Refresh()
+    cast(1)
+    assert(rows[1].name.text == "Sample" and not rows[6].frame:IsShown())
+    S.editMode = false
+    m.config.hideAfter = 2
+    m:Refresh()
+    assert(rows[1].name.text == names[1] and rows[8].frame:IsShown())
+    env.now = env.now + 3
+    env:Flush()
+    assert(not m.host:IsShown() and not rows[1].frame:IsShown() and #m.history == 0)
+    cast(1)
+    assert(rows[1].frame:IsShown() and not rows[2].frame:IsShown())
+    m:Disable()
+    m:Enable()
+    assert(not m.host:IsShown() and not rows[1].frame:IsShown())
+    cast(1)
+    assert(m.host:IsShown() and rows[1].icon.texture == 501 and rows[1].name.text == "Renamed")
+    UIParent, C_Spell, GetTime = parent, spells, time
+end
+
 MerchantRefresh(false)
 MerchantRefresh(true)
 MerchantFilters(false)
@@ -870,33 +1038,11 @@ BagDetails(true)
 BonusRoll()
 SelfBuffKey()
 ExperienceBarVisualHide()
+HUDTaxi(false)
+HUDTaxi(true)
 ProcAlertsHUDDormancy()
-for _, forever in ipairs({ false, true }) do
-    local env = inventory.New(root, forever)
-    local support = dofile(root .. "/tools/tests/suite_test_support.lua")
-    support.QoLStyleFixture(root, env.S)
-    support.QoLSquareShapes(env.S)
-    env.NS.AnchorPoints = support.AnchorPoints(root)
-    UIParent = env.S.CreateFrame("Frame")
-    local methods = getmetatable(UIParent).__index
-    methods.SetScale, methods.SetTexCoord = function() end, function() end
-    GetTime = function() return env.now end
-    GetInstanceInfo = function() return "World", "none" end
-    C_Spell = { GetSpellName = tostring, GetSpellTexture = function(id) return 100 + id end }
-    env:Load("MSUF_Suite_QualityOfLife/ActionTracker.lua")
-    local tracker = env:Start("actionTracker", { rows = 5, rowHeight = 24, rowGap = 2, width = 140,
-        fontSize = 12, panelOpacity = 90, scale = 100, hideAfter = 0, displayPreset = 1, showNames = true,
-        point = 1, x = 0, y = 0, excludedSpells = "2,3,3" })
-    local function Cast(id) env:Emit(tracker, "UNIT_SPELLCAST_SUCCEEDED", "player", nil, id) end
-    Cast(2)
-    Cast(3)
-    assert(#tracker.history == 0, "an excluded spell consumed a history row")
-    tracker.config.excludedSpells = ""
-    tracker:Refresh()
-    Cast(2)
-    assert(not tracker.excluded and #tracker.history == 1, "clearing the spell list kept the filter")
-    tracker:Disable()
-end
+ActionTrackerRows(false)
+ActionTrackerRows(true)
 do
     local env = inventory.New(root, true)
     local s, slots, scans, held, view = env.S, { 101, 101, 101 }, 0
@@ -937,5 +1083,242 @@ do
     view.onHide(m)
     assert(not m.reviewRows)
     m:Disable()
+end
+-- WoW Forever displays: battleground timers, Ignite, powershift, tracking and totem sets.
+do
+    local env = dofile(root .. "/tools/tests/comfort_fixture.lua").New(root, true)
+    local s, now, known = env.S, 1000, {}
+    local quiet = { __index = function(_, key) if type(key) == "string" and key:match("^[A-Z]") then return function() end end end }
+    local create = s.CreateFrame
+    s.CreateFrame = function(...)
+        local frame = setmetatable(create(...), quiet)
+        function frame:CreateTexture() return setmetatable(env.Frame("Texture"), quiet) end
+        function frame:CreateFontString()
+            local text = setmetatable(env.Frame("FontString"), quiet)
+            function text:SetFormattedText(format, ...)
+                local values = { ... }
+                for i = 1, #values do if values[i] == env.secret then values[i], format = "secret", format:gsub("%%d", "%%s") end end
+                self:SetText(format:format(unpack(values)))
+            end
+            return text
+        end
+        function frame:GetFrameLevel() return 1 end
+        function frame:GetParent() return self.parent end
+        return frame
+    end
+    s.CreateTexture = function() return setmetatable(env.Frame("Texture"), quiet) end
+    s.CreateFontString = function(parent) return parent:CreateFontString() end
+    s.QoLCard = function(_, parent) return s.CreateFrame("Frame", nil, parent), s.CreateTexture(), s.CreateTexture() end
+    s.PrepareIconTexture = function(texture) return texture end
+    s.QoLStyle = function() return { background = "111111", text = "ffffff", muted = "aaaaaa" } end
+    s.QoLStyleText, s.PlaceHost, s.ResolveFont = function() end, function() end, function() return "font" end
+    s.Queue, s.CharacterData, s.Dispatch = function(id) env.queued = id end, env.NS.CharacterData, function(fn, ...) return fn(...) end
+    s.RegisterOwnedMover = function() end
+    env.NS.AnchorPoints = { "CENTER" }
+    env.NS.Client.AuraBuildBlocked = function() return false end
+    env.NS.Client.CancelAuraBuild, env.NS.Client.RealAurasOnly = function() end, function() end
+    local context = env.Context
+    function env:Context()
+        local ctx = context(self)
+        ctx.runs = {}
+        function ctx:After(_, fn) self.runs[fn] = true end
+        ctx.Ticker = ctx.After
+        function ctx:Cancel(fn) self.runs[fn] = nil end
+        function ctx:Coalesce(_, fn) return fn end
+        return ctx
+    end
+    function env:Run(m)
+        for fn in pairs(m.context.runs) do m.context.runs[fn] = nil; fn(m) end
+    end
+    GetTime = function() return now end
+    BreakUpLargeNumbers = tostring
+    RegisterStateDriver, UnregisterStateDriver = function() end, function() end
+    Enum = { StatusBarInterpolation = {}, StatusBarTimerDirection = {}, PowerType = { Mana = 0, Energy = 3 } }
+    C_DurationUtil = { CreateDuration = function() return setmetatable({}, quiet) end }
+    C_Spell = { GetSpellTexture = tostring, GetSpellName = tostring, GetSpellPowerCost = function() return { { type = 0, cost = 100 } } end,
+        GetSpellCooldownDuration = function() end }
+    C_SpellBook = { IsSpellKnown = function(id) return known[id] == true end }
+
+    -- A capture that was already running has no guessed timer; one that starts in sight has.
+    local points, instance = { { name = "Farm", textureIndex = 32 }, { name = "Stables", textureIndex = 36 } }, 529
+    GetInstanceInfo = function() return "", "pvp", 1, "", 10, 0, false, instance end
+    C_AreaPoiInfo = { GetAreaPOIForMap = function(map) assert(map == 1461); return { 1, 2 } end,
+        GetAreaPOIInfo = function(_, id) return points[id] end, GetAreaPOISecondsLeft = function() return env.left end }
+    env:Load("MSUF_Suite_QualityOfLife/Forever/ForeverBattlegroundTimers.lua")
+    local m = env:Start("battlegroundTimers", { point = 1 })
+    assert(not m.host:IsShown(), "a capture of unknown age got a timer")
+    env.left = 25
+    env:Emit(m, "AREA_POIS_UPDATED")
+    assert(m.host:IsShown() and m.rows[1].ends == 1025, "the client's late seconds were ignored")
+    env.left = nil
+    points[1] = { name = "Farm", textureIndex = 31 }
+    points[2] = { name = "Stables", textureIndex = 39 }
+    env:Emit(m, "AREA_POIS_UPDATED")
+    assert(m.host:IsShown() and m.rows[1].node.name == "Stables" and m.rows[1].ends == 1061, "a new capture needs its timer")
+    now = 1020
+    points[1] = { name = "Farm", textureIndex = 34 }
+    env:Emit(m, "AREA_POIS_UPDATED")
+    assert(m.rows[1].node.name == "Stables" and m.rows[2].node.name == "Farm" and m.rows[2].ends == 1081, "soonest first")
+    points[2] = { name = "Stables", textureIndex = 38 }
+    env:Emit(m, "AREA_POIS_UPDATED")
+    assert(m.rows[1].node.name == "Farm" and not m.rows[2]:IsShown(), "a taken base kept its timer")
+    points[1] = { name = env.secret, textureIndex = env.secret }
+    env:Emit(m, "AREA_POIS_UPDATED")
+    s.editMode = true
+    m:Refresh()
+    now = now + 14
+    m.rows[1].clock.scripts.OnCooldownDone(m.rows[1].clock)
+    assert(m.rows[1].node.name == "Base 1" and m.rows[3]:IsShown(), "Edit Mode lost its samples")
+    s.editMode = false
+    m:HideEditPreview()
+    assert(m.rows[1].node.name == "Farm", "Edit Mode lost a running capture")
+    s.editMode = true
+    m:Refresh()
+    now = 1100
+    s.editMode = false
+    m:HideEditPreview()
+    assert(not m.host:IsShown(), "a capture that ended during Edit Mode came back")
+    instance = 0
+    env:Emit(m, "PLAYER_ENTERING_WORLD")
+    assert(not m.host:IsShown() and not m.context.events.AREA_POIS_UPDATED, "the world needs no battleground event")
+
+    -- Ignite: the tick is read only from a readable aura, and only for events that name it.
+    local aura, hidden, reads, updates = { auraInstanceID = 7, points = { 300 } }, false, 0, 0
+    canaccesstable = function(value) return value ~= env.secret end
+    CreateFrame = s.CreateFrame
+    C_Secrets = { ShouldAurasBeSecret = function() return hidden end }
+    C_UnitAuras = { GetAuraDataBySpellName = function() reads = reads + 1; return aura end }
+    env:Load("MSUF_Suite_QualityOfLife/Forever/ForeverClassCues.lua")
+    m = env:Start("igniteTracker", { point = 1 })
+    m.container.UpdateAllAuras = function() updates = updates + 1 end
+    assert(m.detail.text == "150 per tick", "an Ignite ticks twice")
+    local before = reads
+    env:Emit(m, "UNIT_AURA", "target", { addedAuras = { { spellId = 5 } }, updatedAuraInstanceIDs = { 3 } })
+    assert(reads == before, "a foreign aura must not read Ignite")
+    aura = { auraInstanceID = 7, points = { 500 } }
+    env:Emit(m, "UNIT_AURA", "target", { updatedAuraInstanceIDs = { 7 } })
+    assert(m.detail.text == "250 per tick", "a rolled Ignite kept the old damage")
+    aura = nil
+    env:Emit(m, "PLAYER_TARGET_CHANGED")
+    assert(m.detail.text == "" and updates == 1, "a new target showed the old Ignite")
+    hidden = true
+    env:Emit(m, "ADDON_RESTRICTION_STATE_CHANGED")
+    env:Run(m)
+    assert(not m.context.events.UNIT_AURA, "a restricted aura must cost no event")
+
+    -- Furor 5/5: the energy held in Cat Form plus 10 per second outside Bear Form, up to 100.
+    -- The rank is a talent rank; mana and energy reach the text through curves, also as secrets.
+    local form, rank, power = 1, 0, { [0] = .45, [3] = .4 }
+    Enum.LuaCurveType = { Linear = 0, Step = 1 }
+    C_CurveUtil = { CreateCurve = function()
+        local curve = { points = {} }
+        function curve:SetType(kind) self.kind = kind end
+        function curve:AddPoint(x, y) self.points[#self.points + 1] = { x, y } end
+        return curve
+    end }
+    UnitPowerMax = function() return 1000 end
+    UnitPowerPercent = function(_, kind, _, curve)
+        local value, result = power[kind], 0
+        if value == env.secret then return value end
+        for i, point in ipairs(curve.points) do
+            local after = curve.points[i + 1]
+            if value >= point[1] then result = point[2] end
+            if curve.kind == 0 and after and value >= point[1] and value < after[1] then
+                return point[2] + (value - point[1]) / (after[1] - point[1]) * (after[2] - point[2])
+            end
+        end
+        return result
+    end
+    C_SpecializationInfo = { GetActiveSpecGroup = function() return 1 end, GetCombatConfigIDForSpecGroup = function() return 9 end }
+    C_Traits = { GetConfigInfo = function() return { treeIDs = { 3 } } end, GetTreeNodes = function() return { 20, 21 } end,
+        GetNodeInfo = function(_, node) return { entryIDs = { node * 10 }, currentRank = node == 21 and rank or 1 } end,
+        GetEntryInfo = function(_, entry) return { definitionID = entry + 1 } end,
+        GetDefinitionInfo = function(definition) return { spellID = definition == 211 and 17056 or 5 } end }
+    GetShapeshiftFormID = function() return form end
+    m = env:Start("powershiftPreview", { point = 1, combatOnly = false })
+    assert(not m.host:IsShown() and not m.context.events.UNIT_POWER_UPDATE, "without Furor nothing runs")
+    rank = 5
+    env:Emit(m, "SPELLS_CHANGED")
+    assert(m.host:IsShown() and m.card.value.text == "40" and m.detail.text == "Shifts left: 4" and not next(m.context.runs))
+    form = nil
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    assert(next(m.context.runs), "energy grows in caster form")
+    now = now + 3
+    form = 8
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    now = now + 60
+    assert(m.card.value.text == "70" and not next(m.context.runs), "Bear Form adds no energy and needs no ticker")
+    form = nil
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    now = now + 60
+    for fn in pairs(m.context.runs) do fn(m) end
+    assert(m.card.value.text == "100" and not next(m.context.runs), "the ticker must stop at the limit")
+    form, power[3], power[0] = 1, env.secret, env.secret
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    env:Emit(m, "UNIT_POWER_UPDATE", "player", "MANA")
+    assert(m.card.value.text == "secret" and m.detail.text == "Shifts left: secret", "secret power belongs to the client's text")
+    form = nil
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    now = now + 2
+    for fn in pairs(m.context.runs) do fn(m) end
+    assert(m.card.value.text == "secret", "the client's curve adds the seconds, not Lua")
+    form, power[3] = 1, .9
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    form = nil
+    env:Emit(m, "UPDATE_SHAPESHIFT_FORM")
+    now = now + 2
+    for fn in pairs(m.context.runs) do fn(m) end
+    assert(m.card.value.text == "100" and not next(m.context.runs), "90 held and two seconds are the limit, not 110")
+
+    -- Tracking: only the player's own change is remembered, not what death or a slow cast clears.
+    local tracks, dead, casting = { { spellID = 2383, active = false }, { spellID = 2580, active = false } }, false, false
+    UnitIsDeadOrGhost = function() return dead end
+    C_Minimap = { GetNumTrackingTypes = function() return #tracks end, GetTrackingInfo = function(i) return tracks[i] end,
+        SetTracking = function(i, on) if casting then casting = i else tracks[i].active = on end end }
+    env:Load("MSUF_Suite_QualityOfLife/Forever/ForeverTracking.lua")
+    m = env:Start("foreverTracking", {})
+    env:Run(m)
+    tracks[1].active = true
+    env:Emit(m, "MINIMAP_UPDATE_TRACKING")
+    dead = true
+    env:Emit(m, "PLAYER_DEAD")
+    tracks[1].active = false
+    env:Emit(m, "MINIMAP_UPDATE_TRACKING")
+    dead, casting = false, true
+    env:Emit(m, "PLAYER_UNGHOST")
+    env:Run(m)
+    env:Emit(m, "MINIMAP_UPDATE_TRACKING")
+    assert(casting == 1 and env.NS.CharacterData("foreverTracking")[2383], "the pending cast erased the saved tracking")
+    tracks[casting].active, casting = true, false
+    env:Emit(m, "MINIMAP_UPDATE_TRACKING")
+    assert(tracks[1].active and not tracks[2].active, "death lost the tracking")
+    tracks[1].active = false
+    env:Emit(m, "MINIMAP_UPDATE_TRACKING")
+    assert(not next(env.NS.CharacterData("foreverTracking")), "the player's own switch off must stay off")
+
+    -- Totem sets: page 12 holds four slots per set; secure buttons change only outside combat.
+    local chosen = {}
+    SHAMAN_TOTEM_PRIORITIES, NONE = { 2, 1, 3, 4 }, "None"
+    GetMultiCastTotemSpells = function(totem) if totem ~= 4 then return 100 + totem end end
+    SetMultiCastSpell = function(slot, spell) chosen[slot] = spell end
+    C_ActionBar = { GetMultiCastBarIndex = function() return 12 end, GetActionTexture = tostring,
+        GetActionCooldownDuration = function() end }
+    known[66842], known[66844] = true, true
+    env:Load("MSUF_Suite_QualityOfLife/Forever/ForeverTotemSets.lua")
+    m = env:Start("totemSets", { point = 1, buttonSize = 30, spacing = 2, scale = 100 })
+    assert(m.count == 2 and m.columns == 4 and m.rows[2][1].attrs.spell == 66844, "one row per learned set")
+    assert(m.rows[1][2].attrs.action == 134 and m.rows[2][3].attrs.action == 141 and not m.rows[1][5]:IsShown())
+    s.ContextMenu = function(_, build)
+        build(nil, { CreateRadio = function(_, _, _, choose, data) if data.spell ~= 0 then choose(data) end end })
+    end
+    m.rows[2][3].scripts.PostClick(m.rows[2][3], "RightButton")
+    assert(chosen[141] == 101, "a right click must fill its own slot")
+    env:Combat(true)
+    known[66843] = true
+    env:Emit(m, "SPELLS_CHANGED")
+    assert(env.queued == "totemSets" and m.count == 2, "a secure layout in combat")
+    env:Combat(false)
+    m:Refresh()
+    assert(m.count == 3)
 end
 print("practical QoL: restock, sent mail, dialogue keys, bags, bonus roll, self-buff key, XP visual hide and ProcAlerts HUD dormancy passed")

@@ -3,7 +3,7 @@ local NS, S = P.NS, P.Suite
 local ID = "playerAuras"
 local M = {}
 local cleanup, trayHooked, debuffControls
-local buffFrame, debuffFrame
+local buffFrame, debuffFrame, incrementalDebuff
 -- All snapshots, style generations and placements live in Suite side tables.
 local saved, borders, hooked, debuffs, laid, styled = {}, {}, {}, {}, {}, {}
 local looks, skinned, shifted, handles = {}, {}, {}, {}
@@ -15,7 +15,7 @@ local buffGeometry, debuffGeometry = {}, {}
 local countPoint = { "BOTTOMRIGHT", -2, 1 }
 local timerPoints = { { "BOTTOMLEFT", 2, 1 }, { "CENTER", 0, 0 } }
 local timerPoint
-local unpack, select, floor, ceil, max, min = unpack, select, math.floor, math.ceil, math.max, math.min
+local select, floor, ceil, max, min = select, math.floor, math.ceil, math.max, math.min
 local IsSecret, Finite = NS.IsSecret, S.Finite
 -- Prepare the native pool before show: buff refills keep geometry and skin; debuffs reflow active and private anchors.
 local function Readable(...)
@@ -107,36 +107,9 @@ local function Remember(region, aspects, button, container)
     if not saved[region] then saved[region] = Snapshot(region, aspects, button, container) end
     return saved[region]
 end
-local function Put(region, setter, values)
-    if values then region[setter](region, unpack(values, 1, values.n)) end
-end
 local function RestoreRegion(region, state)
     if not state then return end
-    state.timerOf = nil
-    if NS.Safety.IsForbidden(region) then
-        saved[region] = nil
-        return
-    end
-    local points = state.points
-    if state.nativeContainer then
-        points = NS.Safety.CanAnchor(region)
-            and (P.PlayerAuraSkins.NativePoints(state.nativeButton, region, state.nativeContainer) or points)
-        if points and NS.Safety.IsForbidden(points[1][2]) then points = nil end
-    end
-    if points and not state.reanchored then
-        local clear = region.ClearAllPointsBase or region.ClearAllPoints
-        local set = region.SetPointBase or region.SetPoint
-        clear(region)
-        for _, point in ipairs(points) do set(region, unpack(point, 1, point.n)) end
-    end
-    Put(region, "SetSize", state.size)
-    Put(region, "SetScale", state.scale)
-    Put(region, "SetAlpha", state.alpha)
-    Put(region, "SetTexCoord", state.coords)
-    Put(region, "SetFont", state.font)
-    Put(region, "SetTextColor", state.color)
-    Put(region, "SetShadowColor", state.shadow)
-    Put(region, "SetShadowOffset", state.shadowOffset)
+    P.PlayerAuraSkins.RestoreRegion(region, state)
     saved[region] = nil
 end
 local function Restore()
@@ -524,6 +497,18 @@ local function Relayout(frame)
     if not list then return Sync(frame) end
     -- Blizzard's completed grid settles a failed proxy without a retry per refill.
     if list.rollback == "grid" then list.rollback = nil end
+    -- The incremental debuff grid fills a fixed pool in order. UpdateSize flags count and layout changes.
+    if frame == incrementalDebuff and not list.reset and not combatDirty and list.anchored and list.framed
+        and not list.restyle and not list.failed and not list.restoring and M.active and frame.auraFrames
+        and frame.AuraContainer and not frame.CollapseAndExpandButton and not frame.ConsolidatedBuffs
+        and list.n == #frame.auraFrames and SamePool(frame.auraFrames, list) then
+        -- Blizzard still moved the container. Keep its saved position and the combat guard.
+        list.anchored = false
+        local locked = NS.IsCombatLocked()
+        if locked and Refused(frame, list) then return end
+        if not Anchor(frame, list, list.rows, list.geometry) then FallBack(frame, list, frame, locked) end
+        return
+    end
     list.reset, list.anchored = true, false
     Sync(frame)
 end
@@ -562,9 +547,13 @@ local function Hook(frame, debuff)
     end
     hooksecurefunc(frame, "UpdateGridLayout", Relayout)
     if debuff and frame.UpdateSize then
+        if frame.doNotAnchorDisabledFrames and frame.AuraContainer.InvalidateLayout then incrementalDebuff = frame end
         hooksecurefunc(frame, "UpdateSize", function(_, _, _, _, _, _, _, count)
             local list = laid[frame]
-            if list then list.enabled = Finite(count) and count or nil end
+            if list then
+                list.enabled = Finite(count) and count or nil
+                if frame == incrementalDebuff then list.reset = true end
+            end
         end)
     elseif frame.AuraContainer.UpdateGridLayout then
         hooksecurefunc(frame.AuraContainer, "UpdateGridLayout", function(_, icons)

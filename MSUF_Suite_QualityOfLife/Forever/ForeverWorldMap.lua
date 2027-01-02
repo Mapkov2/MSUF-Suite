@@ -198,6 +198,7 @@ local function RefreshVisible()
     if M.active then
         AddWorldMarkers(mapID, mapType)
         Labels.Attach(M)
+        P.ForeverMapReveal.Refresh(map, M.config, mapID)
     end
     Pins.Layout(map)
 end
@@ -221,6 +222,7 @@ local FILTERS = {
     { "transports", "Show boats, zeppelins and skycutters" },
     { "dungeonEntrances", "Show dungeon entrances and approaches" },
     { "zoneRoutes", "Show roads to nearby zones" },
+    { "unexplored", "Show unexplored areas" },
 }
 
 local function FilterMenu(owner)
@@ -379,6 +381,7 @@ local function MapHidden(map)
     mapContext:RemoveEvent("CVAR_UPDATE")
     Layer.Stop(M)
     Pins.Release()
+    P.ForeverMapReveal.Hide()
     if M.label then M.label:Hide() end
 end
 

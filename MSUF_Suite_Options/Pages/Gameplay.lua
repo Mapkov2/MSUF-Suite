@@ -12,6 +12,7 @@ local MODULES = {
     "burningRushCue", "combatMovementCue", "combatPetStatus", "cursorEffects", "procAlerts",
     "battleRes", "groupBloodlust", "groupDeathAlert", "innervateCue", "enemyCastStack",
     "targetDotEstimate", "castEnhancements",
+    "igniteTracker", "powershiftPreview", "totemSets", "battlegroundTimers",
 }
 local owned = {}
 for _, id in ipairs(MODULES) do owned[id] = true end

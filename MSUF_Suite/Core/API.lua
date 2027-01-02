@@ -32,6 +32,7 @@ local _, Suite = ...
 --   GetCooldownAnchorFrame(viewerName) -> frame | nil
 --   HasColorsCategory() -> bool               the Suite options are loaded
 --   BuildColorsCategory(ctx, builder)         MSUF Colors: the Suite category
+--   GetPlayerAuraSettingsOpener() -> function | nil   Player > Buffs and Debuffs
 --   Profiles = { Available, Export, ExportModule, Import, ImportModule,
 --                ImportModuleIntoNew }        MSUF's profile import/export
 --   GetProfileModules() -> { { id, title }, ... }   in Suite order (new table)
@@ -99,16 +100,10 @@ function API.GetSetupFramePresetKeys()
     local forever = Suite.Client.isForever == true
     local defaultLayout = forever and Suite.InstallerProfiles.DefaultLayout or nil
     local hasCodec = Suite.PublicFunction(MSUF_TryDecodeCompactString) and Suite.PublicFunction(MSUF_EncodeCompactTable)
-    local model = Suite.InstallerPreviewModel
-    local view = not hasCodec and model and model.Viewport and model.Viewport() or nil
-    local nexusScale = not hasCodec and view and Suite.InstallerLayout.NexusScale(view) or 1
     for _, entry in ipairs(Suite.InstallerProfiles.Layouts) do
         local id = entry[1]
         local source = SetupPresetSource(id)
-        local available = type(source) == "string" and source ~= ""
-        if available and id == "nexus" and not hasCodec and (forever or nexusScale ~= 1) then
-            available = false
-        end
+        local available = hasCodec ~= nil and type(source) == "string" and source ~= ""
         profiles[#profiles + 1] = {
             key = id, name = entry[2], available = available,
             recommended = id == defaultLayout,
@@ -234,6 +229,16 @@ end
 
 function API.OpenUnitFrameTooltipSettings()
     return Suite.HostBridge.OpenUnitFrameTooltipSettings()
+end
+
+local function OpenPlayerAuraSettings()
+    return Suite.Menu.Open("suite_qualityOfLife", "playerAuras")
+end
+
+function API.GetPlayerAuraSettingsOpener()
+    if Suite.Client.AddOnEnabled("MSUF_Suite_Options") and Suite.Suite.Availability("playerAuras") then
+        return OpenPlayerAuraSettings
+    end
 end
 
 ------------------------------------------------------------------ nameplates

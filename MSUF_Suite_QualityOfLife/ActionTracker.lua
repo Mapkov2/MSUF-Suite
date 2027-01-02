@@ -23,9 +23,10 @@ local function Samples()
     for index, spellID in ipairs(SAMPLE_IDS) do
         local info = C_Spell.GetSpellInfo(spellID)
         if not S.Public(info) or type(info) ~= "table" then info = nil end
+        local icon = info and info.iconID
         samples[index] = {
             name = info and S.PublicText(info.name) or S.Text("Action"),
-            icon = info and S.Finite(info.iconID) and info.iconID or FALLBACK_ICON,
+            icon = S.Finite(icon) and icon or FALLBACK_ICON,
         }
     end
     return samples
@@ -155,6 +156,7 @@ local function Style(self)
     self.header:SetTextColor(tr, tg, tb)
     self.header:SetText(S.Text("Recent spells"))
     for _, row in ipairs(self.rows) do
+        row.lastIcon, row.lastName = false, false
         row.panel:SetColorTexture(pr, pg, pb, c.panelOpacity / 100)
         row.stripe:SetColorTexture(ar, ag, ab, .78)
         row.rule:SetColorTexture(br, bg, bb, .7)
@@ -198,27 +200,35 @@ local function PlacePrivateIcon(entry, row)
     end
     row.icon:SetTexture(nil)
     icon:Show()
-    row.private = icon
+    row.private, row.lastIcon = icon, nil
 end
 
 local function Paint(self)
-    HidePrivateIcons(self)
+    if self.privateShown then HidePrivateIcons(self) end
     local entries = self.previewEntries or (S.editMode and Samples() or self.history)
     local count = math.min(self.config.rows, #entries)
-    for index, row in ipairs(self.rows) do
-        local entry = index <= count and entries[index]
-        if entry then
-            if entry.private then
-                PlacePrivateIcon(entry, row)
-                self.privateShown = true
-            else
-                row.icon:SetTexture(entry.icon)
-            end
-            row.name:SetText(entry.name or "")
-            row.frame:Show()
-        else
-            row.frame:Hide()
+    local rows, previous = self.rows, self.visibleRows
+    for index = 1, count do
+        local row, entry = rows[index], entries[index]
+        -- History slots are recycled. Compare only the public art and label,
+        -- never the contents of the private region that travels with its cast.
+        if entry.private then
+            PlacePrivateIcon(entry, row)
+            self.privateShown = true
+        elseif row.lastIcon ~= entry.icon then
+            local applied = row.icon:SetTexture(entry.icon)
+            row.lastIcon = applied ~= false and entry.icon or nil
         end
+        local name = entry.name or ""
+        if row.lastName ~= name then
+            row.name:SetText(name)
+            row.lastName = name
+        end
+    end
+    if count ~= previous then
+        for index = (previous or 0) + 1, count do rows[index].frame:Show() end
+        for index = count + 1, previous or #rows do rows[index].frame:Hide() end
+        self.visibleRows = count
     end
     self.host:SetShown(count > 0 and (S.editMode or (not self.sessionHidden and self.contextVisible ~= false)))
 end

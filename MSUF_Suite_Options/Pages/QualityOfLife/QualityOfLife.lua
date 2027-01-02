@@ -386,7 +386,7 @@ local function SoundGroupLabels(ctx, entries)
 end
 
 local function InstanceHint(frame, y, width)
-    local S = P.S
+    local S = P.Suite
     local label = P.Text(frame, "", 16, y, width, P.T.colors.muted)
     local function Update()
         local name, kind, _, _, _, _, _, id = GetInstanceInfo()

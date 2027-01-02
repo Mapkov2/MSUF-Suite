@@ -74,29 +74,15 @@ local function Readable()
     return true
 end
 
--- That answer changes only with a restriction state, and
--- ADDON_RESTRICTION_STATE_CHANGED fires before a restriction becomes active
--- and after it is lifted (RestrictedActionsDocumentation.lua). self.readable
--- keeps it for one restriction epoch: OnRestriction and OnGroup (roster,
--- world entry, combat end, settings, Enable) forget it. The 2026-10-11 raid
--- trace asked C_Secrets 2,548 times for 364 paints (Readable 2.7 ms incl.).
-local function ReadableNow(self)
-    local readable = self.readable
-    if readable == nil then
-        readable = Readable()
-        self.readable = readable
-    end
-    return readable
-end
-
 local function LockoutAura()
-    return C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[1])
-        or C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[2])
-        or C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[3])
-        or C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[4])
-        or C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[5])
-        or C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[6])
-        or C_UnitAuras.GetPlayerAuraBySpellID(SPELLS[7]) or nil
+    local getAura = C_UnitAuras.GetPlayerAuraBySpellID
+    return getAura(SPELLS[1])
+        or getAura(SPELLS[2])
+        or getAura(SPELLS[3])
+        or getAura(SPELLS[4])
+        or getAura(SPELLS[5])
+        or getAura(SPELLS[6])
+        or getAura(SPELLS[7]) or nil
 end
 
 -- While the auras are unreadable, aura events carry nothing usable; the
@@ -171,7 +157,13 @@ Paint = function(self)
         self.host:Hide()
         return
     end
-    local readable = ReadableNow(self)
+    -- A restriction epoch ends at OnRestriction or OnGroup. Preserve false
+    -- until then so a restricted aura can never be mistaken for Ready.
+    local readable = self.readable
+    if readable == nil then
+        readable = Readable()
+        self.readable = readable
+    end
     WatchAuras(self, readable)
     if not readable then
         PaintUnreadable(self)

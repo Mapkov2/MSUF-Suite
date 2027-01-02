@@ -47,6 +47,7 @@ B.Section("groupFinderTools", "group_finder_tools", "Search filters", {
     B.Bool("needsMyClass", "No other player of my class", true),
     B.Bool("listingAge", "Show listing age in minutes", false),
     B.Bool("listingMarks", "Show leader score and group marks on listings", true),
+    B.Bool("hideDeclined", "Hide declined groups", false),
 })
 B.Section("groupFinderTools", "group_finder_statistics", "Application statistics", {
     B.Bool("statistics", "Count Mythic+ applications", true),

@@ -7,7 +7,7 @@ local IN_COMBAT = { inCombat = true }
 -- frame (Runtime.lua DirectEvent): 1,061 events in 60 s of the 2026-10-07
 -- raid trace, 644 of them for message types this display never paints, each
 -- with a Dispatch before.
-local DIRECT = { inCombat = true, direct = true }
+local DIRECT = { inCombat = true, direct = true, single = true }
 local M = {}
 local SPELL_ALERT, ABSORB = 0, 6
 local StringUtil = C_StringUtil or {}
@@ -154,8 +154,9 @@ local function Paint(self, slot, kind, value, format)
     slot.frame:Show()
 end
 
-local function CombatText(self, _, messageType)
-    if not self.active or self.preview then return end
+local function CombatText(frame, event, messageType)
+    local self = M
+    if not self.active or self.preview or not frame.callbacks[event] then return end
     local kind = KINDS[messageType]
     if not kind then return end
     local heal = kind == 3 or kind == 4
