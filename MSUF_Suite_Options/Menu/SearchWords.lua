@@ -348,6 +348,7 @@ msufsuite.minimap.size
 msufsuite.minimap.x
 msufsuite.minimap.y
 msufsuite.minimap.hoverResize
+msufsuite.minimap.hoverModifier
 msufsuite.minimap.hoverWidth
 msufsuite.minimap.hoverHeight
 msufsuite.minimap.shape
@@ -5329,6 +5330,7 @@ msufsuite.battlegroundTimers.scale,msufsuite.igniteTracker.scale,msufsuite.power
  sideways left right nudge x offset across position shift |
  up down raise lower y offset position nudge shift |
  grow on hover expand bigger size enlarge when hovered zoom mouse |
+ mouseover resize hover size keybind modifier hold key shift ctrl alt |
  hover width wider on expanded stretch when hovered horizontal size wide |
  hover height taller on expanded stretch vertical when hovered tall size |
  round square circle rectangle oval rounded corners |
@@ -10646,6 +10648,7 @@ msufsuite.minimap.size
 msufsuite.minimap.x
 msufsuite.minimap.y
 msufsuite.minimap.hoverResize
+msufsuite.minimap.hoverModifier
 msufsuite.minimap.hoverWidth
 msufsuite.minimap.hoverHeight
 msufsuite.minimap.shape
@@ -16366,6 +16369,7 @@ msufsuite.battlegroundTimers.textColor,msufsuite.igniteTracker.textColor,msufsui
  hoch runter nach oben unten hoeher tiefer achse versatz karte hochschieben runterschieben senkrecht hoehe verschieben koordinate minimap |
  wachsen groesser zoom zeigen vergroessern anpassen maus ausdehnen schrumpfen mausgroesse expandieren aufblasen skalieren drueber hover ueberfahren wechseln +
  minimap karte mouseover |
+ maus mouseover vergroessern groesse hover taste tastenkombination tastenbelegung gedrueckt halten modifikator shift umschalt strg ctrl alt minimap karte |
  maus weiter breiter zeiger seitlich seite hover ausdehnen wider seitenbreite zeigen ueberfahren breit drueber aufziehen minimap karte breite |
  maus hoch laenger wachsen hochziehen zeiger groesser zeigen laenge streckung hover hoeher ueberfahren drueber aufziehen hochgezogen ziehen minimap karte +
  hoehe |
@@ -24362,6 +24366,7 @@ msufsuite.minimap.size
 msufsuite.minimap.x
 msufsuite.minimap.y
 msufsuite.minimap.hoverResize
+msufsuite.minimap.hoverModifier
 msufsuite.minimap.hoverWidth
 msufsuite.minimap.hoverHeight
 msufsuite.minimap.shape
@@ -29999,6 +30004,7 @@ msufsuite.battlegroundTimers.textColor,msufsuite.igniteTracker.textColor,msufsui
  axis offset move left right sideways side shift coordinate slide edge sideward minimap map screen |
  move up down higher lower axis offset raise shift height vertical coordinate top bottom minimap map |
  grow enlarge zoom point change scale adjust stretch expand shrink hover pass pop bigger pointed minimap map mouse |
+ mouseover resize hover size keybind modifier hold key shift ctrl alt minimap map |
  hover wider point stretch sideways side pointer grow width pass expand wide widen pointed broader broad minimap map hovered |
  hover tall grow taller point pointer stretch pass cursor height hovered up lift minimap map |
  round square circle oval rectangle figure boxy angular rounded outline form corners disc minimap map shape |

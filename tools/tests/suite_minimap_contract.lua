@@ -193,6 +193,53 @@ do
     print("Minimap opt-in mouseover width/height, shapes, Edit Mode, combat and restore passed")
 end
 
+-- The key only gates size. Other hover features still see the pointer.
+for _, client in ipairs({ "Mainline", "Forever" }) do
+    local W = H.New(root, client)
+    W.editModeReady = true
+    H.Enable(W, { captured = true })
+    W.Step()
+    local S, MM = W.S, W.MM
+    local normal = MM.host.width
+    local events = W.M.context.frame.events
+    assert(S.SetMany("minimap", { hoverResize = true, hoverModifier = 2 }))
+    check(not events.MODIFIER_STATE_CHANGED, "watching modifiers outside the minimap")
+    W.Fire(MM.catcher, "OnEnter"); W.Step()
+    check(MM.hovered and MM.host.width == normal and events.MODIFIER_STATE_CHANGED,
+        "unmodified hover must keep normal size and watch for the key")
+    W.modifiers.alt = true
+    W.Event("MODIFIER_STATE_CHANGED", "LALT", 1); W.Step()
+    check(MM.host.width == normal, "wrong modifier resized the map")
+    W.modifiers.shift = true
+    W.Event("MODIFIER_STATE_CHANGED", "RSHIFT", 1)
+    check(MM.host.width == normal, "modifier event resized synchronously")
+    W.Step()
+    check(MM.host.width == 300, "pressing Shift during hover did not resize")
+    W.modifiers.shift = nil
+    W.Event("MODIFIER_STATE_CHANGED", "RSHIFT", 0); W.Step()
+    check(MM.host.width == normal, "releasing Shift did not restore normal size")
+    assert(S.Set("minimap", "hoverModifier", 4)); W.Step()
+    check(MM.host.width == 300, "switching to held Alt did not resize")
+    W.Fire(MM.catcher, "OnLeave"); W.Advance(0.2); W.Step()
+    check(MM.host.width == normal and not events.MODIFIER_STATE_CHANGED, "leaving with Alt down did not reset size and listener")
+    assert(S.Set("minimap", "hoverModifier", 3))
+    W.modifiers.alt, W.modifiers.ctrl = nil, true
+    W.Fire(MM.catcher, "OnEnter"); W.Step()
+    check(MM.host.width == 300, "Ctrl held before entering was ignored")
+    S.SetEditMode(true); W.Step()
+    check(MM.host.width == normal and not events.MODIFIER_STATE_CHANGED, "Edit Mode kept the modifier watch")
+    S.SetEditMode(false); W.Step()
+    check(MM.host.width == 300 and events.MODIFIER_STATE_CHANGED, "leaving Edit Mode ignored held Ctrl")
+    W.SetCombat(true)
+    W.modifiers.ctrl = nil
+    W.Event("MODIFIER_STATE_CHANGED", "LCTRL", 0); W.Step()
+    check(MM.host.width == 300, "releasing Ctrl resized the map in combat")
+    W.SetCombat(false); W.Step()
+    check(MM.host.width == normal, "leaving combat kept the released modifier size")
+    assert(S.Set("minimap", "hoverResize", false)); W.Step()
+    check(MM.host.width == normal and not events.MODIFIER_STATE_CHANGED, "disabling resize left a modifier watch")
+end
+
 -- Border, split apply (dirty categories) and visibility modes.
 do
     local W = H.New(root, "Mainline")
@@ -820,7 +867,8 @@ do
     W.Fire(toggle, "OnEnter")
     check(tip.shown and tip.owner == toggle and tip.lines[1] == "Addon buttons"
         and tip.lines[2] == "Click to show or hide the collected buttons."
-        and tip.lines[3] == "Right-click to detach single buttons or collect them again.", "drawer toggle tooltip")
+        and tip.lines[3] == "Shift-click to pin or unpin the drawer."
+        and tip.lines[4] == "Right-click to detach single buttons or collect them again.", "drawer toggle tooltip")
     W.Fire(toggle, "OnLeave")
     check(not tip.shown, "leaving the drawer toggle kept its tooltip")
     local outline = MM.panel.edges

@@ -190,6 +190,7 @@ msufsuite.minimap.size	map scale dimension bigger smaller zoom diameter radius s
 msufsuite.minimap.x	axis offset move left right sideways side shift coordinate slide edge sideward minimap map screen
 msufsuite.minimap.y	move up down higher lower axis offset raise shift height vertical coordinate top bottom minimap map
 msufsuite.minimap.hoverResize	grow enlarge zoom point change scale adjust stretch expand shrink hover pass pop bigger pointed minimap map mouse
+msufsuite.minimap.hoverModifier	mouseover resize hover size keybind modifier hold key shift ctrl alt minimap map
 msufsuite.minimap.hoverWidth	hover wider point stretch sideways side pointer grow width pass expand wide widen pointed broader broad minimap map hovered
 msufsuite.minimap.hoverHeight	hover tall grow taller point pointer stretch pass cursor height hovered up lift minimap map
 msufsuite.minimap.shape	round square circle oval rectangle figure boxy angular rounded outline form corners disc minimap map shape

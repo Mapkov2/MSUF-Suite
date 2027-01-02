@@ -57,6 +57,7 @@ Data[#Data + 1] = function(_, ALL) return {
         { "x", ALL, "preview_offset_x", geometry = "x", editMode = true },
         { "y", ALL, "preview_offset_y", geometry = "y", editMode = true },
         { "hoverResize", ALL, "hover_size" },
+        { "hoverModifier", ALL, "hover_size" },
         { "hoverWidth", ALL, "hover_size", geometry = "width" },
         { "hoverHeight", ALL, "hover_size", geometry = "height" },
     },

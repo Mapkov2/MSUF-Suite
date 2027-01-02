@@ -43,7 +43,7 @@ P.MinimapHomesData = {
             ["Rotation and zoom"] = "rotate showNorth scrollZoom zoomResetSeconds",
             ["Clicks"] = "middleClick rightClick",
             ["Damage meter"] = "meterWindow meterSide meterGap",
-            ["Size on mouseover"] = "hoverResize",
+            ["Size on mouseover"] = "hoverResize hoverModifier",
         },
         anchor = { ["Screen anchor"] = "point" },
         visibility = { ["When shown"] = "visibility hidePetBattle hideVehicle hideInstances" },

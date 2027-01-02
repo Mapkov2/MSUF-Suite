@@ -164,8 +164,18 @@ MM.flushers.hoverSize = function()
     MM.ApplySpecialization()
     if M.stripVisible then MM.UpdateStripExtent() end
 end
+local function QueueHoverSize()
+    MM.Queue("hoverSize")
+end
 MM.OnHover(function()
-    if M.active and M.config.hoverResize then MM.Queue("hoverSize") end
+    if not M.active then return end
+    local c = M.config
+    if c.hoverResize and MM.hovered and not S.editMode and c.hoverModifier ~= 1 then
+        MM.Listen("MODIFIER_STATE_CHANGED", "hoverSize", QueueHoverSize)
+    else
+        MM.Unlisten("MODIFIER_STATE_CHANGED", "hoverSize")
+    end
+    if c.hoverResize then QueueHoverSize() end
 end)
 
 function M:Enable()

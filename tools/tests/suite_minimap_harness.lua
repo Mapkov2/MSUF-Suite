@@ -683,6 +683,8 @@ function H.New(root, client, options)
     G.IsAnyBagOpen = function() return W.bagOpen == true end
     G.CursorHasItem = function() return W.cursorItem == true end
     G.IsShiftKeyDown = function() return W.modifiers.shift == true end
+    G.IsControlKeyDown = function() return W.modifiers.ctrl == true end
+    G.IsAltKeyDown = function() return W.modifiers.alt == true end
     G.IsModifiedClick = function() return next(W.modifiers) ~= nil end
     G.SlashCmdList = {}
     G.issecretvalue = function(value) return rawequal(value, W.secret) end

@@ -190,6 +190,7 @@ msufsuite.minimap.size	kartengroesse karte gross kartenbreite groesser kartenzoo
 msufsuite.minimap.x	achse versatz seitlich verschieben nach links rechts waagerecht seitenlage koordinate schieben karte versetzen rand seite minimap bildschirm
 msufsuite.minimap.y	hoch runter nach oben unten hoeher tiefer achse versatz karte hochschieben runterschieben senkrecht hoehe verschieben koordinate minimap
 msufsuite.minimap.hoverResize	wachsen groesser zoom zeigen vergroessern anpassen maus ausdehnen schrumpfen mausgroesse expandieren aufblasen skalieren drueber hover ueberfahren wechseln minimap karte mouseover
+msufsuite.minimap.hoverModifier	maus mouseover vergroessern groesse hover taste tastenkombination tastenbelegung gedrueckt halten modifikator shift umschalt strg ctrl alt minimap karte
 msufsuite.minimap.hoverWidth	maus weiter breiter zeiger seitlich seite hover ausdehnen wider seitenbreite zeigen ueberfahren breit drueber aufziehen minimap karte breite
 msufsuite.minimap.hoverHeight	maus hoch laenger wachsen hochziehen zeiger groesser zeigen laenge streckung hover hoeher ueberfahren drueber aufziehen hochgezogen ziehen minimap karte hoehe
 msufsuite.minimap.shape	rund eckig kreis quadrat oval rahmenform figur gestalt rechteck abgerundet quadratisch ecken kreisrund minimap karte form

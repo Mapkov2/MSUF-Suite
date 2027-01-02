@@ -967,6 +967,7 @@ msufsuite.minimap.size	bigger, smaller, scale, zoom, larger, shrink, enlarge, di
 msufsuite.minimap.x	sideways, left right, nudge, x offset, across, x position, shift left, shift right
 msufsuite.minimap.y	up down, raise, lower, y offset, y position, nudge, shift up, shift down
 msufsuite.minimap.hoverResize	grow on hover, expand on hover, bigger on hover, hover size, enlarge when hovered, zoom on hover, hover zoom, mouse grow
+msufsuite.minimap.hoverModifier	mouseover resize, hover size, keybind, modifier, hold key, shift, ctrl, alt
 msufsuite.minimap.hoverWidth	hover width, wider on hover, expanded width, width on hover, hover stretch, width when hovered, hover horizontal size, hover wide
 msufsuite.minimap.hoverHeight	hover height, taller on hover, expanded height, height on hover, hover stretch vertical, height when hovered, hover tall, hover vertical size
 msufsuite.minimap.shape	round, square, circle, rectangle, oval, rounded, corners, square corners

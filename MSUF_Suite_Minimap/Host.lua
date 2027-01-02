@@ -348,9 +348,14 @@ function MM.EnsureFrames()
     return host
 end
 
+local HOVER_KEYS = { [2] = IsShiftKeyDown, [3] = IsControlKeyDown, [4] = IsAltKeyDown }
 function MM.Dimensions()
     local c, pixel = M.config, MM.Pixel()
     local hovered = c.hoverResize and MM.hovered and not S.editMode
+    if hovered and c.hoverModifier ~= 1 then
+        local down = HOVER_KEYS[c.hoverModifier]()
+        hovered = S.Public(down) and down
+    end
     local width = MM.Snap(hovered and c.hoverWidth or c.size, pixel)
     local height = hovered and c.shape ~= SHAPE.CIRCLE and MM.Snap(c.hoverHeight, pixel)
         or c.shape == SHAPE.WIDE and MM.Snap(c.size * WIDE, pixel) or width
