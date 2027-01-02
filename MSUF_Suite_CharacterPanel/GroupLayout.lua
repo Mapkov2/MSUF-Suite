@@ -174,6 +174,23 @@ function Layout.StatisticsReady(view, groups)
     return true
 end
 
+-- Only complete card rows can cover the viewport. Use the same heights
+-- and spacing as Build, without changing the report being scrolled.
+function Layout.StatisticsHeight(view, groups, count)
+    local list, metrics = view.report, TextMetrics(view)
+    local columns = list.columns
+    local top, tallest = 0, 0
+    for i = 1, count do
+        local layout = groups[i].statisticLayouts[metrics]
+        if not layout then return top end
+        tallest = max(tallest, layout.top + 5)
+        if i % columns == 0 or i == count then
+            top, tallest = top + tallest + GROUP_GAP, 0
+        end
+    end
+    return max(0, top - GROUP_GAP)
+end
+
 -- The previous page can still own the list, so derive the unshifted
 -- report width without changing any visible rows or the scroll range.
 function Layout.PrepareStatistics(view, groups, progress, budget)

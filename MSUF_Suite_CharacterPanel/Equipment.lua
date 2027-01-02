@@ -55,7 +55,7 @@ local function ReadRow(reader, model, row, unit, identity, level)
     if audit.settled and unit == "player" and identity and audit.identity == identity
         and row.checkedLevel == level and not row.missingLink and publicIcon and (link or NS.Public(rawLink))
         and row.link == link and row.nativeIcon == icon then return false end
-    audit = reader.Read(link, unit, slot, audit, identity)
+    audit = reader.Read(link, unit, slot, audit, identity, row.cosmetic and "cosmetic" or "panel")
     row.checkedLevel, row.nativeIcon = level, icon
     if not NS.Host.Client.isForever and not row.cosmetic then reader.Check(audit, level) end
     if not link and (icon or unit ~= "player") then reader.RequestMissingLink(unit, slot, row, model.pending)
@@ -149,7 +149,7 @@ function Gear.UpdateSnapshot(reader, model, ids, level)
     for i = 1, #model.rows do
         local row = model.rows[i]
         if row.link and not row.audit.settled and Loaded(row.audit, ids) then
-            local audit = reader.Read(row.link, nil, row.slot, row.audit, model.identity)
+            local audit = reader.Read(row.link, nil, row.slot, row.audit, model.identity, row.cosmetic and "cosmetic" or "panel")
             if not NS.Host.Client.isForever and not row.cosmetic then reader.Check(audit, level) end
             row.level, row.quality = audit.itemLevel, audit.quality
             if row.icon == row.emptyIcon and audit.texture then row.icon = audit.texture end
@@ -321,10 +321,13 @@ function Gear.PaintSlotSockets(button, audit)
     for offset = count + 1, previous do icons[offset]:Hide() end
 end
 
-function Gear.Details(groups, model, slot, inspect)
+function Gear.Details(groups, model, slot, inspect, reader, unit)
     local row = model.bySlot[slot]
     if not row then return end
     local audit = row.audit
+    if reader and reader.ReadDetails then
+        reader.ReadDetails(audit, not inspect and unit or nil, slot)
+    end
     local rows = { { label = Text("Slot"), value = row.label }, { label = Text("Item Level"), value = ItemLevel(row) } }
     if audit.upgradeText then
         local upgrade = audit.upgradeTrack and audit.upgradeTrack .. " " .. audit.upgradeText or audit.upgradeText

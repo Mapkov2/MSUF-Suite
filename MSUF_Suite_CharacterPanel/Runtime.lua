@@ -114,7 +114,7 @@ local function Paint(event)
     local showSets = GearActions.Present(Module, combat)
     if gearTab then
         wipe(details)
-        Gear.Details(details, model, Module.slot, Module.kind == INSPECT)
+        Gear.Details(details, model, Module.slot, Module.kind == INSPECT, not combat and Module.reader, Module.unit)
         GearSwap.AppendForPlayer(details, model, Module.slot, Module.kind == PLAYER, combat)
     end
     local travelGUID = Module.kind == INSPECT and tab == OVERVIEW and #details == 0 and not combat and Identity(Module.unit)

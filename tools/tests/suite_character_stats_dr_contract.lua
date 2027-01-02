@@ -810,6 +810,84 @@ do
     -- Theme.GetColor returns r, g, b, a; AddLine's fifth argument is wrap.
     assert(wraps[2] == nil, "the theme colour's alpha reached AddLine as the title's wrap flag")
 
+    -- Panel and cosmetic detail modes skip tooltip/upgrade/stat allocations on
+    -- open and load click-only upgrade/enchant details on demand (C01).
+    do
+        local tooltipCalls, upgradeCalls, statCalls, socketCalls, hyperlinkCalls = 0, 0, 0, 0, 0
+        local originalHyperlink = C_TooltipInfo.GetHyperlink
+        local origGetInv, origGetUp, origGetStats, origGetSock =
+            C_TooltipInfo.GetInventoryItem, C_Item.GetItemUpgradeInfo, C_Item.GetItemStats, C_Item.GetItemNumSockets
+        local socketsAnswer = 2
+        C_TooltipInfo.GetInventoryItem = function()
+            tooltipCalls = tooltipCalls + 1
+            return tooltipLines and { lines = tooltipLines } or nil
+        end
+        C_TooltipInfo.GetHyperlink = function()
+            hyperlinkCalls = hyperlinkCalls + 1
+            return tooltipLines and { lines = tooltipLines } or nil
+        end
+        C_Item.GetItemUpgradeInfo = function()
+            upgradeCalls = upgradeCalls + 1
+            return { currentLevel = 3, maxLevel = 6, trackString = "Hero" }
+        end
+        C_Item.GetItemStats = function()
+            statCalls = statCalls + 1
+            return { ITEM_MOD_CRIT_RATING_SHORT = 120 }
+        end
+        C_Item.GetItemNumSockets = function()
+            socketCalls = socketCalls + 1
+            return socketsAnswer
+        end
+
+        local panelSnap = info.Read("item:10:7935:", "player", 1, nil, "Player-1", "panel")
+        info.Check(panelSnap, 90)
+        assert(panelSnap.settled and panelSnap.sockets == 2 and panelSnap.gems == 1 and panelSnap.emptySockets == 1
+            and panelSnap.enchanted and panelSnap.enchantRank == 2 and panelSnap.upgradeText == nil,
+            "panel mode did not preserve item/socket/enchant audit without tooltip reads")
+        assert(tooltipCalls == 0 and upgradeCalls == 0 and statCalls == 0 and socketCalls == 1,
+            "panel open read tooltip, upgrade, or raw item stats")
+
+        info.ReadDetails(panelSnap, "player", 1)
+        assert(panelSnap.detailsLoaded and panelSnap.upgradeText == "3/6" and panelSnap.upgradeTrack == "Hero"
+            and panelSnap.enchantText == "Contract Enchant" and panelSnap.enchantLabel == "Contract Enchant"
+            and tooltipCalls == 1 and upgradeCalls == 1 and statCalls == 0,
+            "on-demand ReadDetails did not populate upgrade and enchant text")
+        info.ReadDetails(panelSnap, "player", 1)
+        assert(tooltipCalls == 1 and upgradeCalls == 1, "cached ReadDetails re-read tooltip or upgrade")
+
+        local plainSnap = info.Read("item:11:0:", "player", 1, nil, "Player-1", "panel")
+        info.ReadDetails(plainSnap, "player", 1)
+        assert(plainSnap.detailsLoaded and plainSnap.upgradeText == "3/6"
+            and tooltipCalls == 1 and upgradeCalls == 2 and statCalls == 0,
+            "unenchanted ReadDetails needlessly read tooltip")
+
+        local inspectSnap = info.Read("item:12:7935:", nil, 1, nil, "Inspect-1", "panel")
+        info.Check(inspectSnap, 90)
+        info.ReadDetails(inspectSnap, nil, 1)
+        assert(inspectSnap.detailsLoaded and inspectSnap.enchantLabel == "Contract Enchant"
+            and hyperlinkCalls == 1 and tooltipCalls == 1,
+            "inspect ReadDetails did not resolve enchant text from hyperlink")
+
+        local cosmeticSnap = info.Read("item:13:0:", "player", 4, nil, "Player-1", "cosmetic")
+        assert(cosmeticSnap.settled and cosmeticSnap.name == "Contract Helm" and cosmeticSnap.itemLevel == 639
+            and cosmeticSnap.sockets == 0 and cosmeticSnap.emptySockets == 0 and cosmeticSnap.detailsLoaded
+            and tooltipCalls == 1 and upgradeCalls == 3 and statCalls == 0 and socketCalls == 3,
+            "cosmetic mode read sockets, upgrade, stats, or tooltip")
+
+        socketsAnswer = nil
+        local fallbackSnap = info.Read("item:14:0:", "player", 1, nil, "Player-1", "panel")
+        assert(fallbackSnap.settled and fallbackSnap.sockets == 2 and tooltipCalls == 2,
+            "panel mode did not fall back to tooltip when GetItemNumSockets returned nil")
+
+        socketsAnswer = 2
+        info.Read("item:10:7935:", "player", 1, panelSnap, "Player-1")
+        assert(panelSnap.stats.ITEM_MOD_CRIT_RATING_SHORT == 120 and statCalls == 1,
+            "full 5-arg read did not upgrade a cached panel snapshot")
+
+        C_TooltipInfo.GetInventoryItem, C_TooltipInfo.GetHyperlink = origGetInv, originalHyperlink
+        C_Item.GetItemUpgradeInfo, C_Item.GetItemStats, C_Item.GetItemNumSockets = origGetUp, origGetStats, origGetSock
+    end
+
     NS.Client.isForever = true
     local function UnexpectedRetailRead() error("Retail gear metadata was read on Forever") end
     C_Item.GetItemUpgradeInfo, C_Item.GetItemStats = UnexpectedRetailRead, UnexpectedRetailRead

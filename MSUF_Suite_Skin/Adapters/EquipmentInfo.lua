@@ -191,33 +191,50 @@ function Info.ClearPending(records, pending)
     end
 end
 
-function Info.Read(link, unit, slot, result, identity)
+-- Only the character panel separates its summary from slot details.
+-- Other consumers still need the complete audit, including raw stats.
+function Info.Read(link, unit, slot, result, identity, detail)
     result = result or {}
     link = Text(link)
     local sameItem = result.link == link and result.identity == identity
-    if sameItem and result.settled then return result end
+    if sameItem and result.settled and (result.detail == detail or result.detail == nil) then return result end
     Reset(result, sameItem)
     result.link, result.identity = link, identity
     if not link then
         result.settled = true
+        result.detail = detail
+        result.detailsLoaded = true
         return result
     end
     result.itemID = tonumber(link:match("item:(%d+):"))
+    ItemIdentity(link, result)
+    result.itemLevel = Number(Read(C_Item.GetDetailedItemLevelInfo, link))
+    if detail == "cosmetic" then
+        result.enchantID, result.enchanted = 0, false
+        result.sockets, result.gems, result.emptySockets, result.gemSlotsKnown = 0, 0, 0, true
+        result.pending = not result.name or not result.itemLevel
+        result.settled = not result.pending
+        result.detail = detail
+        result.detailsLoaded = true
+        return result
+    end
     local enchantID = link:match("item:%d+:(%d*):")
     result.enchantID = enchantID and (tonumber(enchantID) or 0) or nil
     result.enchanted = result.enchantID and result.enchantID > 0 or false
     result.enchantRank = result.enchantID and rank[result.enchantID]
-    ItemIdentity(link, result)
-    result.itemLevel = Number(Read(C_Item.GetDetailedItemLevelInfo, link))
     result.sockets = Number(Read(C_Item.GetItemNumSockets, link))
     local lines
     if not NS.Client.isForever then
-        ReadUpgrade(link, result)
-        local stats = Read(C_Item.GetItemStats, link)
-        if type(stats) == "table" then
-            for _, key in ipairs(statKeys) do result.stats[key] = Number(Field(stats, key)) end
+        if not detail then
+            ReadUpgrade(link, result)
+            local stats = Read(C_Item.GetItemStats, link)
+            if type(stats) == "table" then
+                for _, key in ipairs(statKeys) do result.stats[key] = Number(Field(stats, key)) end
+            end
+            lines = ReadTooltip(unit, slot, result)
+        elseif result.sockets == nil then
+            lines = ReadTooltip(unit, slot, result)
         end
-        lines = ReadTooltip(unit, slot, result)
     end
     ReadGems(link, result)
     if result.sockets and result.gems and result.sockets >= result.gems then
@@ -227,8 +244,32 @@ function Info.Read(link, unit, slot, result, identity)
     -- No socketability guess: actual empty sockets are not the same thing as
     -- optional sockets that a season-specific consumable might add later.
     result.pending = not result.name or not result.itemLevel or result.gemsPending
-        or result.gemsRestricted or result.sockets == nil or (not NS.Client.isForever and type(lines) ~= "table")
+        or result.gemsRestricted or result.sockets == nil
+        or (not NS.Client.isForever and not detail and type(lines) ~= "table")
     result.settled = not result.pending
+    result.detail = detail
+    result.detailsLoaded = not detail or NS.Client.isForever
+    return result
+end
+
+-- Loads click-only upgrade and enchant text for a panel snapshot on demand.
+function Info.ReadDetails(result, unit, slot)
+    if not result or not result.link or result.detailsLoaded or result.detail == "cosmetic" or NS.Client.isForever then
+        return result
+    end
+    ReadUpgrade(result.link, result)
+    local needTooltip = result.enchanted and not result.enchantText or result.sockets == nil
+    local lines
+    if needTooltip then
+        lines = ReadTooltip(unit, slot, result)
+        if type(lines) ~= "table" and unit then
+            lines = ReadTooltip(nil, slot, result)
+        end
+    end
+    if result.enchantText and not result.missingEnchant then
+        result.enchantLabel = result.enchantText
+    end
+    result.detailsLoaded = not needTooltip or type(lines) == "table"
     return result
 end
 

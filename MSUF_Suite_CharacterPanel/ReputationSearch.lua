@@ -207,6 +207,8 @@ local function ProjectReport(state)
     return filtered, matches, total
 end
 
+local loadingReport = { { rows = {} } }
+
 function Search.Show(view, state, style)
     state.query = state.query or ""
     local control = view.reputationSearch
@@ -226,6 +228,11 @@ function Search.Show(view, state, style)
         Place(control)
     end
     control:Show()
+    if state.tab == "statistics" and state.query ~= "" and NS.Statistics and NS.Statistics.RequestAll() then
+        loadingReport[1].title = RETRIEVING_DATA
+        control.count:SetText("")
+        return loadingReport
+    end
     local project = state.tab and ProjectReport or NS.ReputationList.Project
     local groups, matches, total = project(state, state.groups)
     control.count:SetText(state.query ~= "" and (matches .. " / " .. total) or tostring(total))

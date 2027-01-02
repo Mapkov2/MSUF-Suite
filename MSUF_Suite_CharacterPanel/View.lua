@@ -510,6 +510,13 @@ local function PaintList(list, offset)
         end
     end
     for i = used + 1, #list.cards do Visible(list.cards[i], false) end
+    local more = groups[#groups]
+    if more and more.statisticsMore and list == list.view.report and list.view.tab == "statistics" then
+        local tail = list.offsets[#groups]
+        if tail and (tail < bottom or offset > 0 and tail < bottom + 160) then
+            NS.Statistics.RequestMore(list.view, bottom + list.height)
+        end
+    end
     if preview then
         list.previewDefinition, list.previewOffset = preview.definition, offset
         preview:ContentChanged()

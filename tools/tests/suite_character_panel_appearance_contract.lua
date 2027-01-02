@@ -814,7 +814,8 @@ do
     -- Statistics tab with one category larger than a frame's work.
     local function CheckStatistics()
         RETRIEVING_DATA = "Retrieving"
-        local width, widths, reads, notifications = methods.GetUnboundedStringWidthForText, 0, 0, 0
+        local width, widths, reads, nameReads, notifications, liveBonus =
+            methods.GetUnboundedStringWidthForText, 0, 0, 0, 0, 0
         methods.GetUnboundedStringWidthForText = function(...)
             widths = widths + 1
             return width(...)
@@ -836,14 +837,17 @@ do
         view.frame:SetScale(originalScale)
         local watcher = {}
         function watcher:SetScript(k, v) self[k] = v end
-        watcher.RegisterEvent, watcher.UnregisterAllEvents = Noop, Noop
+        watcher.RegisterEvent, watcher.UnregisterEvent, watcher.UnregisterAllEvents = Noop, Noop, Noop
         local env = setmetatable({
             CreateFrame = function() return watcher end,
+            GetLocale = function() return "enUS" end,
+            GetTime = function() return 10 end,
+            C_Timer = { NewTimer = function(_, fn) return { Cancel = Noop, fn = fn } end },
             GetStatisticsCategoryList = function() return { 5, 6, 7, 8, 9, 10 } end,
             GetCategoryInfo = function(id) return "Section " .. id end,
             GetCategoryNumAchievements = function() return 80 end,
-            GetStatistic = function(c, i) reads = reads + 1 return i, false, c * 100 + i end,
-            GetAchievementInfo = function(id) return id, "Statistic " .. id .. string.rep(" wrapped", 10) end,
+            GetStatistic = function(c, i) reads = reads + 1 return i + liveBonus, false, c * 100 + i end,
+            GetAchievementInfo = function(id) nameReads = nameReads + 1 return id, "Statistic " .. id .. string.rep(" wrapped", 10) end,
         }, { __index = _G })
         setfenv(assert(loadfile(path .. "Statistics.lua")), env)("MSUF_Suite_CharacterPanel", ns)
         local data, observer = {}, { view = view, tab = "statistics" }
@@ -857,7 +861,8 @@ do
             notifications = notifications + 1
             Show()
             if notifications == 1 then
-                assert(#data == 3 and #data[1].rows == 80 and #data[2].rows == 80 and data[3].title == "Retrieving" and reads < 480,
+                assert(#data == 3 and #data[1].rows == 80 and #data[2].rows == 80 and data[3].title == "Retrieving"
+                    and data[3].statisticsMore and reads < 480,
                     "the first line must contain complete cards while other sections are pending")
             end
         end
@@ -873,7 +878,30 @@ do
         Show()
         assert(reads == 0 and data[1].title == "Retrieving", "statistics read native rows on click")
         Drain()
-        assert(notifications == 2 and #data == 6 and reads == 480, "missing early cards or completed report")
+        assert(notifications == 1 and #data == 3 and reads == 160 and nameReads == 160 and not watcher.OnUpdate,
+            "cold statistics did not stop after visible categories")
+        local more = data[3]
+        view.report.scroll:SetVerticalScroll(view.report.content - view.report.height)
+        assert(watcher.OnUpdate, "scrolling to the pending tail did not resume statistics")
+        -- A completed category must not leak into the previous two-column snapshot.
+        while reads < 250 do
+            local before = reads
+            watcher.OnUpdate()
+            assert(reads > before, "paused between columns of a statistics row")
+        end
+        local pending = {}
+        ns.Statistics.Read(pending, observer)
+        assert(#pending == 3 and pending[3] == more, "published an incomplete row during a scroll")
+        Drain()
+        assert(data[5] == more, "scrolling rebuilt the unchanged loading card")
+        assert(notifications == 2 and #data == 5 and data[5].statisticsMore and reads == 320 and not watcher.OnUpdate,
+            "first scroll did not load the next card row")
+        view.report.scroll:SetVerticalScroll(view.report.content - view.report.height)
+        assert(watcher.OnUpdate, "second scroll did not resume remaining statistics")
+        Drain()
+        assert(notifications == 3 and #data == 6 and not data[6].statisticsMore and reads == 480 and nameReads == 480,
+            "full scroll did not complete all statistics")
+        view.report.scroll:SetVerticalScroll(0)
         local layout = view.report.rowLayouts[1]
         assert(layout[1].height > 24, "cached statistic label lost its wrapping")
         view:ShowGroups(groups)
@@ -924,6 +952,66 @@ do
         ns.Pages.InvalidateCustom(plan)
         Mixed(false)
         assert(card.statisticBlock ~= span and #card.rows == count, "a refreshed report kept its stale layout span")
+
+        -- Warm stale refresh reuses cached names while reading fresh quantities
+        -- for visible categories only; RECEIVED_ACHIEVEMENT_LIST reloads names.
+        observer.tab = "statistics"
+        view:SetTabs({ { id = "statistics", label = "Statistics" } }, "statistics")
+        view.report.scroll:SetVerticalScroll(0)
+        Show()
+        liveBonus = 10
+        watcher.OnEvent(watcher, "PLAYER_REGEN_DISABLED")
+        watcher.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+        assert(watcher.OnUpdate, "leaving combat did not refresh stale statistics")
+        local readsBefore, namesBefore = reads, nameReads
+        Drain()
+        assert(reads - readsBefore == 160 and nameReads == namesBefore and data[1].rows[1].value == 11
+            and #data == 3 and data[3].statisticsMore,
+            "warm stale refresh did not reuse cached names or stop after visible categories")
+        watcher.OnEvent(watcher, "RECEIVED_ACHIEVEMENT_LIST")
+        watcher.OnEvent(watcher, "PLAYER_REGEN_DISABLED")
+        watcher.OnEvent(watcher, "PLAYER_REGEN_ENABLED")
+        namesBefore = nameReads
+        Drain()
+        assert(nameReads - namesBefore == 160, "RECEIVED_ACHIEVEMENT_LIST did not reload cached statistic names")
+
+        -- Full search on partial cold statistics pulls remaining categories without
+        -- filtering incomplete results.
+        ns.Statistics.Drop()
+        reads, nameReads, notifications, liveBonus = 0, 0, 0, 0
+        view.report.scroll:SetVerticalScroll(0)
+        Show()
+        Drain()
+        assert(reads == 160 and #data == 3 and not watcher.OnUpdate)
+        local coldScale = view.frame.scale or 1
+        view.frame:SetScale(coldScale * .83)
+        Show()
+        assert(watcher.OnUpdate, "partial statistics missed a scale change")
+        Drain()
+        assert(reads == 160 and #data == 3 and not watcher.OnUpdate,
+            "remeasuring a paused report fetched invisible categories")
+        view.tabSearch = { tab = "statistics", query = "1005" }
+        view:ShowGroups(data)
+        assert(watcher.OnUpdate and view.report.groups[1].title == "Retrieving",
+            "search filtered incomplete statistics instead of loading all categories")
+        Drain()
+        assert(reads == 480 and #view.report.groups == 1 and view.report.groups[1].title == "Section 10"
+            and #view.report.groups[1].rows == 1 and view.report.groups[1].rows[1].statistic == 1005,
+            "completed statistics search missed a match in an unread category")
+        view.tabSearch = nil
+        if view.reputationSearch then ns.ReputationSearch.Hide(view) end
+
+        -- Detaching on tab switch stops an in-flight statistics scan immediately.
+        ns.Statistics.Drop()
+        reads, notifications = 0, 0
+        view.report.scroll:SetVerticalScroll(0)
+        Show()
+        watcher.OnUpdate()
+        local partialReads = reads
+        ns.Statistics.Detach(observer)
+        assert(partialReads > 0 and partialReads < 160 and not watcher.OnUpdate,
+            "detaching observer did not stop an in-flight statistics scan")
+
         ns.Statistics.Drop()
         methods.GetUnboundedStringWidthForText = width
     end
