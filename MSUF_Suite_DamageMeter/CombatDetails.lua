@@ -140,12 +140,15 @@ local function SpecSnapshot(guid, icon)
     return entry, repaint
 end
 
--- The painter handles an unchanged stale icon directly. Newly visible
--- sessions only inherit confirmed inspect results, never a pending switch.
-function D.ResolveNewSpec(entry, session, spec, valid)
-    if not entry[session] and entry.icon == 0 then return spec, valid end
+-- Newly visible sessions only inherit confirmed inspect results, never a pending switch.
+function D.ResolveLiveSpec(specs, guid, session, spec, valid)
+    local entry = not NS.IsSecret(guid) and specs[guid]
+    if not entry then return spec, valid end
+    local old = entry[session]
+    if old and (not valid or spec == old) then return entry.icon, true end
+    if old == false or not old and entry.icon == 0 then return spec, valid end
     if valid and spec > 0 then
-        if entry[session] or entry.icon == spec then
+        if old or entry.icon == spec then
             entry[session] = false
             return spec, true
         end
@@ -375,8 +378,10 @@ local function ReadIdentities(session)
     D.ClearIdentities()
     if not (M.prepareParty or (M.anyShown and M.dataVisible)) or not ReadParty() then return end
     session = session or C_DamageMeter.GetCombatSessionFromType(D.OVERALL, D.TYPE.DamageDone)
+    if not Public(session) then return end
     local sources = session and session.combatSources
     ApplySources(sources, D.Count(sources))
+    return session
 end
 
 function D.SnapshotIdentities()
@@ -400,7 +405,8 @@ function D.SeedIdentities(fillMissing, recheck)
     if count == 0 then return end
     if not missing then
         -- A complete, watched party only needs the source check. Never add a new match here.
-        return ApplySources(sources, count, true, recheck)
+        ApplySources(sources, count, true, recheck)
+        return session
     end
     local locked, refreshRoster, unclear = false, false, false
     for i = 1, count do
@@ -422,12 +428,13 @@ function D.SeedIdentities(fillMissing, recheck)
     end
     -- With an unknown class, reject contradictions but never add an unverified match.
     ApplySources(sources, count, unclear, recheck)
+    return session
 end
 
 -- Presentation changes reuse the watched party. Only a source refresh must recheck a complete match.
 function D.RefreshSessionIdentities(recheck)
     if not M.config.combatDetails then return D.ClearIdentities() end
-    if M.dataVisible or M.prepareParty then D.SeedIdentities(true, recheck)
+    if M.dataVisible or M.prepareParty then return D.SeedIdentities(true, recheck)
     elseif recheck then D.ClearIdentities() end
 end
 

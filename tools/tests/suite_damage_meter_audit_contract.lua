@@ -620,6 +620,25 @@ if not forever then
         return table.concat(list, ",")
     end
     assert(Names(Ranking(nil)) == "Tank-Realm=1600,Me=700", "the unchanged boss ranking")
+    do
+        local api = f.api
+        local fetch, fetchID = api.fetch, api.fetchID
+        local id, forced, inCombat = win.sessionID, M.forced, M.inCombat
+        M.forced, M.inCombat = false, false
+        f.SetCombat(true)
+        assert(D.FetchSession(win) == nil and api.fetch == fetch,
+            "target filter fetched a live session during lockdown")
+        f.SetCombat(false)
+        win.sessionID, M.inCombat = 17, true
+        assert(D.FetchSession(win) == nil and api.fetchID == fetchID,
+            "a restricted pinned target allocated a discarded snapshot")
+        M.forced, api.empty = true, true
+        assert(D.IsSample(D.FetchSession(win)) and api.fetchID == fetchID + 1,
+            "the empty edit-mode view lost its sample")
+        win.sessionID, M.forced, M.inCombat, api.empty = id, forced, inCombat, false
+        assert(Names(D.FetchSession(win)) == "Tank-Realm=1600,Me=700" and api.fetch == fetch + 1,
+            "unrestricted target ranking did not resume")
+    end
     for _, pet in ipairs({ "Imp", "Tank-OtherRealm", "" }) do
         local session = assert(Ranking(pet), "the attacker '" .. pet .. "' failed the whole target filter")
         assert(Names(session) == "Me=700,Tank-Realm=600", "the attacker '" .. pet .. "' was credited to a player")

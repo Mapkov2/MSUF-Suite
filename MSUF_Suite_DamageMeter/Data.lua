@@ -7,7 +7,7 @@ local D = { windows = {}, MAX = 5, KEYS = {}, OVERALL = 0, CURRENT = 1 }
 P.DamageMeter = D
 -- damageMeterEnabled is declared on the catalog entry (restored on disable).
 -- eventUnits: the unit filter each registered event was registered with.
--- watchTypes: the session updates a shown window hears (Window.lua D.SyncWatch).
+-- watchTypes: the session updates a shown window hears (Data.lua D.SyncWatch).
 local M = { styleGen = 0, events = {}, eventUnits = {}, watchTypes = {} }
 D.M = M
 local Public, Finite = S.Public, S.Finite
@@ -64,14 +64,6 @@ end
 function D.EncounterActive()
     local active = C_InstanceEncounter.IsEncounterInProgress()
     return Public(active) and active == true
-end
-
--- D.Short for a name its caller already found secret (D.PaintSource): the
--- same Ambiguate, without a second secret test.
-function D.ShortSecret(name)
-    local config = M.config
-    if config and config.showRealm then return name end
-    return Ambiguate(name, "short")
 end
 
 -- Ambiguate accepts secret names; its result goes directly to text sinks.
@@ -351,7 +343,59 @@ local function DeathSession(win, session)
     return copy
 end
 
-function D.FetchSession(win)
+-- Keep the allocated session maps for reuse. Only currently watched kinds reach
+-- SessionUpdated. A key holds its sole recipient or true for a shared route.
+local activeWatch, listeners = {}, {}
+M.activeWatch, M.listeners = activeWatch, listeners
+function D.SyncWatch()
+    local watch, n = M.watchTypes, 0
+    for kind, sessions in pairs(activeWatch) do
+        for key in pairs(sessions) do sessions[key] = nil end
+        activeWatch[kind] = nil
+    end
+    for i = 1, D.MAX do
+        local win = D.windows[i]
+        local kind = win and win.shown and not win.faded and win.meterType
+        if kind and kind ~= D.THREAT then
+            n = n + 1
+            listeners[n] = win
+            local sessions = watch[kind]
+            if not sessions then
+                sessions = {}
+                watch[kind] = sessions
+            end
+            activeWatch[kind] = sessions
+            local key = win.sessionID or 0
+            sessions[key] = sessions[key] and true or win
+            if win.damageTarget then
+                local targets = watch[D.TYPE.EnemyDamageTaken]
+                if not targets then targets = {} watch[D.TYPE.EnemyDamageTaken] = targets end
+                activeWatch[D.TYPE.EnemyDamageTaken] = targets
+                targets[key] = targets[key] and true or win
+            end
+        end
+    end
+    for i = #listeners, n + 1, -1 do listeners[i] = nil end
+end
+
+-- A filtered window must run its own target filter. Only the native input
+-- is common, and the controller clears it at the end of this paint pass.
+function D.SnapshotForWindow(windows, index, win, batch, snapshots)
+    local meter = win.meterType
+    if win.damageTarget and D.damageTypes[meter] and not M.forced and (M.inCombat or NS.IsCombatLocked()) then return end
+    local raw
+    for i = 1, index - 1 do
+        local other = windows[i]
+        if other and other.paintBatch == batch and other.meterType == meter and other.previewed == win.previewed
+            and (meter == D.THREAT or other.sessionType == win.sessionType and other.sessionID == win.sessionID) then
+            if other.damageTarget == win.damageTarget then return other.session, true end
+            if snapshots and not raw then raw = snapshots[other] end
+        end
+    end
+    return raw
+end
+
+function D.FetchSession(win, raw, snapshots)
     if win.previewed then return D.countOnly[win.meterType] and D.previewCounts or D.previewSample end
     if win.meterType == D.THREAT then
         local session = D.ThreatSession()
@@ -359,18 +403,25 @@ function D.FetchSession(win)
         return session
     end
     if not M.available then return nil end
-    local session
-    if win.sessionID then
-        session = C_DamageMeter.GetCombatSessionFromID(win.sessionID, win.meterType)
-    else
-        session = C_DamageMeter.GetCombatSessionFromType(win.sessionType, win.meterType)
+    -- A pinned target can survive the pull. Its filter cannot display
+    -- restricted data. Edit mode still needs a read to select sample rows.
+    local filtered = win.damageTarget and D.damageTypes[win.meterType]
+    if filtered and not M.forced and (M.inCombat or NS.IsCombatLocked()) then return nil end
+    local session = raw
+    if not session then
+        if win.sessionID then
+            session = C_DamageMeter.GetCombatSessionFromID(win.sessionID, win.meterType)
+        else
+            session = C_DamageMeter.GetCombatSessionFromType(win.sessionType, win.meterType)
+        end
     end
+    if snapshots and D.damageTypes[win.meterType] and Public(session) then snapshots[win] = session end
     -- Both native getters return a session table or nothing on Retail and
     -- Forever. Keep nil as-is without rechecking that contract every paint.
     if M.forced and D.Count(session and session.combatSources) == 0 then return D.Sample(win.meterType) end
     if win.meterType == TYPE.Deaths and M.config.hideFeign and not win.sessionID and win.sessionType == D.CURRENT
         and Public(session) and session then return DeathSession(win, session) end
-    if win.damageTarget and D.damageTypes[win.meterType] then return D.FilterSession(win, session) end
+    if filtered then return D.FilterSession(win, session) end
     return session
 end
 

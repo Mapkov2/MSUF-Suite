@@ -15,7 +15,7 @@ local HUGE = math.huge
 local TYPE, ICON, ROW_BORDER, VALUE_FORMAT = D.TYPE, D.ICON, D.ROW_BORDER, D.VALUE_FORMAT
 local RATE_ONLY, PRIMARY_ONLY = VALUE_FORMAT.RATE, VALUE_FORMAT.PRIMARY
 local COLUMNS, CUSTOM = VALUE_FORMAT.COLUMNS, VALUE_FORMAT.CUSTOM
-local THREAT, DEATHS, Short, ShortSecret = D.THREAT, TYPE.Deaths, D.Short, D.ShortSecret
+local THREAT, DEATHS, Short = D.THREAT, TYPE.Deaths, D.Short
 local floor, format = math.floor, string.format
 local CLASS_SHEET = "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
 local WHITE = "Interface\\Buttons\\WHITE8X8"
@@ -360,25 +360,29 @@ local function ValueColor(row, r, g, b)
 end
 
 D.ValueColor = ValueColor
-function D.RowColors(row, class)
+-- keepFixed is valid only while these colors still belong to the list style.
+-- Other tint writers must invalidate row.class or force a full repaint on return.
+function D.RowColors(row, class, keepFixed)
     local style = row.menuStyle or M.style
     local r, g, b
-    if class ~= "" then r, g, b = S.ClassRGB(class) end
+    if style.classColors or style.leftClass or style.rightClass then
+        if class ~= "" then r, g, b = S.ClassRGB(class) end
+    elseif keepFixed then return end
     if style.classColors and r then
         row.bar:SetStatusBarColor(r, g, b, style.barAlpha)
-    else
+    elseif not keepFixed or style.classColors then
         row.bar:SetStatusBarColor(style.barR, style.barG, style.barB, style.barAlpha)
     end
     if style.leftClass and r then
         row.nameText:SetTextColor(r, g, b)
         row.rankText:SetTextColor(r, g, b)
-    else
+    elseif not keepFixed or style.leftClass then
         row.nameText:SetTextColor(style.leftR, style.leftG, style.leftB)
         row.rankText:SetTextColor(style.leftR, style.leftG, style.leftB)
     end
     if style.rightClass and r then
         ValueColor(row, r, g, b)
-    else
+    elseif not keepFixed or style.rightClass then
         ValueColor(row, style.rightR, style.rightG, style.rightB)
     end
 end
@@ -430,45 +434,39 @@ local function UseRank(maximum, value, tagged, secretMax, secretValue)
     return (secretMax and not Client.HasSecretCaps(maximum, caps.Scalar))
         or (secretValue and not Client.HasSecretCaps(value, caps.Scalar))
 end
-local function SetPlainBar(row, maxValue, value, tagged, rank, secretMax, secretValue)
+local function SetPlainBar(row, maxValue, value, tagged, rank, secretMax, secretValue, rankOnly)
     local bar = row.bar
     row.full = nil
-    if secretMax == nil then secretMax = IsSecret(maxValue) end
-    if not secretMax and not (type(maxValue) == "number" and maxValue == maxValue and maxValue > -HUGE and maxValue < HUGE) then
-        maxValue = 0
+    if rankOnly == nil then
+        if secretMax == nil then secretMax = IsSecret(maxValue) end
+        if secretValue == nil then secretValue = IsSecret(value) end
+        rankOnly = (secretMax or secretValue) and Client.requiresQuantityTag and UseRank(maxValue, value, tagged, secretMax, secretValue)
     end
-    if secretValue == nil then secretValue = IsSecret(value) end
-    if not secretValue and not (type(value) == "number" and value == value and value > -HUGE and value < HUGE) then
-        value = 0
-    end
-    if (secretMax or secretValue) and Client.requiresQuantityTag and UseRank(maxValue, value, tagged, secretMax, secretValue) then
+    if rankOnly then
         maxValue, value, secretMax, secretValue = 1, RankFill(rank), false, false
     end
-    if not secretMax then
-        if maxValue ~= row.mMax then
-            row.mMax = maxValue
-            bar:SetMinMaxValues(0, maxValue)
-        end
-    else
-        row.mMax = nil
+    if not secretMax and (type(maxValue) ~= "number" or maxValue - maxValue ~= 0) then maxValue = 0 end
+    if secretMax or maxValue ~= row.mMax then
+        row.mMax = not secretMax and maxValue or nil
         bar:SetMinMaxValues(0, maxValue)
     end
-    if not secretValue then
-        if value ~= row.mVal then
-            row.mVal = value
-            bar:SetValue(value)
-        end
-    else
-        row.mVal = nil
+    if not secretValue and (type(value) ~= "number" or value - value ~= 0) then value = 0 end
+    if secretValue or value ~= row.mVal then
+        row.mVal = not secretValue and value or nil
         bar:SetValue(value)
     end
 end
 
 local fillInterpolation
-local function SetSmoothBar(row, maxValue, value, tagged, rank)
+local function SetSmoothBar(row, maxValue, value, tagged, rank, secretMax, secretValue, rankOnly)
     local bar = row.bar
     row.full = nil
-    if Client.requiresQuantityTag and UseRank(maxValue, value, tagged, IsSecret(maxValue), IsSecret(value)) then
+    if rankOnly == nil and Client.requiresQuantityTag then
+        if secretMax == nil then secretMax = IsSecret(maxValue) end
+        if secretValue == nil then secretValue = IsSecret(value) end
+        rankOnly = UseRank(maxValue, value, tagged, secretMax, secretValue)
+    end
+    if rankOnly then
         local fill = RankFill(rank)
         if row.mMax ~= 1 then
             row.mMax = 1
@@ -572,9 +570,7 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     local secretRate = IsSecret(perSecond)
     if not secretRate and (type(perSecond) ~= "number" or perSecond - perSecond ~= 0) then perSecond = 0 end
     if fmt == COLUMNS then
-        if row.columns then
-            return PaintValueColumns(row, meterType, total, perSecond, denominator, secretTotal, secretRate, style.percent)
-        end
+        if row.columns then return PaintValueColumns(row, meterType, total, perSecond, denominator, secretTotal, secretRate, style.percent) end
         fmt = VALUE_FORMAT.PARENTHESES
     elseif fmt == CUSTOM then
         return SetCustomValueText(row, meterType, total, perSecond, denominator, style, alwaysPercent, secretTotal, secretRate)
@@ -584,18 +580,10 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     local b, secretB, fmtB
     if not countOnly[meterType] then
         if fmt == RATE_ONLY or perSecondType[meterType] then
-            if fmt ~= RATE_ONLY and fmt ~= PRIMARY_ONLY then
-                b = total
-                secretB = secretTotal
-                fmtB = fmtA
-            end
-            a = perSecond
-            secretA = secretRate
-            fmtA = numbers.AbbreviateRate
+            if fmt ~= RATE_ONLY and fmt ~= PRIMARY_ONLY then b, secretB, fmtB = total, secretTotal, fmtA end
+            a, secretA, fmtA = perSecond, secretRate, numbers.AbbreviateRate
         elseif fmt ~= PRIMARY_ONLY then
-            b = perSecond
-            secretB = secretRate
-            fmtB = numbers.AbbreviateRate
+            b, secretB, fmtB = perSecond, secretRate, numbers.AbbreviateRate
         end
     end
     local percent
@@ -608,24 +596,26 @@ function D.SetValueText(row, meterType, total, perSecond, denominator, alwaysPer
     end
     local text, first = row.valueText, fmtA(a, secretA)
     if percent then
-        if fmtB then
-            text:SetFormattedText(separatorsPct[fmt], first, fmtB(b, secretB), percent)
-        else
-            text:SetFormattedText("%s %d%%", first, percent)
-        end
-    elseif fmtB then
-        text:SetFormattedText(separators[fmt], first, fmtB(b, secretB))
-    else
-        text:SetText(first)
-    end
+        if fmtB then text:SetFormattedText(separatorsPct[fmt], first, fmtB(b, secretB), percent)
+        else text:SetFormattedText("%s %d%%", first, percent) end
+    elseif fmtB then text:SetFormattedText(separators[fmt], first, fmtB(b, secretB))
+    else text:SetText(first) end
 end
 
 -- Both regular fill paths clear full. Invalidate the previous meter's text
 -- once when a pooled row switches to a death, even with its time hidden.
-local function FillDeathRow(row)
-    row.full, row.mMax, row.mVal, row.mA = true, nil, nil, nil
-    row.bar:SetMinMaxValues(0, 1)
-    row.bar:SetValue(1)
+local function PaintDeathRow(row, win, source, showValues)
+    if not row.full then
+        row.full, row.mMax, row.mVal, row.mA = true, nil, nil, nil
+        row.bar:SetMinMaxValues(0, 1)
+        row.bar:SetValue(1)
+    end
+    if not showValues then return end
+    local seconds = D.DeathSecond(win, source)
+    if seconds ~= row.mDeath then
+        row.mDeath = seconds
+        row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or seconds < -1 and "~" .. D.Clock(-2 - seconds) or "")
+    end
 end
 
 local SetIconShown = D.SetIconShown
@@ -642,15 +632,15 @@ end
 
 -- Keep the hot list painter's fixed lookups local. Threat.lua owns its ranks.
 local SetValueText = D.SetValueText
-function D.PaintSource(row, source, index, session, win, secretMax, palette)
-    local meter = M
-    if row.styleGen ~= meter.styleGen then D.StyleRow(row) end
-    local style, meterType = palette or meter.style, win.meterType
+function D.PaintSource(row, source, index, session, win, secretMax, palette, maximum, blockedMax)
+    if row.styleGen ~= M.styleGen then D.StyleRow(row) end
+    local style, meterType = palette or M.style, win.meterType
     if style.showNames then
         local name = source.name
         if IsSecret(name) then
             row.rawName = nil
-            row.nameText:SetText(ShortSecret(name))
+            if not (M.config and M.config.showRealm) then name = Ambiguate(name, "short") end
+            row.nameText:SetText(name)
         elseif name ~= row.rawName then
             row.rawName = name
             row.nameText:SetText(Short(name))
@@ -658,61 +648,71 @@ function D.PaintSource(row, source, index, session, win, secretMax, palette)
     end
     local class = source.classFilename
     if IsSecret(class) or type(class) ~= "string" then class = "" end
-    if class ~= row.class then
+    local previous = row.class
+    if class ~= previous then
+        -- Restyled, total and threat pull rows need the full palette.
         row.class = class
-        D.RowColors(row, class)
+        D.RowColors(row, class, previous and previous ~= "PULL" and not row.heat)
     end
     if row.hasIcon then
         local iconStyle = style.iconStyle
         if iconStyle ~= ICON.SPEC then
-            D.UnitIcon(row, 0, class, iconStyle)
+            if row.iconKey ~= class then D.UnitIcon(row, 0, class, iconStyle) end
         else
-            local spec, liveSpecs = source.specIconID, meter.remoteSpecs
+            local spec, liveSpecs = source.specIconID, M.remoteSpecs
             local secret = IsSecret(spec)
             local valid = not secret and type(spec) == "number" and spec - spec == 0
             if liveSpecs and not win.sessionID and meterType ~= THREAT then
-                local guid = source.sourceGUID
-                local entry = not IsSecret(guid) and liveSpecs[guid]
-                local old = entry and entry[win.sessionType]
-                if old and (not valid or spec == old) then
-                    spec, valid = entry.icon, true
-                elseif entry and old ~= false then
-                    spec, valid = D.ResolveNewSpec(entry, win.sessionType, spec, valid)
-                end
+                spec, valid = D.ResolveLiveSpec(liveSpecs, source.sourceGUID, win.sessionType, spec, valid)
             end
             if valid then
                 if (spec ~= 0 and spec or class) ~= row.iconKey then D.UnitIcon(row, spec, class, ICON.SPEC) end
             elseif secret and class ~= "" and not Client.isForever then SecretSpecIcon(row, spec, style.zoom)
-            else D.UnitIcon(row, 0, class, ICON.SPEC)
+            elseif row.iconKey ~= class then D.UnitIcon(row, 0, class, ICON.SPEC)
             end
         end
     end
     if style.emphasis or row.marked or row.heat then D.Emphasize(row, source, session, meterType) end
     if meterType == THREAT then
         row.mDeath = nil
-        D.PaintThreatValue(row, source, session.maxAmount)
-        return
+        return D.PaintThreatValue(row, source, session.maxAmount)
     end
     if style.rank and row.rank ~= index then
         row.rank = index
         row.rankText:SetText(ranks[index])
     end
-    if meterType == DEATHS then
-        if not row.full then FillDeathRow(row) end
-        if not style.showValues then return end
-        local seconds = D.DeathSecond(win, source)
-        if seconds ~= row.mDeath then
-            row.mDeath = seconds
-            row.valueText:SetText(seconds >= 0 and D.Clock(seconds) or seconds < -1 and "~" .. D.Clock(-2 - seconds) or "")
-        end
-        return
-    end
+    if meterType == DEATHS then return PaintDeathRow(row, win, source, style.showValues) end
     row.mDeath = nil
     local total = source.totalAmount
-    local secretTotal = IsSecret(total)
-    local handlers = palette or D
-    handlers.SetBar(row, session.maxAmount, total, false, index, secretMax, secretTotal)
-    if style.showValues then SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal, style) end
+    local secretTotal, handlers = IsSecret(total), palette or D
+    if secretMax == nil then maximum = session.maxAmount end
+    -- A qualified maximum never qualifies the individual amount. Nil uses the full bar checks.
+    local rankOnly = blockedMax
+    if rankOnly == false and secretTotal then rankOnly = not Client.HasSecretCaps(total, Client.SecretCaps.Scalar) end
+    if rankOnly == false and secretTotal and secretMax and handlers.SetBar == SetPlainBar then
+        row.full, row.mMax, row.mVal = nil, nil, nil
+        row.bar:SetMinMaxValues(0, maximum)
+        row.bar:SetValue(total)
+    else
+        handlers.SetBar(row, maximum, total, false, index, secretMax, secretTotal, rankOnly)
+    end
+    if not style.showValues then return end
+    if secretTotal and not perSecondType[meterType] then
+        local fmt = style.numberFormat
+        if fmt == PRIMARY_ONLY or (separators[fmt] and not countOnly[meterType]) then
+            local numbers = row.menuStyle or D
+            -- A restricted total rules out both a cached string and a percentage.
+            row.mA, row.mB, row.mP, row.mF = nil, nil, nil, nil
+            local first = numbers.AbbreviateInteger(total, true)
+            if fmt == PRIMARY_ONLY then row.valueText:SetText(first) return end
+            local rate = source.amountPerSecond
+            local secret = IsSecret(rate)
+            if not secret and (type(rate) ~= "number" or rate - rate ~= 0) then rate = 0 end
+            row.valueText:SetFormattedText(separators[fmt], first, numbers.AbbreviateRate(rate, secret))
+            return
+        end
+    end
+    SetValueText(row, meterType, total, source.amountPerSecond, session.totalAmount, false, secretTotal, style)
 end
 
 -- Breakdown spell row; percent of the source total whenever values are plain.

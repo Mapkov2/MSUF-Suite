@@ -445,6 +445,27 @@ assert(api.fetch==sharedFetches+1 and rawequal(heal.session,win.session),
 sharedFetches=api.fetch
 D.MarkAll(); D.PaintDirty()
 assert(api.fetch==sharedFetches+1,"shared snapshot must be fresh on the next paint batch")
+do
+    local pin = { name = "Boss", guid = "Creature-0-0-0-0-1-1", creature = 1 }
+    local filter = D.FilterSession
+    local input, calls
+    D.FilterSession = function(w, raw)
+        assert(w.damageTarget == pin)
+        input, calls = raw, calls + 1
+        return nil
+    end
+    for i = 1, 2 do
+        local filtered, other = D.windows[i], D.windows[3 - i]
+        filtered.damageTarget, input, calls = pin, nil, 0
+        local start = api.fetch
+        D.MarkAll()
+        D.PaintDirty()
+        assert(api.fetch == start + 1 and calls == 1, "target filters repeated the native session read")
+        assert(other.session and input == other.session and filtered.session == nil, "window borrowed a filtered result")
+        filtered.damageTarget = nil
+    end
+    D.FilterSession = filter
+end
 assert(S.Set("damageMeter","w2Session",2))
 sharedFetches=api.fetch
 D.MarkAll(); D.PaintDirty()
@@ -457,6 +478,74 @@ for i = 1, #win.rows do
         "an unused prewarmed row was unstyled or visible")
 end
 assert(Row(win,1).nameText.text=="Tank" and Row(win,1).rankText.text=="1.","plain name or rank missing")
+do
+    local row, style, session = Row(win,1), M.style, win.session
+    local bars, left, right = style.classColors, style.leftClass, style.rightClass
+    local heat, emphasis = style.valueHeat, style.emphasis
+    style.classColors, style.leftClass, style.rightClass = true, false, false
+    style.valueHeat, style.emphasis = false, false
+    local function Paint(i) D.PaintSource(row,session.combatSources[i],i,session,win) end
+    D.ClearMemo(row)
+    Paint(1)
+    local name, rank, value, bar = row.nameText.textColor, row.rankText.textColor, row.valueText.textColor, row.bar.color
+    Paint(2)
+    -- The fixture creates a fresh color table on each native setter.
+    assert(row.bar.color~=bar and row.nameText.textColor==name and row.rankText.textColor==rank
+        and row.valueText.textColor==value,"reordering classes repainted fixed text or lost the dynamic bar")
+    style.classColors, style.leftClass, style.rightClass = false, true, true
+    D.ClearMemo(row)
+    Paint(1)
+    name, value, bar = row.nameText.textColor, row.valueText.textColor, row.bar.color
+    Paint(2)
+    assert(row.bar.color==bar and row.nameText.textColor~=name and row.valueText.textColor~=value,
+        "fixed bar or dynamic class text did not follow its own setting")
+    style.leftClass, style.rightClass = false, false
+    row.class="PULL"
+    row.bar:SetStatusBarColor(.1,.2,.3)
+    row.nameText:SetTextColor(.3,.2,.1)
+    Paint(1)
+    assert(row.bar.color[1]==style.barR and row.nameText.textColor[1]==style.leftR,
+        "a regular row retained the special threat pull tint")
+    style.valueHeat, style.emphasis = true, true
+    Paint(1)
+    assert(row.heat)
+    style.valueHeat, style.emphasis = false, false
+    Paint(2)
+    assert(not row.heat and row.valueText.textColor[1]==style.rightR,"class change retained the heat color")
+    do
+        -- The class stays the same while the specialization changes visibility.
+        local icon, hadIcon, shown = row.icon, row.hasIcon, row.iconShown
+        local iconStyle, zoom = style.iconStyle, style.zoom
+        local previousCoords = rawget(icon, "SetTexCoord")
+        local l, r, t, b
+        icon.SetTexCoord = function(_, x1, x2, y1, y2) l, r, t, b = x1, x2, y1, y2 end
+        row.hasIcon, style.iconStyle, style.zoom = true, D.ICON.SPEC, .125
+        local sample = { name="Me", classFilename="MAGE", totalAmount=900000, amountPerSecond=9000 }
+        local function Spec(id)
+            sample.specIconID = id
+            D.PaintSource(row, sample, 2, session, win)
+            assert(row.iconShown and row.class=="MAGE")
+        end
+        D.ClearMemo(row)
+        Spec(135932)
+        assert(icon.texture==135932 and row.iconKey==135932 and l==.125 and r==.875 and t==.125 and b==.875,
+            "public specialization did not use the zoomed standalone icon")
+        Spec(Secret("protected spec"))
+        assert(Label(icon.texture)=="protected spec" and row.iconKey==nil
+            and l==.125 and r==.875 and t==.125 and b==.875,"protected specialization retained a public key or lost zoom")
+        Spec(nil)
+        assert(not IsSecret(icon.texture) and icon.texture=="Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+            and row.iconKey=="MAGE" and row.iconZoom==nil
+            and l==.28125 and r==.46875 and t==.03125 and b==.21875,
+            "same-class fallback did not restore the zoomed Mage sprite after a protected specialization")
+        icon.SetTexCoord, row.hasIcon, style.iconStyle, style.zoom = previousCoords, hadIcon, iconStyle, zoom
+        D.SetIconShown(row, shown)
+    end
+    style.classColors, style.leftClass, style.rightClass = bars, left, right
+    style.valueHeat, style.emphasis = heat, emphasis
+    D.ClearMemo(row)
+    D.Render(win)
+end
 assert(c.showRealm==false and D.Short("Tank-Realm")=="Tank","server names should be hidden by default")
 assert(S.Set("damageMeter","showRealm",true) and Row(win,1).nameText.text=="Tank-Realm"
     and D.Short("Älvaro-Realm")=="Älvaro-Realm","server-name toggle did not show full names")
@@ -620,7 +709,7 @@ assert(Row(win,1).valueText.writes==writes and Row(win,1).nameText.writes==nameW
 -- A plain Lua table accepts an opaque token as a key. Catch even a
 -- failed lookup that would otherwise leave the visible state unchanged.
 local function SecretEvents(event)
-    local kinds, sessions = M.watchTypes, assert(M.watchTypes[0])
+    local kinds, sessions = M.activeWatch or M.watchTypes, assert(M.watchTypes[0])
     local km, sm = getmetatable(kinds), getmetatable(sessions)
     local trap = { __index = function(_, k) assert(not IsSecret(k), "secret used as a watch key") end }
     setmetatable(kinds, trap)
@@ -745,6 +834,49 @@ do
         assert(row.bar.max==10 and row.bar.value==5,"public damage should restore the bar immediately")
     end
     row.bar.SetValue,row.bar.SetMinMaxValues=previousFill,previousRange
+    -- Only the total is restricted. Keep the public rate and omit the percentage.
+    do
+        local session, fmt = D.FetchSession(win), M.style.numberFormat
+        local source = session.combatSources[1]
+        M.style.numberFormat = D.VALUE_FORMAT.BAR
+        local function Mixed(rate, expected)
+            source.amountPerSecond = rate
+            D.PaintSource(row, source, 1, session, win)
+            local result = row.valueText.text
+            assert(result.format == "%s | %s" and Label(result.args[1]) == "abbr:total1"
+                and result.args[2] == expected and not row.mA and not row.mB and not row.mP and not row.mF)
+        end
+        Mixed(15000, "15K")
+        Mixed(nil, "0")
+        Mixed(math.huge, "0")
+        Mixed(0/0, "0")
+        M.style.numberFormat = fmt
+    end
+    local client=Suite.Client
+    local maxima,totals,denyMax,denySecond=0,0,false,true
+    client.SecretCaps={Scalar=2}
+    client.HasSecretCaps=function(v,cap)
+        assert(cap==2)
+        local label=Label(v)
+        if label=="max" then maxima=maxima+1;return not denyMax end
+        if label and label:match("^total%d+$") then totals=totals+1 end
+        return not (denySecond and label=="total2")
+    end
+    for _,smooth in ipairs({false,true}) do
+        D.UseBarFill(smooth)
+        maxima,totals,denyMax,denySecond=0,0,false,true
+        D.Render(win)
+        local second=Row(win,2).bar
+        assert(Label(row.bar.max)=="max" and Label(row.bar.value)=="total1" and second.max==1 and second.value<1)
+        assert(maxima==1 and totals==win.paintedRows,"check the shared maximum once and each amount independently")
+        denyMax,denySecond=true,false
+        D.Render(win)
+        assert(maxima==2 and row.bar.max==1 and second.max==1,"a denied maximum reached a bar")
+        denyMax=false
+        D.Render(win)
+        assert(maxima==3 and Label(second.max)=="max" and Label(second.value)=="total2","stale rank after recovery")
+    end
+    client.SecretCaps,client.HasSecretCaps=nil,nil
     Suite.Client.requiresQuantityTag=nil
     D.UseBarFill(false)
 end
@@ -1689,6 +1821,44 @@ do
         Second()
         assert(not damage.dirty and Fetches()==start+9)
     end
+    -- Two live lists and one quiet window. The due pair need not occupy slots 1 and 2.
+    do
+        Reconfigure({windowCount=3,w3Type=10,w3Session=1})
+        local third=assert(D.windows[3])
+        assert(third.shown and not third.dirty and third.meterType~=damage.meterType and third.meterType~=healing.meterType)
+        local before=Fetches()
+        Send(0,0);Send(2,0);Send(0,0);Second()
+        assert(Fetches()==before+1 and not damage.dirty and healing.dirty and PaintRequest().delay==0,
+            "quiet third window forced both combat sessions into the same frame")
+        local due=M.nextPaint
+        Send(third.meterType,0)
+        now=now+1/60;RunPaint()
+        assert(Fetches()==before+2 and not healing.dirty and third.dirty and M.nextPaint==due)
+        assert(math.abs(PaintRequest().delay-(due-now))<1e-6,"new third session lost the regular deadline")
+        Send(2,0);now=due;RunPaint()
+        assert(Fetches()==before+3 and not healing.dirty and third.dirty and PaintRequest().delay==0)
+        now=now+1/60;RunPaint()
+        assert(Fetches()==before+4 and not third.dirty and not PaintRequest())
+        Send(0,0);Send(2,0);Send(third.meterType,0);Second()
+        assert(Fetches()==before+7 and not PaintRequest(),"three due lists must finish in the normal batch")
+        Send(2,0);Send(third.meterType,0);Second()
+        assert(third.dirty and PaintRequest().delay==0)
+        third.faded=true
+        RunPaint()
+        assert(Fetches()==before+8 and third.dirty and not PaintRequest(),"faded third list painted or rearmed")
+        third.faded=false
+        D.PaintDirty()
+        Send(0,0);Send(third.meterType,0);Second()
+        D.MarkAll();D.PaintDirty()
+        RunPaint()
+        assert(Fetches()==before+13 and not PaintRequest(),"canceled continuation survived an immediate paint")
+        Reconfigure({w3Type=1})
+        before=Fetches()
+        Send(0,0);Second()
+        assert(Fetches()==before+1 and not PaintRequest() and damage.session==third.session,
+            "two matching dirty windows lost their shared snapshot")
+        Reconfigure({windowCount=2})
+    end
     -- Only the meter nobody shows changed: no fetch, no paint.
     fetched=Measure(function() Storm({5});Second() end)
     assert(fetched==0 and not PaintRequest(),"an unshown meter's update fetched "..fetched.." sessions")
@@ -1718,6 +1888,42 @@ do
     combat=false;Event("PLAYER_REGEN_ENABLED");RunPaint();RunClock()
     assert(S.Set("damageMeter","visibility",Suite.DamageMeterVisibility.ALWAYS))
     api.secret=false
+    -- The party identity refresh needs Overall damage. Share it only with
+    -- an identical late paint, never with Current or a different meter.
+    do
+        local details=c.combatDetails
+        inside,instanceType=true,"party"
+        assert(S.SetMany("damageMeter",{windowCount=1,combatDetails=true,w1Type=1,w1Session=2}))
+        local function Late()
+            D.RequestLateRepaint()
+            local start=Fetches()
+            assert(RunAfters(.5)>0)
+            return Fetches()-start
+        end
+        D.ClearIdentities()
+        assert(Late()==1 and D.HasIdentities() and damage.session and damage.count==#api.roster,
+            "party identity refresh fetched Overall damage twice")
+        local previous=damage.session
+        assert(Late()==1 and damage.session~=previous,"a later refresh reused an old session")
+        S.Set("damageMeter","w1Session",1)
+        assert(Late()==2 and api.lastSession==D.CURRENT,"Current consumed the party Overall snapshot")
+        S.SetMany("damageMeter",{w1Session=2,w1Type=3})
+        assert(Late()==2,"healing consumed Overall damage")
+        inside,instanceType=false,"none"
+        D.ClearIdentities()
+        S.SetMany("damageMeter",{windowCount=2,combatDetails=details,w1Type=1,w1Session=1})
+    end
+    -- Stale inspected icons can only override the same observed specialization.
+    do
+        local entry={icon=456,[D.CURRENT]=123}
+        local specs={player=entry}
+        local spec,valid=D.ResolveLiveSpec(specs,Secret("guid"),D.CURRENT,Secret("spec"),false)
+        assert(not valid and Label(spec)=="spec")
+        assert(D.ResolveLiveSpec(specs,"player",D.CURRENT,123,true)==456)
+        assert(D.ResolveLiveSpec(specs,"player",D.CURRENT,789,true)==789 and entry[D.CURRENT]==false)
+        assert(D.ResolveLiveSpec(specs,"player",D.CURRENT,123,true)==123)
+        assert(D.ResolveLiveSpec(specs,"player",D.OVERALL,123,true)==456 and entry[D.OVERALL]==123)
+    end
     print(("damage meter raid budget: 2 fetches, %d instructions, %d AbbreviateNumbers calls, %d of 600 events"
         .. " delivered; 3 s of combat: %d fetches at the 1.5 s default, %d at a stored 1 s"):format(
         instructions,abbreviated,raidDelivered,window,storedOne))
@@ -1800,7 +2006,7 @@ end
 -- The 2026-10-11 raid trace (88.5 s): 38,586 session events reached
 -- SessionUpdated (0.45 ms/s self) and 4,092 of them (10.6 %) dirtied a
 -- window; the rest carried a meter or fight no shown window shows.
--- M.watchTypes (Window.lua D.SyncWatch) holds every shown window's meter and
+-- M.watchTypes (Data.lua D.SyncWatch) holds every shown window's meter and
 -- session key (its pinned fight's ID, else 0), rebuilt when a window shows,
 -- hides or changes meter or fight; any other update returns before the
 -- window walk. Out of combat it still invalidates the hover target cache
@@ -1861,6 +2067,13 @@ do
     -- A watched update still dirties its window and asks for the paint.
     requests=Walks(function() Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0) end)
     assert(requests==1 and damage.dirty and not win2.dirty and PaintRequest(),"a watched update missed its window")
+    do
+        local repeats, cost = Walks(function()
+            for _=1,20 do Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",0,0) end
+        end)
+        assert(repeats==0 and cost<=48*20 and damage.dirty and not win2.dirty and not M.sessionMuted,
+            "a unique pending listener repeated work or silenced its quiet peer: "..cost.." instructions")
+    end
     Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",2,0)
     assert(win2.dirty,"the Overall window missed the update with sessionID 0")
     now=now+c.refreshRate;RunPaint()
@@ -1872,7 +2085,13 @@ do
     assert(Watched()=="0:0,5:0","a meter pick did not rebuild the watched updates: "..Watched())
     now=now+c.refreshRate;RunPaint()
     win2.dirty=false
-    Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",2,0)
+    do
+        local inactive = assert(M.watchTypes[2])
+        local mt = getmetatable(inactive)
+        setmetatable(inactive, { __index = function() error("retired meter still looked up a session") end })
+        Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",2,0)
+        setmetatable(inactive, mt)
+    end
     assert(not win2.dirty,"the previous meter still dirtied the window")
     Event("DAMAGE_METER_COMBAT_SESSION_UPDATED",5,0)
     assert(win2.dirty,"the picked meter's update missed the window")

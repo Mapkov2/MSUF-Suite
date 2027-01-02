@@ -118,33 +118,6 @@ function D.EnsureWindow(index)
     return win
 end
 
--- SessionUpdated uses M.watchTypes[meter type][sessionID] to skip unrelated events.
--- Use 0 for Current and Overall. Rebuild when visibility, meter or pinned fight changes.
--- A missing entry loses updates. A stale one only adds a window walk (4,092 of 38,586 events changed a window).
-function D.SyncWatch()
-    local watch = M.watchTypes
-    for _, sessions in pairs(watch) do
-        for key in pairs(sessions) do sessions[key] = nil end
-    end
-    for i = 1, D.MAX do
-        local win = D.windows[i]
-        local kind = win and win.shown and not win.faded and win.meterType
-        if kind then
-            local sessions = watch[kind]
-            if not sessions then
-                sessions = {}
-                watch[kind] = sessions
-            end
-            sessions[win.sessionID or 0] = true
-            if win.damageTarget then
-                local targets = watch[D.TYPE.EnemyDamageTaken]
-                if not targets then targets = {} watch[D.TYPE.EnemyDamageTaken] = targets end
-                targets[win.sessionID or 0] = true
-            end
-        end
-    end
-end
-
 -- Runtime session state; historic session IDs are never saved.
 function D.ApplySession(win, value, sessionID, duration, batched)
     D.ClearTarget(win)
@@ -531,11 +504,9 @@ function D.Render(win)
     local top = M.style.totalRow and D.PaintTotal(win, session, count) or 0 -- the group total's slot (PinnedRows.lua)
     local capacity = win.capacity - top
     win.count = count
-    local offset = min(win.offset, D.MaxOffset(win, count))
+    local offset = win.offset > 0 and min(win.offset, D.MaxOffset(win, count)) or 0
     win.offset = offset
     local pinSlot, pinIndex = 0, 0
-    -- One secret test of the shared bar maximum per paint (D.PaintSource).
-    local secretMax = session and IsSecret(session.maxAmount)
     if M.style.showPlayer and count > capacity and capacity > 0 then
         local own = D.LocalIndex(sources, count, win.ownIndex)
         win.ownIndex = own
@@ -547,15 +518,25 @@ function D.Render(win)
     end
     -- The pinned top row shifts the offset by one; a pinned bottom row may
     -- occupy the last slot when the scrollable sources are already exhausted.
-    local shown = max(pinSlot, min(capacity, count - offset + (pinSlot == 1 and 1 or 0)))
+    local shown = count <= capacity and count or max(pinSlot, min(capacity, count - offset + (pinSlot == 1 and 1 or 0)))
     local previousShown = win.paintedRows or 0
     local rows = win.rows
+    -- One immutable limit for this paint, including pinned rows. A new
+    -- render must qualify it again even when the session table is reused.
+    local maximum = session and session.maxAmount
+    local secretMax, blockedMax = IsSecret(maximum)
+    if secretMax and shown > 0 and win.meterType ~= D.THREAT and win.meterType ~= D.TYPE.Deaths then
+        local client = NS.Client
+        if client.requiresQuantityTag and client.SecretCaps then
+            blockedMax = not client.HasSecretCaps(maximum, client.SecretCaps.Scalar)
+        end
+    end
     for slot = 1, shown do
         local index = offset + slot
         if slot == pinSlot then index = pinIndex elseif pinSlot == 1 then index = offset + slot - 1 end
         local row = rows[slot + top] or CreateListRow(win, slot + top)
         row.index = index
-        D.PaintSource(row, sources[index], index, session, win, secretMax)
+        D.PaintSource(row, sources[index], index, session, win, secretMax, nil, maximum, blockedMax)
         if slot == pinSlot then
             local edge = slot == 1 and "BOTTOM" or "TOP"
             if not row.sepShown or row.separatorEdge ~= edge then
@@ -577,7 +558,7 @@ function D.Render(win)
     D.UpdateStatus(win, count)
 end
 
-function D.Paint(win, session, reuseSession)
+function D.Paint(win, session, reuseSession, snapshots)
     -- A clean window must hear session updates again (see Controller.lua);
     -- a threat window never hears them.
     if M.sessionMuted and win.meterType ~= D.THREAT then D.ResumeSessionUpdates() end
@@ -586,7 +567,7 @@ function D.Paint(win, session, reuseSession)
         D.RefreshBreakdown(win)
         return
     end
-    if reuseSession then win.session = session else win.session = D.FetchSession(win) end
+    if reuseSession then win.session = session else win.session = D.FetchSession(win, session, snapshots) end
     D.Render(win)
 end
 
