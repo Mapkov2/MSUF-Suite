@@ -312,8 +312,8 @@ end
 
 -- Fullscreen roots and preserveRootArt modes keep Blizzard's own backdrop,
 -- including any art an earlier pass of this owner faded.
-local function ResolveRootArt(frame, owner, metrics, wantsRootSurface, previous)
-    metrics.fullscreenGuarded = wantsRootSurface and not metrics.accentOnly
+local function ResolveRootArt(frame, owner, metrics, wantsRootSurface, previous, isListItem)
+    metrics.fullscreenGuarded = wantsRootSurface and not metrics.accentOnly and not isListItem
         and (previous and previous.preparedShell and Kit.WindowShellFits(frame) ~= true or IsFullscreenRoot(frame)) or false
     if metrics.fullscreenGuarded then
         metrics.preserveRootArt = true
@@ -505,8 +505,9 @@ local function SkinWindowChrome(frame, owner, metrics, kind)
 end
 
 local function TrackRootMotion(frame, owner, mode, nativeListChrome, wantsRootSurface, metrics)
-    if not nativeListChrome and ModeValue(mode, "listItem", false) ~= true then GenericWindows.TrackCollapseMotion(frame, owner) end
-    if not nativeListChrome and wantsRootSurface and not metrics.accentOnly and not metrics.fullscreenGuarded then
+    if nativeListChrome then return end
+    GenericWindows.TrackCollapseMotion(frame, owner)
+    if wantsRootSurface and not metrics.accentOnly and not metrics.fullscreenGuarded then
         local role = RootRole(mode)
         local pages = frameStates[frame].pageRefs and mode.pages
         GenericWindows.TrackMenuMotion(frame, owner, role == "shell" or role == "panel", ModeValue(mode, "contentOnlyMotion", false), pages)
@@ -519,8 +520,12 @@ end
 
 local function ApplyFrameNow(frame, owner, mode)
     if not frame then return false, "invalid", nil end
-    NS.WindowControls.TrackFocus(frame, owner)
-    mode = OwnedMode(frame, mode)
+    -- A pooled row owns its contents. Window chrome, focus and motion belong to the enclosing window.
+    local isListItem = ModeValue(mode, "listItem", false) == true
+    if not isListItem then
+        NS.WindowControls.TrackFocus(frame, owner)
+        mode = OwnedMode(frame, mode)
+    end
     local allowImplicitProtected = ModeValue(mode, "allowImplicitProtected", false) == true
     if not CanSkin(frame, allowImplicitProtected) then
         local compositor = Safety.CanAccessFrame(frame) and Safety.IsCompositorManaged(frame)
@@ -533,7 +538,7 @@ local function ApplyFrameNow(frame, owner, mode)
     local metrics = NewMetrics(mode, allowImplicitProtected)
     if previous and previous.active and previous.pageRefs and previous.mode == mode then metrics.pages = previous end
     local wantsRootSurface = ModeValue(mode, "rootSurface", true) ~= false
-    ResolveRootArt(frame, owner, metrics, wantsRootSurface, previous)
+    ResolveRootArt(frame, owner, metrics, wantsRootSurface, previous, isListItem)
 
     local rootSurfaceAttached = false
     if wantsRootSurface and not metrics.fullscreenGuarded then
@@ -553,7 +558,7 @@ local function ApplyFrameNow(frame, owner, mode)
     if Safety.Public(button) and Kit.IsDescendantOf(button, frame) then metrics.nativeButton = button end
     if chrome then SkinWindowChrome(frame, owner, metrics, chrome) end
     local nativeListChrome = ModeValue(mode, "nativeListChrome", false)
-    if not metrics.accentOnly then
+    if not metrics.accentOnly and not isListItem then
         SkinExplicitFields(frame, owner, metrics, nativeListChrome)
     end
     if nativeListChrome then
@@ -561,8 +566,10 @@ local function ApplyFrameNow(frame, owner, mode)
     else
         TraverseTree(frame, owner, metrics, TraversalLimits(mode))
     end
-    Shared.FinishWindowControls(frame, owner, metrics)
-    StylePrimaryButton(frame, owner, mode)
+    if not isListItem then
+        Shared.FinishWindowControls(frame, owner, metrics)
+        StylePrimaryButton(frame, owner, mode)
+    end
 
     local ownerState = OwnerState(owner)
     ownerState.active = true
@@ -582,8 +589,10 @@ local function ApplyFrameNow(frame, owner, mode)
     -- LootFrame animates both the window and its pooled rows; even a content
     -- motion scan can reach those rows after the shell-only pass.
     if frame == LootFrame then return true, "applied", metrics end
-    TrackRootMotion(frame, owner, mode, nativeListChrome, wantsRootSurface, metrics)
-    metrics.windowControls = NS.WindowControls.Attach(frame, owner) == true
+    if not isListItem then
+        TrackRootMotion(frame, owner, mode, nativeListChrome, wantsRootSurface, metrics)
+        metrics.windowControls = NS.WindowControls.Attach(frame, owner) == true
+    end
     return true, "applied", metrics
 end
 

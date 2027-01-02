@@ -7770,6 +7770,321 @@ Section("recipe browser tooltip ownership", function()
     NS.SuiteCore, NS.ProfessionTools = saved.SuiteCore, saved.ProfessionTools
 end)
 
+Section("pooled rows skip top-level window work and retain their contents", function()
+    local motionCalls, focusCalls, attachCalls, explicitProbes = 0, 0, 0, 0
+    local motionTargets = {}
+    local savedTrackFocus, savedAttach = NS.WindowControls.TrackFocus, NS.WindowControls.Attach
+    local savedSettingsPanel, savedIsDropdown = _G.SettingsPanel, NS.Checkmarks.IsDropdown
+    local savedSurfaceAttach, savedSurfaceEnsure = NS.Surface.Attach, NS.Surface.Ensure
+    local attached = {}
+    if not NS.Checkmarks.IsDropdown then NS.Checkmarks.IsDropdown = function() return false end end
+    NS.Surface.Attach = function(target, spec, ...)
+        attached[target] = spec
+        return savedSurfaceAttach(target, spec, ...)
+    end
+    NS.Surface.Ensure = function(target, spec, ...)
+        attached[target] = spec
+        return savedSurfaceEnsure(target, spec, ...)
+    end
+    NS.WindowControls.TrackFocus = function(frame, ...)
+        focusCalls = focusCalls + 1
+        return savedTrackFocus(frame, ...)
+    end
+    NS.WindowControls.Attach = function(frame, ...)
+        attachCalls = attachCalls + 1
+        return savedAttach(frame, ...)
+    end
+    GenericWindows.SetMenuMotionProvider(function(frame)
+        motionCalls = motionCalls + 1
+        motionTargets[frame] = true
+    end, function() end, function() end)
+
+    local function MakeScrollBox(name, rows)
+        local box = Frame(name)
+        local cbs = {}
+        box.rows = rows
+        function box:HasView() return true end
+        function box:RegisterCallback(event, callback, owner) cbs[owner] = { event = event, callback = callback } end
+        function box:UnregisterCallback(_, owner) cbs[owner] = nil end
+        function box:ForEachFrame(callback)
+            for _, row in ipairs(self.rows) do callback(row) end
+        end
+        function box:Initialize(row)
+            for owner, reg in pairs(cbs) do reg.callback(owner, row) end
+        end
+        return box
+    end
+
+    local catRows = {}
+    for i = 1, 22 do
+        local r = Frame(nil)
+        r.Texture = { alpha = 1 }
+        r.Label = {}
+        catRows[#catRows + 1] = r
+    end
+    local header1, header2 = Frame(nil), Frame(nil)
+    header1.Label, header2.Label = {}, {}
+    catRows[#catRows + 1] = header1
+    catRows[#catRows + 1] = header2
+    local spacer = Frame(nil)
+    spacer.isSpacer = true
+    catRows[#catRows + 1] = spacer
+
+    local settingRows = {}
+    for i = 1, 15 do
+        local childBtn = Frame(nil)
+        function childBtn:GetObjectType() return "Button" end
+        function childBtn:GetFontString() return self end
+        local row = Frame(nil, { childBtn })
+        local mt = {
+            __index = function(_, key)
+                if key == "OkayButton" or key == "SearchBox" or key == "Inset" then
+                    explicitProbes = explicitProbes + 1
+                end
+                return nil
+            end,
+        }
+        setmetatable(row, mt)
+        settingRows[#settingRows + 1] = row
+    end
+
+    local catBox = MakeScrollBox("SettingsCategoryScrollBox", catRows)
+    local setBox = MakeScrollBox("SettingsListScrollBox", settingRows)
+    local catList = Frame("SettingsCategoryList", { catBox })
+    catList.ScrollBox = catBox
+    local setList = Frame("SettingsList", { setBox })
+    setList.ScrollBox = setBox
+    local container = Frame("SettingsContainer", { setList })
+    container.SettingsList = setList
+    local panel = Frame("SettingsPanel", { catList, container })
+    panel.CategoryList = catList
+    panel.Container = container
+    _G.SettingsPanel = panel
+
+    counters.attach = 0
+    local applied = GenericWindows.ApplyFrame(panel, "settings-bench", "window")
+    local rowSurfaces, catBtnSurfaces, settingRowSurfaces = 0, 0, 0
+    for i = 1, 22 do if attached[catRows[i]] then catBtnSurfaces = catBtnSurfaces + 1 end end
+    for i = 1, 15 do if attached[settingRows[i]] then settingRowSurfaces = settingRowSurfaces + 1 end end
+    rowSurfaces = catBtnSurfaces + (attached[header1] and 1 or 0) + (attached[header2] and 1 or 0) + settingRowSurfaces
+    print(("SettingsPanel open counters: motion=%d focus=%d winAttach=%d explicitProbes=%d catBtnSurfaces=%d settingRowSurfaces=%d totalRowSurfaces=%d")
+        :format(motionCalls, focusCalls, attachCalls, explicitProbes, catBtnSurfaces, settingRowSurfaces, rowSurfaces))
+
+    Expect(applied, "SettingsPanel apply failed")
+    Expect(motionTargets[panel] == true and motionCalls == 1,
+        "pooled ScrollBox rows triggered TrackMenuMotion (" .. motionCalls .. " calls)")
+    Expect(focusCalls == 1 and attachCalls == 1,
+        "pooled ScrollBox rows triggered WindowControls focus/attach (" .. focusCalls .. "/" .. attachCalls .. ")")
+    Expect(explicitProbes == 0,
+        "pooled ScrollBox rows probed top-level explicit dialog fields (" .. explicitProbes .. " probes)")
+    Expect(catBtnSurfaces == 22,
+        "SettingsPanel CategoryList buttons lost generic row surfaces (" .. catBtnSurfaces .. ")")
+    Expect(attached[header1] ~= nil and attached[header2] ~= nil and not attached[spacer],
+        "SettingsPanel CategoryList headers/spacers lost expected handling")
+    Expect(settingRowSurfaces == 15,
+        "SettingsList rows were not skinned (" .. settingRowSurfaces .. ")")
+    Expect(attached[settingRows[1].children[1]] ~= nil,
+        "SettingsList child button was not skinned via TraverseTree")
+
+    GenericWindows.Disable("settings-bench")
+    GenericWindows.SetMenuMotionProvider(function() end, function() end, function() end)
+    NS.WindowControls.TrackFocus, NS.WindowControls.Attach = savedTrackFocus, savedAttach
+    NS.Surface.Attach, NS.Surface.Ensure = savedSurfaceAttach, savedSurfaceEnsure
+    NS.Checkmarks.IsDropdown = savedIsDropdown
+    _G.SettingsPanel = savedSettingsPanel
+end)
+
+Section("CheckmarksMenus warm category switches, native recolor, generation invalidation, and recycled rows", function()
+    local savedER, savedSB, savedBG, savedDD, savedHook, savedGT, savedWipe =
+        EventRegistry, ScrollBoxListMixin, ButtonGroupBaseMixin, DropdownButtonMixin, hooksecurefunc, GetTime, wipe
+    local now = 100
+    GetTime = function() return now end
+    if not wipe then wipe = function(t) for k in pairs(t) do t[k] = nil end end end
+    local function Registry()
+        local reg = { cbs = {} }
+        function reg:RegisterCallback(event, cb, owner)
+            self.cbs[event] = self.cbs[event] or {}
+            self.cbs[event][owner] = cb
+        end
+        function reg:UnregisterCallback(event, owner)
+            if self.cbs[event] then self.cbs[event][owner] = nil end
+        end
+        function reg:Fire(event, ...)
+            for owner, cb in pairs(self.cbs[event] or {}) do cb(owner, ...) end
+        end
+        return reg
+    end
+    local er = Registry()
+    EventRegistry = er
+    ScrollBoxListMixin = { Event = { OnInitializedFrame = "OnInitializedFrame" } }
+    ButtonGroupBaseMixin = { Event = { Selected = "Selected" } }
+    DropdownButtonMixin = { Event = { OnMenuOpen = "OnMenuOpen", OnMenuClose = "OnMenuClose" } }
+    local hookCalls = 0
+    hooksecurefunc = function(tbl, name, cb)
+        hookCalls = hookCalls + 1
+        local orig = tbl[name]
+        tbl[name] = function(...)
+            if orig then orig(...) end
+            cb(...)
+        end
+    end
+
+    local stats = { applyBtn = 0, switchSel = 0, repair = 0, fade = 0, setText = 0, trackBtn = 0 }
+    local warmActive, warmGen = {}, 1
+    local fixedSpecs = {}
+    local localNS = {
+        DB = { enabled = true, blizzardWindowsEnabled = true },
+        IsCombatLocked = function() return locked end,
+        Theme = { GetColor = function() return 0.9, 0.9, 0.9, 1 end },
+        Cosmetics = {
+            Fade = function(region)
+                stats.fade = stats.fade + 1
+                if type(region) == "table" then region.alpha = 0 end
+                return true
+            end,
+            RestoreOwner = function() end,
+        },
+        Registry = { AddListener = function() end, RegisterRootFlush = function() end },
+        BlizzardYellow = {
+            TrackDropdown = function() end,
+            SetSettingsText = function(labels, label, role)
+                stats.setText = stats.setText + 1
+                labels[label] = role
+                label.role = role
+            end,
+            ReleaseSettings = function() end,
+        },
+        WindowActionSkin = {
+            GetExplicitKind = function() end,
+            HasOwnedStates = function() return false end,
+            IsApplied = function() return false end,
+            Disable = function() end,
+            DisableOwner = function() end,
+            Restore = function() end,
+        },
+        ControlSkin = {
+            MarkFixedButtonSpec = function(spec, reuse)
+                fixedSpecs[spec] = reuse and "stablePaint" or true
+                return spec
+            end,
+            IsWarm = function(button, owner, spec)
+                local w = warmActive[button]
+                return w ~= nil and w.owner == owner and w.spec == spec and w.gen == warmGen and fixedSpecs[spec] == "stablePaint"
+            end,
+            SwitchFixedSelection = function(button, owner, specs, active)
+                local w = warmActive[button]
+                if not w or w.owner ~= owner or w.spec ~= specs[not active] or w.gen ~= warmGen then return false end
+                stats.switchSel = stats.switchSel + 1
+                w.spec = specs[active]
+                w.active = active
+                return true
+            end,
+            RepairBindings = function()
+                stats.repair = stats.repair + 1
+                return true
+            end,
+            ApplyButton = function(button, owner, spec)
+                stats.applyBtn = stats.applyBtn + 1
+                warmActive[button] = { owner = owner, spec = spec, active = spec.active == true, gen = warmGen }
+                return warmActive[button]
+            end,
+            IsApplied = function() return false end,
+            Refresh = function() return true end,
+        },
+        GenericWindows = { Disable = function() end },
+        NativeMenuRows = { Track = function() return false end, Close = function() end },
+    }
+    assert(loadfile(root .. "/tools/fixtures/appearance_safety.lua"))("MSUF_Suite_Skin", localNS)
+    assert(loadfile(skin .. "Core/Checkmarks.lua"))("MSUF_Suite_Skin", localNS)
+    local origTrackButton = localNS.Checkmarks.TrackButton
+    localNS.Checkmarks.TrackButton = function(btn, owner, resolve)
+        if btn ~= nil then stats.trackBtn = stats.trackBtn + 1 end
+        return origTrackButton(btn, owner, resolve)
+    end
+    assert(loadfile(skin .. "Core/CheckmarksMenus.lua"))("MSUF_Suite_Skin", localNS)
+
+    local catRows = {}
+    for i = 1, 24 do
+        local tex = { atlas = i == 1 and "Options_List_Active" or "Options_List_Hover", shown = i == 1, alpha = 1 }
+        function tex:GetAtlas() return self.atlas end
+        function tex:IsShown() return self.shown end
+        function tex:GetAlpha() return self.alpha end
+        local toggle = {}
+        function toggle:GetObjectType() return "Button" end
+        local row = { Label = {}, Texture = tex, Toggle = toggle }
+        function row:UpdateStateInternal() end
+        catRows[i] = row
+    end
+    local catBox = Registry()
+    function catBox:ForEachFrame(cb) for i = 1, #catRows do cb(catRows[i]) end end
+    local setBox = Registry()
+    local setRows = {}
+    function setBox:ForEachFrame(cb) for i = 1, #setRows do cb(setRows[i]) end end
+    local panel = { CategoryList = { ScrollBox = catBox }, Container = { SettingsList = { ScrollBox = setBox } } }
+
+    Expect(localNS.Checkmarks.TrackSettingsCategories(panel.CategoryList, "settings", panel),
+        "TrackSettingsCategories failed")
+    Expect(stats.applyBtn == 24 and stats.fade == 24 and stats.trackBtn == 24,
+        "initial Settings category pass did not skin all 24 rows")
+
+    -- Simulate 4 category switches (B04-B07): only 2 rows flip per switch.
+    stats.applyBtn, stats.switchSel, stats.repair, stats.fade, stats.setText, stats.trackBtn = 0, 0, 0, 0, 0, 0
+    local activeIdx = 1
+    for step = 2, 5 do
+        catRows[activeIdx].Texture.atlas, catRows[activeIdx].Texture.shown = "Options_List_Hover", false
+        catRows[step].Texture.atlas, catRows[step].Texture.shown = "Options_List_Active", true
+        -- Simulate native alpha reset on one unrelated row during step 3
+        if step == 3 then catRows[10].Texture.alpha = 1 end
+        activeIdx = step
+        er:Fire("Settings.CategoryChanged", { id = step })
+    end
+    print(("4 Settings category switches (96 rows): applyBtn=%d switchSel=%d trackBtn=%d fade=%d setText=%d")
+        :format(stats.applyBtn, stats.switchSel, stats.trackBtn, stats.fade, stats.setText))
+    Expect(stats.applyBtn == 0, "warm category switches re-ran full ApplyButton (" .. stats.applyBtn .. ")")
+    Expect(stats.switchSel == 8, "warm category switches did not use SwitchFixedSelection on 2 rows/switch (" .. stats.switchSel .. ")")
+    Expect(stats.trackBtn == 0, "warm category switches redundantly tracked Toggle (" .. stats.trackBtn .. ")")
+    Expect(stats.fade == 9 and catRows[10].Texture.alpha == 0,
+        "warm category switches did not limit Fade to changed/reset textures (" .. stats.fade .. ")")
+    Expect(stats.setText == 96, "native label recolor was skipped (" .. stats.setText .. ")")
+
+    -- Generation bump (theme change) must invalidate warm fast-path and re-apply all 24 rows.
+    warmGen = warmGen + 1
+    stats.applyBtn, stats.switchSel, stats.trackBtn = 0, 0, 0
+    er:Fire("Settings.CategoryChanged", { id = 6 })
+    Expect(stats.applyBtn == 24 and stats.trackBtn == 24,
+        "new theme generation did not fall back to full ApplyButton (" .. stats.applyBtn .. ")")
+
+    -- Recycled category row (OnInitializedFrame) must repair bindings, re-fade Texture, and re-track Toggle.
+    stats.applyBtn, stats.switchSel, stats.repair, stats.fade, stats.trackBtn = 0, 0, 0, 0, 0
+    catBox:Fire("OnInitializedFrame", catRows[1])
+    Expect(stats.applyBtn == 0 and stats.repair == 1 and stats.fade == 1 and stats.trackBtn == 1,
+        "recycled category row did not repair bindings/fade/toggle")
+
+    -- A pooled row can receive new children even during the same frame.
+    local childA, childB = {}, {}
+    local controlRow = { Text = {} }
+    function controlRow:DisplayEnabled() end
+    function controlRow:GetChildren() return childA, childB end
+    stats.trackBtn = 0
+    setBox:Fire("OnInitializedFrame", controlRow)
+    childB = {}
+    setBox:Fire("OnInitializedFrame", controlRow)
+    Expect(stats.trackBtn == 6 and controlRow.Text.role == "text", "recycled settings row lost controls")
+
+    -- Combat safety: no hooks installed during combat lockdown.
+    local combatRow = { Label = {}, Texture = catRows[2].Texture }
+    function combatRow:UpdateStateInternal() end
+    local hooksBefore = hookCalls
+    locked = true
+    catBox:Fire("OnInitializedFrame", combatRow)
+    locked = false
+    Expect(hookCalls == hooksBefore, "hook installed during combat lockdown")
+
+    localNS.Checkmarks.ReleaseMenus()
+    EventRegistry, ScrollBoxListMixin, ButtonGroupBaseMixin, DropdownButtonMixin, hooksecurefunc, GetTime, wipe =
+        savedER, savedSB, savedBG, savedDD, savedHook, savedGT, savedWipe
+end)
+
 if #failures > 0 then
     error(#failures .. " adapter check(s) failed:\n  " .. table.concat(failures, "\n  "))
 end

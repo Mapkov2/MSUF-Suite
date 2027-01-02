@@ -160,10 +160,12 @@ end
 local SETTINGS_CATEGORY_EVENT = "Settings.CategoryChanged"
 local SETTINGS_TAB_KEYS = { "GameTab", "AddOnsTab" }
 
--- ControlSkin loads after this file. Bind each immutable selection on first use.
+-- ControlSkin loads after this file. Bind both immutable selections on first
+-- use so SwitchFixedSelection can toggle warm rows without rebuilding surfaces.
 local categorySpecs = {}
-local function CategorySpec(active)
-    if not categorySpecs[active] then
+local function EnsureCategorySpecs()
+    if categorySpecs[true] then return categorySpecs end
+    for _, active in ipairs({ false, true }) do
         categorySpecs[active] = NS.ControlSkin.MarkFixedButtonSpec({
             role = "navigation",
             activeRole = "navigationActive",
@@ -177,7 +179,7 @@ local function CategorySpec(active)
             allowImplicitProtected = true,
         }, true)
     end
-    return categorySpecs[active]
+    return categorySpecs
 end
 
 local function CategorySelected(texture)
@@ -193,6 +195,7 @@ local sliderLabels = { "LeftText", "RightText", "TopText", "MinText", "MaxText" 
 
 local function WatchSetting(state, control, method, handler)
     if not CanTrack(control) or NS.IsCombatLocked() then return end
+    if settingsTextHooks[control] and settingsOwners[control] == state then return end
     if not settingsTextHooks[control] then
         if not Safety.HasMethod(control, method) then return end
         hooksecurefunc(control, method, Safety.Isolated(handler))
@@ -265,7 +268,7 @@ local function OnCategoryStateChanged(row)
     if state then BlizzardYellow.SetSettingsText(state.labels, Field(row, "Label"), "text") end
 end
 
-local function SkinSettingsCategoryRow(state, row)
+local function SkinSettingsCategoryRow(state, row, full)
     if not state.active or not NS.DB or not NS.DB.enabled
         or not row or not CanTrack(row) then
         return false
@@ -280,9 +283,23 @@ local function SkinSettingsCategoryRow(state, row)
     -- SettingsCategoryListButtonTemplate owns this selection texture.
     local texture = Field(row, "Texture")
     if not CanTrack(texture) then return false end
+    local selected = CategorySelected(texture)
+    local specs = EnsureCategorySpecs()
+    local spec = specs[selected]
+    -- Blizzard can reset slots, colors and the selection texture independently.
+    -- Only reuse a current surface if its native bindings can be repaired.
+    if not NS.IsCombatLocked() then
+        local warm = NS.ControlSkin.IsWarm(row, state.owner, spec)
+        if (warm or NS.ControlSkin.SwitchFixedSelection(row, state.owner, specs, selected))
+            and NS.ControlSkin.RepairBindings(row) then
+            if full or not warm or Safety.Read(texture, "GetAlpha") ~= 0 then NS.Cosmetics.Fade(texture, state.owner) end
+            if full then Checkmarks.TrackButton(Field(row, "Toggle"), state.owner) end
+            return true
+        end
+    end
     NS.Cosmetics.Fade(texture, state.owner)
     Checkmarks.TrackButton(Field(row, "Toggle"), state.owner)
-    return NS.ControlSkin.ApplyButton(row, state.owner, CategorySpec(CategorySelected(texture))) ~= nil
+    return NS.ControlSkin.ApplyButton(row, state.owner, spec) ~= nil
 end
 
 local function TrackSettingsButton(button, owner)
@@ -320,10 +337,10 @@ end
 
 -- ScrollBox:ForEachFrame passes only the row; the walked state rides along
 -- here instead of in a closure per walk.
-local walkingState, skipFreshRows
+local walkingState, skipFreshRows, walkingFull
 
 local function SkinWalkedCategoryRow(row)
-    SkinSettingsCategoryRow(walkingState, row)
+    SkinSettingsCategoryRow(walkingState, row, walkingFull)
 end
 
 local function TrackWalkedControlRow(row)
@@ -332,18 +349,18 @@ local function TrackWalkedControlRow(row)
 end
 
 -- A row visit that raises is reported and the walked state is restored.
-local function ForEachStateRow(state, scrollBox, visit, skipRows)
-    local previous, prevSkip = walkingState, skipFreshRows
-    walkingState, skipFreshRows = state, skipRows
+local function ForEachStateRow(state, scrollBox, visit, skipRows, full)
+    local previous, prevSkip, prevFull = walkingState, skipFreshRows, walkingFull
+    walkingState, skipFreshRows, walkingFull = state, skipRows, full
     Safety.Dispatch(scrollBox.ForEachFrame, scrollBox, visit)
-    walkingState, skipFreshRows = previous, prevSkip
+    walkingState, skipFreshRows, walkingFull = previous, prevSkip, prevFull
 end
 
-local function RefreshSettingsCategories(state)
+local function RefreshSettingsCategories(state, full)
     if not state or not state.active then return false end
     local scrollBox = state.scrollBox
     if type(Field(scrollBox, "ForEachFrame")) ~= "function" then return false end
-    ForEachStateRow(state, scrollBox, SkinWalkedCategoryRow)
+    ForEachStateRow(state, scrollBox, SkinWalkedCategoryRow, nil, full)
     return true
 end
 
@@ -391,7 +408,7 @@ end
 
 -- Callback registries pass the registration owner (the state) first.
 local function OnCategoryChanged(state, category)
-    RefreshSettingsCategories(state)
+    RefreshSettingsCategories(state, category == nil)
     -- Blizzard finishes DisplayCategory (including ScrollBox row
     -- initialization) before this event. Revisit only rows not already
     -- initialized during this exact DisplayCategory frame.
@@ -405,7 +422,7 @@ local function OnTabSelected(state)
 end
 
 local function OnCategoryRowInitialized(state, row)
-    SkinSettingsCategoryRow(state, row)
+    SkinSettingsCategoryRow(state, row, true)
 end
 
 local function OnSettingsRowInitialized(state, row)
